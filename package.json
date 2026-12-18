@@ -1,0 +1,9 @@
+{
+  "name": "bloxd_casino",
+  "private": true,
+  "description": "Bloxd.io World Code: real 3D casino (5 games + cashier)",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node build.js && node --check dist_world_code.js && node test/sim_test.js && node test/rtp_check.js"
+  }
+}

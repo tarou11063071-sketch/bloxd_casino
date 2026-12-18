@@ -1,0 +1,285 @@
+// ============================================================================
+// 06_manager_main.js  -  ACTIVE_MACHINES manager, place / remove, commands,
+//                        engine callbacks (tick, join, leave, click ...)
+// ============================================================================
+
+var ACTIVE_MACHINES = {};      // id -> Machine
+var MACHINE_COUNTERS = {};     // type -> last number used
+
+// est = reserved mesh budget per machine (static meshes + worst-case cards)
+// Static mesh counts: slot 57, roulette 58, bj 16, highlow 24, poker 13, cashier 13.
+// Card tables reserve room for typical card counts (about 9 meshes per card).
+var MACHINE_TYPES = {
+  slot:     { build: buildSlot,      est: 57, name: "Slot Machine" },
+  roulette: { build: buildRoulette,  est: 63, name: "Roulette" },          // + 5 chip markers
+  bj:       { build: buildBlackjack, est: 16 + 7 * CARD_MESH_EST, name: "Blackjack" },
+  highlow:  { build: buildHighLow,   est: 24 + 2 * CARD_MESH_EST + 10, name: "High & Low" },
+  poker:    { build: buildPoker,     est: 13 + 5 * CARD_MESH_EST + 5, name: "Video Poker" },
+  cashier:  { build: buildCashier,   est: 15, name: "Cashier" }
+};
+var TYPE_ALIAS = {
+  slot: "slot", slots: "slot", roulette: "roulette", rou: "roulette",
+  bj: "bj", blackjack: "bj", highlow: "highlow", hl: "highlow", high_low: "highlow",
+  poker: "poker", videopoker: "poker", vp: "poker", cashier: "cashier", exchange: "cashier"
+};
+
+function reservedMeshes() {
+  var n = 0;
+  for (var id in ACTIVE_MACHINES) n += MACHINE_TYPES[ACTIVE_MACHINES[id].type].est;
+  return n;
+}
+
+// fx, fz = cardinal direction the machine FRONT looks toward
+function placeMachine(type, ox, oy, oz, fx, fz) {
+  var def = MACHINE_TYPES[type];
+  if (!def) return { error: "type" };
+  if (reservedMeshes() + def.est > CONFIG.MESH_HARD_LIMIT) return { error: "limit" };
+  var n = (MACHINE_COUNTERS[type] || 0) + 1;
+  while (ACTIVE_MACHINES[type + "_" + n]) n++;
+  MACHINE_COUNTERS[type] = n;
+  var id = type + "_" + n;
+  var m = new Machine(type, id, makeFrame(ox, oy, oz, fx, fz));
+  m.origin = [ox, oy, oz];
+  ACTIVE_MACHINES[id] = m;
+  var ok = safeCall(function () { def.build(m); return true; }, false);
+  if (!ok || m.meshCount() === 0) {
+    removeMachine(id);
+    return { error: "limit" };
+  }
+  return { machine: m };
+}
+
+function removeMachine(id) {
+  var m = ACTIVE_MACHINES[id];
+  if (!m) return false;
+  // refund the running single-player bet (roulette refunds in its onDestroy)
+  if (m.roundActive && m.owner !== null) {
+    var refund = (m.type === "slot") ? m.spinBet : m.curBet;
+    if (refund) giveChips(m.owner, refund);
+  }
+  m.destroy();
+  delete ACTIVE_MACHINES[id];
+  for (var pid in PDATA) {
+    if (PDATA[pid].activeMachine === id) { PDATA[pid].activeMachine = null; PDATA[pid].hudDirty = true; }
+  }
+  return true;
+}
+
+function removeAllMachines() {
+  var n = 0;
+  for (var id in ACTIVE_MACHINES) { removeMachine(id); n++; }
+  MACHINE_COUNTERS = {};
+  return n;
+}
+
+// ---- Player position / facing helpers ---------------------------------------
+function playerFacing(pid) {
+  var info = safeCall(function () { return api.getPlayerFacingInfo(pid); }, null);
+  var d = (info && (info.dir || info.moveDir)) || [0, 0, 1];
+  if (Math.abs(d[0]) > Math.abs(d[2])) return [d[0] > 0 ? 1 : -1, 0];
+  return [0, d[2] >= 0 ? 1 : -1];
+}
+function rot90(v, turns) {
+  var x = v[0], z = v[1];
+  for (var i = 0; i < ((turns || 0) % 4 + 4) % 4; i++) { var t = x; x = -z; z = t; }
+  return [x, z];
+}
+function snapHalf(v) { return Math.round(v * 2) / 2; }
+
+// Place relative to a player: forward / right in blocks, turn in 90 deg steps
+function placeForPlayer(pid, type, forward, right, turn) {
+  var pos = safeCall(function () { return api.getPosition(pid); }, null);
+  if (!pos) return { error: "pos" };
+  var f = playerFacing(pid);             // player look direction
+  var rgt = [f[1], -f[0]];              // same "right" as the machine local lx axis
+  var ox = snapHalf(pos[0] + f[0] * forward + rgt[0] * right);
+  var oz = snapHalf(pos[2] + f[1] * forward + rgt[1] * right);
+  var front = rot90([-f[0], -f[1]], turn);   // machine front faces the player
+  return placeMachine(type, ox, pos[1], oz, front[0], front[1]);
+}
+
+function nearestMachine(pid, maxDist) {
+  var pos = safeCall(function () { return api.getPosition(pid); }, null);
+  if (!pos) return null;
+  var best = null, bd = maxDist * maxDist;
+  for (var id in ACTIVE_MACHINES) {
+    var o = ACTIVE_MACHINES[id].origin;
+    var dx = o[0] - pos[0], dy = o[1] - pos[1], dz = o[2] - pos[2];
+    var d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 < bd) { bd = d2; best = id; }
+  }
+  return best;
+}
+
+var FACING_VEC = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };   // N = -Z
+var _fixedPlaced = false;
+function placeFixedMachines() {
+  _fixedPlaced = true;
+  for (var i = 0; i < FIXED_MACHINES.length; i++) {
+    var e = FIXED_MACHINES[i];
+    var t = TYPE_ALIAS[e.type];
+    var f = FACING_VEC[(e.facing || "S").toUpperCase()] || FACING_VEC.S;
+    if (t && e.pos) placeMachine(t, e.pos[0], e.pos[1], e.pos[2], f[0], f[1]);
+  }
+}
+
+// ---- Commands -------------------------------------------------------------
+function isAdmin(pid) {
+  if (!CONFIG.ADMIN_NAMES || CONFIG.ADMIN_NAMES.length === 0) return true;
+  var name = playerName(pid);
+  for (var i = 0; i < CONFIG.ADMIN_NAMES.length; i++) if (CONFIG.ADMIN_NAMES[i] === name) return true;
+  return false;
+}
+
+function reportPlace(pid, type, res) {
+  if (res.machine) { msgT(pid, C_WIN, "placed", MACHINE_TYPES[type].name, res.machine.id); return true; }
+  if (res.error === "limit") msgT(pid, C_LOSE, "placeFail", reservedMeshes(), CONFIG.MESH_HARD_LIMIT);
+  return false;
+}
+
+function handleCommand(pid, command) {
+  var raw = String(command || "").trim();
+  if (raw.charAt(0) === "/") raw = raw.slice(1);
+  var parts = raw.split(/\s+/);
+  var cmd = (parts[0] || "").toLowerCase();
+  var arg = (parts[1] || "").toLowerCase();
+  var adminCmds = { place: 1, remove: 1, remove_near: 1, remove_all: 1 };
+  var i;
+
+  // preset commands
+  for (i = 0; i < PRESET_MACHINES.length; i++) {
+    if (PRESET_MACHINES[i].command.toLowerCase() === cmd) {
+      if (!isAdmin(pid)) { msgT(pid, C_LOSE, "noPerm"); return true; }
+      var list = PRESET_MACHINES[i].machines, placed = 0;
+      for (var j = 0; j < list.length; j++) {
+        var e = list[j], t = TYPE_ALIAS[e.type];
+        if (!t) continue;
+        var r = placeForPlayer(pid, t, e.forward || 0, e.right || 0, e.turn || 0);
+        if (r.machine) placed++;
+        else if (r.error === "limit") { reportPlace(pid, t, r); break; }
+      }
+      msgT(pid, C_WIN, "presetDone", PRESET_MACHINES[i].command, placed);
+      return true;
+    }
+  }
+
+  if (adminCmds[cmd] && !isAdmin(pid)) { msgT(pid, C_LOSE, "noPerm"); return true; }
+
+  switch (cmd) {
+    case "place": {
+      var type = TYPE_ALIAS[arg];
+      if (!type) { msgT(pid, C_LOSE, "unknownType"); return true; }
+      reportPlace(pid, type, placeForPlayer(pid, type, CONFIG.PLACE_DISTANCE, 0, 0));
+      return true;
+    }
+    case "remove": {
+      var id = parts[1] || "";
+      if (removeMachine(id)) msgT(pid, C_WIN, "removed", id);
+      else msgT(pid, C_LOSE, "notFound", id);
+      return true;
+    }
+    case "remove_near": {
+      var near = nearestMachine(pid, 16);
+      if (near && removeMachine(near)) msgT(pid, C_WIN, "removed", near);
+      else msgT(pid, C_LOSE, "noneNear");
+      return true;
+    }
+    case "remove_all": {
+      msgT(pid, C_WIN, "removedAll", removeAllMachines());
+      return true;
+    }
+    case "casino_list": {
+      var ids = [];
+      for (var k in ACTIVE_MACHINES) ids.push(k);
+      msgT(pid, C_SYS, "list", ids.length, MESH_COUNT, CONFIG.MESH_HARD_LIMIT, ids.join(", ") || "-");
+      return true;
+    }
+    case "lang": {
+      var d = P(pid);
+      d.lang = (arg === "jp" || arg === "ja") ? "jp" : (arg === "en") ? "en" : (d.lang === "en" ? "jp" : "en");
+      d.dirty = true; d.hudDirty = true;
+      msgT(pid, C_SYS, "langSet");
+      return true;
+    }
+    case "balance": {
+      var b = P(pid);
+      msgT(pid, C_SYS, "balance", fmtNum(b.coins), fmtNum(b.chips));
+      return true;
+    }
+    case "casino":
+    case "casino_help": {
+      msgT(pid, C_SYS, "help1");
+      msgT(pid, C_SYS, "help2");
+      return true;
+    }
+  }
+  return false;
+}
+
+// ============================================================================
+// Engine callbacks
+// ============================================================================
+onPlayerJoin = function (playerId) {
+  loadPlayer(playerId);
+  updateHud(playerId);
+  msgT(playerId, C_SYS, "help1");
+};
+
+onPlayerLeave = function (playerId) {
+  for (var id in ACTIVE_MACHINES) {
+    var m = ACTIVE_MACHINES[id];
+    if (m.onPlayerLeave) safeCall(function () { m.onPlayerLeave(playerId); }, null);
+  }
+  savePlayer(playerId);
+  delete PDATA[playerId];
+};
+
+playerCommand = function (playerId, command) {
+  return handleCommand(playerId, command);
+};
+
+// Right click (main path). Returning "preventAction" stops block placing.
+onPlayerAttemptAltAction = function (playerId, x, y, z, block, targetEId) {
+  if (handleInteract(playerId, targetEId)) return "preventAction";
+};
+onPlayerAltAction = function (playerId, x, y, z, block, targetEId) {
+  handleInteract(playerId, targetEId);
+};
+// Any click / tap: ray-pick fallback (cooldown prevents double handling)
+onPlayerClick = function (playerId, wasAltClick, x, y, z, block, targetEId) {
+  handleInteract(playerId, targetEId);
+};
+// Left click on a mesh: treat as a press and cancel the damage
+onPlayerDamagingMeshEntity = function (playerId, damagedId) {
+  if (MESH[damagedId]) {
+    handleInteract(playerId, damagedId);
+    return "preventDamage";
+  }
+};
+
+var _tickBusy = false;
+tick = function (ms) {
+  if (_tickBusy) return;
+  _tickBusy = true;
+  var now = Date.now();
+  safeCall(function () {
+    if (!_fixedPlaced) {
+      placeFixedMachines();
+      var ids = safeCall(function () { return api.getPlayerIds(); }, []) || [];
+      for (var i = 0; i < ids.length; i++) if (!PDATA[ids[i]]) loadPlayer(ids[i]);
+    }
+    for (var id in ACTIVE_MACHINES) {
+      var m = ACTIVE_MACHINES[id];
+      m.runQueue(now);
+      if (!m.dead && m.tick) m.tick(now);
+    }
+    flushHuds(now);
+    flushDirtyPlayers(now);
+  }, null);
+  _tickBusy = false;
+};
+
+onClose = function () {
+  removeAllMachines();
+  for (var pid in PDATA) savePlayer(pid);
+};
