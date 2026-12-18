@@ -590,7 +590,7 @@ Machine.prototype.move = function (id, lx, ly, lz) {
 
 Machine.prototype.del = function (id) {
   if (id === null || id === undefined) return;
-  if (this.meshes[id]) delete this.meshes[id];
+  if (this.meshes[id] !== undefined) delete this.meshes[id];
   deleteBoxMesh(id);
 };
 
