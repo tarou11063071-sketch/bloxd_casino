@@ -28,9 +28,10 @@ var PHONE_CONFIG = {
   TOTAL_MESH_LIMIT: 398,          // room limit 400 (casino + phones together)
   // Text labels: every button / labeled block also gets a name tag (text above it),
   // visible only to the owner. Turn off with /phone_text off if Bloxd shows none.
-  TEXT_LABELS: true,
+  TEXT_LABELS: false,             // per-button text (floats high and overlaps; Settings app can turn on)
+  TITLE_LABEL: true,              // one text line above the phone: current app name
   LABEL_MAX_CHARS: 14,
-  MAX_MESHES: 30,                 // per phone (7 OS parts + icons with pictures / app parts)
+  MAX_MESHES: 32,                 // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 16,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
@@ -126,7 +127,7 @@ var PHONE_JP = {
   "REMOVE ": "削除 ", "(empty)": "(空き)", "Page ": "ページ ", "Calculator": "電卓", "Wallet": "財布", "Coins": "コイン",
   "Chips": "チップ", "JACKPOT": "ジャックポット", "Casino": "カジノ", "Board": "掲示板", "Store": "ストア", "Theme": "テーマ",
   "Total": "合計", "Current": "現在", "BACK": "戻る", "HOME": "ホーム", "Home": "ホーム", "Apps": "アプリ", "Bank": "銀行",
-  "Map": "マップ", "Mode": "モード", "FREE": "無料", "blocks": "ブロック", "You": "自分"
+  "Map": "マップ", "Settings": "設定", "Text labels": "文字ラベル", "Text labels: ": "文字ラベル: ", "Mode": "モード", "FREE": "無料", "blocks": "ブロック", "You": "自分"
 };
 var PHONE_JP_KEYS = Object.keys(PHONE_JP).sort(function (a, b) { return b.length - a.length; });
 function isLetter(c) { return !!c && /[A-Za-z]/.test(c); }
@@ -496,6 +497,10 @@ function phoneRenderApp(ph) {
   else {
     var app = APP_REGISTRY[ph.app];
     psafe(function () { app.render(ph.pid, ui); }, null);
+  }
+  if (PHONE_CONFIG.TITLE_LABEL && ph.chrome.length) {
+    var title = ph.app === "home" ? "Home" : (APP_REGISTRY[ph.app] ? APP_REGISTRY[ph.app].name : ph.app);
+    setPhoneLabel(ph.pid, ph.chrome[0], ptr(ph.pid, title), "#ffffff");
   }
   PD(ph.pid).hudDirty = true;
 }
@@ -1157,6 +1162,32 @@ registerApp({
   }
 });
 
+// ============================================================================
+// SETTINGS (core) - language and text labels
+// ============================================================================
+registerApp({
+  id: "settings", name: "Settings", iconColor: "#6a707c", icon: [[0, 0, 0.56, 0.56, "#d0d4dc"], [0, 0, 0.22, 0.22, "#6a707c"]],
+  defaultInstalled: true, price: 0, core: true,
+  description: "Language and display settings.",
+  render: function (pid, ui) {
+    var jp = PHONE_HOOKS.getLang(pid) === "jp";
+    ui.block(0, 0.4, 0.54, 0.07, "#3a4050", "Language", 0.012);
+    if (!jp) ui.block(-0.135, 0.27, 0.27, 0.12, "#ffffff", null, 0.01);
+    ui.button(-0.135, 0.27, 0.23, 0.09, PCOL.BLUE, "English", "lang:en");
+    if (jp) ui.block(0.135, 0.27, 0.27, 0.12, "#ffffff", null, 0.01);
+    ui.button(0.135, 0.27, 0.23, 0.09, PCOL.RED, "日本語", "lang:jp");
+    ui.block(0, 0.08, 0.54, 0.07, "#3a4050", "Text labels", 0.012);
+    ui.button(0, -0.05, 0.4, 0.09, PHONE_CONFIG.TEXT_LABELS ? PCOL.GREEN : PCOL.GREY,
+      "Text labels: " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF"), "labels");
+    ui.hud(["Language: " + (jp ? "日本語" : "English"), "Text labels: " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF")]);
+  },
+  onClick: function (pid, btn) {
+    if (btn === "lang:en" || btn === "lang:jp") { setPlayerLang(pid, btn.slice(5)); return false; }
+    if (btn === "labels") { PHONE_CONFIG.TEXT_LABELS = !PHONE_CONFIG.TEXT_LABELS; rebuildPhone(pid); return false; }
+    return false;
+  }
+});
+
 // ---------------------------------------------------------------- 05_main.js
 // ============================================================================
 // 05_main.js  -  Commands, engine callbacks, tick
@@ -1249,7 +1280,7 @@ function setupLangShop() {
     (function (it, prio) {
       psafe(function () {
         api.createShopItem(LANG_SHOP_CATEGORY, it[0], {
-          image: "Paper", cost: 0, currency: "Gold Coin", sortPriority: prio,
+          image: "Paper", cost: 0, canBuy: true, sortPriority: prio,
           customTitle: it[1], description: it[2], buyButtonText: "SET / 設定"
         });
       }, null);

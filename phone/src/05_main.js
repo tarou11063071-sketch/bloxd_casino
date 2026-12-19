@@ -89,7 +89,7 @@ function setupLangShop() {
     (function (it, prio) {
       psafe(function () {
         api.createShopItem(LANG_SHOP_CATEGORY, it[0], {
-          image: "Paper", cost: 0, currency: "Gold Coin", sortPriority: prio,
+          image: "Paper", cost: 0, canBuy: true, sortPriority: prio,
           customTitle: it[1], description: it[2], buyButtonText: "SET / 設定"
         });
       }, null);

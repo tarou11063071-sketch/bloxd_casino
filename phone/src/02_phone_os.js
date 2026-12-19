@@ -255,6 +255,10 @@ function phoneRenderApp(ph) {
     var app = APP_REGISTRY[ph.app];
     psafe(function () { app.render(ph.pid, ui); }, null);
   }
+  if (PHONE_CONFIG.TITLE_LABEL && ph.chrome.length) {
+    var title = ph.app === "home" ? "Home" : (APP_REGISTRY[ph.app] ? APP_REGISTRY[ph.app].name : ph.app);
+    setPhoneLabel(ph.pid, ph.chrome[0], ptr(ph.pid, title), "#ffffff");
+  }
   PD(ph.pid).hudDirty = true;
 }
 

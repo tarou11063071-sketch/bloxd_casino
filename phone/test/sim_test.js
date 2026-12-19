@@ -64,14 +64,14 @@ const trackMax = () => { maxMeshes = Math.max(maxMeshes, phoneMeshes("p1")); };
 ctx.onPlayerJoin("p1"); ctx.onPlayerJoin("p2"); tick(100);
 check(given.length === 2 && given[0][1] === "Paper" && given[0][2] === "Smartphone", "first join gives Smartphone (fallback type) " + JSON.stringify(given));
 ctx.playerCommand("p1", "/phone_item"); check(given.length === 3, "/phone_item gives another");
-check(ctx.PPD.p1.coins === 1000 && ctx.PPD.p1.apps.join() === "map,bank,casino,board,store", "defaults " + ctx.PPD.p1.apps.join());
+check(ctx.PPD.p1.coins === 1000 && ctx.PPD.p1.apps.join() === "map,bank,casino,board,store,settings", "defaults " + ctx.PPD.p1.apps.join());
 
 // open with /phone
 ctx.playerCommand("p1", "/phone"); trackMax();
 check(!!ctx.PHONES.p1, "phone open");
 check(privacyOk(), "only owner can see meshes");
 const homeIcons = ctx.PHONES.p1.content.length;
-check(homeIcons === 15, "5 icons with pictures on home (" + homeIcons + ")");
+check(homeIcons === 18, "6 icons with pictures on home (" + homeIcons + ")");
 // phone is in front (+z) of p1
 const bezel = meshes.get(ctx.PHONES.p1.chrome[0]).pos;
 check(bezel[2] > 0.5 && Math.abs(bezel[0]) < 0.01, "phone in front of player " + bezel);
@@ -170,7 +170,7 @@ check(ctx.PPD.p1.lang === "jp", "shop sets jp");
 check(ctx.ptr("p1", "Maple Map") === "Maple マップ", "whole word translation");
 ctx.playerCommand("p1", "/lang en"); check(ctx.PPD.p1.lang === "en", "/lang en");
 ctx.playerCommand("p1", "/phone");
-check(maxMeshes <= 30, "max meshes per phone " + maxMeshes);
+check(maxMeshes <= 32, "max meshes per phone " + maxMeshes);
 console.log("max meshes per phone:", maxMeshes);
 console.log("--- sample chat ---\n" + chat.filter((l) => l.startsWith("p1")).slice(-6).join("\n"));
 if (errors.length) { console.error("FAILED:\n" + errors.slice(0, 15).join("\n")); process.exit(1); }

@@ -201,3 +201,29 @@ registerApp({
     return false;
   }
 });
+
+// ============================================================================
+// SETTINGS (core) - language and text labels
+// ============================================================================
+registerApp({
+  id: "settings", name: "Settings", iconColor: "#6a707c", icon: [[0, 0, 0.56, 0.56, "#d0d4dc"], [0, 0, 0.22, 0.22, "#6a707c"]],
+  defaultInstalled: true, price: 0, core: true,
+  description: "Language and display settings.",
+  render: function (pid, ui) {
+    var jp = PHONE_HOOKS.getLang(pid) === "jp";
+    ui.block(0, 0.4, 0.54, 0.07, "#3a4050", "Language", 0.012);
+    if (!jp) ui.block(-0.135, 0.27, 0.27, 0.12, "#ffffff", null, 0.01);
+    ui.button(-0.135, 0.27, 0.23, 0.09, PCOL.BLUE, "English", "lang:en");
+    if (jp) ui.block(0.135, 0.27, 0.27, 0.12, "#ffffff", null, 0.01);
+    ui.button(0.135, 0.27, 0.23, 0.09, PCOL.RED, "日本語", "lang:jp");
+    ui.block(0, 0.08, 0.54, 0.07, "#3a4050", "Text labels", 0.012);
+    ui.button(0, -0.05, 0.4, 0.09, PHONE_CONFIG.TEXT_LABELS ? PCOL.GREEN : PCOL.GREY,
+      "Text labels: " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF"), "labels");
+    ui.hud(["Language: " + (jp ? "日本語" : "English"), "Text labels: " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF")]);
+  },
+  onClick: function (pid, btn) {
+    if (btn === "lang:en" || btn === "lang:jp") { setPlayerLang(pid, btn.slice(5)); return false; }
+    if (btn === "labels") { PHONE_CONFIG.TEXT_LABELS = !PHONE_CONFIG.TEXT_LABELS; rebuildPhone(pid); return false; }
+    return false;
+  }
+});
