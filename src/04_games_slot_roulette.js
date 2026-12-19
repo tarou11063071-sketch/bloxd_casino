@@ -55,7 +55,9 @@ function buildSlot(m) {
   m.box(-0.77, 1.6, 0, 0.06, 1.0, 0.9, COL.CABINET);                      // side L
   m.box(0.77, 1.6, 0, 0.06, 1.0, 0.9, COL.CABINET);                       // side R
   m.box(0, 2.14, 0, 1.6, 0.08, 0.9, COL.CABINET_DARK);                    // roof
+  m.box(0, 0.06, 0, 1.75, 0.12, 1.0, COL.CHROME);                          // chrome plinth
   m.box(0, 2.46, 0.05, 1.4, 0.5, 0.3, COL.GOLD, { emissive: COL.GOLD_DARK }); // top sign
+  drawGlyphs(m, "777", 0, 2.46, 0.215, 1.35, COL.RED);                        // "777" on the sign
   // Front panel with a window (reels visible through the opening)
   var oh = 0.21;
   m.box(0, (SLOT_CY + oh + 2.1) / 2, 0.42, 1.5, 2.1 - SLOT_CY - oh, 0.05, COL.CABINET);
@@ -64,6 +66,8 @@ function buildSlot(m) {
   m.box(0.67, SLOT_CY, 0.42, 0.16, oh * 2, 0.05, COL.CABINET);
   m.box(-0.21, SLOT_CY, 0.42, 0.08, oh * 2, 0.05, COL.GOLD);
   m.box(0.21, SLOT_CY, 0.42, 0.08, oh * 2, 0.05, COL.GOLD);
+  m.box(0, SLOT_CY + oh + 0.02, 0.45, 1.3, 0.04, 0.03, COL.GOLD, { emissive: COL.GOLD_DARK }); // gold window trim
+  m.box(0, SLOT_CY - oh - 0.02, 0.45, 1.3, 0.04, 0.03, COL.GOLD, { emissive: COL.GOLD_DARK });
   m.box(-0.61, SLOT_CY, 0.45, 0.05, 0.03, 0.02, COL.RED, { emissive: COL.RED }); // payline marks
   m.box(0.61, SLOT_CY, 0.45, 0.05, 0.03, 0.02, COL.RED, { emissive: COL.RED });
 
@@ -261,7 +265,10 @@ function wrapPi(a) {
 function buildRoulette(m) {
   m.box(0, 0.45, 0, 3.4, 0.9, 2.2, COL.WOOD);
   m.box(0, 0.93, 0, 3.2, 0.06, 2.0, COL.FELT);
+  tableRail(m, 3.2, 2.0, 1.0, 0);
+  m.box(0, 1.0, -1.0, 3.36, 0.12, 0.16, "#2a140a");                          // back rail
   // Wheel
+  m.box(ROU_CX, 0.97, ROU_CZ, 2.05, 0.04, 2.05, COL.GOLD, { emissive: COL.GOLD_DARK });   // gold rim
   m.box(ROU_CX, 0.99, ROU_CZ, 1.95, 0.08, 1.95, COL.WOOD_DARK);
   m.box(ROU_CX, 1.02, ROU_CZ, 1.6, 0.04, 1.6, "#2a1608");
   m.box(ROU_CX, 1.12, ROU_CZ, 0.32, 0.2, 0.32, COL.GOLD, { emissive: COL.GOLD_DARK });

@@ -60,7 +60,6 @@ var PRESET_MACHINES = [
     machines: [
       { type: "cashier",  right: 0,   forward: 3,  turn: 0 },
       { type: "slot",     right: -5,  forward: 3,  turn: 0 },
-      { type: "slot",     right: -7,  forward: 3,  turn: 0 },
       { type: "roulette", right: 5,   forward: 4,  turn: 0 },
       { type: "bj",       right: -5,  forward: 9,  turn: 0 },
       { type: "highlow",  right: 0,   forward: 9,  turn: 0 },

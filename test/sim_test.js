@@ -170,7 +170,7 @@ check(ctx.MESH_COUNT === 0 && apiMeshes.size === 0 && Object.keys(ctx.MESH).leng
 // Preset + limit
 ctx.playerCommand("p1", "/casino_floor");
 console.log("preset machines:", Object.keys(ctx.ACTIVE_MACHINES).join(", "), "meshes:", apiMeshes.size);
-check(Object.keys(ctx.ACTIVE_MACHINES).length === 7, "casino_floor placed 7");
+check(Object.keys(ctx.ACTIVE_MACHINES).length === 6, "casino_floor placed 6");
 for (let i = 0; i < 10; i++) ctx.playerCommand("p1", "/place bj");
 check(ctx.reservedMeshes() <= 395 && apiMeshes.size < 400, "mesh limit respected");
 ctx.onClose();

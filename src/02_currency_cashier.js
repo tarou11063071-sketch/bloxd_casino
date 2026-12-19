@@ -182,6 +182,8 @@ function buildCashier(m) {
   m.box(0, 1.6, -0.55, 2.8, 1.1, 0.12, COL.WOOD_DARK);
   m.box(0, 2.35, -0.5, 2.0, 0.4, 0.14, COL.GOLD, { emissive: COL.GOLD_DARK });
   m.box(0, 1.6, -0.47, 0.06, 0.9, 0.04, COL.GOLD);                // divider on wall
+  drawGlyphs(m, "S", 0, 2.35, -0.42, 1.2, COL.RED);               // "$" sign: S + bar
+  m.box(0, 2.35, -0.41, 0.035, 0.36, 0.03, COL.RED, { emissive: COL.RED });
   // Decorative stacks: coins (gold) on the left, chips (purple) on the right
   m.box(-1.0, 1.45, -0.42, 0.5, 0.06, 0.06, COL.GOLD);
   m.box(1.0, 1.45, -0.42, 0.5, 0.06, 0.06, COL.BTN_PURPLE);

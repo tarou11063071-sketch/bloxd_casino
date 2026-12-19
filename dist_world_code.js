@@ -63,7 +63,6 @@ var PRESET_MACHINES = [
     machines: [
       { type: "cashier",  right: 0,   forward: 3,  turn: 0 },
       { type: "slot",     right: -5,  forward: 3,  turn: 0 },
-      { type: "slot",     right: -7,  forward: 3,  turn: 0 },
       { type: "roulette", right: 5,   forward: 4,  turn: 0 },
       { type: "bj",       right: -5,  forward: 9,  turn: 0 },
       { type: "highlow",  right: 0,   forward: 9,  turn: 0 },
@@ -450,6 +449,8 @@ function buildCashier(m) {
   m.box(0, 1.6, -0.55, 2.8, 1.1, 0.12, COL.WOOD_DARK);
   m.box(0, 2.35, -0.5, 2.0, 0.4, 0.14, COL.GOLD, { emissive: COL.GOLD_DARK });
   m.box(0, 1.6, -0.47, 0.06, 0.9, 0.04, COL.GOLD);                // divider on wall
+  drawGlyphs(m, "S", 0, 2.35, -0.42, 1.2, COL.RED);               // "$" sign: S + bar
+  m.box(0, 2.35, -0.41, 0.035, 0.36, 0.03, COL.RED, { emissive: COL.RED });
   // Decorative stacks: coins (gold) on the left, chips (purple) on the right
   m.box(-1.0, 1.45, -0.42, 0.5, 0.06, 0.06, COL.GOLD);
   m.box(1.0, 1.45, -0.42, 0.5, 0.06, 0.06, COL.BTN_PURPLE);
@@ -839,7 +840,7 @@ var SEG = {
 };
 var GLYPH = {
   "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd",
-  "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg", "A": "abcefg", "J": "bcde"
+  "6": "afgedc", "7": "abc", "S": "afgcd", "H": "bcefg", "L": "fed", "o": "gcde", "8": "abcdefg", "9": "abcdfg", "A": "abcefg", "J": "bcde"
 };
 function glyphParts(ch) {
   var out = [], k;
@@ -924,6 +925,27 @@ function eraseCards(m, list) {
   list.length = 0;
 }
 
+// ---- Decoration helpers ----------------------------------------------------
+// Big 7-segment text on a vertical plane facing the player (front at z).
+function drawGlyphs(m, text, cx, cy, z, scale, color, gap) {
+  var n = text.length, step = (DG_W + (gap || 0.07)) * scale;
+  for (var i = 0; i < n; i++) {
+    var gp = glyphParts(text.charAt(i));
+    var x0 = cx + (i - (n - 1) / 2) * step;
+    for (var k = 0; k < gp.length; k++) {
+      var p = gp[k];
+      m.box(x0 + p[0] * scale, cy + p[1] * scale, z, p[2] * scale, p[3] * scale, 0.03, color, { emissive: color });
+    }
+  }
+}
+// Padded leather rail on the front / left / right edge of a table top
+function tableRail(m, w, d, y, zc) {
+  var c = "#2a140a";
+  m.box(0, y, zc + d / 2, w + 0.16, 0.12, 0.16, c);
+  m.box(-w / 2, y, zc, 0.16, 0.12, d, c);
+  m.box(w / 2, y, zc, 0.16, 0.12, d, c);
+}
+
 // Estimated meshes of one face-up card (used for budget checks)
 var CARD_MESH_EST = 9;
 
@@ -985,7 +1007,9 @@ function buildSlot(m) {
   m.box(-0.77, 1.6, 0, 0.06, 1.0, 0.9, COL.CABINET);                      // side L
   m.box(0.77, 1.6, 0, 0.06, 1.0, 0.9, COL.CABINET);                       // side R
   m.box(0, 2.14, 0, 1.6, 0.08, 0.9, COL.CABINET_DARK);                    // roof
+  m.box(0, 0.06, 0, 1.75, 0.12, 1.0, COL.CHROME);                          // chrome plinth
   m.box(0, 2.46, 0.05, 1.4, 0.5, 0.3, COL.GOLD, { emissive: COL.GOLD_DARK }); // top sign
+  drawGlyphs(m, "777", 0, 2.46, 0.215, 1.35, COL.RED);                        // "777" on the sign
   // Front panel with a window (reels visible through the opening)
   var oh = 0.21;
   m.box(0, (SLOT_CY + oh + 2.1) / 2, 0.42, 1.5, 2.1 - SLOT_CY - oh, 0.05, COL.CABINET);
@@ -994,6 +1018,8 @@ function buildSlot(m) {
   m.box(0.67, SLOT_CY, 0.42, 0.16, oh * 2, 0.05, COL.CABINET);
   m.box(-0.21, SLOT_CY, 0.42, 0.08, oh * 2, 0.05, COL.GOLD);
   m.box(0.21, SLOT_CY, 0.42, 0.08, oh * 2, 0.05, COL.GOLD);
+  m.box(0, SLOT_CY + oh + 0.02, 0.45, 1.3, 0.04, 0.03, COL.GOLD, { emissive: COL.GOLD_DARK }); // gold window trim
+  m.box(0, SLOT_CY - oh - 0.02, 0.45, 1.3, 0.04, 0.03, COL.GOLD, { emissive: COL.GOLD_DARK });
   m.box(-0.61, SLOT_CY, 0.45, 0.05, 0.03, 0.02, COL.RED, { emissive: COL.RED }); // payline marks
   m.box(0.61, SLOT_CY, 0.45, 0.05, 0.03, 0.02, COL.RED, { emissive: COL.RED });
 
@@ -1191,7 +1217,10 @@ function wrapPi(a) {
 function buildRoulette(m) {
   m.box(0, 0.45, 0, 3.4, 0.9, 2.2, COL.WOOD);
   m.box(0, 0.93, 0, 3.2, 0.06, 2.0, COL.FELT);
+  tableRail(m, 3.2, 2.0, 1.0, 0);
+  m.box(0, 1.0, -1.0, 3.36, 0.12, 0.16, "#2a140a");                          // back rail
   // Wheel
+  m.box(ROU_CX, 0.97, ROU_CZ, 2.05, 0.04, 2.05, COL.GOLD, { emissive: COL.GOLD_DARK });   // gold rim
   m.box(ROU_CX, 0.99, ROU_CZ, 1.95, 0.08, 1.95, COL.WOOD_DARK);
   m.box(ROU_CX, 1.02, ROU_CZ, 1.6, 0.04, 1.6, "#2a1608");
   m.box(ROU_CX, 1.12, ROU_CZ, 0.32, 0.2, 0.32, COL.GOLD, { emissive: COL.GOLD_DARK });
@@ -1492,6 +1521,8 @@ function buildBlackjack(m) {
   m.box(1.35, 1.1, -0.2, 0.3, 0.26, 0.42, "#1c1c1c");                // shoe
   m.box(1.35, 1.25, -0.08, 0.22, 0.04, 0.12, COL.CARD_BACK);
   m.box(0, 0.965, 0.22, 2.9, 0.01, 0.02, COL.GOLD);                   // player line
+  tableRail(m, 3.0, 1.7, 1.0, 0.05);
+  drawGlyphs(m, "21", 0, 1.25, -0.43, 1.3, COL.GOLD);                  // "21" on the dealer riser
 
   var y = 1.0, z = 0.72;
   m.button(-1.0, y, z, 0.32, 0.08, 0.24, COL.BTN_BLUE, "DEAL", function (pid) { bjDeal(m, pid); });
@@ -1709,6 +1740,8 @@ function buildHighLow(m) {
   m.box(0, 0.93, 0.05, 2.8, 0.06, 1.4, COL.FELT);
   m.box(0, 1.5, -0.6, 2.6, 1.1, 0.1, COL.WOOD_DARK);                  // backboard
   m.box(0, 2.08, -0.6, 2.6, 0.06, 0.14, COL.GOLD);
+  tableRail(m, 2.8, 1.4, 1.0, 0.05);
+  drawGlyphs(m, "HLo", 0, 1.45, -0.54, 1.1, COL.GOLD);   // "HLo" (Hi-Lo)
   m.box(0, 0.98, HL_Z - 0.1, 1.4, 0.04, 0.24, COL.WOOD_DARK);           // card rail
   // streak lamps (dim bases)
   m.lamps = [];
@@ -1878,6 +1911,10 @@ function buildPoker(m) {
   m.box(0, 1.75, -0.6, 2.8, 1.0, 0.08, "#101a3a");                     // pay board
   m.box(0, 2.27, -0.6, 2.8, 0.05, 0.12, COL.GOLD);
   m.box(0, 1.23, -0.6, 2.8, 0.05, 0.12, COL.GOLD);
+  tableRail(m, 2.8, 1.3, 1.0, 0.05);
+  // pay-board bars (longer bar = bigger hand), lit like a video poker screen
+  var bars = [["#ffd040", 2.2], ["#ff6060", 1.8], ["#60c0ff", 1.4], ["#60ff80", 1.0], ["#ffffff", 0.6]];
+  for (var bi = 0; bi < bars.length; bi++) m.box(0, 2.12 - bi * 0.17, -0.55, bars[bi][1], 0.08, 0.02, bars[bi][0], { emissive: bars[bi][0] });
   m.box(0, 0.98, PK_Z - 0.1, 2.8, 0.04, 0.24, COL.WOOD_DARK);           // card rail
 
   var y = 1.0, z = 0.6;
@@ -2019,15 +2056,15 @@ var ACTIVE_MACHINES = {};      // id -> Machine
 var MACHINE_COUNTERS = {};     // type -> last number used
 
 // est = reserved mesh budget per machine (static meshes + worst-case cards)
-// Static mesh counts: slot 57, roulette 58, bj 16, highlow 24, poker 13, cashier 13.
+// Static mesh counts: slot 69, roulette 63, bj 26, highlow 39, poker 21, cashier 19.
 // Card tables reserve room for typical card counts (about 9 meshes per card).
 var MACHINE_TYPES = {
-  slot:     { build: buildSlot,      est: 57, name: "Slot Machine" },
-  roulette: { build: buildRoulette,  est: 63, name: "Roulette" },          // + 5 chip markers
-  bj:       { build: buildBlackjack, est: 16 + 7 * CARD_MESH_EST, name: "Blackjack" },
-  highlow:  { build: buildHighLow,   est: 24 + 2 * CARD_MESH_EST + 10, name: "High & Low" },
-  poker:    { build: buildPoker,     est: 13 + 5 * CARD_MESH_EST + 5, name: "Video Poker" },
-  cashier:  { build: buildCashier,   est: 15, name: "Cashier" }
+  slot:     { build: buildSlot,      est: 69, name: "Slot Machine" },
+  roulette: { build: buildRoulette,  est: 68, name: "Roulette" },          // + 5 chip markers
+  bj:       { build: buildBlackjack, est: 26 + 7 * CARD_MESH_EST, name: "Blackjack" },
+  highlow:  { build: buildHighLow,   est: 39 + 2 * CARD_MESH_EST + 10, name: "High & Low" },
+  poker:    { build: buildPoker,     est: 21 + 5 * CARD_MESH_EST + 5, name: "Video Poker" },
+  cashier:  { build: buildCashier,   est: 19, name: "Cashier" }
 };
 var TYPE_ALIAS = {
   slot: "slot", slots: "slot", roulette: "roulette", rou: "roulette",

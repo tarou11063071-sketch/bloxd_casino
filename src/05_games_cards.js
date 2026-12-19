@@ -70,6 +70,8 @@ function buildBlackjack(m) {
   m.box(1.35, 1.1, -0.2, 0.3, 0.26, 0.42, "#1c1c1c");                // shoe
   m.box(1.35, 1.25, -0.08, 0.22, 0.04, 0.12, COL.CARD_BACK);
   m.box(0, 0.965, 0.22, 2.9, 0.01, 0.02, COL.GOLD);                   // player line
+  tableRail(m, 3.0, 1.7, 1.0, 0.05);
+  drawGlyphs(m, "21", 0, 1.25, -0.43, 1.3, COL.GOLD);                  // "21" on the dealer riser
 
   var y = 1.0, z = 0.72;
   m.button(-1.0, y, z, 0.32, 0.08, 0.24, COL.BTN_BLUE, "DEAL", function (pid) { bjDeal(m, pid); });
@@ -287,6 +289,8 @@ function buildHighLow(m) {
   m.box(0, 0.93, 0.05, 2.8, 0.06, 1.4, COL.FELT);
   m.box(0, 1.5, -0.6, 2.6, 1.1, 0.1, COL.WOOD_DARK);                  // backboard
   m.box(0, 2.08, -0.6, 2.6, 0.06, 0.14, COL.GOLD);
+  tableRail(m, 2.8, 1.4, 1.0, 0.05);
+  drawGlyphs(m, "HLo", 0, 1.45, -0.54, 1.1, COL.GOLD);   // "HLo" (Hi-Lo)
   m.box(0, 0.98, HL_Z - 0.1, 1.4, 0.04, 0.24, COL.WOOD_DARK);           // card rail
   // streak lamps (dim bases)
   m.lamps = [];
@@ -456,6 +460,10 @@ function buildPoker(m) {
   m.box(0, 1.75, -0.6, 2.8, 1.0, 0.08, "#101a3a");                     // pay board
   m.box(0, 2.27, -0.6, 2.8, 0.05, 0.12, COL.GOLD);
   m.box(0, 1.23, -0.6, 2.8, 0.05, 0.12, COL.GOLD);
+  tableRail(m, 2.8, 1.3, 1.0, 0.05);
+  // pay-board bars (longer bar = bigger hand), lit like a video poker screen
+  var bars = [["#ffd040", 2.2], ["#ff6060", 1.8], ["#60c0ff", 1.4], ["#60ff80", 1.0], ["#ffffff", 0.6]];
+  for (var bi = 0; bi < bars.length; bi++) m.box(0, 2.12 - bi * 0.17, -0.55, bars[bi][1], 0.08, 0.02, bars[bi][0], { emissive: bars[bi][0] });
   m.box(0, 0.98, PK_Z - 0.1, 2.8, 0.04, 0.24, COL.WOOD_DARK);           // card rail
 
   var y = 1.0, z = 0.6;

@@ -351,7 +351,7 @@ var SEG = {
 };
 var GLYPH = {
   "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd",
-  "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg", "A": "abcefg", "J": "bcde"
+  "6": "afgedc", "7": "abc", "S": "afgcd", "H": "bcefg", "L": "fed", "o": "gcde", "8": "abcdefg", "9": "abcdfg", "A": "abcefg", "J": "bcde"
 };
 function glyphParts(ch) {
   var out = [], k;
@@ -434,6 +434,27 @@ function eraseCards(m, list) {
   if (!list) return;
   for (var i = 0; i < list.length; i++) eraseCard(m, list[i]);
   list.length = 0;
+}
+
+// ---- Decoration helpers ----------------------------------------------------
+// Big 7-segment text on a vertical plane facing the player (front at z).
+function drawGlyphs(m, text, cx, cy, z, scale, color, gap) {
+  var n = text.length, step = (DG_W + (gap || 0.07)) * scale;
+  for (var i = 0; i < n; i++) {
+    var gp = glyphParts(text.charAt(i));
+    var x0 = cx + (i - (n - 1) / 2) * step;
+    for (var k = 0; k < gp.length; k++) {
+      var p = gp[k];
+      m.box(x0 + p[0] * scale, cy + p[1] * scale, z, p[2] * scale, p[3] * scale, 0.03, color, { emissive: color });
+    }
+  }
+}
+// Padded leather rail on the front / left / right edge of a table top
+function tableRail(m, w, d, y, zc) {
+  var c = "#2a140a";
+  m.box(0, y, zc + d / 2, w + 0.16, 0.12, 0.16, c);
+  m.box(-w / 2, y, zc, 0.16, 0.12, d, c);
+  m.box(w / 2, y, zc, 0.16, 0.12, d, c);
 }
 
 // Estimated meshes of one face-up card (used for budget checks)

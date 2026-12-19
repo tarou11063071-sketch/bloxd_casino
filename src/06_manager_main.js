@@ -7,15 +7,15 @@ var ACTIVE_MACHINES = {};      // id -> Machine
 var MACHINE_COUNTERS = {};     // type -> last number used
 
 // est = reserved mesh budget per machine (static meshes + worst-case cards)
-// Static mesh counts: slot 57, roulette 58, bj 16, highlow 24, poker 13, cashier 13.
+// Static mesh counts: slot 69, roulette 63, bj 26, highlow 39, poker 21, cashier 19.
 // Card tables reserve room for typical card counts (about 9 meshes per card).
 var MACHINE_TYPES = {
-  slot:     { build: buildSlot,      est: 57, name: "Slot Machine" },
-  roulette: { build: buildRoulette,  est: 63, name: "Roulette" },          // + 5 chip markers
-  bj:       { build: buildBlackjack, est: 16 + 7 * CARD_MESH_EST, name: "Blackjack" },
-  highlow:  { build: buildHighLow,   est: 24 + 2 * CARD_MESH_EST + 10, name: "High & Low" },
-  poker:    { build: buildPoker,     est: 13 + 5 * CARD_MESH_EST + 5, name: "Video Poker" },
-  cashier:  { build: buildCashier,   est: 15, name: "Cashier" }
+  slot:     { build: buildSlot,      est: 69, name: "Slot Machine" },
+  roulette: { build: buildRoulette,  est: 68, name: "Roulette" },          // + 5 chip markers
+  bj:       { build: buildBlackjack, est: 26 + 7 * CARD_MESH_EST, name: "Blackjack" },
+  highlow:  { build: buildHighLow,   est: 39 + 2 * CARD_MESH_EST + 10, name: "High & Low" },
+  poker:    { build: buildPoker,     est: 21 + 5 * CARD_MESH_EST + 5, name: "Video Poker" },
+  cashier:  { build: buildCashier,   est: 19, name: "Cashier" }
 };
 var TYPE_ALIAS = {
   slot: "slot", slots: "slot", roulette: "roulette", rou: "roulette",
