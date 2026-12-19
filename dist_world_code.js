@@ -657,6 +657,7 @@ var PRESET_MACHINES = [
     machines: [
       { type: "cashier",  right: 0,   forward: 3,  turn: 0 },
       { type: "slot",     right: -5,  forward: 3,  turn: 0 },
+      { type: "bslot",    right: -9,  forward: 3,  turn: 0 },
       { type: "roulette", right: 5,   forward: 4,  turn: 0 },
       { type: "bj",       right: -5,  forward: 9,  turn: 0 },
       { type: "highlow",  right: 0,   forward: 9,  turn: 0 },
@@ -670,6 +671,15 @@ var PRESET_MACHINES = [
       { type: "slot", right: -1, forward: 3, turn: 0 },
       { type: "slot", right: 1,  forward: 3, turn: 0 },
       { type: "slot", right: 3,  forward: 3, turn: 0 }
+    ]
+  },
+  {
+    command: "slot_mix",            // mesh slots and block slots side by side
+    machines: [
+      { type: "bslot", right: -6, forward: 3, turn: 0 },
+      { type: "slot",  right: -2, forward: 3, turn: 0 },
+      { type: "slot",  right: 2,  forward: 3, turn: 0 },
+      { type: "bslot", right: 6,  forward: 3, turn: 0 }
     ]
   }
 ];
@@ -725,14 +735,14 @@ var STR = {
     noPerm: "You do not have permission for this command.",
     placed: "Placed {0}  (ID: {1})",
     placeFail: "Cannot place: mesh limit reached ({0}/{1}). Remove a machine first.",
-    unknownType: "Unknown type. Use: slot, roulette, bj, highlow, poker, cashier",
+    unknownType: "Unknown type. Use: slot, bslot, roulette, bj, highlow, poker, cashier",
     removed: "Removed {0}",
     removedAll: "Removed all machines ({0}).",
     notFound: "Machine not found: {0}",
     noneNear: "No machine nearby.",
     list: "Machines ({0}) meshes {1}/{2}: {3}",
     presetDone: "Preset '{0}' placed {1} machine(s).",
-    help1: "[ CASINO ] /place <slot|roulette|bj|highlow|poker|cashier>",
+    help1: "[ CASINO ] /place <slot|bslot|roulette|bj|highlow|poker|cashier>",
     help2: "/remove <ID>  /remove_near  /remove_all  /casino_list  /lang  /balance",
     help4: "/place_dealer  /remove_dealer  /dealer_all  /dealer_mode mesh|mob <type>",
     balance: "Coins: {0}  Chips: {1}",
@@ -806,14 +816,14 @@ var STR = {
     noPerm: "このコマンドの権限がありません。",
     placed: "{0} を設置しました (ID: {1})",
     placeFail: "設置できません: メッシュ上限 ({0}/{1})。先に台を撤去してください。",
-    unknownType: "種類が不明です: slot, roulette, bj, highlow, poker, cashier",
+    unknownType: "種類が不明です: slot, bslot, roulette, bj, highlow, poker, cashier",
     removed: "{0} を撤去しました",
     removedAll: "全ての台を撤去しました ({0})",
     notFound: "台が見つかりません: {0}",
     noneNear: "近くに台がありません。",
     list: "台 ({0}) メッシュ {1}/{2}: {3}",
     presetDone: "プリセット '{0}' で {1} 台を設置しました。",
-    help1: "[ カジノ ] /place <slot|roulette|bj|highlow|poker|cashier>",
+    help1: "[ カジノ ] /place <slot|bslot|roulette|bj|highlow|poker|cashier>",
     help2: "/remove <ID>  /remove_near  /remove_all  /casino_list  /lang  /balance",
     help4: "/place_dealer  /remove_dealer  /dealer_all  /dealer_mode mesh|mob <type>",
     balance: "コイン: {0}  チップ: {1}",
@@ -2141,6 +2151,162 @@ function rouRefundAll(m) {
   m.bets = {};
 }
 
+// ---------------------------------------------------------------- 04_games_zblock_slot.js
+// ============================================================================
+// 04_games_zblock_slot.js -  Block Slot: a slot machine made of real blocks
+// ----------------------------------------------------------------------------
+// Reels are 3x3 real blocks (middle row = payline) that change while spinning.
+// Same symbols, weights and pays as the mesh slot (RTP 96.4%).
+// Only the bet / SPIN buttons are meshes (6 meshes).
+//   Local layout (dz = 0 is the machine block row, front = +dz):
+//     y5      lamp . lamp           (lamps at x -1 / 1)
+//     y4  G  G  G  G  G             G = gold frame
+//     y3  G  r  r  r  G             r = reel blocks (top row)
+//     y2  R  r  r  r  R             R = payline marks (red) / middle row
+//     y1  G  r  r  r  G             bottom row
+//     y0  B  B  B  B  B             B = base   (+ shelf at dz = 1 with buttons)
+// ============================================================================
+var BLOCK_SLOT_CONFIG = {
+  SYMBOL_BLOCKS: ["Red Wool", "Yellow Wool", "Orange Wool", "Black Wool", "Pink Wool", "Cyan Wool"],  // CHERRY LEMON BELL BAR SEVEN DIAMOND
+  FRAME: "Block of Gold", PAYLINE: "Red Concrete", BASE: "Black Concrete", LAMP: "Dim Lamp On",
+  STEP_MS: 100,                   // one reel step while spinning
+  SLOW_ADD_MS: 45,                // each step after the stop time is this much slower
+  STOP_MS: [1200, 1800, 2400]     // reels stop left -> middle -> right
+};
+STR.en.bslotName = "Block Slot";
+STR.jp.bslotName = "ブロックスロット";
+
+// Place a block that belongs to the machine. force = may overwrite (own reel cells).
+function bslotSet(m, dx, dy, dz, name, force) {
+  var p = frameToWorld(m.frame, dx, dy, dz);
+  var c = [Math.floor(p[0]), Math.floor(p[1] + 0.01), Math.floor(p[2])];
+  if (!force) {
+    var cur = safeCall(function () { return api.getBlock(c[0], c[1], c[2]); }, "Air");
+    if (cur && cur !== "Air" && cur !== 0) return null;          // never replace the world
+    (m.blocks || (m.blocks = [])).push(c);
+  }
+  safeCall(function () { api.setBlock(c[0], c[1], c[2], name); }, null);
+  return c;
+}
+
+function bslotShow(m, r) {
+  var reel = m.reels[r], S = BLOCK_SLOT_CONFIG.SYMBOL_BLOCKS;
+  for (var row = 0; row < 3; row++) {          // row 0 = bottom, 1 = payline, 2 = top
+    var cell = reel.cells[row];
+    if (!cell) continue;
+    var sym = ((reel.pos + 1 - row) % 6 + 6) % 6;
+    if (reel.shown[row] === sym) continue;
+    reel.shown[row] = sym;
+    safeCall(function () { api.setBlock(cell[0], cell[1], cell[2], S[sym]); }, null);
+  }
+}
+
+function buildBlockSlot(m) {
+  var C = BLOCK_SLOT_CONFIG, x, y;
+  m.noCollision = true;                          // real blocks already
+  for (x = -2; x <= 2; x++) { bslotSet(m, x, 0, 0, C.BASE); bslotSet(m, x, 4, 0, C.FRAME); bslotSet(m, x, 0, 1, C.BASE); }
+  for (y = 1; y <= 3; y++) { var side = (y === 2) ? C.PAYLINE : C.FRAME; bslotSet(m, -2, y, 0, side); bslotSet(m, 2, y, 0, side); }
+  bslotSet(m, -1, 5, 0, C.LAMP); bslotSet(m, 1, 5, 0, C.LAMP);
+  m.reels = [];
+  for (var r = 0; r < 3; r++) {
+    var reel = { pos: Math.floor(Math.random() * 6), state: "idle", result: 0, cells: [], shown: [-1, -1, -1], next: 0, stepMs: C.STEP_MS };
+    for (var row = 0; row < 3; row++) reel.cells.push(bslotSet(m, r - 1, row + 1, 0, C.SYMBOL_BLOCKS[0]));
+    m.reels.push(reel);
+    bslotShow(m, r);
+  }
+  // buttons on the shelf (top of the dz = 1 base row is local y = 1)
+  addBetButtons(m, -1.7, 1.04, 1.0, 0.32, simpleBetSelect(m));
+  m.button(1.1, 1.05, 1.0, 0.6, 0.1, 0.4, COL.BTN_RED, "SPIN", function (pid) { bslotSpin(m, pid); });
+  m.furn(0, 0, 2, CONFIG.FURN.CARPET);
+
+  m.lastResult = null;
+  m.lastWin = 0;
+  m.tick = function (now) { bslotTick(m, now); };
+  m.hudLines = function (pid) {
+    var L = [T(pid, "game") + ": " + T(pid, "bslotName") + " (" + m.id + ")", T(pid, "bet") + ": " + m.bet()];
+    if (m.roundActive) L.push(T(pid, "slotSpin"));
+    else if (m.lastResult) {
+      L.push("> " + SLOT_SYMS[m.lastResult[0]].name + " | " + SLOT_SYMS[m.lastResult[1]].name + " | " + SLOT_SYMS[m.lastResult[2]].name);
+      if (m.lastWin > 0) L.push("WIN " + fmtNum(m.lastWin));
+    }
+    L.push("CYAN=DIAMOND x200 / PINK=7 x100");
+    L.push("BLACK=BAR x40 / ORANGE=BELL x20");
+    L.push("YELLOW=LEMON x10 / RED=CHERRY x4, 2x x2");
+    return L;
+  };
+}
+
+function bslotSpin(m, pid) {
+  if (m.roundActive) {
+    if (m.owner !== pid) msgT(pid, C_LOSE, "busy", playerName(m.owner));
+    return;
+  }
+  var bet = m.bet();
+  if (!takeChips(pid, bet)) { msgT(pid, C_LOSE, "noChips"); return; }
+  m.owner = pid;
+  m.roundActive = true;
+  m.spinBet = bet;
+  var now = Date.now();
+  for (var r = 0; r < 3; r++) {
+    var reel = m.reels[r];
+    reel.result = weightedPick(SLOT_WEIGHTS);
+    reel.state = "spin";
+    reel.stepMs = BLOCK_SLOT_CONFIG.STEP_MS;
+    reel.next = now;
+    reel.stopAt = now + BLOCK_SLOT_CONFIG.STOP_MS[r];
+  }
+  playSfx(pid, "spin");
+  touchMachineHud(m);
+}
+
+function bslotTick(m, now) {
+  if (!m.roundActive) return;
+  var allDone = true;
+  for (var r = 0; r < 3; r++) {
+    var reel = m.reels[r];
+    if (reel.state === "idle") continue;
+    allDone = false;
+    if (now < reel.next) continue;
+    if (now >= reel.stopAt) {
+      if (reel.pos === reel.result && reel.stepMs > BLOCK_SLOT_CONFIG.STEP_MS) {   // slowed down and on target
+        reel.state = "idle";
+        playSfx(m.owner, "click");
+        continue;
+      }
+      reel.stepMs += BLOCK_SLOT_CONFIG.SLOW_ADD_MS;
+    }
+    reel.pos = (reel.pos + 1) % 6;
+    reel.next = now + reel.stepMs;
+    bslotShow(m, r);
+  }
+  if (allDone) bslotFinish(m);
+}
+
+function bslotFinish(m) {
+  var pid = m.owner;
+  var res = [m.reels[0].result, m.reels[1].result, m.reels[2].result];
+  var mult = slotPayMult(res);
+  var pay = m.spinBet * mult;
+  m.lastResult = res;
+  m.lastWin = pay;
+  m.roundActive = false;
+  m.release();
+  if (pay > 0) giveChips(pid, pay);
+  if (PDATA[pid]) {
+    msg(pid, "[ " + SLOT_SYMS[res[0]].name + " | " + SLOT_SYMS[res[1]].name + " | " + SLOT_SYMS[res[2]].name + " ]", C_INFO);
+    reportResult(pid, m.spinBet, pay, "Block Slot " + m.id);
+  }
+  if (mult >= 100) {
+    fxBurst(m, 0, 4.5, 0.6, "#ffd040", 120);
+    broadcast("[ JACKPOT ] " + playerName(pid) + " hit 3x " + SLOT_SYMS[res[0]].name + " (x" + mult + ") = " + fmtNum(pay) + " Chips at " + m.id + "!", "#ffd040");
+    playSfx(pid, "win");
+  } else if (mult > 0) {
+    fxBurst(m, 0, 3.0, 0.6, "#ffe060", 25);
+    playSfx(pid, "win");
+  }
+  touchMachineHud(m);
+}
+
 // ---------------------------------------------------------------- 05_games_cards.js
 // ============================================================================
 // 05_games_cards.js  -  Blackjack / High & Low / Video Poker
@@ -2762,8 +2928,11 @@ function pkFinish(m) {
 var DEALER_CONFIG = {
   // "mesh": a person made of 9 meshes (always works, uses the shared mesh room)
   // "mob" : a game mob (no meshes). Uses MOB_TYPE; falls back to "mesh" if it fails.
-  MODE: "mesh",
-  MOB_TYPE: "",                   // e.g. a humanoid mob name of your Bloxd version (/dealer_test to try)
+  MODE: "mob",
+  MOB_TYPE: "NPC",                // Bloxd NPC mob (/dealer_test <type> to try others)
+  MOB_VARIATIONS: ["leo", "emma", "sanjay", "isabel", "enoch", "carmen"],  // NPC looks, chosen in turn
+  MOB_NAME: "Dealer",             // name tag (ignored if the game does not support it)
+  MESH_FALLBACK: false,           // true = use the 9-mesh person when the mob cannot spawn
   MOB_HOLD_MS: 1500,              // a mob is put back on its spot this often (it should not walk away)
   AUTO: false,                    // true = every new table gets a dealer automatically
   MESHES: 9,                      // meshes of one mesh dealer (budget check)
@@ -2777,24 +2946,27 @@ var DEALER_SPOTS = {
   bj:       [1.9, -0.55],         // right end, next to the card shoe
   highlow:  [-1.75, -0.35],       // left end of the table
   poker:    [-1.85, -0.35],
-  cashier:  [0, -0.25]            // clerk behind the counter
+  cashier:  [0, -0.25],           // clerk behind the counter
+  bslot:    [0, -1.5]             // attendant behind the block slot
 };
 
 STR.en.dlPlaced = "Dealer placed at {0}.";
 STR.en.dlRemoved = "Dealer removed from {0}.";
-STR.en.dlNone = "No table with a dealer spot nearby (slots have no dealer).";
+STR.en.dlNone = "No table with a dealer spot nearby (mesh slots have no dealer).";
 STR.en.dlHas = "{0} already has a dealer.";
 STR.en.dlNoDealer = "{0} has no dealer.";
 STR.en.dlLimit = "Cannot place a dealer: mesh limit ({0}/{1}). Try /dealer_mode mob.";
 STR.en.dlAll = "Dealers placed: {0}";
+STR.en.dlMob = "Could not spawn the dealer mob \"{0}\" ({1}). Try /dealer_test <type> or /dealer_mode mesh.";
 STR.en.dlMode = "Dealer mode: {0}  mob type: {1}";
 STR.jp.dlPlaced = "{0} にディーラーを置きました。";
 STR.jp.dlRemoved = "{0} のディーラーを外しました。";
-STR.jp.dlNone = "近くにディーラーを置ける台がありません (スロットには置けません)。";
+STR.jp.dlNone = "近くにディーラーを置ける台がありません (メッシュのスロットには置けません)。";
 STR.jp.dlHas = "{0} にはもうディーラーがいます。";
 STR.jp.dlNoDealer = "{0} にはディーラーがいません。";
 STR.jp.dlLimit = "ディーラーを置けません: メッシュ上限 ({0}/{1})。/dealer_mode mob を試してください。";
 STR.jp.dlAll = "ディーラーを置いた台: {0}";
+STR.jp.dlMob = "ディーラーのモブ \"{0}\" を出せませんでした ({1})。/dealer_test <種類> か /dealer_mode mesh を試してください。";
 STR.jp.dlMode = "ディーラーの作り方: {0}  モブ: {1}";
 
 // ---- Mesh dealer: legs, suit, shirt, bow tie, arms, head, hair (faces the table front)
@@ -2814,15 +2986,20 @@ function buildMeshDealer(m, x, z) {
 }
 
 // ---- Mob dealer (optional). Returns the mob id or null.
-function spawnMobDealer(type, p) {
+var DEALER_VAR_I = 0;
+function spawnMobDealer(type, p, name) {
   if (!type || typeof api.attemptSpawnMob !== "function") return null;
-  var id = safeCall(function () { return api.attemptSpawnMob(type, p[0], p[1], p[2]); }, null);
+  var vs = DEALER_CONFIG.MOB_VARIATIONS || [], v = vs.length ? vs[DEALER_VAR_I++ % vs.length] : null;
+  var id = null;
+  if (v) id = safeCall(function () { return api.attemptSpawnMob(type, p[0], p[1], p[2], { mobVariation: v }); }, null);
+  if (id === null || id === undefined) id = safeCall(function () { return api.attemptSpawnMob(type, p[0], p[1], p[2]); }, null);
   if (id === null || id === undefined) return null;
-  // try to make it calm and harmless (names differ between versions: errors are ignored)
+  // calm, harmless, standing still (names differ between versions: errors are ignored)
   var calm = [["attackDamage", 0], ["walkingSpeed", 0], ["runningSpeed", 0], ["baseWalkingSpeed", 0], ["baseRunningSpeed", 0]];
   for (var i = 0; i < calm.length; i++) {
-    (function (k, v) { safeCall(function () { api.setMobSetting(id, k, v); }, null); })(calm[i][0], calm[i][1]);
+    (function (k, val) { safeCall(function () { api.setMobSetting(id, k, val); }, null); })(calm[i][0], calm[i][1]);
   }
+  if (name) safeCall(function () { api.setMobSetting(id, "name", name); }, null);
   return id;
 }
 function despawnMob(id) {
@@ -2836,8 +3013,9 @@ function addDealer(m) {
   if (!spot || m.dealer) return { error: spot ? "has" : "spot" };
   if (DEALER_CONFIG.MODE === "mob" && DEALER_CONFIG.MOB_TYPE) {
     var p = frameToWorld(m.frame, spot[0], 0, spot[1]);
-    var mid = spawnMobDealer(DEALER_CONFIG.MOB_TYPE, p);
+    var mid = spawnMobDealer(DEALER_CONFIG.MOB_TYPE, p, DEALER_CONFIG.MOB_NAME);
     if (mid !== null) { m.dealer = { mob: mid, pos: p, at: 0 }; return { ok: true }; }
+    if (!DEALER_CONFIG.MESH_FALLBACK) return { error: "mob" };
   }
   if (reservedMeshes() + DEALER_CONFIG.MESHES > CONFIG.MESH_HARD_LIMIT) return { error: "limit" };
   var ids = buildMeshDealer(m, spot[0], spot[1]);
@@ -2861,6 +3039,13 @@ function dealerTick(m, now) {
   var d = m.dealer;
   if (!d || d.mob === undefined || now - d.at < DEALER_CONFIG.MOB_HOLD_MS) return;
   d.at = now;
+  // gone (killed / despawned)? spawn a new one on the same spot
+  var alive = safeCall(function () { return api.getPosition(d.mob); }, null);
+  if (!alive) {
+    var mid = spawnMobDealer(DEALER_CONFIG.MOB_TYPE, d.pos, DEALER_CONFIG.MOB_NAME);
+    if (mid !== null) d.mob = mid;
+    return;
+  }
   safeCall(function () { api.setPosition(d.mob, d.pos[0], d.pos[1], d.pos[2]); }, null);
 }
 
@@ -2882,6 +3067,7 @@ function reportDealer(pid, m, r) {
   if (r.ok) msgT(pid, C_WIN, "dlPlaced", m.id);
   else if (r.error === "has") msgT(pid, C_LOSE, "dlHas", m.id);
   else if (r.error === "limit") msgT(pid, C_LOSE, "dlLimit", reservedMeshes(), CONFIG.MESH_HARD_LIMIT);
+  else if (r.error === "mob") msgT(pid, C_LOSE, "dlMob", DEALER_CONFIG.MOB_TYPE, CASINO_ERRORS[CASINO_ERRORS.length - 1] || "-");
   else msgT(pid, C_LOSE, "dlNone");
 }
 
@@ -2921,7 +3107,7 @@ function dealerCommand(pid, cmd, arg, rawArg) {
       var pos = safeCall(function () { return api.getPosition(pid); }, null);
       if (!type || !pos) { msg(pid, "[DEBUG] /dealer_test <MobType>", C_SYS); return true; }
       var f = playerFacing(pid);
-      var mid = spawnMobDealer(type, [pos[0] + f[0] * 2, pos[1], pos[2] + f[1] * 2]);
+      var mid = spawnMobDealer(type, [pos[0] + f[0] * 2, pos[1], pos[2] + f[1] * 2], DEALER_CONFIG.MOB_NAME);
       msg(pid, "[DEBUG] attemptSpawnMob(\"" + type + "\") -> " + (mid === null ? "FAILED " + (CASINO_ERRORS[CASINO_ERRORS.length - 1] || "") : mid) +
         (mid !== null ? "   use: /dealer_mode mob " + type : ""), mid === null ? C_LOSE : C_WIN);
       return true;
@@ -2944,6 +3130,7 @@ var MACHINE_COUNTERS = {};     // type -> last number used
 // Card tables reserve room for typical card counts (about 9 meshes per card).
 var MACHINE_TYPES = {
   slot:     { build: buildSlot,      est: 71, name: "Slot Machine" },
+  bslot:    { build: buildBlockSlot, est: 8,  name: "Block Slot" },          // real-block reels, 6 meshes
   roulette: { build: buildRoulette,  est: 69, name: "Roulette" },          // + 5 chip markers
   bj:       { build: buildBlackjack, est: 32 + 5 * CARD_MESH_EST, name: "Blackjack" },
   highlow:  { build: buildHighLow,   est: 39 + 2 * CARD_MESH_EST, name: "High & Low" },
@@ -2951,7 +3138,7 @@ var MACHINE_TYPES = {
   cashier:  { build: buildCashier,   est: 19, name: "Cashier" }
 };
 var TYPE_ALIAS = {
-  slot: "slot", slots: "slot", roulette: "roulette", rou: "roulette",
+  slot: "slot", slots: "slot", bslot: "bslot", blockslot: "bslot", block_slot: "bslot", roulette: "roulette", rou: "roulette",
   bj: "bj", blackjack: "bj", highlow: "highlow", hl: "highlow", high_low: "highlow",
   poker: "poker", videopoker: "poker", vp: "poker", cashier: "cashier", exchange: "cashier"
 };
@@ -2982,7 +3169,7 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
     removeMachine(id);
     return { error: ok ? "create" : "build" };
   }
-  if (CONFIG.COLLISION) addCollision(m);
+  if (CONFIG.COLLISION && !m.noCollision) addCollision(m);
   if (DEALER_CONFIG.AUTO && DEALER_SPOTS[type]) addDealer(m);
   return { machine: m };
 }
@@ -3042,7 +3229,7 @@ function removeMachine(id) {
   if (!m) return false;
   // refund the running single-player bet (roulette refunds in its onDestroy)
   if (m.roundActive && m.owner !== null) {
-    var refund = (m.type === "slot") ? m.spinBet : m.curBet;
+    var refund = (m.type === "slot" || m.type === "bslot") ? m.spinBet : m.curBet;
     if (refund) giveChips(m.owner, refund);
   }
   clearCollision(m);

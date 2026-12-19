@@ -11,6 +11,7 @@ var MACHINE_COUNTERS = {};     // type -> last number used
 // Card tables reserve room for typical card counts (about 9 meshes per card).
 var MACHINE_TYPES = {
   slot:     { build: buildSlot,      est: 71, name: "Slot Machine" },
+  bslot:    { build: buildBlockSlot, est: 8,  name: "Block Slot" },          // real-block reels, 6 meshes
   roulette: { build: buildRoulette,  est: 69, name: "Roulette" },          // + 5 chip markers
   bj:       { build: buildBlackjack, est: 32 + 5 * CARD_MESH_EST, name: "Blackjack" },
   highlow:  { build: buildHighLow,   est: 39 + 2 * CARD_MESH_EST, name: "High & Low" },
@@ -18,7 +19,7 @@ var MACHINE_TYPES = {
   cashier:  { build: buildCashier,   est: 19, name: "Cashier" }
 };
 var TYPE_ALIAS = {
-  slot: "slot", slots: "slot", roulette: "roulette", rou: "roulette",
+  slot: "slot", slots: "slot", bslot: "bslot", blockslot: "bslot", block_slot: "bslot", roulette: "roulette", rou: "roulette",
   bj: "bj", blackjack: "bj", highlow: "highlow", hl: "highlow", high_low: "highlow",
   poker: "poker", videopoker: "poker", vp: "poker", cashier: "cashier", exchange: "cashier"
 };
@@ -49,7 +50,7 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
     removeMachine(id);
     return { error: ok ? "create" : "build" };
   }
-  if (CONFIG.COLLISION) addCollision(m);
+  if (CONFIG.COLLISION && !m.noCollision) addCollision(m);
   if (DEALER_CONFIG.AUTO && DEALER_SPOTS[type]) addDealer(m);
   return { machine: m };
 }
@@ -109,7 +110,7 @@ function removeMachine(id) {
   if (!m) return false;
   // refund the running single-player bet (roulette refunds in its onDestroy)
   if (m.roundActive && m.owner !== null) {
-    var refund = (m.type === "slot") ? m.spinBet : m.curBet;
+    var refund = (m.type === "slot" || m.type === "bslot") ? m.spinBet : m.curBet;
     if (refund) giveChips(m.owner, refund);
   }
   clearCollision(m);

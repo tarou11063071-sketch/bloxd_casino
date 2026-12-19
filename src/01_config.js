@@ -82,6 +82,7 @@ var PRESET_MACHINES = [
     machines: [
       { type: "cashier",  right: 0,   forward: 3,  turn: 0 },
       { type: "slot",     right: -5,  forward: 3,  turn: 0 },
+      { type: "bslot",    right: -9,  forward: 3,  turn: 0 },
       { type: "roulette", right: 5,   forward: 4,  turn: 0 },
       { type: "bj",       right: -5,  forward: 9,  turn: 0 },
       { type: "highlow",  right: 0,   forward: 9,  turn: 0 },
@@ -95,6 +96,15 @@ var PRESET_MACHINES = [
       { type: "slot", right: -1, forward: 3, turn: 0 },
       { type: "slot", right: 1,  forward: 3, turn: 0 },
       { type: "slot", right: 3,  forward: 3, turn: 0 }
+    ]
+  },
+  {
+    command: "slot_mix",            // mesh slots and block slots side by side
+    machines: [
+      { type: "bslot", right: -6, forward: 3, turn: 0 },
+      { type: "slot",  right: -2, forward: 3, turn: 0 },
+      { type: "slot",  right: 2,  forward: 3, turn: 0 },
+      { type: "bslot", right: 6,  forward: 3, turn: 0 }
     ]
   }
 ];
@@ -150,14 +160,14 @@ var STR = {
     noPerm: "You do not have permission for this command.",
     placed: "Placed {0}  (ID: {1})",
     placeFail: "Cannot place: mesh limit reached ({0}/{1}). Remove a machine first.",
-    unknownType: "Unknown type. Use: slot, roulette, bj, highlow, poker, cashier",
+    unknownType: "Unknown type. Use: slot, bslot, roulette, bj, highlow, poker, cashier",
     removed: "Removed {0}",
     removedAll: "Removed all machines ({0}).",
     notFound: "Machine not found: {0}",
     noneNear: "No machine nearby.",
     list: "Machines ({0}) meshes {1}/{2}: {3}",
     presetDone: "Preset '{0}' placed {1} machine(s).",
-    help1: "[ CASINO ] /place <slot|roulette|bj|highlow|poker|cashier>",
+    help1: "[ CASINO ] /place <slot|bslot|roulette|bj|highlow|poker|cashier>",
     help2: "/remove <ID>  /remove_near  /remove_all  /casino_list  /lang  /balance",
     help4: "/place_dealer  /remove_dealer  /dealer_all  /dealer_mode mesh|mob <type>",
     balance: "Coins: {0}  Chips: {1}",
@@ -231,14 +241,14 @@ var STR = {
     noPerm: "このコマンドの権限がありません。",
     placed: "{0} を設置しました (ID: {1})",
     placeFail: "設置できません: メッシュ上限 ({0}/{1})。先に台を撤去してください。",
-    unknownType: "種類が不明です: slot, roulette, bj, highlow, poker, cashier",
+    unknownType: "種類が不明です: slot, bslot, roulette, bj, highlow, poker, cashier",
     removed: "{0} を撤去しました",
     removedAll: "全ての台を撤去しました ({0})",
     notFound: "台が見つかりません: {0}",
     noneNear: "近くに台がありません。",
     list: "台 ({0}) メッシュ {1}/{2}: {3}",
     presetDone: "プリセット '{0}' で {1} 台を設置しました。",
-    help1: "[ カジノ ] /place <slot|roulette|bj|highlow|poker|cashier>",
+    help1: "[ カジノ ] /place <slot|bslot|roulette|bj|highlow|poker|cashier>",
     help2: "/remove <ID>  /remove_near  /remove_all  /casino_list  /lang  /balance",
     help4: "/place_dealer  /remove_dealer  /dealer_all  /dealer_mode mesh|mob <type>",
     balance: "コイン: {0}  チップ: {1}",

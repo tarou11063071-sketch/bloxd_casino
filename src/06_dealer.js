@@ -12,8 +12,11 @@
 var DEALER_CONFIG = {
   // "mesh": a person made of 9 meshes (always works, uses the shared mesh room)
   // "mob" : a game mob (no meshes). Uses MOB_TYPE; falls back to "mesh" if it fails.
-  MODE: "mesh",
-  MOB_TYPE: "",                   // e.g. a humanoid mob name of your Bloxd version (/dealer_test to try)
+  MODE: "mob",
+  MOB_TYPE: "NPC",                // Bloxd NPC mob (/dealer_test <type> to try others)
+  MOB_VARIATIONS: ["leo", "emma", "sanjay", "isabel", "enoch", "carmen"],  // NPC looks, chosen in turn
+  MOB_NAME: "Dealer",             // name tag (ignored if the game does not support it)
+  MESH_FALLBACK: false,           // true = use the 9-mesh person when the mob cannot spawn
   MOB_HOLD_MS: 1500,              // a mob is put back on its spot this often (it should not walk away)
   AUTO: false,                    // true = every new table gets a dealer automatically
   MESHES: 9,                      // meshes of one mesh dealer (budget check)
@@ -27,24 +30,27 @@ var DEALER_SPOTS = {
   bj:       [1.9, -0.55],         // right end, next to the card shoe
   highlow:  [-1.75, -0.35],       // left end of the table
   poker:    [-1.85, -0.35],
-  cashier:  [0, -0.25]            // clerk behind the counter
+  cashier:  [0, -0.25],           // clerk behind the counter
+  bslot:    [0, -1.5]             // attendant behind the block slot
 };
 
 STR.en.dlPlaced = "Dealer placed at {0}.";
 STR.en.dlRemoved = "Dealer removed from {0}.";
-STR.en.dlNone = "No table with a dealer spot nearby (slots have no dealer).";
+STR.en.dlNone = "No table with a dealer spot nearby (mesh slots have no dealer).";
 STR.en.dlHas = "{0} already has a dealer.";
 STR.en.dlNoDealer = "{0} has no dealer.";
 STR.en.dlLimit = "Cannot place a dealer: mesh limit ({0}/{1}). Try /dealer_mode mob.";
 STR.en.dlAll = "Dealers placed: {0}";
+STR.en.dlMob = "Could not spawn the dealer mob \"{0}\" ({1}). Try /dealer_test <type> or /dealer_mode mesh.";
 STR.en.dlMode = "Dealer mode: {0}  mob type: {1}";
 STR.jp.dlPlaced = "{0} にディーラーを置きました。";
 STR.jp.dlRemoved = "{0} のディーラーを外しました。";
-STR.jp.dlNone = "近くにディーラーを置ける台がありません (スロットには置けません)。";
+STR.jp.dlNone = "近くにディーラーを置ける台がありません (メッシュのスロットには置けません)。";
 STR.jp.dlHas = "{0} にはもうディーラーがいます。";
 STR.jp.dlNoDealer = "{0} にはディーラーがいません。";
 STR.jp.dlLimit = "ディーラーを置けません: メッシュ上限 ({0}/{1})。/dealer_mode mob を試してください。";
 STR.jp.dlAll = "ディーラーを置いた台: {0}";
+STR.jp.dlMob = "ディーラーのモブ \"{0}\" を出せませんでした ({1})。/dealer_test <種類> か /dealer_mode mesh を試してください。";
 STR.jp.dlMode = "ディーラーの作り方: {0}  モブ: {1}";
 
 // ---- Mesh dealer: legs, suit, shirt, bow tie, arms, head, hair (faces the table front)
@@ -64,15 +70,20 @@ function buildMeshDealer(m, x, z) {
 }
 
 // ---- Mob dealer (optional). Returns the mob id or null.
-function spawnMobDealer(type, p) {
+var DEALER_VAR_I = 0;
+function spawnMobDealer(type, p, name) {
   if (!type || typeof api.attemptSpawnMob !== "function") return null;
-  var id = safeCall(function () { return api.attemptSpawnMob(type, p[0], p[1], p[2]); }, null);
+  var vs = DEALER_CONFIG.MOB_VARIATIONS || [], v = vs.length ? vs[DEALER_VAR_I++ % vs.length] : null;
+  var id = null;
+  if (v) id = safeCall(function () { return api.attemptSpawnMob(type, p[0], p[1], p[2], { mobVariation: v }); }, null);
+  if (id === null || id === undefined) id = safeCall(function () { return api.attemptSpawnMob(type, p[0], p[1], p[2]); }, null);
   if (id === null || id === undefined) return null;
-  // try to make it calm and harmless (names differ between versions: errors are ignored)
+  // calm, harmless, standing still (names differ between versions: errors are ignored)
   var calm = [["attackDamage", 0], ["walkingSpeed", 0], ["runningSpeed", 0], ["baseWalkingSpeed", 0], ["baseRunningSpeed", 0]];
   for (var i = 0; i < calm.length; i++) {
-    (function (k, v) { safeCall(function () { api.setMobSetting(id, k, v); }, null); })(calm[i][0], calm[i][1]);
+    (function (k, val) { safeCall(function () { api.setMobSetting(id, k, val); }, null); })(calm[i][0], calm[i][1]);
   }
+  if (name) safeCall(function () { api.setMobSetting(id, "name", name); }, null);
   return id;
 }
 function despawnMob(id) {
@@ -86,8 +97,9 @@ function addDealer(m) {
   if (!spot || m.dealer) return { error: spot ? "has" : "spot" };
   if (DEALER_CONFIG.MODE === "mob" && DEALER_CONFIG.MOB_TYPE) {
     var p = frameToWorld(m.frame, spot[0], 0, spot[1]);
-    var mid = spawnMobDealer(DEALER_CONFIG.MOB_TYPE, p);
+    var mid = spawnMobDealer(DEALER_CONFIG.MOB_TYPE, p, DEALER_CONFIG.MOB_NAME);
     if (mid !== null) { m.dealer = { mob: mid, pos: p, at: 0 }; return { ok: true }; }
+    if (!DEALER_CONFIG.MESH_FALLBACK) return { error: "mob" };
   }
   if (reservedMeshes() + DEALER_CONFIG.MESHES > CONFIG.MESH_HARD_LIMIT) return { error: "limit" };
   var ids = buildMeshDealer(m, spot[0], spot[1]);
@@ -111,6 +123,13 @@ function dealerTick(m, now) {
   var d = m.dealer;
   if (!d || d.mob === undefined || now - d.at < DEALER_CONFIG.MOB_HOLD_MS) return;
   d.at = now;
+  // gone (killed / despawned)? spawn a new one on the same spot
+  var alive = safeCall(function () { return api.getPosition(d.mob); }, null);
+  if (!alive) {
+    var mid = spawnMobDealer(DEALER_CONFIG.MOB_TYPE, d.pos, DEALER_CONFIG.MOB_NAME);
+    if (mid !== null) d.mob = mid;
+    return;
+  }
   safeCall(function () { api.setPosition(d.mob, d.pos[0], d.pos[1], d.pos[2]); }, null);
 }
 
@@ -132,6 +151,7 @@ function reportDealer(pid, m, r) {
   if (r.ok) msgT(pid, C_WIN, "dlPlaced", m.id);
   else if (r.error === "has") msgT(pid, C_LOSE, "dlHas", m.id);
   else if (r.error === "limit") msgT(pid, C_LOSE, "dlLimit", reservedMeshes(), CONFIG.MESH_HARD_LIMIT);
+  else if (r.error === "mob") msgT(pid, C_LOSE, "dlMob", DEALER_CONFIG.MOB_TYPE, CASINO_ERRORS[CASINO_ERRORS.length - 1] || "-");
   else msgT(pid, C_LOSE, "dlNone");
 }
 
@@ -171,7 +191,7 @@ function dealerCommand(pid, cmd, arg, rawArg) {
       var pos = safeCall(function () { return api.getPosition(pid); }, null);
       if (!type || !pos) { msg(pid, "[DEBUG] /dealer_test <MobType>", C_SYS); return true; }
       var f = playerFacing(pid);
-      var mid = spawnMobDealer(type, [pos[0] + f[0] * 2, pos[1], pos[2] + f[1] * 2]);
+      var mid = spawnMobDealer(type, [pos[0] + f[0] * 2, pos[1], pos[2] + f[1] * 2], DEALER_CONFIG.MOB_NAME);
       msg(pid, "[DEBUG] attemptSpawnMob(\"" + type + "\") -> " + (mid === null ? "FAILED " + (CASINO_ERRORS[CASINO_ERRORS.length - 1] || "") : mid) +
         (mid !== null ? "   use: /dealer_mode mob " + type : ""), mid === null ? C_LOSE : C_WIN);
       return true;

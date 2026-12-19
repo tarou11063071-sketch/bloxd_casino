@@ -15,18 +15,19 @@ Bloxd.io World Code 用「リアル3Dカジノゲーム集（5種＋キャッシ
 
 | コマンド | 内容 |
 | --- | --- |
+| `/place bslot` | ブロック式スロット（リール3x3が本物のブロックで回る。メッシュはボタンの6個だけ。配当はメッシュ版と同じ） |
 | `/place slot` `/place roulette` `/place bj` `/place highlow` `/place poker` `/place cashier` | 目の前に台を1基、プレイヤーの方を向けて設置（IDをチャットに表示） |
 | `/remove <ID>` | 指定IDの台を撤去（例: `/remove slot_1`） |
 | `/remove_near` | 一番近い台を撤去 |
 | `/remove_all` | 全台を撤去 |
 | `/casino_list` | 設置中の台とメッシュ数 |
-| `/casino_floor` `/slot_row` | `PRESET_MACHINES` のレイアウトを、自分の位置・向きを基準に一括設置 |
+| `/casino_floor` `/slot_row` `/slot_mix` | `PRESET_MACHINES` のレイアウトを、自分の位置・向きを基準に一括設置 |
 | `/lang` (`/lang en` / `/lang jp`) | 表示言語の切替 |
 | `/balance` | 所持 Coins / Chips |
-| `/place_dealer` | 一番近いテーブルにディーラー（キャッシャーは店員）を立たせる。スロットには置けない |
+| `/place_dealer` | 一番近いテーブルにディーラー（キャッシャーは店員）を立たせる（標準は NPC モブ）。メッシュのスロットには置けない、ブロックスロットには置ける |
 | `/remove_dealer` | 一番近いテーブルのディーラーを外す（台を撤去すると一緒に消える） |
 | `/dealer_all` | ディーラーのいない全テーブルに置く（メッシュ上限まで） |
-| `/dealer_mode mesh` / `/dealer_mode mob <モブ名>` | ディーラーの作り方。mesh = メッシュ9個の人形（確実）、mob = ゲームのモブ（メッシュ不要、失敗したら mesh） |
+| `/dealer_mode mesh` / `/dealer_mode mob <モブ名>` | ディーラーの作り方。mesh = メッシュ9個の人形（確実）、mob = ゲームのモブ（標準: `NPC`、メッシュ不要。出せないときはエラー表示。`MESH_FALLBACK: true` で mesh に切替） |
 | `/dealer_test <モブ名>` | そのモブが出せるか目の前で試す |
 | `/build_casino` | `CASINO_ORIGIN`（初期値 x0 y20 z0）に2階建て + 地下VIPのカジノ（幅45 x 奥行45 x 高さ16、地下8）を建築。1ティック400ブロックずつ置き、25% / 50% / 75% / 100% をチャットで通知 |
 | `/build_casino here` | 自分の足元を基準に建築（自分が正面広場の中央、入口が目の前） |

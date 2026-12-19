@@ -37,7 +37,7 @@ const api = {
   getEntityName(p) { return "Name_" + p; },
   getPlayerIds() { return players.slice(); },
   setClientOption() {},
-  getPosition(p) { return positions[p].slice(); },
+  getPosition(p) { return positions[p] ? positions[p].slice() : (String(p).startsWith("mob") ? [0, 5, 0] : null); },
   getPlayerFacingInfo() { return { camPos: [0, 6.6, 0], dir: [0, 0, 1] }; },
   playParticleEffect() {}, playSound() {},
   setOtherEntitySetting() {}, getHeldItem() { return null; }, giveItem() {}
@@ -55,6 +55,11 @@ ctx.playerCommand("p1", "/place bj");
 const bj = ctx.ACTIVE_MACHINES.bj_1;
 check(!!bj, "blackjack placed");
 check(blocks().filter((b) => b === "Red Concrete").length === 4 && blocks().includes("Red Carpet"), "4 stools + carpet (real blocks)");
+check(ctx.DEALER_CONFIG.MODE === "mob" && ctx.DEALER_CONFIG.MOB_TYPE === "NPC", "default dealer = NPC mob");
+chat.length = 0;
+ctx.playerCommand("p1", "/place_dealer");
+check(!bj.dealer && chat.some((l) => l.includes("Could not spawn")), "no mob api -> clear error, no mesh fallback");
+ctx.playerCommand("p1", "/dealer_mode mesh");
 const before = apiMeshes.size;
 ctx.playerCommand("p1", "/place_dealer");
 check(apiMeshes.size === before + 9 && bj.dealer && bj.dealer.meshes.length === 9, "mesh dealer = 9 meshes");
@@ -75,6 +80,28 @@ chat.length = 0;
 ctx.playerCommand("p1", "/place_dealer");
 check(chat.some((l) => l.includes("No table with a dealer spot")), "slot has no dealer");
 ctx.playerCommand("p1", "/remove_all");
+
+// block slot: real-block reels, 6 meshes, pays out
+positions.p1 = [40.5, 5, 0.5];
+ctx.playerCommand("p1", "/place bslot");
+const bs = ctx.ACTIVE_MACHINES.bslot_1;
+check(!!bs && bs.meshCount() === 6, "block slot placed with 6 meshes");
+const reelNames = ["Red Wool", "Yellow Wool", "Orange Wool", "Black Wool", "Pink Wool", "Cyan Wool"];
+check(blocks().filter((b) => reelNames.includes(b)).length === 9 && blocks().includes("Block of Gold"), "3x3 reel blocks + gold frame");
+db["p1:casino_chips"] = 1000; ctx.PDATA.p1 && (ctx.PDATA.p1.chips = 1000);
+const chips0 = ctx.getChips ? ctx.getChips("p1") : null;
+ctx.bslotSpin(bs, "p1");
+check(bs.roundActive, "block slot spinning");
+tick(6000);
+check(!bs.roundActive && bs.lastResult && bs.reels.every((r) => r.pos === r.result), "block slot stopped on the result");
+const mid = bs.reels.map((r) => ctx.api.getBlock(r.cells[1][0], r.cells[1][1], r.cells[1][2]));
+check(mid.every((b, i) => b === reelNames[bs.lastResult[i]]), "payline blocks show the result");
+ctx.playerCommand("p1", "/dealer_mode mesh");
+chat.length = 0;
+ctx.playerCommand("p1", "/place_dealer");
+check(!!bs.dealer, "block slot can have an attendant");
+ctx.playerCommand("p1", "/remove_all");
+check(blocks().filter((b) => !/Barrier/.test(b)).length === 0 && apiMeshes.size === 0, "block slot removed cleanly");
 
 // every type + /dealer_all
 ["cashier", "roulette", "bj", "highlow", "poker"].forEach((t, i) => { positions.p1 = [i * 8 + 0.5, 5, 0.5]; ctx.playerCommand("p1", "/place " + t); });
@@ -108,6 +135,13 @@ ctx.playerCommand("p1", "/remove_all");
 check(despawned.length === 1, "mob dealer despawned with the table");
 chat.length = 0;
 ctx.playerCommand("p1", "/dealer_test Villager");
+check(chat.some((l) => l.includes("-> mob")), "dealer_test spawns a test mob");
+// default NPC mob dealer
+ctx.playerCommand("p1", "/dealer_mode mob NPC");
+positions.p1 = [0.5, 5, 0.5];
+ctx.playerCommand("p1", "/place bj");
+ctx.playerCommand("p1", "/place_dealer");
+check(spawned[spawned.length - 1] === "NPC", "NPC dealer spawned");
 check(chat.some((l) => l.includes("-> mob")), "dealer_test spawns a test mob");
 
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
