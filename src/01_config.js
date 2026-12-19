@@ -157,6 +157,7 @@ var STR = {
     presetDone: "Preset '{0}' placed {1} machine(s).",
     help1: "[ CASINO ] /place <slot|roulette|bj|highlow|poker|cashier>",
     help2: "/remove <ID>  /remove_near  /remove_all  /casino_list  /lang  /balance",
+    help3: "/build_casino [here]  /clear_casino  /setup_casino_tables  /build_status",
     balance: "Coins: {0}  Chips: {1}",
     // slot
     slotName: "Slot Machine",
@@ -237,6 +238,7 @@ var STR = {
     presetDone: "プリセット '{0}' で {1} 台を設置しました。",
     help1: "[ カジノ ] /place <slot|roulette|bj|highlow|poker|cashier>",
     help2: "/remove <ID>  /remove_near  /remove_all  /casino_list  /lang  /balance",
+    help3: "/build_casino [here]  /clear_casino  /setup_casino_tables  /build_status",
     balance: "コイン: {0}  チップ: {1}",
     slotName: "スロット",
     slotJackpot: "ジャックポット!",

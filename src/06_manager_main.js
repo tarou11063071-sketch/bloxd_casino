@@ -200,7 +200,8 @@ function handleCommand(pid, command) {
   var parts = raw.split(/\s+/);
   var cmd = (parts[0] || "").toLowerCase();
   var arg = (parts[1] || "").toLowerCase();
-  var adminCmds = { place: 1, remove: 1, remove_near: 1, remove_all: 1 };
+  var adminCmds = { place: 1, remove: 1, remove_near: 1, remove_all: 1,
+                    build_casino: 1, clear_casino: 1, setup_casino_tables: 1 };
   var i;
 
   // preset commands
@@ -221,6 +222,7 @@ function handleCommand(pid, command) {
   }
 
   if (adminCmds[cmd] && !isAdmin(pid)) { msgT(pid, C_LOSE, "noPerm"); return true; }
+  if (buildingCommand(pid, cmd, arg)) return true;       // 07_building.js
 
   switch (cmd) {
     case "place": {
@@ -333,6 +335,7 @@ function handleCommand(pid, command) {
     case "casino_help": {
       msgT(pid, C_SYS, "help1");
       msgT(pid, C_SYS, "help2");
+      msgT(pid, C_SYS, "help3");
       return true;
     }
   }
@@ -394,6 +397,7 @@ CASINO_CB.tick = function (ms) {
       var ids = safeCall(function () { return api.getPlayerIds(); }, []) || [];
       for (var i = 0; i < ids.length; i++) if (!PDATA[ids[i]]) loadPlayer(ids[i]);
     }
+    buildTick();                                         // BUILD_QUEUE: 400 blocks per tick
     for (var id in ACTIVE_MACHINES) {
       var m = ACTIVE_MACHINES[id];
       m.runQueue(now);
