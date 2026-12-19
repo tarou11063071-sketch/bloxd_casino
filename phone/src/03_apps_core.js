@@ -250,6 +250,11 @@ registerApp({
 // registerOnlineGame({ id, name, color, comingSoon, open(pid, ui) })
 var ONLINE_GAMES = [];
 function registerOnlineGame(g) { ONLINE_GAMES.push(g); }
+function casinoGame(st) {
+  if (!st.view || st.view.indexOf("g:") !== 0) return null;
+  for (var i = 0; i < ONLINE_GAMES.length; i++) if ("g:" + ONLINE_GAMES[i].id === st.view) return ONLINE_GAMES[i];
+  return null;
+}
 registerOnlineGame({ id: "slots", name: "Online Slots", color: "#d83050", comingSoon: true });
 registerOnlineGame({ id: "crash", name: "Crash", color: "#e07020", comingSoon: true });
 registerOnlineGame({ id: "hilo", name: "High & Low", color: "#2a8ae0", comingSoon: true });
@@ -259,6 +264,8 @@ registerApp({
   description: "Chips, jackpot, VIP rank and online games.",
   render: function (pid, ui) {
     var st = ui.state;
+    var og = casinoGame(st);
+    if (og) { st.gs = st.gs || {}; og.render(pid, ui, st.gs[og.id] || (st.gs[og.id] = {})); return; }
     if (st.view === "online") {
       ui.block(0, 0.4, 0.54, 0.07, PCOL.GOLD, "ONLINE CASINO", 0.012);
       for (var i = 0; i < ONLINE_GAMES.length && i < 6; i++) {
@@ -281,14 +288,20 @@ registerApp({
         e < 3 ? PCOL.GOLD : PCOL.PURPLE, ex[e][1], ex[e][0]);
     }
     ui.button(0, -0.16, 0.5, 0.08, "#c88a10", "[ CASINO WARP ]", "warp");
-    ui.button(0, -0.29, 0.5, 0.08, "#d83050", "[ ONLINE CASINO (COMING SOON) ]", "online");
+    ui.button(0, -0.29, 0.5, 0.08, "#d83050", "[ ONLINE CASINO ]||ONLINE CASINO", "online");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
-    if (ui.state.view === "online") return;
+    if (ui.state.view === "online" || casinoGame(ui.state)) return;
     ui.hud(["Chips: " + pfmt(PHONE_HOOKS.getChips(pid)), "JACKPOT: " + pfmt(PHONE_HOOKS.getJackpot()), "VIP: " + vipRank(pid)]);
   },
   onClick: function (pid, btn, ui) {
+    var og = casinoGame(ui.state);
+    if (og) {
+      var gs = ui.state.gs[og.id];
+      if (btn === "back") { if (gs.busy) return false; ui.state.view = "online"; return true; }
+      return og.onClick(pid, btn, ui, gs);
+    }
     if (btn.indexOf("c2h:") === 0 || btn.indexOf("h2c:") === 0) {
       var toChips = btn.indexOf("c2h:") === 0, d = PD(pid);
       var have = toChips ? d.coins : PHONE_HOOKS.getChips(pid);
@@ -309,8 +322,9 @@ registerApp({
     if (btn.indexOf("game:") === 0) {
       var g = ONLINE_GAMES[Number(btn.slice(5))];
       if (!g) return false;
-      if (g.comingSoon || !g.open) { ui.toast(g.name + " - COMING SOON", "#ffd060"); return false; }
-      return g.open(pid, ui);
+      if (g.comingSoon || !g.render) { ui.toast(g.name + " - COMING SOON", "#ffd060"); return false; }
+      ui.state.view = "g:" + g.id;
+      return true;
     }
     return false;
   },

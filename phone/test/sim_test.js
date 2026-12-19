@@ -36,7 +36,7 @@ const api = {
   setBlock(x, y, z, n) { WORLD.set(x + "," + y + "," + z, n); },
   getBlock(x, y, z) { const w = WORLD.get(x + "," + y + "," + z); if (w) return w; if (y > 5) return "Air"; if (x > 10 && x < 20) return "Water"; return z < -10 ? "Sand" : "Grass"; },
   configureShopCategory(c, o) { shop.cat = [c, o]; }, createShopItem(c, k, it) { shop.items.push(k); },
-  giveItem(p, type, n, attr) { if (type === "Stick") throw new Error("unknown item"); given.push([p, type, attr.customDisplayName]); }, setClientOption() {}
+  giveItem(p, type, n, attr) { if (type === "Stick") throw new Error("unknown item"); given.push([p, type, attr && attr.customDisplayName]); }, setClientOption() {}
 };
 class FakeDate extends Date { static now() { return clock; } }
 const ctx = { api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) };
@@ -105,7 +105,19 @@ check(pos.p1[0] === 40 && ctx.PHONES.p1 && ctx.PHONES.p1.app === "map", "warped 
 press("p1", "HOME");
 // casino submenu
 press("p1", "Casino"); press("p1", "ONLINE CASINO"); check(ctx.PHONES.p1.appState.casino.view === "online", "online view");
-press("p1", "Crash"); press("p1", "BACK"); press("p1", "HOME");
+// online games
+ctx.PPD.p1.coins = 100000;
+press("p1", "MINI SLOT"); check(ctx.PHONES.p1.appState.casino.view === "g:slot", "mini slot open");
+press("p1", "BET 100"); press("p1", "SPIN 100"); tick(3000);
+check(!ctx.PHONES.p1.appState.casino.gs.slot.busy && /WIN|No win/.test(ctx.PHONES.p1.appState.casino.gs.slot.msg), "mini slot result");
+press("p1", "BACK"); press("p1", "COIN FLIP"); press("p1", "TAILS"); press("p1", "FLIP"); tick(2000);
+check(/HEADS|TAILS/.test(ctx.PHONES.p1.appState.casino.gs.flip.msg), "coin flip result");
+press("p1", "BACK"); press("p1", "HIGH & LOW");
+{ const g = ctx.PHONES.p1.appState.casino.gs.hilo; g.n = 1; ctx.phoneRenderApp(ctx.PHONES.p1); press("p1", "HIGH x");
+  check(g.live || /LOSE/.test(g.msg), "high low guess"); if (g.live) { press("p1", "CASH OUT"); check(!g.live, "cash out"); } }
+check(ctx.PPD.p1.coins > 99000, "online coins sane " + ctx.PPD.p1.coins);
+ctx.PPD.p1.coins = 0;
+press("p1", "BACK"); press("p1", "BACK"); press("p1", "HOME");
 // board
 press("p1", "Board"); press("p1", "POST: Hello everyone!");
 check(ctx.SERVER_DATA.board.length === 1, "preset post");
@@ -128,7 +140,19 @@ check(ctx.PPD.p1.apps.indexOf("theme") >= 0 && ctx.PPD.p1.coins === 400, "paid d
 press("p1", "Calculator");
 ["1", "2", "+", "3", "0", "x", "2", "="].forEach((k) => press("p1", k === "x" ? "x" : k));
 check(ctx.PHONES.p1.appState.calc.disp === "84", "12+30=42, x2 = 84 (" + ctx.PHONES.p1.appState.calc.disp + ")");
+["C", "9", "/", "4", "="].forEach((k) => press("p1", k));
+check(ctx.PHONES.p1.appState.calc.disp === "2.25", "9 / 4 = 2.25 (" + ctx.PHONES.p1.appState.calc.disp + ")");
+["C", "5", "/", "0", "="].forEach((k) => press("p1", k));
+check(ctx.PHONES.p1.appState.calc.disp === "ERR", "divide by zero");
 press("p1", "STATISTICS"); press("p1", "HOME");
+// BLOZON shop
+press("p1", "Store"); press("p1", "GET BLOZON"); tick(1600);
+check(ctx.PPD.p1.apps.indexOf("blozon") >= 0, "blozon installed");
+press("p1", "BLOZON"); ctx.PPD.p1.coins = 1000;
+press("p1", "BUY Diamond Sword"); check(given.some((g) => g[1] === "Diamond Sword") && ctx.PPD.p1.coins === 400, "blozon buy");
+press("p1", "BUY Moonstone Sword"); check(ctx.PPD.p1.coins === 400, "blozon not enough coins");
+press("p1", "[ARMOR]"); check(ctx.PHONES.p1.appState.blozon.cat === 1, "blozon category");
+press("p1", "HOME");
 // theme
 press("p1", "Theme"); press("p1", "WALLPAPER: Sunset");
 check(ctx.PPD.p1.theme === "#c8502a" && ctx.PHONES.p1, "theme changed, phone rebuilt");

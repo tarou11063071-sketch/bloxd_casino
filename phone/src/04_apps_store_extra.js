@@ -120,12 +120,13 @@ registerApp({
 // ============================================================================
 // CALCULATOR (sample downloadable app) - calculator + statistics view
 // ============================================================================
-var CALC_KEYS = [["7", "8", "9", "+"], ["4", "5", "6", "-"], ["1", "2", "3", "x"], ["C", "0", "=", "STAT"]];
+var CALC_KEYS = [["7", "8", "9", "/"], ["4", "5", "6", "x"], ["1", "2", "3", "-"], ["C", "0", "=", "+"]];
 
 function calcApply(a, b, op) {
   if (op === "+") return a + b;
   if (op === "-") return a - b;
   if (op === "x") return a * b;
+  if (op === "/") return b === 0 ? NaN : Math.round(a / b * 1e6) / 1e6;
   return b;
 }
 
@@ -140,8 +141,9 @@ registerApp({
       var k = CALC_KEYS[r][c];
       var isOp = c === 3 || k === "=" || k === "C";
       var col = k === "C" ? PCOL.RED : k === "=" ? PCOL.GREEN : k === "STAT" ? PCOL.PURPLE : isOp ? PCOL.ORANGE : "#3a3f48";
-      ui.button(-0.2 + c * 0.133, 0.14 - r * 0.135, 0.11, 0.11, col, k === "STAT" ? "STATISTICS" : k, "k:" + k);
+      ui.button(-0.2 + c * 0.133, 0.14 - r * 0.135, 0.11, 0.11, col, k, "k:" + k);
     }
+    ui.button(0, -0.42, 0.5, 0.06, PCOL.PURPLE, "STATISTICS||STAT", "k:STAT");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
@@ -164,7 +166,7 @@ registerApp({
       st.fresh = false;
     } else if (k === "C") { st.disp = "0"; st.acc = null; st.op = null; st.fresh = true; }
     else if (k === "=") {
-      if (st.op !== null && st.acc !== null) st.disp = String(calcApply(st.acc, Number(st.disp), st.op));
+      if (st.op !== null && st.acc !== null) { var v = calcApply(st.acc, Number(st.disp), st.op); st.disp = isFinite(v) ? String(v) : "ERR"; }
       st.acc = null; st.op = null; st.fresh = true;
     } else {
       st.acc = (st.op !== null && st.acc !== null && !st.fresh) ? calcApply(st.acc, Number(st.disp), st.op) : Number(st.disp);
