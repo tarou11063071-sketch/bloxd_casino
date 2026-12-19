@@ -19,6 +19,7 @@ var PHONE_CONFIG = {
   AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened
 
   // ---- Meshes -------------------------------------------------------------
+  PRIVATE: true,                  // false = everyone can see phones (debug: /phone_private off)
   MAX_MESHES: 25,                 // per phone (5 OS parts + up to 20 app parts)
   MESH_HIDE_DIST: 16,
   MESH_ANCHOR: "center",          // "center" or "bottom" (what api.setPosition points at)

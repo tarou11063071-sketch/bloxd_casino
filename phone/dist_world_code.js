@@ -22,6 +22,7 @@ var PHONE_CONFIG = {
   AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened
 
   // ---- Meshes -------------------------------------------------------------
+  PRIVATE: true,                  // false = everyone can see phones (debug: /phone_private off)
   MAX_MESHES: 25,                 // per phone (5 OS parts + up to 20 app parts)
   MESH_HIDE_DIST: 16,
   MESH_ANCHOR: "center",          // "center" or "bottom" (what api.setPosition points at)
@@ -244,8 +245,10 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   if (id === null || id === undefined) return null;
   PMESH_COUNT++;
   var pid = ph.pid;
-  psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
-  psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
+  if (PHONE_CONFIG.PRIVATE) {
+    psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
+    psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
+  }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
   if (prompt) {
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactable", true); }, null);
@@ -1083,6 +1086,11 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[DEBUG] held: " + psafe(function () { return JSON.stringify(it); }, String(it)) + "  isPhone=" + heldIsPhone(pid));
       return true;
     }
+    case "phone_private":
+      PHONE_CONFIG.PRIVATE = arg !== "off";
+      pmsg(pid, "[DEBUG] PRIVATE = " + PHONE_CONFIG.PRIVATE + "  (reopen the phone)");
+      if (PHONES[pid]) rebuildPhone(pid);
+      return true;
     case "phone_errors":
       if (!PHONE_ERRORS.length) pmsg(pid, "[DEBUG] no errors");
       for (var i = 0; i < PHONE_ERRORS.length; i++) pmsg(pid, "[DEBUG] " + PHONE_ERRORS[i], "#ff8080");

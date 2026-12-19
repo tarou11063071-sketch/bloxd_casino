@@ -26,6 +26,11 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[DEBUG] held: " + psafe(function () { return JSON.stringify(it); }, String(it)) + "  isPhone=" + heldIsPhone(pid));
       return true;
     }
+    case "phone_private":
+      PHONE_CONFIG.PRIVATE = arg !== "off";
+      pmsg(pid, "[DEBUG] PRIVATE = " + PHONE_CONFIG.PRIVATE + "  (reopen the phone)");
+      if (PHONES[pid]) rebuildPhone(pid);
+      return true;
     case "phone_errors":
       if (!PHONE_ERRORS.length) pmsg(pid, "[DEBUG] no errors");
       for (var i = 0; i < PHONE_ERRORS.length; i++) pmsg(pid, "[DEBUG] " + PHONE_ERRORS[i], "#ff8080");

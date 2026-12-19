@@ -66,8 +66,10 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   if (id === null || id === undefined) return null;
   PMESH_COUNT++;
   var pid = ph.pid;
-  psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
-  psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
+  if (PHONE_CONFIG.PRIVATE) {
+    psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
+    psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
+  }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
   if (prompt) {
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactable", true); }, null);
