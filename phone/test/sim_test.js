@@ -1,0 +1,164 @@
+// phone/test/sim_test.js - runs dist_world_code.js against a mock Bloxd api.
+//   node build.js && node test/sim_test.js
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const code = fs.readFileSync(path.join(__dirname, "..", "dist_world_code.js"), "utf8");
+let clock = 5000000;
+const errors = [], chat = [], db = {};
+const meshes = new Map(); let nextId = 1;
+const pos = { p1: [0, 5, 0], p2: [3, 5, 0] };
+const facing = { p1: [0, 0, 1], p2: [1, 0, 0] };
+let held = { p1: null, p2: null };
+const api = {
+  attemptCreateMeshEntity(kind, o, x) {
+    if (kind !== "Box" || x !== "" || typeof o.width !== "number") throw new Error("bad create args");
+    const id = nextId++; meshes.set(id, { o, pos: null, everyone: true, seenBy: new Set() }); return id;
+  },
+  setPosition(id, x, y, z) {
+    if (pos[id]) { pos[id] = [x, y, z]; return; }
+    if (!meshes.has(id)) throw new Error("setPosition missing " + id);
+    if (![x, y, z].every(Number.isFinite)) throw new Error("NaN");
+    meshes.get(id).pos = [x, y, z];
+  },
+  deleteMeshEntity(id) { if (!meshes.delete(id)) throw new Error("delete missing " + id); },
+  setTargetedPlayerSettingForEveryone(id, k, v) { if (k === "canSee") meshes.get(id).everyone = v; },
+  setOtherEntitySetting(p, id, k, v) { if (k === "canSee" && v) meshes.get(id).seenBy.add(p); },
+  getPlayerDbValue(p, k) { return db[p + k] === undefined ? null : db[p + k]; },
+  setPlayerDbValue(p, k, v) { db[p + k] = v; },
+  sendMessage(p, t) { chat.push(p + ": " + t); },
+  getEntityName(p) { return "Name_" + p; },
+  getPlayerIds() { return Object.keys(pos).filter((k) => k[0] === "p"); },
+  getPosition(p) { return pos[p].slice(); },
+  getPlayerFacingInfo(p) { const q = pos[p]; return { camPos: [q[0], q[1] + 1.6, q[2]], dir: facing[p] }; },
+  getHeldItem(p) { return held[p]; },
+  giveItem() {}, setClientOption() {}
+};
+class FakeDate extends Date { static now() { return clock; } }
+const ctx = { api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) };
+vm.createContext(ctx); vm.runInContext(code, ctx);
+const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
+const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
+function press(pid, prompt) {
+  tick(300);
+  const ph = ctx.PHONES[pid];
+  if (!ph) throw new Error("phone closed for " + pid + " pressing " + prompt);
+  for (const id of ph.content.concat(ph.chrome)) {
+    const m = meshes.get(id);
+    if (m && m.o.interactionPrompt && m.o.interactionPrompt.indexOf(prompt) >= 0 && ctx.PMESH[id].btnId) { ctx.phoneHandleClick(pid, id, true); return; }
+  }
+  throw new Error("button not found: " + prompt + " in app " + ph.app);
+}
+function phoneMeshes(pid) { const ph = ctx.PHONES[pid]; return ph ? ph.chrome.length + ph.content.length : 0; }
+function privacyOk() {
+  for (const [id, m] of meshes) {
+    const owner = ctx.PMESH[id] && ctx.PMESH[id].pid;
+    if (m.everyone !== false || m.seenBy.size !== 1 || !m.seenBy.has(owner)) return false;
+  }
+  return true;
+}
+let maxMeshes = 0;
+const trackMax = () => { maxMeshes = Math.max(maxMeshes, phoneMeshes("p1")); };
+
+ctx.onPlayerJoin("p1"); ctx.onPlayerJoin("p2"); tick(100);
+check(ctx.PPD.p1.coins === 1000 && ctx.PPD.p1.apps.join() === "map,bank,casino,board,store", "defaults " + ctx.PPD.p1.apps.join());
+
+// open with /phone
+ctx.playerCommand("p1", "/phone"); trackMax();
+check(!!ctx.PHONES.p1, "phone open");
+check(privacyOk(), "only owner can see meshes");
+const homeIcons = ctx.PHONES.p1.content.length;
+check(homeIcons === 5, "5 icons on home (" + homeIcons + ")");
+// phone is in front (+z) of p1
+const bezel = meshes.get(ctx.PHONES.p1.chrome[0]).pos;
+check(bezel[2] > 1 && Math.abs(bezel[0]) < 0.01, "phone in front of player " + bezel);
+
+// every app
+for (const app of ["Map", "Bank", "Casino", "Board", "Store"]) {
+  press("p1", app); trackMax(); tick(600); trackMax();
+  check(ctx.PHONES.p1.app === app.toLowerCase(), "open " + app);
+  check(privacyOk(), "privacy in " + app);
+  press("p1", "HOME");
+}
+// bank
+press("p1", "Bank");
+press("p1", "DEPOSIT (wallet -> bank) +500");
+check(ctx.PPD.p1.coins === 500 && ctx.PPD.p1.bank === 500, "deposit");
+press("p1", "WITHDRAW (bank -> wallet) +100");
+check(ctx.PPD.p1.bank === 400, "withdraw");
+press("p1", "SEND 100");
+check(ctx.PPD.p1.bank === 300 && ctx.PPD.p2.bank === 100, "send to p2");
+press("p1", "DEPOSIT (wallet -> bank) ALL"); check(ctx.PPD.p1.coins === 0, "deposit all");
+press("p1", "HOME");
+// map info + warp
+press("p1", "Map"); press("p1", "Casino  [ INFO ]");
+press("p1", "MODE: INFO"); press("p1", "Casino  [ WARP ]");
+check(!ctx.PHONES.p1, "phone closed for warp"); tick(600);
+check(pos.p1[0] === 40 && ctx.PHONES.p1 && ctx.PHONES.p1.app === "map", "warped and reopened on map");
+press("p1", "HOME");
+// casino submenu
+press("p1", "Casino"); press("p1", "ONLINE CASINO"); check(ctx.PHONES.p1.appState.casino.view === "online", "online view");
+press("p1", "Crash"); press("p1", "BACK"); press("p1", "HOME");
+// board
+press("p1", "Board"); press("p1", "POST: Hello everyone!");
+check(ctx.SERVER_DATA.board.length === 1, "preset post");
+press("p1", "WRITE"); check(ctx.onPlayerChat("p1", "Meet at the plaza") === false, "chat captured");
+tick(100);
+check(ctx.SERVER_DATA.board.length === 1, "cooldown blocks fast post");
+tick(5000); press("p1", "WRITE"); ctx.onPlayerChat("p1", "Meet at the plaza"); check(ctx.SERVER_DATA.board[0].text === "Meet at the plaza", "typed post");
+check(ctx.onPlayerChat("p1", "normal chat") === undefined, "normal chat untouched");
+press("p1", "NEXT PAGE"); press("p1", "REFRESH"); press("p1", "HOME");
+// store: install calculator and theme
+press("p1", "Store"); press("p1", "GET Calculator"); trackMax();
+tick(1600); trackMax();
+check(ctx.PPD.p1.apps.indexOf("calc") >= 0 && ctx.PHONES.p1.app === "home", "calc installed, back home");
+check(ctx.PHONES.p1.content.some((id) => (meshes.get(id).o.interactionPrompt || "") === "Calculator"), "calc icon on home");
+press("p1", "Store"); press("p1", "GET Theme");     // 100 coins, wallet is 0
+check(ctx.PPD.p1.apps.indexOf("theme") < 0, "theme needs coins");
+ctx.PPD.p1.coins = 500; press("p1", "GET Theme"); tick(300); press("p1", "HOME");   // leave mid download
+check(ctx.PPD.p1.apps.indexOf("theme") >= 0 && ctx.PPD.p1.coins === 400, "paid download completes when leaving store");
+// calculator
+press("p1", "Calculator");
+["1", "2", "+", "3", "0", "x", "2", "="].forEach((k) => press("p1", k === "x" ? "x" : k));
+check(ctx.PHONES.p1.appState.calc.disp === "84", "12+30=42, x2 = 84 (" + ctx.PHONES.p1.appState.calc.disp + ")");
+press("p1", "STATISTICS"); press("p1", "HOME");
+// theme
+press("p1", "Theme"); press("p1", "WALLPAPER: Sunset");
+check(ctx.PPD.p1.theme === "#c8502a" && ctx.PHONES.p1, "theme changed, phone rebuilt");
+check(privacyOk(), "privacy after rebuild");
+press("p1", "HOME");
+// manage: remove calculator
+press("p1", "Store"); press("p1", "SHOW: MANAGE"); press("p1", "REMOVE Calculator");
+check(ctx.PPD.p1.apps.indexOf("calc") < 0, "calc removed");
+press("p1", "HOME");
+// close button
+press("p1", "CLOSE"); check(!ctx.PHONES.p1, "close button");
+check(meshes.size === 0, "no mesh leak after close (" + meshes.size + ")");
+// item toggle
+held.p1 = { name: "Book", attributes: { customDisplayName: "Smartphone" } };
+tick(300); ctx.onPlayerAttemptAltAction("p1", 0, 0, 0, "", undefined); ctx.onPlayerClick("p1", true);  // same click twice
+check(!!ctx.PHONES.p1, "item opens phone once (cooldown dedup)");
+// ray pick (no entity id given): aim at the top-left icon -> Map
+{ const m = ctx.PMESH[ctx.PHONES.p1.content[0]], e = [pos.p1[0], pos.p1[1] + 1.6, pos.p1[2]];
+  facing.p1 = [m.wx - e[0], m.wy - e[1], m.wz - e[2]]; tick(300);
+  ctx.onPlayerAttemptAltAction("p1", 0, 0, 0, "", undefined);
+  check(ctx.PHONES.p1.app === "map", "ray pick opened Map (" + ctx.PHONES.p1.app + ")");
+  facing.p1 = [0, 0, 1]; }
+// distance auto close
+pos.p1 = [pos.p1[0] + 6, 5, 0]; tick(600);
+check(!ctx.PHONES.p1 && meshes.size === 0, "auto close by distance");
+// two phones, leave cleans
+ctx.playerCommand("p1", "/phone"); ctx.playerCommand("p2", "/phone");
+check(privacyOk(), "two private phones");
+const p2bez = meshes.get(ctx.PHONES.p2.chrome[0]).pos;
+check(p2bez[0] > 4, "p2 phone in front along +x " + p2bez);
+ctx.onPlayerLeave("p2"); check(!ctx.PHONES.p2, "leave closes");
+ctx.onClose(); check(meshes.size === 0, "onClose cleans all");
+check(typeof db["p1phone_apps"] === "string", "apps persisted");
+// reload persisted apps
+ctx.onPlayerLeave("p1"); ctx.onPlayerJoin("p1");
+check(ctx.PPD.p1.apps.indexOf("theme") >= 0 && ctx.PPD.p1.theme === "#c8502a", "persistence reload");
+
+check(maxMeshes <= 25, "max meshes per phone " + maxMeshes);
+console.log("max meshes per phone:", maxMeshes);
+console.log("--- sample chat ---\n" + chat.filter((l) => l.startsWith("p1")).slice(-6).join("\n"));
+if (errors.length) { console.error("FAILED:\n" + errors.slice(0, 15).join("\n")); process.exit(1); }
+console.log("[sim_test] OK - all checks passed, 0 runtime errors");
