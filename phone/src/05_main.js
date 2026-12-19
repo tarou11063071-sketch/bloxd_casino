@@ -37,6 +37,19 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[PHONE] LABEL_OFFSET_Y = " + PHONE_CONFIG.LABEL_OFFSET_Y);
       return true;
     }
+    case "phone_dist":                  // distance from the eyes, size, body thickness (test in game)
+    case "phone_size":
+    case "phone_depth": {
+      var key = cmd === "phone_dist" ? "DISTANCE" : cmd === "phone_size" ? "SCALE" : "BODY_DEPTH";
+      var v = parseFloat(arg), lim = { DISTANCE: [0.3, 3], SCALE: [0.15, 1.5], BODY_DEPTH: [1, 10] }[key];
+      if (v >= lim[0] && v <= lim[1]) {
+        PHONE_CONFIG[key] = v;
+        if (PHONES[pid]) { var app0 = PHONES[pid].app; closePhone(pid, true); openPhone(pid, app0); }
+      }
+      pmsg(pid, "[PHONE] distance " + PHONE_CONFIG.DISTANCE + "  size " + PHONE_CONFIG.SCALE + "  depth " + PHONE_CONFIG.BODY_DEPTH +
+        "   (/phone_dist 0.3-3  /phone_size 0.15-1.5  /phone_depth 1-10)");
+      return true;
+    }
     case "phone_max": {
       var n = parseInt(arg, 10);
       if (n >= 10 && n <= 200) PHONE_CONFIG.MAX_MESHES = n;

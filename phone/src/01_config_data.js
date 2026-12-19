@@ -16,8 +16,8 @@ var PHONE_CONFIG = {
   INVENTORY_SLOTS: 46,            // slots looked at for the Smartphone
   REGIVE_CHECK_MS: 30000,         // every 30 s: a player without a Smartphone gets one (0 = off)
   DB_ITEM_GIVEN: "phone_item_given",
-  SCALE: 0.32,                    // phone size (1 = 0.72 x 1.36 blocks)
-  DISTANCE: 0.5,                  // blocks in front of the eyes
+  SCALE: 0.45,                    // phone size (1 = 0.72 x 1.36 blocks)
+  DISTANCE: 0.9,                  // blocks in front of the eyes (/phone_dist). Too close: parts not drawn from the front
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
   Y_OFFSET: -0.12,                 // phone center relative to eye height
   AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened
@@ -42,6 +42,7 @@ var PHONE_CONFIG = {
   TITLE_LABEL: false,              // one text line above the phone: current app name
   LABEL_MAX_CHARS: 10,
   LABEL_FONT_SIZE: "7px",
+  BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
   MAX_MESHES: 155,                 // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center

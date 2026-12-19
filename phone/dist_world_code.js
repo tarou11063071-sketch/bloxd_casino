@@ -19,8 +19,8 @@ var PHONE_CONFIG = {
   INVENTORY_SLOTS: 46,            // slots looked at for the Smartphone
   REGIVE_CHECK_MS: 30000,         // every 30 s: a player without a Smartphone gets one (0 = off)
   DB_ITEM_GIVEN: "phone_item_given",
-  SCALE: 0.32,                    // phone size (1 = 0.72 x 1.36 blocks)
-  DISTANCE: 0.5,                  // blocks in front of the eyes
+  SCALE: 0.45,                    // phone size (1 = 0.72 x 1.36 blocks)
+  DISTANCE: 0.9,                  // blocks in front of the eyes (/phone_dist). Too close: parts not drawn from the front
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
   Y_OFFSET: -0.12,                 // phone center relative to eye height
   AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened
@@ -45,6 +45,7 @@ var PHONE_CONFIG = {
   TITLE_LABEL: false,              // one text line above the phone: current app name
   LABEL_MAX_CHARS: 10,
   LABEL_FONT_SIZE: "7px",
+  BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
   MAX_MESHES: 155,                 // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
@@ -615,7 +616,8 @@ function buildChrome(ph) {
   var theme = PD(ph.pid).theme;
   var add = function (id) { if (id !== null) ph.chrome.push(id); return id; };
   ph.inChrome = true;
-  add(privateBox(ph, 0, 0, 0, PH_W, PH_H, PH_D, PCOL.BEZEL, null, null, "#1a1a1e"));               // body / bezel
+  var bd = PH_D * PHONE_CONFIG.BODY_DEPTH;                                  // thicker body grows backward
+  add(privateBox(ph, 0, 0, PH_D / 2 - bd / 2, PH_W, PH_H, bd, PCOL.BEZEL, null, null, "#1a1a1e"));    // body / bezel
   ph.screenId = add(privateBox(ph, 0, 0, Z_SCREEN, SC_W, SC_H, 0.012, theme, null, null, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT))); // wallpaper
   add(privateBox(ph, 0, 0.555, Z_UI, 0.2, 0.05, 0.02, PCOL.NOTCH, "Camera", null, "#000000"));     // dynamic island (camera)
   add(privateBox(ph, 0.21, 0.555, Z_UI, 0.07, 0.03, 0.015, "#40d060", "Battery 100%", null));      // battery
@@ -2158,6 +2160,19 @@ function phoneCommand(pid, command) {
       var v = parseFloat(arg);
       if (v >= 0) { PHONE_CONFIG.LABEL_OFFSET_Y = v; if (PHONES[pid]) rebuildPhone(pid); }
       pmsg(pid, "[PHONE] LABEL_OFFSET_Y = " + PHONE_CONFIG.LABEL_OFFSET_Y);
+      return true;
+    }
+    case "phone_dist":                  // distance from the eyes, size, body thickness (test in game)
+    case "phone_size":
+    case "phone_depth": {
+      var key = cmd === "phone_dist" ? "DISTANCE" : cmd === "phone_size" ? "SCALE" : "BODY_DEPTH";
+      var v = parseFloat(arg), lim = { DISTANCE: [0.3, 3], SCALE: [0.15, 1.5], BODY_DEPTH: [1, 10] }[key];
+      if (v >= lim[0] && v <= lim[1]) {
+        PHONE_CONFIG[key] = v;
+        if (PHONES[pid]) { var app0 = PHONES[pid].app; closePhone(pid, true); openPhone(pid, app0); }
+      }
+      pmsg(pid, "[PHONE] distance " + PHONE_CONFIG.DISTANCE + "  size " + PHONE_CONFIG.SCALE + "  depth " + PHONE_CONFIG.BODY_DEPTH +
+        "   (/phone_dist 0.3-3  /phone_size 0.15-1.5  /phone_depth 1-10)");
       return true;
     }
     case "phone_max": {

@@ -357,7 +357,8 @@ function buildChrome(ph) {
   var theme = PD(ph.pid).theme;
   var add = function (id) { if (id !== null) ph.chrome.push(id); return id; };
   ph.inChrome = true;
-  add(privateBox(ph, 0, 0, 0, PH_W, PH_H, PH_D, PCOL.BEZEL, null, null, "#1a1a1e"));               // body / bezel
+  var bd = PH_D * PHONE_CONFIG.BODY_DEPTH;                                  // thicker body grows backward
+  add(privateBox(ph, 0, 0, PH_D / 2 - bd / 2, PH_W, PH_H, bd, PCOL.BEZEL, null, null, "#1a1a1e"));    // body / bezel
   ph.screenId = add(privateBox(ph, 0, 0, Z_SCREEN, SC_W, SC_H, 0.012, theme, null, null, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT))); // wallpaper
   add(privateBox(ph, 0, 0.555, Z_UI, 0.2, 0.05, 0.02, PCOL.NOTCH, "Camera", null, "#000000"));     // dynamic island (camera)
   add(privateBox(ph, 0.21, 0.555, Z_UI, 0.07, 0.03, 0.015, "#40d060", "Battery 100%", null));      // battery
