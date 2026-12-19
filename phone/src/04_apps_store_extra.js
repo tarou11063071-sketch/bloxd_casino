@@ -215,25 +215,23 @@ registerApp({
     if (!jp) ui.block(-0.135, 0.27, 0.27, 0.12, "#ffffff", null, 0.01);
     ui.button(-0.135, 0.27, 0.23, 0.09, PCOL.BLUE, "English", "lang:en");
     if (jp) ui.block(0.135, 0.27, 0.27, 0.12, "#ffffff", null, 0.01);
-    ui.button(0.135, 0.27, 0.23, 0.09, PCOL.RED, "日本語", "lang:jp");
-    ui.block(0, 0.08, 0.54, 0.07, "#3a4050", "Text labels", 0.012);
-    ui.button(0, -0.05, 0.4, 0.09, PHONE_CONFIG.TEXT_LABELS ? PCOL.GREEN : PCOL.GREY,
-      "Text labels: " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF"), "labels");
-    ui.block(0, -0.19, 0.54, 0.07, "#3a4050", "Label height", 0.012);
-    ui.button(-0.135, -0.31, 0.23, 0.09, PCOL.GREY, "Label UP", "lab:up");
-    ui.button(0.135, -0.31, 0.23, 0.09, PCOL.GREY, "Label DOWN", "lab:down");
-    ui.hud(["Language: " + (jp ? "日本語" : "English"), "Text labels: " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF"),
-            "Label height: " + PHONE_CONFIG.LABEL_OFFSET_Y.toFixed(2)]);
+    ui.button(0.135, 0.27, 0.23, 0.09, PCOL.RED, "日本語||JP", "lang:jp");
+    var on = PHONE_CONFIG.BOX_TEXT, px = PHONE_CONFIG.TEXT_PIXEL;
+    ui.block(0, 0.08, 0.54, 0.07, "#3a4050", "Text||TEXT", 0.012);
+    ui.button(0, -0.05, 0.4, 0.09, on ? PCOL.GREEN : PCOL.GREY, "Text: " + (on ? "ON" : "OFF") + "||" + (on ? "ON" : "OFF"), "labels");
+    ui.block(0, -0.19, 0.54, 0.07, "#3a4050", "Text size||SIZE", 0.012);
+    ui.button(-0.135, -0.31, 0.23, 0.09, PCOL.GREY, "Text smaller||-", "lab:down");
+    ui.button(0.135, -0.31, 0.23, 0.09, PCOL.GREY, "Text bigger||+", "lab:up");
+    ui.hud(["Language: " + (jp ? "日本語" : "English"), "Text: " + (on ? "ON" : "OFF"), "Text size: " + px.toFixed(3)]);
   },
   onClick: function (pid, btn) {
     if (btn === "lang:en" || btn === "lang:jp") { setPlayerLang(pid, btn.slice(5)); return false; }
     if (btn === "lab:up" || btn === "lab:down") {
-      // UP = text moves up = smaller offset
-      PHONE_CONFIG.LABEL_OFFSET_Y = Math.max(0, PHONE_CONFIG.LABEL_OFFSET_Y + (btn === "lab:up" ? -0.03 : 0.03));
+      PHONE_CONFIG.TEXT_PIXEL = Math.max(0.008, Math.min(0.024, PHONE_CONFIG.TEXT_PIXEL + (btn === "lab:up" ? 0.002 : -0.002)));
       rebuildPhone(pid);
       return false;
     }
-    if (btn === "labels") { PHONE_CONFIG.TEXT_LABELS = !PHONE_CONFIG.TEXT_LABELS; rebuildPhone(pid); return false; }
+    if (btn === "labels") { PHONE_CONFIG.BOX_TEXT = !PHONE_CONFIG.BOX_TEXT; rebuildPhone(pid); return false; }
     return false;
   }
 });

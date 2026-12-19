@@ -105,7 +105,7 @@ function boxShortLabel(p) {
     if (!first) first = w;
     if (/^[+\-]\d/.test(w) || w === "ALL") return w;
   }
-  return first.slice(0, 7);
+  return first;
 }
 function boxTextCost(t) {
   t = boxTextClean(t);
@@ -120,7 +120,22 @@ function pLum(color) {
 }
 // Draw text centered at (x, y) on the plane z, fitting inside maxW x maxH.
 // Clicks on the text go to btnId. Returns the number of boxes made.
+// Text is queued and drawn a few labels per tick: making 100+ meshes in one tick
+// can make the game drop some of them (parts of the phone not shown).
 function drawBoxText(ph, text, x, y, z, maxW, maxH, bg, btnId, prompt) {
+  if (!PHONE_CONFIG.BOX_TEXT) return 0;
+  (ph.textQ || (ph.textQ = [])).push([text, x, y, z, maxW, maxH, bg, btnId, prompt, !!ph.inChrome]);
+  return 0;
+}
+function flushBoxText(ph, n) {
+  while (ph.textQ && ph.textQ.length && n-- > 0) {
+    var a = ph.textQ.shift(), keep = ph.inChrome;
+    ph.inChrome = a[9];
+    drawBoxTextNow(ph, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]);
+    ph.inChrome = keep;
+  }
+}
+function drawBoxTextNow(ph, text, x, y, z, maxW, maxH, bg, btnId, prompt) {
   if (!PHONE_CONFIG.BOX_TEXT) return 0;
   var t = boxTextClean(text);
   if (!t) return 0;
@@ -374,6 +389,7 @@ function phoneOpenApp(pid, appId) {
 }
 
 function phoneRenderApp(ph) {
+  ph.textQ = [];
   pDeleteList(ph.content);                 // app switch: old app meshes are always removed
   var ui = makeUI(ph);
   var ttl = ph.app === "home" ? "" : (APP_REGISTRY[ph.app] ? (APP_REGISTRY[ph.app].short || APP_REGISTRY[ph.app].name) : "");

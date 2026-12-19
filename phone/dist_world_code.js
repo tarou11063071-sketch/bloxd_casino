@@ -30,7 +30,8 @@ var PHONE_CONFIG = {
   // visible only to the owner. Turn off with /phone_text off if Bloxd shows none.
   BOX_TEXT: true,                 // text made of small boxes (3x5 pixel font)
   TEXT_PIXEL: 0.014,              // one text pixel (local units)
-  TEXT_PIXEL_MIN: 0.008,
+  TEXT_PIXEL_MIN: 0.006,
+  TEXT_PER_TICK: 2,               // labels drawn per tick (spreads mesh creation)
   TEXT_RESERVE: 4,                // keep this many meshes free when drawing text
   TEXT_LABELS: false,              // text on buttons / info blocks (Settings app can turn off)
   // Bloxd draws a name tag this far ABOVE its mesh. Each label gets a tiny hidden
@@ -42,7 +43,7 @@ var PHONE_CONFIG = {
   LABEL_MAX_CHARS: 10,
   LABEL_FONT_SIZE: "7px",
   MAX_MESHES: 110,                 // per phone (7 OS parts + icons with pictures / app parts)
-  MESH_HIDE_DIST: 16,
+  MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
   SELF_LIGHT: 0.55,               // emissive = color * this (sides are dark otherwise)
@@ -359,7 +360,7 @@ function boxShortLabel(p) {
     if (!first) first = w;
     if (/^[+\-]\d/.test(w) || w === "ALL") return w;
   }
-  return first.slice(0, 7);
+  return first;
 }
 function boxTextCost(t) {
   t = boxTextClean(t);
@@ -374,7 +375,22 @@ function pLum(color) {
 }
 // Draw text centered at (x, y) on the plane z, fitting inside maxW x maxH.
 // Clicks on the text go to btnId. Returns the number of boxes made.
+// Text is queued and drawn a few labels per tick: making 100+ meshes in one tick
+// can make the game drop some of them (parts of the phone not shown).
 function drawBoxText(ph, text, x, y, z, maxW, maxH, bg, btnId, prompt) {
+  if (!PHONE_CONFIG.BOX_TEXT) return 0;
+  (ph.textQ || (ph.textQ = [])).push([text, x, y, z, maxW, maxH, bg, btnId, prompt, !!ph.inChrome]);
+  return 0;
+}
+function flushBoxText(ph, n) {
+  while (ph.textQ && ph.textQ.length && n-- > 0) {
+    var a = ph.textQ.shift(), keep = ph.inChrome;
+    ph.inChrome = a[9];
+    drawBoxTextNow(ph, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]);
+    ph.inChrome = keep;
+  }
+}
+function drawBoxTextNow(ph, text, x, y, z, maxW, maxH, bg, btnId, prompt) {
   if (!PHONE_CONFIG.BOX_TEXT) return 0;
   var t = boxTextClean(text);
   if (!t) return 0;
@@ -628,6 +644,7 @@ function phoneOpenApp(pid, appId) {
 }
 
 function phoneRenderApp(ph) {
+  ph.textQ = [];
   pDeleteList(ph.content);                 // app switch: old app meshes are always removed
   var ui = makeUI(ph);
   var ttl = ph.app === "home" ? "" : (APP_REGISTRY[ph.app] ? (APP_REGISTRY[ph.app].short || APP_REGISTRY[ph.app].name) : "");
@@ -1414,25 +1431,23 @@ registerApp({
     if (!jp) ui.block(-0.135, 0.27, 0.27, 0.12, "#ffffff", null, 0.01);
     ui.button(-0.135, 0.27, 0.23, 0.09, PCOL.BLUE, "English", "lang:en");
     if (jp) ui.block(0.135, 0.27, 0.27, 0.12, "#ffffff", null, 0.01);
-    ui.button(0.135, 0.27, 0.23, 0.09, PCOL.RED, "日本語", "lang:jp");
-    ui.block(0, 0.08, 0.54, 0.07, "#3a4050", "Text labels", 0.012);
-    ui.button(0, -0.05, 0.4, 0.09, PHONE_CONFIG.TEXT_LABELS ? PCOL.GREEN : PCOL.GREY,
-      "Text labels: " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF"), "labels");
-    ui.block(0, -0.19, 0.54, 0.07, "#3a4050", "Label height", 0.012);
-    ui.button(-0.135, -0.31, 0.23, 0.09, PCOL.GREY, "Label UP", "lab:up");
-    ui.button(0.135, -0.31, 0.23, 0.09, PCOL.GREY, "Label DOWN", "lab:down");
-    ui.hud(["Language: " + (jp ? "日本語" : "English"), "Text labels: " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF"),
-            "Label height: " + PHONE_CONFIG.LABEL_OFFSET_Y.toFixed(2)]);
+    ui.button(0.135, 0.27, 0.23, 0.09, PCOL.RED, "日本語||JP", "lang:jp");
+    var on = PHONE_CONFIG.BOX_TEXT, px = PHONE_CONFIG.TEXT_PIXEL;
+    ui.block(0, 0.08, 0.54, 0.07, "#3a4050", "Text||TEXT", 0.012);
+    ui.button(0, -0.05, 0.4, 0.09, on ? PCOL.GREEN : PCOL.GREY, "Text: " + (on ? "ON" : "OFF") + "||" + (on ? "ON" : "OFF"), "labels");
+    ui.block(0, -0.19, 0.54, 0.07, "#3a4050", "Text size||SIZE", 0.012);
+    ui.button(-0.135, -0.31, 0.23, 0.09, PCOL.GREY, "Text smaller||-", "lab:down");
+    ui.button(0.135, -0.31, 0.23, 0.09, PCOL.GREY, "Text bigger||+", "lab:up");
+    ui.hud(["Language: " + (jp ? "日本語" : "English"), "Text: " + (on ? "ON" : "OFF"), "Text size: " + px.toFixed(3)]);
   },
   onClick: function (pid, btn) {
     if (btn === "lang:en" || btn === "lang:jp") { setPlayerLang(pid, btn.slice(5)); return false; }
     if (btn === "lab:up" || btn === "lab:down") {
-      // UP = text moves up = smaller offset
-      PHONE_CONFIG.LABEL_OFFSET_Y = Math.max(0, PHONE_CONFIG.LABEL_OFFSET_Y + (btn === "lab:up" ? -0.03 : 0.03));
+      PHONE_CONFIG.TEXT_PIXEL = Math.max(0.008, Math.min(0.024, PHONE_CONFIG.TEXT_PIXEL + (btn === "lab:up" ? 0.002 : -0.002)));
       rebuildPhone(pid);
       return false;
     }
-    if (btn === "labels") { PHONE_CONFIG.TEXT_LABELS = !PHONE_CONFIG.TEXT_LABELS; rebuildPhone(pid); return false; }
+    if (btn === "labels") { PHONE_CONFIG.BOX_TEXT = !PHONE_CONFIG.BOX_TEXT; rebuildPhone(pid); return false; }
     return false;
   }
 });
@@ -1607,6 +1622,7 @@ PHONE_CB.tick = function (ms) {
     for (var k in PHONES) {
       var ph = PHONES[k];
       var guard = 0;
+      flushBoxText(ph, PHONE_CONFIG.TEXT_PER_TICK);
       while (ph.timers.length && guard++ < 10) {
         var idx = -1, at = 1e15;
         for (var t = 0; t < ph.timers.length; t++) if (ph.timers[t].at < at) { at = ph.timers[t].at; idx = t; }

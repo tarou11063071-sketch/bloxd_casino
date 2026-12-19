@@ -27,7 +27,8 @@ var PHONE_CONFIG = {
   // visible only to the owner. Turn off with /phone_text off if Bloxd shows none.
   BOX_TEXT: true,                 // text made of small boxes (3x5 pixel font)
   TEXT_PIXEL: 0.014,              // one text pixel (local units)
-  TEXT_PIXEL_MIN: 0.008,
+  TEXT_PIXEL_MIN: 0.006,
+  TEXT_PER_TICK: 2,               // labels drawn per tick (spreads mesh creation)
   TEXT_RESERVE: 4,                // keep this many meshes free when drawing text
   TEXT_LABELS: false,              // text on buttons / info blocks (Settings app can turn off)
   // Bloxd draws a name tag this far ABOVE its mesh. Each label gets a tiny hidden
@@ -39,7 +40,7 @@ var PHONE_CONFIG = {
   LABEL_MAX_CHARS: 10,
   LABEL_FONT_SIZE: "7px",
   MAX_MESHES: 110,                 // per phone (7 OS parts + icons with pictures / app parts)
-  MESH_HIDE_DIST: 16,
+  MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
   SELF_LIGHT: 0.55,               // emissive = color * this (sides are dark otherwise)

@@ -167,6 +167,7 @@ PHONE_CB.tick = function (ms) {
     for (var k in PHONES) {
       var ph = PHONES[k];
       var guard = 0;
+      flushBoxText(ph, PHONE_CONFIG.TEXT_PER_TICK);
       while (ph.timers.length && guard++ < 10) {
         var idx = -1, at = 1e15;
         for (var t = 0; t < ph.timers.length; t++) if (ph.timers[t].at < at) { at = ph.timers[t].at; idx = t; }
