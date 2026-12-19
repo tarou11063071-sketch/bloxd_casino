@@ -3,8 +3,8 @@
   "private": true,
   "description": "Bloxd.io World Code: real 3D casino (5 games + cashier) + private 3D smartphone",
   "scripts": {
-    "build": "node build.js && node phone/build.js && node building/build.js",
-    "test": "node build.js && node phone/build.js && node building/build.js && node test/sim_test.js && node test/rtp_check.js && node test/build_test.js && node test/dealer_test.js && node phone/test/sim_test.js"
+    "build": "node build.js && node phone/build.js && node building/build.js && node sports/build.js",
+    "test": "node build.js && node phone/build.js && node building/build.js && node sports/build.js && node test/sim_test.js && node test/rtp_check.js && node test/build_test.js && node test/dealer_test.js && node phone/test/sim_test.js && node sports/test/sim_test.js"
   },
   "devDependencies": {
     "terser": "^5.0.0"

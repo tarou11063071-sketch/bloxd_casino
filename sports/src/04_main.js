@@ -1,0 +1,146 @@
+// ============================================================================
+// 04_main.js  -  Commands and engine callbacks
+// ----------------------------------------------------------------------------
+//   /pingpong          table tennis table + ball in front of you, paddle given
+//   /billiards         billiards table + 7 balls in front of you, cue given
+//   /remove_sport      remove your tables (blocks put back, ball meshes deleted)
+//   /billiards_reset   rack the balls of the nearest billiards table again
+//   /sport_help  /sport_list  /sport_errors  /lang
+// ============================================================================
+SP_STR.en.help1 = "[ SPORTS ] /pingpong  /billiards  /remove_sport  /billiards_reset";
+SP_STR.jp.help1 = "[ スポーツ ] /pingpong  /billiards  /remove_sport  /billiards_reset";
+SP_STR.en.help2 = "Ping pong: hold the paddle, click to serve / hit.  Billiards: hold the cue, right click = shoot, left click / crouch = power.";
+SP_STR.jp.help2 = "卓球: ラケットを持ってクリックでサーブ / 打ち返し。ビリヤード: キューを持って右クリックで打つ、左クリック / しゃがみでパワー。";
+SP_STR.en.removed = "[ SPORTS ] Removed {0} table(s).";
+SP_STR.jp.removed = "[ スポーツ ] 台を {0} 個撤去しました。";
+SP_STR.en.lang = "Language: English";
+SP_STR.jp.lang = "言語: 日本語";
+
+function spCommand(pid, cmd, arg) {
+  var t;
+  switch (cmd) {
+    case "pingpong": case "ping_pong": case "tabletennis":
+      t = spPlace(pid, "pingpong");
+      if (!t) return true;
+      spMsgT(pid, SPC_WIN, "ppPlaced", PP_CONFIG.WIN_POINTS);
+      var it = spGiveItem(pid, PP_CONFIG.ITEM_TYPES, PP_CONFIG.ITEM_NAME);
+      if (it) spMsgT(pid, SPC_SYS, "ppGot", it); else spMsgT(pid, SPC_LOSE, "ppNoItem");
+      return true;
+    case "billiards": case "pool":
+      t = spPlace(pid, "billiards");
+      if (!t) return true;
+      spMsgT(pid, SPC_WIN, "blPlaced");
+      var ic = spGiveItem(pid, BL_CONFIG.ITEM_TYPES, BL_CONFIG.ITEM_NAME);
+      if (ic) spMsgT(pid, SPC_SYS, "blGot", ic); else spMsgT(pid, SPC_LOSE, "blNoItem");
+      return true;
+    case "remove_sport": case "remove_sports":
+      spMsgT(pid, SPC_SYS, "removed", spRemoveOwned(pid));
+      spSetHud(pid, "");
+      return true;
+    case "billiards_reset":
+      t = blNearestTable(pid);
+      if (!t) { spMsgT(pid, SPC_LOSE, "blNoTable"); return true; }
+      blRack(t);
+      spMsgT(pid, SPC_SYS, "blReset");
+      return true;
+    case "sport_help": case "sports":
+      spMsgT(pid, SPC_SYS, "help1"); spMsgT(pid, SPC_SYS, "help2");
+      return true;
+    case "sport_list": {
+      var n = 0;
+      for (var id in SP_TABLES) { n++; spMsg(pid, "  " + id + "  owner " + spName(SP_TABLES[id].owner) + "  meshes " + SP_TABLES[id].meshes.length + "  blocks " + SP_TABLES[id].blocks.length, SPC_SYS); }
+      spMsg(pid, "[ SPORTS ] tables " + n + "  meshes " + SP_MESH_COUNT + "/" + SP_CONFIG.MESH_LIMIT, SPC_SYS);
+      return true;
+    }
+    case "sport_errors":
+      if (!SP_ERRORS.length) spMsg(pid, "[DEBUG] no errors", SPC_SYS);
+      for (var i = Math.max(0, SP_ERRORS.length - 8); i < SP_ERRORS.length; i++) spMsg(pid, "[DEBUG] " + SP_ERRORS[i], SPC_LOSE);
+      return true;
+    case "lang": {
+      var d = spP(pid);
+      d.lang = (arg === "jp" || arg === "ja") ? "jp" : (arg === "en") ? "en" : (d.lang === "en" ? "jp" : "en");
+      spSafe(function () { api.setPlayerDbValue(pid, SP_CONFIG.DB_LANG, d.lang); }, null);
+      d.hud = null;
+      spMsgT(pid, SPC_SYS, "lang");
+      return true;
+    }
+  }
+  return false;
+}
+
+// A click goes to the first table that counts pid as its player.
+// Returns true when a table used it (then block placing is cancelled).
+function spHandleClick(pid, alt) {
+  if (!spClickOk(pid, alt ? "alt" : "left")) return spP(pid).lastUsed === true;
+  var now = Date.now(), used = false;
+  for (var id in SP_TABLES) {
+    var t = SP_TABLES[id], def = SP_TYPES[t.type];
+    if (!def.owns(t, pid)) continue;
+    if (spSafe(function () { return def.onClick(t, pid, alt, now); }, false)) { used = true; break; }
+  }
+  spP(pid).lastUsed = used;
+  if (used) spP(pid).hud = null;
+  return used;
+}
+
+var SP_HUD_AT = 0, SP_SLOW_AT = 0, SP_TICK_BUSY = false;
+function spTick() {
+  if (SP_TICK_BUSY) return;
+  SP_TICK_BUSY = true;
+  var now = Date.now();
+  spScanPlayers(now);
+  for (var id in SP_TABLES) {
+    var t = SP_TABLES[id], def = SP_TYPES[t.type];
+    if (def.tick) spSafe(function () { def.tick(t, now); }, null);
+  }
+  if (now - SP_SLOW_AT >= 100) {
+    SP_SLOW_AT = now;
+    for (var id2 in SP_TABLES) {
+      var t2 = SP_TABLES[id2], d2 = SP_TYPES[t2.type];
+      if (d2.slowTick) spSafe(function () { d2.slowTick(t2, now); }, null);
+    }
+  }
+  if (now - SP_HUD_AT >= SP_CONFIG.HUD_MS) { SP_HUD_AT = now; spHudTick(); }
+  SP_TICK_BUSY = false;
+}
+
+// ---- Engine callbacks (collected in SPORTS_CB so a glue file can merge them) ----
+var SPORTS_CB = {};
+SPORTS_CB.onPlayerJoin = function (pid) { spP(pid); };
+SPORTS_CB.onPlayerLeave = function (pid) {
+  if (SP_CONFIG.REMOVE_ON_LEAVE) spRemoveOwned(pid);
+  for (var id in SP_TABLES) {                                // left the far side of a ping pong table
+    var t = SP_TABLES[id];
+    if (t.pp && t.pp.p2 === pid) { t.pp.p2 = null; t.pp.state = "serve"; t.pp.score = [0, 0]; t.pp.rally = 0; t.pp.shot = null; t.pp.stateAt = Date.now(); }
+  }
+  delete SP_P[pid];
+};
+SPORTS_CB.playerCommand = function (pid, command) {
+  var raw = String(command || "").trim();
+  if (raw.charAt(0) === "/") raw = raw.slice(1);
+  var parts = raw.split(/\s+/);
+  return spSafe(function () { return spCommand(pid, (parts[0] || "").toLowerCase(), (parts[1] || "").toLowerCase()); }, false);
+};
+// Right click: returning "preventAction" stops block placing while it was used
+SPORTS_CB.onPlayerAttemptAltAction = function (pid) { if (spHandleClick(pid, true)) return "preventAction"; };
+SPORTS_CB.onPlayerAltAction = function (pid) { spHandleClick(pid, true); };
+SPORTS_CB.onPlayerClick = function (pid, wasAltClick) { spHandleClick(pid, !!wasAltClick); };
+// Left click on a ball mesh: no damage, counts as a left click
+SPORTS_CB.onPlayerDamagingMeshEntity = function (pid, meshId) {
+  if (SP_MESH_OWNER[meshId]) { spHandleClick(pid, false); return "preventDamage"; }
+};
+// Table blocks can not be broken / replaced by players
+SPORTS_CB.onPlayerChangeBlock = function (pid, x, y, z) {
+  if (SP_CONFIG.PROTECT_BLOCKS && SP_BLOCK_KEY[Math.floor(x) + "," + Math.floor(y) + "," + Math.floor(z)]) return "preventChange";
+};
+SPORTS_CB.tick = function () { spTick(); };
+
+onPlayerJoin = SPORTS_CB.onPlayerJoin;
+onPlayerLeave = SPORTS_CB.onPlayerLeave;
+playerCommand = SPORTS_CB.playerCommand;
+onPlayerAttemptAltAction = SPORTS_CB.onPlayerAttemptAltAction;
+onPlayerAltAction = SPORTS_CB.onPlayerAltAction;
+onPlayerClick = SPORTS_CB.onPlayerClick;
+onPlayerDamagingMeshEntity = SPORTS_CB.onPlayerDamagingMeshEntity;
+onPlayerChangeBlock = SPORTS_CB.onPlayerChangeBlock;
+tick = SPORTS_CB.tick;
