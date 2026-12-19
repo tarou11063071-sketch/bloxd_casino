@@ -26,6 +26,15 @@ var CONFIG = {
   IDLE_TIMEOUT_MS: 90000,         // card tables auto-resolve after 90s idle
 
   // ---- Meshes -------------------------------------------------------------
+  BODY_AS_BLOCKS: true,           // big static parts (cabinet, base, table) become real blocks
+  BODY_MIN_SIZE: 0.5,
+  BODY_CELL_FILL: 0.4,            // a block is placed where the part covers this much of the cell on each axis             // parts at least this thick in every direction
+  BODY_BLOCKS: [                  // [block name, color]: nearest color is used
+    ["Black Wool", "#202020"], ["Gray Wool", "#707070"], ["Light Gray Wool", "#b0b0b0"], ["White Wool", "#f0f0f0"],
+    ["Red Wool", "#b02020"], ["Orange Wool", "#e07020"], ["Yellow Wool", "#e8c020"], ["Lime Wool", "#70c020"],
+    ["Green Wool", "#307020"], ["Cyan Wool", "#20a0b0"], ["Blue Wool", "#2040b0"], ["Purple Wool", "#7030b0"],
+    ["Brown Wool", "#6a4020"], ["Pink Wool", "#e080a0"]
+  ],
   COLLISION: true,                // fill machine bodies with invisible solid blocks (meshes have no hitbox)
   COLLISION_BLOCKS: ["Barrier", "Invisible Solid", "Invisible Block"],   // first one that works is used
   COLLISION_EDGE: 0.08,           // a cell counts if the body covers more than this of it

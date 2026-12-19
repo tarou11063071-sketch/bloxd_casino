@@ -29,6 +29,15 @@ var CONFIG = {
   IDLE_TIMEOUT_MS: 90000,         // card tables auto-resolve after 90s idle
 
   // ---- Meshes -------------------------------------------------------------
+  BODY_AS_BLOCKS: true,           // big static parts (cabinet, base, table) become real blocks
+  BODY_MIN_SIZE: 0.5,
+  BODY_CELL_FILL: 0.4,            // a block is placed where the part covers this much of the cell on each axis             // parts at least this thick in every direction
+  BODY_BLOCKS: [                  // [block name, color]: nearest color is used
+    ["Black Wool", "#202020"], ["Gray Wool", "#707070"], ["Light Gray Wool", "#b0b0b0"], ["White Wool", "#f0f0f0"],
+    ["Red Wool", "#b02020"], ["Orange Wool", "#e07020"], ["Yellow Wool", "#e8c020"], ["Lime Wool", "#70c020"],
+    ["Green Wool", "#307020"], ["Cyan Wool", "#20a0b0"], ["Blue Wool", "#2040b0"], ["Purple Wool", "#7030b0"],
+    ["Brown Wool", "#6a4020"], ["Pink Wool", "#e080a0"]
+  ],
   COLLISION: true,                // fill machine bodies with invisible solid blocks (meshes have no hitbox)
   COLLISION_BLOCKS: ["Barrier", "Invisible Solid", "Invisible Block"],   // first one that works is used
   COLLISION_EDGE: 0.08,           // a cell counts if the body covers more than this of it
@@ -559,6 +568,49 @@ function frameDims(fr, w, d) {   // -> [worldX size, worldZ size]
   return (Math.abs(fr.Fx) > 0.5) ? [d, w] : [w, d];
 }
 
+// ---- Static body parts as real blocks (saves meshes, gives a real hitbox) ----
+function nearestBodyBlock(color) {
+  var c = hexToRgb255(color), best = null, bd = 1e9, L = CONFIG.BODY_BLOCKS;
+  for (var i = 0; i < L.length; i++) {
+    var q = hexToRgb255(L[i][1]);
+    var dd = (c[0] - q[0]) * (c[0] - q[0]) + (c[1] - q[1]) * (c[1] - q[1]) + (c[2] - q[2]) * (c[2] - q[2]);
+    if (dd < bd) { bd = dd; best = L[i][0]; }
+  }
+  return best;
+}
+function hexToRgb255(h) {
+  h = String(h).replace("#", "");
+  return [parseInt(h.substr(0, 2), 16) || 0, parseInt(h.substr(2, 2), 16) || 0, parseInt(h.substr(4, 2), 16) || 0];
+}
+var BODY_BLOCK_BAD = {};          // names the game refused
+function bodyAsBlocks(m, lx, ly, lz, w, h, d, color) {
+  if (Math.min(w, h, d) < CONFIG.BODY_MIN_SIZE) return false;
+  var name = nearestBodyBlock(color);
+  if (!name || BODY_BLOCK_BAD[name]) return false;
+  var fr = m.frame, c = frameToWorld(fr, lx, ly, lz), dims = frameDims(fr, w, d);
+  var x0 = c[0] - dims[0] / 2, x1 = c[0] + dims[0] / 2, z0 = c[2] - dims[1] / 2, z1 = c[2] + dims[1] / 2;
+  var y0 = c[1] - h / 2, y1 = c[1] + h / 2, cells = [];
+  var ov = function (a, b0, b1) { return Math.min(a + 1, b1) - Math.max(a, b0); };    // overlap of cell a..a+1
+  var k = CONFIG.BODY_CELL_FILL;
+  for (var bx = Math.floor(x0); bx < x1; bx++)
+    for (var bz = Math.floor(z0); bz < z1; bz++)
+      for (var by = Math.floor(y0); by < y1; by++)
+        if (ov(bx, x0, x1) >= k && ov(bz, z0, z1) >= k && ov(by, y0, y1) >= k) cells.push([bx, by, bz]);
+  if (!cells.length) return false;
+  m.blocks = m.blocks || [];
+  for (var i = 0; i < cells.length; i++) {
+    var p = cells[i];
+    var cur = safeCall(function () { return api.getBlock(p[0], p[1], p[2]); }, "Air");
+    if (cur && cur !== "Air" && cur !== 0) continue;               // never replace the world
+    safeCall(function () { api.setBlock(p[0], p[1], p[2], name); }, null);
+    var got = safeCall(function () { return api.getBlock(p[0], p[1], p[2]); }, null);
+    if (got !== name && !(got && got !== "Air" && got !== 0)) { BODY_BLOCK_BAD[name] = true; return i > 0; }
+    m.blocks.push(p);
+  }
+  m.blocksSaved = (m.blocksSaved || 0) + 1;
+  return true;
+}
+
 // ---- Machine base ----------------------------------------------------------
 function Machine(type, id, frame) {
   this.type = type;
@@ -575,6 +627,7 @@ function Machine(type, id, frame) {
 Machine.prototype.box = function (lx, ly, lz, w, h, d, color, opts) {
   opts = opts || {};
   var fr = this.frame;
+  if (this.building && !opts.onPress && !opts.mesh && CONFIG.BODY_AS_BLOCKS && bodyAsBlocks(this, lx, ly, lz, w, h, d, color)) return null;
   var dims = frameDims(fr, w, d);
   var id = createBoxMesh(dims[0], h, dims[1], color, opts.emissive, opts.prompt);
   if (id === null) return null;
@@ -624,6 +677,9 @@ Machine.prototype.meshCount = function () {
 
 Machine.prototype.destroy = function () {
   this.dead = true;
+  var b = this.blocks || [];
+  for (var i = 0; i < b.length; i++) { var p = b[i]; safeCall(function () { api.setBlock(p[0], p[1], p[2], "Air"); }, null); }
+  this.blocks = [];
   for (var k in this.meshes) deleteBoxMesh(this.meshes[k]);
   this.meshes = {};
   this.queue = [];
@@ -2086,7 +2142,7 @@ var TYPE_ALIAS = {
 
 function reservedMeshes() {
   var n = 0;
-  for (var id in ACTIVE_MACHINES) n += MACHINE_TYPES[ACTIVE_MACHINES[id].type].est;
+  for (var id in ACTIVE_MACHINES) n += ACTIVE_MACHINES[id].est || MACHINE_TYPES[ACTIVE_MACHINES[id].type].est;
   return n;
 }
 
@@ -2102,7 +2158,10 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
   var m = new Machine(type, id, makeFrame(ox, oy, oz, fx, fz));
   m.origin = [ox, oy, oz];
   ACTIVE_MACHINES[id] = m;
+  m.building = true;
   var ok = safeCall(function () { def.build(m); return true; }, false);
+  m.building = false;
+  m.est = Math.max(m.meshCount(), def.est - (m.blocksSaved || 0));
   if (!ok || m.meshCount() === 0) {
     removeMachine(id);
     return { error: ok ? "create" : "build" };

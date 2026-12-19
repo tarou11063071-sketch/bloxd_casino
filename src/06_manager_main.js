@@ -25,7 +25,7 @@ var TYPE_ALIAS = {
 
 function reservedMeshes() {
   var n = 0;
-  for (var id in ACTIVE_MACHINES) n += MACHINE_TYPES[ACTIVE_MACHINES[id].type].est;
+  for (var id in ACTIVE_MACHINES) n += ACTIVE_MACHINES[id].est || MACHINE_TYPES[ACTIVE_MACHINES[id].type].est;
   return n;
 }
 
@@ -41,7 +41,10 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
   var m = new Machine(type, id, makeFrame(ox, oy, oz, fx, fz));
   m.origin = [ox, oy, oz];
   ACTIVE_MACHINES[id] = m;
+  m.building = true;
   var ok = safeCall(function () { def.build(m); return true; }, false);
+  m.building = false;
+  m.est = Math.max(m.meshCount(), def.est - (m.blocksSaved || 0));
   if (!ok || m.meshCount() === 0) {
     removeMachine(id);
     return { error: ok ? "create" : "build" };
