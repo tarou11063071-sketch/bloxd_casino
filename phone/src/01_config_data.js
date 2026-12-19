@@ -25,10 +25,15 @@ var PHONE_CONFIG = {
   TOTAL_MESH_LIMIT: 398,          // room limit 400 (casino + phones together)
   // Text labels: every button / labeled block also gets a name tag (text above it),
   // visible only to the owner. Turn off with /phone_text off if Bloxd shows none.
-  TEXT_LABELS: false,             // per-button text (floats high and overlaps; Settings app can turn on)
+  TEXT_LABELS: true,              // text on buttons / info blocks (Settings app can turn off)
+  // Bloxd draws a name tag this far ABOVE its mesh. Each label gets a tiny hidden
+  // anchor mesh placed this much lower, so the text lands on the button itself.
+  // Adjust in the Settings app (Label height) or with /phone_label <value>.
+  LABEL_OFFSET_Y: 0.37,
+  ICON_PICTURE_PARTS: 1,          // picture parts drawn on each home icon (labels need the room)
   TITLE_LABEL: true,              // one text line above the phone: current app name
   LABEL_MAX_CHARS: 14,
-  MAX_MESHES: 32,                 // per phone (7 OS parts + icons with pictures / app parts)
+  MAX_MESHES: 44,                 // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 16,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
@@ -124,7 +129,7 @@ var PHONE_JP = {
   "REMOVE ": "削除 ", "(empty)": "(空き)", "Page ": "ページ ", "Calculator": "電卓", "Wallet": "財布", "Coins": "コイン",
   "Chips": "チップ", "JACKPOT": "ジャックポット", "Casino": "カジノ", "Board": "掲示板", "Store": "ストア", "Theme": "テーマ",
   "Total": "合計", "Current": "現在", "BACK": "戻る", "HOME": "ホーム", "Home": "ホーム", "Apps": "アプリ", "Bank": "銀行",
-  "Map": "マップ", "Settings": "設定", "Text labels": "文字ラベル", "Text labels: ": "文字ラベル: ", "Mode": "モード", "FREE": "無料", "blocks": "ブロック", "You": "自分"
+  "Map": "マップ", "ZOOM ": "ズーム ", "Zoom": "ズーム", "Settings": "設定", "Text labels": "文字ラベル", "Text labels: ": "文字ラベル: ", "Label height": "文字の高さ", "Label UP": "文字を上へ", "Label DOWN": "文字を下へ", "Mode": "モード", "FREE": "無料", "blocks": "ブロック", "You": "自分"
 };
 var PHONE_JP_KEYS = Object.keys(PHONE_JP).sort(function (a, b) { return b.length - a.length; });
 function isLetter(c) { return !!c && /[A-Za-z]/.test(c); }

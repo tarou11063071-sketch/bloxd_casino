@@ -135,7 +135,7 @@ registerApp({
   render: function (pid, ui) {
     var st = ui.state;
     if (st.disp === undefined) { st.disp = "0"; st.acc = null; st.op = null; st.fresh = true; st.stat = false; }
-    ui.block(0, 0.34, 0.54, 0.14, "#0c1810", "Display (see HUD)", 0.014);
+    st.dispId = ui.block(0, 0.34, 0.54, 0.14, "#0c1810", (st.stat ? "STAT" : st.disp), 0.014);
     for (var r = 0; r < 4; r++) for (var c = 0; c < 4; c++) {
       var k = CALC_KEYS[r][c];
       var isOp = c === 3 || k === "=" || k === "C";
@@ -172,7 +172,7 @@ registerApp({
       st.op = k; st.fresh = true;
     }
     this.hudLines(pid, ui);
-    return false;
+    return true;                   // redraw so the display text shows the new number
   }
 });
 
@@ -186,7 +186,7 @@ registerApp({
     var cur = PD(pid).theme;
     for (var i = 0; i < THEMES.length; i++) {
       var x = ((i % 3) - 1) * 0.18, y = 0.3 - Math.floor(i / 3) * 0.22;
-      if (THEMES[i].color === cur) ui.block(x, y, 0.19, 0.19, "#ffffff", "Current", 0.01);
+      if (THEMES[i].color === cur) ui.block(x, y, 0.19, 0.19, "#ffffff", null, 0.01);
       ui.button(x, y, 0.15, 0.15, THEMES[i].color, "WALLPAPER: " + THEMES[i].name, "t:" + i);
     }
     ui.hud(["Choose a wallpaper", "Current: " + (function () { for (var j = 0; j < THEMES.length; j++) if (THEMES[j].color === cur) return THEMES[j].name; return "-"; })()]);
@@ -219,10 +219,20 @@ registerApp({
     ui.block(0, 0.08, 0.54, 0.07, "#3a4050", "Text labels", 0.012);
     ui.button(0, -0.05, 0.4, 0.09, PHONE_CONFIG.TEXT_LABELS ? PCOL.GREEN : PCOL.GREY,
       "Text labels: " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF"), "labels");
-    ui.hud(["Language: " + (jp ? "日本語" : "English"), "Text labels: " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF")]);
+    ui.block(0, -0.19, 0.54, 0.07, "#3a4050", "Label height", 0.012);
+    ui.button(-0.135, -0.31, 0.23, 0.09, PCOL.GREY, "Label UP", "lab:up");
+    ui.button(0.135, -0.31, 0.23, 0.09, PCOL.GREY, "Label DOWN", "lab:down");
+    ui.hud(["Language: " + (jp ? "日本語" : "English"), "Text labels: " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF"),
+            "Label height: " + PHONE_CONFIG.LABEL_OFFSET_Y.toFixed(2)]);
   },
   onClick: function (pid, btn) {
     if (btn === "lang:en" || btn === "lang:jp") { setPlayerLang(pid, btn.slice(5)); return false; }
+    if (btn === "lab:up" || btn === "lab:down") {
+      // UP = text moves up = smaller offset
+      PHONE_CONFIG.LABEL_OFFSET_Y = Math.max(0, PHONE_CONFIG.LABEL_OFFSET_Y + (btn === "lab:up" ? -0.03 : 0.03));
+      rebuildPhone(pid);
+      return false;
+    }
     if (btn === "labels") { PHONE_CONFIG.TEXT_LABELS = !PHONE_CONFIG.TEXT_LABELS; rebuildPhone(pid); return false; }
     return false;
   }

@@ -31,6 +31,12 @@ function phoneCommand(pid, command) {
       setPlayerLang(pid, nl);
       return true;
     }
+    case "phone_label": {
+      var v = parseFloat(arg);
+      if (v >= 0) { PHONE_CONFIG.LABEL_OFFSET_Y = v; if (PHONES[pid]) rebuildPhone(pid); }
+      pmsg(pid, "[PHONE] LABEL_OFFSET_Y = " + PHONE_CONFIG.LABEL_OFFSET_Y);
+      return true;
+    }
     case "phone_text":
       PHONE_CONFIG.TEXT_LABELS = arg !== "off";
       pmsg(pid, "[PHONE] text labels " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF"));

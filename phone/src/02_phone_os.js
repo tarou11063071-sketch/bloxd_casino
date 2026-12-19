@@ -76,7 +76,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
     psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
   }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
-  if (prompt && PHONE_CONFIG.TEXT_LABELS && (btnId || ph.labelNext)) setPhoneLabel(pid, id, prompt, btnId ? "#ffffff" : "#d8e4ff");
+  if (prompt && PHONE_CONFIG.TEXT_LABELS && !ph.noLabel && (btnId || ph.labelNext)) addLabelAnchor(ph, lx / S, ly / S, prompt);
   if (prompt) {
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactable", true); }, null);
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactionPrompt", prompt); }, null);
@@ -98,10 +98,22 @@ function phoneLabelText(prompt) {
 function setPhoneLabel(pid, id, prompt, color) {
   var info = {
     backgroundColor: "#00000000",
-    content: [{ str: phoneLabelText(prompt), style: { color: color || "#ffffff", fontSize: "11px", fontWeight: "bold" } }]
+    content: [{ str: phoneLabelText(prompt), style: { color: color || "#ffffff", fontSize: "12px", fontWeight: "bold" } }]
   };
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", null); }, null);
   psafe(function () { api.setOtherEntitySetting(pid, id, "nameTagInfo", info); }, null);
+}
+
+// A tiny mesh hidden behind the screen, lowered by LABEL_OFFSET_Y, that carries the
+// name tag: the text then appears right on the button at (x, y).
+function addLabelAnchor(ph, x, y, text) {
+  var S = PHONE_CONFIG.SCALE;
+  ph.noLabel = true;
+  var aid = privateBox(ph, x, y - PHONE_CONFIG.LABEL_OFFSET_Y / S, Z_SCREEN - 0.03, 0.01, 0.01, 0.01, "#101012", null, null, "#000000");
+  ph.noLabel = false;
+  if (aid === null) return;
+  (ph.inChrome ? ph.chrome : ph.content).push(aid);
+  setPhoneLabel(ph.pid, aid, text, "#ffffff");
 }
 
 function pMove(ph, id, lx, ly, lz) {
@@ -146,7 +158,7 @@ function makeUI(ph) {
     // decoration. prompt (optional) shows text on hover
     // labeled = true: also show the prompt as text (e.g. board posts)
     block: function (x, y, w, h, color, prompt, depth, labeled) {
-      ph.labelNext = !!labeled;
+      ph.labelNext = (labeled !== false);       // blocks with a prompt show it as text
       var id = privateBox(ph, x, y, Z_UI - 0.004, w, h, depth || 0.018, color, prompt || null, null);
       ph.labelNext = false;
       if (id !== null) ph.content.push(id);
@@ -197,6 +209,7 @@ function openPhone(pid, appId) {
 function buildChrome(ph) {
   var theme = PD(ph.pid).theme;
   var add = function (id) { if (id !== null) ph.chrome.push(id); return id; };
+  ph.inChrome = true;
   add(privateBox(ph, 0, 0, 0, PH_W, PH_H, PH_D, PCOL.BEZEL, null, null, "#1a1a1e"));               // body / bezel
   ph.screenId = add(privateBox(ph, 0, 0, Z_SCREEN, SC_W, SC_H, 0.012, theme, null, null, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT))); // wallpaper
   add(privateBox(ph, 0, 0.555, Z_UI, 0.2, 0.05, 0.02, PCOL.NOTCH, "Camera", null, "#000000"));     // dynamic island (camera)
@@ -204,6 +217,7 @@ function buildChrome(ph) {
   add(privateBox(ph, PH_W / 2 + 0.012, 0.25, 0, 0.025, 0.16, 0.04, "#2a2a30", null, null, "#101014")); // side button
   add(privateBox(ph, 0, -0.545, Z_UI, 0.24, 0.03, 0.02, PCOL.HOME_BAR, "HOME", "__home"));         // home bar
   add(privateBox(ph, -0.22, 0.555, Z_UI, 0.07, 0.05, 0.025, PCOL.CLOSE, "CLOSE [X]", "__close"));  // close X
+  ph.inChrome = false;
 }
 
 function closePhone(pid, silent) {
@@ -276,11 +290,13 @@ function renderHome(ph, ui) {
     ui.button(x, y, size, size, a.iconColor, a.name, "__app:" + a.id);
     // icon picture: parts [dx, dy, w, h, color] in icon units (-0.5 .. 0.5)
     var pic = a.icon || [];
-    for (var q = 0; q < pic.length && ui.meshesLeft() > 0; q++) {
+    ph.noLabel = true;               // the icon base already carries the app name
+    for (var q = 0; q < pic.length && q < PHONE_CONFIG.ICON_PICTURE_PARTS && ui.meshesLeft() > 0; q++) {
       var pp = pic[q];
       var id = privateBox(ph, x + pp[0] * size, y + pp[1] * size, Z_UI + 0.016, pp[2] * size, pp[3] * size, 0.008, pp[4], a.name, "__app:" + a.id);
       if (id !== null) ph.content.push(id);
     }
+    ph.noLabel = false;
   }
   var names = [];
   for (var n = 0; n < list.length; n++) names.push(list[n].name);

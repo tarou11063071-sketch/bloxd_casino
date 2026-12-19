@@ -32,6 +32,7 @@ const api = {
   getPosition(p) { return pos[p].slice(); },
   getPlayerFacingInfo(p) { const q = pos[p]; return { camPos: [q[0], q[1] + 1.6, q[2]], dir: facing[p] }; },
   getHeldItem(p) { return held[p]; },
+  getBlock(x, y, z) { if (y > 5) return "Air"; if (x > 10 && x < 20) return "Water"; return z < -10 ? "Sand" : "Grass"; },
   configureShopCategory(c, o) { shop.cat = [c, o]; }, createShopItem(c, k, it) { shop.items.push(k); },
   giveItem(p, type, n, attr) { if (type === "Stick") throw new Error("unknown item"); given.push([p, type, attr.customDisplayName]); }, setClientOption() {}
 };
@@ -71,7 +72,7 @@ ctx.playerCommand("p1", "/phone"); trackMax();
 check(!!ctx.PHONES.p1, "phone open");
 check(privacyOk(), "only owner can see meshes");
 const homeIcons = ctx.PHONES.p1.content.length;
-check(homeIcons === 18, "6 icons with pictures on home (" + homeIcons + ")");
+check(homeIcons === 18, "6 icons with picture + label on home (" + homeIcons + ")");
 // phone is in front (+z) of p1
 const bezel = meshes.get(ctx.PHONES.p1.chrome[0]).pos;
 check(bezel[2] > 0.5 && Math.abs(bezel[0]) < 0.01, "phone in front of player " + bezel);
@@ -94,8 +95,9 @@ check(ctx.PPD.p1.bank === 300 && ctx.PPD.p2.bank === 100, "send to p2");
 press("p1", "DEPOSIT (wallet -> bank) ALL"); check(ctx.PPD.p1.coins === 0, "deposit all");
 press("p1", "HOME");
 // map info + warp
-press("p1", "Map"); press("p1", "Casino  [ INFO ]");
-press("p1", "MODE: INFO"); press("p1", "Casino  [ WARP ]");
+press("p1", "Map"); trackMax(); press("p1", "Casino 40m");
+check(ctx.PHONES.p1.content.length > 15, "mini map terrain drawn (" + ctx.PHONES.p1.content.length + ")");
+press("p1", "ZOOM"); press("p1", "MODE: INFO"); press("p1", "Casino 40m [ WARP ]");
 check(!ctx.PHONES.p1, "phone closed for warp"); tick(600);
 check(pos.p1[0] === 40 && ctx.PHONES.p1 && ctx.PHONES.p1.app === "map", "warped and reopened on map");
 press("p1", "HOME");
@@ -142,7 +144,7 @@ held.p1 = { name: "Book", attributes: { customDisplayName: "Smartphone" } };
 tick(300); ctx.onPlayerAttemptAltAction("p1", 0, 0, 0, "", undefined); ctx.onPlayerClick("p1", true);  // same click twice
 check(!!ctx.PHONES.p1, "item opens phone once (cooldown dedup)");
 // ray pick (no entity id given): aim at the top-left icon -> Map
-{ const m = ctx.PMESH[ctx.PHONES.p1.content[0]], e = [pos.p1[0], pos.p1[1] + 1.6, pos.p1[2]];
+{ const m = ctx.PMESH[ctx.PHONES.p1.content.find((id) => ctx.PMESH[id].btnId)], e = [pos.p1[0], pos.p1[1] + 1.6, pos.p1[2]];
   facing.p1 = [m.wx - e[0], m.wy - e[1], m.wz - e[2]]; tick(300);
   ctx.onPlayerAttemptAltAction("p1", 0, 0, 0, "", undefined);
   check(ctx.PHONES.p1.app === "map", "ray pick opened Map (" + ctx.PHONES.p1.app + ")");
@@ -170,7 +172,7 @@ check(ctx.PPD.p1.lang === "jp", "shop sets jp");
 check(ctx.ptr("p1", "Maple Map") === "Maple マップ", "whole word translation");
 ctx.playerCommand("p1", "/lang en"); check(ctx.PPD.p1.lang === "en", "/lang en");
 ctx.playerCommand("p1", "/phone");
-check(maxMeshes <= 32, "max meshes per phone " + maxMeshes);
+check(maxMeshes <= 44, "max meshes per phone " + maxMeshes);
 console.log("max meshes per phone:", maxMeshes);
 console.log("--- sample chat ---\n" + chat.filter((l) => l.startsWith("p1")).slice(-6).join("\n"));
 if (errors.length) { console.error("FAILED:\n" + errors.slice(0, 15).join("\n")); process.exit(1); }

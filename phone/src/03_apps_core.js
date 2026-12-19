@@ -18,46 +18,131 @@ function compassDir(dx, dz) {               // N = -Z
 }
 
 // ============================================================================
-// MAP
+// MAP  (real mini map: top blocks around the player + main spots)
 // ============================================================================
-var MAP_BOARD_Y = 0.12, MAP_BOARD = 0.5;
+var MAP_CY = 0.08, MAP_SIZE = 0.54;          // board center y / size (screen units)
+var MAP_ZOOMS = [24, 64, 160];               // radius in blocks
+var MAP_MAX_BLOCK_READS = 1500;              // per draw (keeps the tick light)
+var MAP_CACHE = {};                          // pid -> { key, grid, at }
 
-function mapProject(pos) {
-  var minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
-  for (var i = 0; i < MAP_SPOTS.length; i++) {
-    var p = MAP_SPOTS[i].pos;
-    minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minZ = Math.min(minZ, p[2]); maxZ = Math.max(maxZ, p[2]);
+function blockAt(x, y, z) {
+  var b = psafe(function () { return api.getBlock(x, y, z); }, null);
+  if (b === null || b === undefined) b = psafe(function () { return api.getBlock([x, y, z]); }, null);
+  if (b && typeof b === "object") b = b.name || b.id || "";
+  return typeof b === "string" ? b : "";
+}
+
+function blockColor(name) {
+  var n = String(name).toLowerCase();
+  if (!n || n === "air") return null;
+  if (n.indexOf("water") >= 0) return "#2f6fd6";
+  if (n.indexOf("lava") >= 0) return "#f05a14";
+  if (n.indexOf("grass") >= 0 || n.indexOf("leaves") >= 0 || n.indexOf("moss") >= 0) return "#4c9a3c";
+  if (n.indexOf("sand") >= 0) return "#e0d09a";
+  if (n.indexOf("snow") >= 0 || n.indexOf("ice") >= 0 || n.indexOf("white") >= 0) return "#eef2f6";
+  if (n.indexOf("dirt") >= 0 || n.indexOf("mud") >= 0) return "#8a5a34";
+  if (n.indexOf("log") >= 0 || n.indexOf("plank") >= 0 || n.indexOf("wood") >= 0) return "#a8743c";
+  if (n.indexOf("stone") >= 0 || n.indexOf("cobble") >= 0 || n.indexOf("rock") >= 0) return "#8a8c90";
+  if (n.indexOf("brick") >= 0 || n.indexOf("red") >= 0) return "#b0483a";
+  if (n.indexOf("gold") >= 0 || n.indexOf("yellow") >= 0) return "#e8c040";
+  if (n.indexOf("glass") >= 0) return "#b8e0f0";
+  if (n.indexOf("black") >= 0 || n.indexOf("coal") >= 0 || n.indexOf("obsidian") >= 0) return "#2a2a30";
+  return "#9a9488";
+}
+
+// Sample the top block color of a g x g grid around (cx, cz).
+function sampleMap(pid, cx, cy, cz, radius, g) {
+  var key = [Math.round(cx), Math.round(cz), radius, g].join(",");
+  var c = MAP_CACHE[pid];
+  if (c && c.key === key && Date.now() - c.at < 5000) return c.grid;
+  var grid = [], reads = 0, cell = radius * 2 / g, last = "#4c9a3c";
+  for (var r = 0; r < g; r++) {
+    var row = [];
+    for (var k = 0; k < g; k++) {
+      var wx = Math.floor(cx - radius + (k + 0.5) * cell), wz = Math.floor(cz - radius + (r + 0.5) * cell);
+      var col = null;
+      for (var y = Math.floor(cy) + 8; y >= Math.floor(cy) - 12 && reads < MAP_MAX_BLOCK_READS; y--) {
+        reads++;
+        col = blockColor(blockAt(wx, y, wz));
+        if (col) break;
+      }
+      if (!col) col = reads >= MAP_MAX_BLOCK_READS ? last : "#20242c";
+      last = col;
+      row.push(col);
+    }
+    grid.push(row);
   }
-  var span = Math.max(maxX - minX, maxZ - minZ, 1);
-  var cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2, half = MAP_BOARD / 2 - 0.05;
-  var x = (pos[0] - cx) / span * 2 * half, y = -(pos[2] - cz) / span * 2 * half;
-  return [Math.max(-half, Math.min(half, x)), MAP_BOARD_Y + Math.max(-half, Math.min(half, y))];
+  MAP_CACHE[pid] = { key: key, grid: grid, at: Date.now() };
+  return grid;
+}
+
+// Merge equal neighbours in each row into one box. Returns [{r, k0, n, col}]
+function mapRuns(grid) {
+  var runs = [];
+  for (var r = 0; r < grid.length; r++) {
+    var k = 0;
+    while (k < grid[r].length) {
+      var n = 1;
+      while (k + n < grid[r].length && grid[r][k + n] === grid[r][k]) n++;
+      runs.push({ r: r, k0: k, n: n, col: grid[r][k] });
+      k += n;
+    }
+  }
+  return runs;
+}
+
+function mapToScreen(me, pos, radius) {
+  var half = MAP_SIZE / 2;
+  var x = (pos[0] - me[0]) / radius * half, y = -(pos[2] - me[2]) / radius * half;   // north (-Z) is up
+  var inside = Math.abs(x) <= half - 0.03 && Math.abs(y) <= half - 0.03;
+  x = Math.max(-half + 0.03, Math.min(half - 0.03, x));
+  y = Math.max(-half + 0.03, Math.min(half - 0.03, y));
+  return { x: x, y: MAP_CY + y, inside: inside };
 }
 
 registerApp({
-  id: "map", name: "Map", iconColor: "#3aa860", icon: [[0, -0.18, 0.9, 0.14, "#d8c890"], [0, 0.12, 0.3, 0.34, "#e03030"]], defaultInstalled: true, price: 0, core: true,
-  description: "Mini map of the main spots. Check distance or warp.",
+  id: "map", name: "Map", iconColor: "#3aa860", icon: [[0, 0.12, 0.3, 0.34, "#e03030"]], defaultInstalled: true, price: 0, core: true,
+  description: "Mini map of the area and the main spots. Check distance or warp.",
   render: function (pid, ui) {
     var st = ui.state;
     if (!st.mode) st.mode = "INFO";
-    ui.block(0, MAP_BOARD_Y, MAP_BOARD + 0.04, MAP_BOARD + 0.04, "#18402a", null, 0.01);   // frame
-    ui.block(0, MAP_BOARD_Y, MAP_BOARD, MAP_BOARD, "#2f6a3c", null, 0.014);               // land
-    ui.block(0, MAP_BOARD_Y, MAP_BOARD, 0.02, "#a89a78", null, 0.016);                    // roads
-    ui.block(0, MAP_BOARD_Y, 0.02, MAP_BOARD, "#a89a78", null, 0.016);
-    for (var i = 0; i < MAP_SPOTS.length; i++) {
-      var s = MAP_SPOTS[i], xy = mapProject(s.pos);
-      ui.button(xy[0], xy[1], 0.075, 0.075, s.color, s.name + (st.mode === "WARP" ? "  [ WARP ]" : "  [ INFO ]"), "spot:" + i);
-    }
+    if (st.zoom === undefined) st.zoom = 1;
+    var radius = MAP_ZOOMS[st.zoom];
     var me = psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0];
-    var mxy = mapProject(me);
-    st.marker = ui.block(mxy[0], mxy[1], 0.035, 0.035, "#ff3030", "You", 0.03);
-    ui.button(0, -0.27, 0.42, 0.09, st.mode === "WARP" ? PCOL.PURPLE : PCOL.BLUE, "MODE: " + st.mode + " (click to switch)", "mode");
-    ui.block(0, -0.4, 0.42, 0.05, "#e0e0e0", "Red dot = you. Top = North", 0.01);
+    st.center = [me[0], me[2]];
+    ui.block(0, MAP_CY, MAP_SIZE + 0.03, MAP_SIZE + 0.03, "#0c0e12", null, 0.008);     // frame
+    // terrain: as fine as the mesh budget allows (spots / buttons / labels reserved)
+    var reserve = MAP_SPOTS.length * 2 + 8;
+    var budget = ui.meshesLeft() - reserve, runs = null, g = 0;
+    var sizes = [12, 9, 6, 4];
+    for (var si = 0; si < sizes.length; si++) {
+      g = sizes[si];
+      runs = mapRuns(sampleMap(pid, me[0], me[1], me[2], radius, g));
+      if (runs.length <= budget) break;
+    }
+    var cs = MAP_SIZE / g;
+    for (var i = 0; i < runs.length && ui.meshesLeft() > reserve; i++) {
+      var ru = runs[i];
+      ui.block(-MAP_SIZE / 2 + (ru.k0 + ru.n / 2) * cs, MAP_CY + MAP_SIZE / 2 - (ru.r + 0.5) * cs, ru.n * cs, cs, ru.col, null, 0.012);
+    }
+    // spots
+    for (var s = 0; s < MAP_SPOTS.length; s++) {
+      var sp = MAP_SPOTS[s], p = mapToScreen(me, sp.pos, radius);
+      var dx = sp.pos[0] - me[0], dz = sp.pos[2] - me[2];
+      var dist = Math.round(Math.sqrt(dx * dx + dz * dz));
+      ui.button(p.x, p.y, p.inside ? 0.06 : 0.04, p.inside ? 0.06 : 0.04, sp.color,
+        sp.name + " " + dist + "m" + (st.mode === "WARP" ? " [ WARP ]" : ""), "spot:" + s);
+    }
+    ui.block(0, MAP_CY, 0.035, 0.035, "#ff2020", null, 0.03);                          // you (center)
+    ui.block(0, MAP_CY + MAP_SIZE / 2 - 0.02, 0.03, 0.03, "#ffffff", "N", 0.02);       // north mark
+    ui.button(-0.14, -0.3, 0.25, 0.08, st.mode === "WARP" ? PCOL.PURPLE : PCOL.BLUE, "MODE: " + st.mode, "mode");
+    ui.button(0.14, -0.3, 0.25, 0.08, PCOL.GREY, "ZOOM " + radius + "m", "zoom");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
     var me = psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0];
-    var L = ["Mode: " + ui.state.mode, "You: " + Math.round(me[0]) + ", " + Math.round(me[1]) + ", " + Math.round(me[2])];
+    var L = ["Mode: " + ui.state.mode + "   Zoom: " + MAP_ZOOMS[ui.state.zoom] + "m",
+             "You: " + Math.round(me[0]) + ", " + Math.round(me[1]) + ", " + Math.round(me[2])];
     for (var i = 0; i < MAP_SPOTS.length; i++) {
       var p = MAP_SPOTS[i].pos, dx = p[0] - me[0], dz = p[2] - me[2];
       L.push(MAP_SPOTS[i].name + ": " + Math.round(Math.sqrt(dx * dx + dz * dz)) + "m " + compassDir(dx, dz));
@@ -66,6 +151,7 @@ registerApp({
   },
   onClick: function (pid, btn, ui) {
     if (btn === "mode") { ui.state.mode = ui.state.mode === "INFO" ? "WARP" : "INFO"; return true; }
+    if (btn === "zoom") { ui.state.zoom = (ui.state.zoom + 1) % MAP_ZOOMS.length; return true; }
     if (btn.indexOf("spot:") === 0) {
       var s = MAP_SPOTS[Number(btn.slice(5))];
       if (!s) return false;
@@ -75,19 +161,12 @@ registerApp({
       } else {
         var me = psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0];
         var dx = s.pos[0] - me[0], dz = s.pos[2] - me[2];
-        ui.toast(s.name + ": " + Math.round(Math.sqrt(dx * dx + dz * dz)) + " blocks " + compassDir(dx, dz) +
-          "  (" + s.pos.join(", ") + ")");
+        ui.toast(s.name + ": " + Math.round(Math.sqrt(dx * dx + dz * dz)) + " blocks " + compassDir(dx, dz) + "  (" + s.pos.join(", ") + ")");
       }
     }
     return false;
   },
-  onTick: function (pid, ui) {            // keep the red "You" dot live
-    if (ui.state.marker !== undefined && PMESH[ui.state.marker]) {
-      var me = psafe(function () { return api.getPosition(pid); }, null);
-      if (me) { var xy = mapProject(me); ui.move(ui.state.marker, xy[0], xy[1]); }
-    }
-    this.hudLines(pid, ui);
-  }
+  onTick: function (pid, ui) { this.hudLines(pid, ui); }
 });
 
 // ============================================================================
@@ -192,7 +271,7 @@ registerApp({
     }
     var chips = PHONE_HOOKS.getChips(pid), jp = PHONE_HOOKS.getJackpot(), vip = vipRank(pid);
     ui.block(0, 0.38, 0.54, 0.12, "#a01828", "JACKPOT " + pfmt(jp), 0.014);
-    ui.block(0, 0.38, 0.4, 0.05, PCOL.GOLD, "JACKPOT " + pfmt(jp), 0.02);
+    ui.block(0, 0.38, 0.4, 0.05, PCOL.GOLD, null, 0.02);
     ui.block(-0.14, 0.2, 0.25, 0.12, "#6a3ac0", "CHIPS " + pfmt(chips), 0.014);
     ui.block(0.14, 0.2, 0.25, 0.12, "#303848", "VIP " + vip, 0.014);
     ui.button(0, 0.0, 0.5, 0.11, PCOL.GOLD, "[ CASINO WARP ]", "warp");
