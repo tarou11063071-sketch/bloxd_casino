@@ -30,7 +30,7 @@ var PHONE_CONFIG = {
   TOTAL_MESH_LIMIT: 398,          // room limit 400 (casino + phones together)
   // Text labels: every button / labeled block also gets a name tag (text above it),
   // visible only to the owner. Turn off with /phone_text off if Bloxd shows none.
-  BOX_TEXT: false,                // text made of small boxes (3x5 pixel font)
+  BOX_TEXT: true,                 // text made of small boxes (3x5 pixel font)
   TEXT_PIXEL: 0.014,              // one text pixel (local units)
   TEXT_PIXEL_MIN: 0.006,
   TEXT_PER_TICK: 2,               // labels drawn per tick (spreads mesh creation)
@@ -46,7 +46,7 @@ var PHONE_CONFIG = {
   LABEL_MAX_CHARS: 10,
   LABEL_FONT_SIZE: "7px",
   BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
-  MAX_MESHES: 70,                  // per phone (7 OS parts + icons with pictures / app parts)
+  MAX_MESHES: 100,                 // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
@@ -328,25 +328,27 @@ var BOX_FONT_SRC = {
   "$":"011110010011110","*":"000101010101000","#":"101111101111101","'":"010010000000000"
 };
 var BOX_FONT = {};   // char -> list of [x, y, w, h] in pixels (y = row from top)
+// Fewest boxes per glyph: boxes may overlap (same color), picked greedily.
 (function () {
   for (var ch in BOX_FONT_SRC) {
-    var s = BOX_FONT_SRC[ch], rects = [], prev = [];
-    for (var r = 0; r < 5; r++) {
-      var runs = [], c = 0;
-      while (c < 3) {
-        if (s.charAt(r * 3 + c) === "1") { var c0 = c; while (c < 3 && s.charAt(r * 3 + c) === "1") c++; runs.push([c0, c - c0]); }
-        else c++;
-      }
-      var cur = [];
-      for (var i = 0; i < runs.length; i++) {
-        var hit = null;
-        for (var j = 0; j < prev.length; j++) if (prev[j][0] === runs[i][0] && prev[j][2] === runs[i][1]) hit = prev[j];
-        if (hit) { hit[3]++; cur.push(hit); }
-        else { var nr = [runs[i][0], r, runs[i][1], 1]; rects.push(nr); cur.push(nr); }
-      }
-      prev = cur;
+    var s = BOX_FONT_SRC[ch], all = [], need = {}, left = 0, out = [], r0, c0, r1, c1, r, c;
+    for (r0 = 0; r0 < 5; r0++) for (c0 = 0; c0 < 3; c0++) for (r1 = r0; r1 < 5; r1++) for (c1 = c0; c1 < 3; c1++) {
+      var ok = true;
+      for (r = r0; r <= r1 && ok; r++) for (c = c0; c <= c1; c++) if (s.charAt(r * 3 + c) !== "1") { ok = false; break; }
+      if (ok) all.push([c0, r0, c1 - c0 + 1, r1 - r0 + 1]);
     }
-    BOX_FONT[ch] = rects;
+    for (var i = 0; i < 15; i++) if (s.charAt(i) === "1") { need[i] = true; left++; }
+    while (left > 0) {
+      var best = null, bn = -1;
+      for (var k = 0; k < all.length; k++) {
+        var R = all[k], n = 0;
+        for (r = R[1]; r < R[1] + R[3]; r++) for (c = R[0]; c < R[0] + R[2]; c++) if (need[r * 3 + c]) n++;
+        if (n > bn) { bn = n; best = R; }
+      }
+      out.push(best);
+      for (r = best[1]; r < best[1] + best[3]; r++) for (c = best[0]; c < best[0] + best[2]; c++) if (need[r * 3 + c]) { need[r * 3 + c] = false; left--; }
+    }
+    BOX_FONT[ch] = out;
   }
 })();
 
