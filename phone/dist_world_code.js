@@ -30,11 +30,15 @@ var PHONE_CONFIG = {
   TOTAL_MESH_LIMIT: 398,          // room limit 400 (casino + phones together)
   // Text labels: every button / labeled block also gets a name tag (text above it),
   // visible only to the owner. Turn off with /phone_text off if Bloxd shows none.
-  BOX_TEXT: false,                // text made of small boxes (3x5 pixel font). In game: not shown, so off
+  BOX_TEXT: true,                 // text made of small boxes (3x5 pixel font)
   HUD_SCREEN_TEXT: true,          // all screen text (buttons "> ", info) also in the right HUD (no meshes)
   HUD_SCREEN_LINES: 16,           // most lines of screen text in the HUD
-  TEXT_PIXEL: 0.014,              // one text pixel (local units)
-  TEXT_PIXEL_MIN: 0.006,
+  // Old size (pixel 0.014, depth 0.004, 0.003 in front) was not shown in game at all:
+  // bigger, thicker and farther in front of the button. Test sizes with /phone_texttest.
+  TEXT_PIXEL: 0.022,              // one text pixel (local units)
+  TEXT_PIXEL_MIN: 0.014,          // smaller than this: the text is cut short instead
+  TEXT_DEPTH: 0.014,              // text box thickness (local units, /phone_textsize)
+  TEXT_LIFT: 0.01,                // gap between the button front and the text
   TEXT_PER_TICK: 2,               // labels drawn per tick (spreads mesh creation)
   VIS_REFRESH_PER_TICK: 8,        // meshes per tick that get 'visible for the owner' sent again
   TEXT_RESERVE: 3,                // keep this many meshes free when drawing text
@@ -48,7 +52,8 @@ var PHONE_CONFIG = {
   LABEL_MAX_CHARS: 10,
   LABEL_FONT_SIZE: "7px",
   BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
-  MAX_MESHES: 70,                  // per phone (7 OS parts + icons with pictures / app parts)
+  MAX_MESHES: 100,                 // 70 = no text room. 100 tested in game: parts shown (/phone_max 70 if parts go missing)
+  // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
@@ -354,6 +359,8 @@ var BOX_FONT = {};   // char -> list of [x, y, w, h] in pixels (y = row from top
   }
 })();
 
+// [pixel, depth] for /phone_texttest rows 1-4 (local units, x SCALE in the world)
+var PHONE_TEXT_SIZES = [[0.014, 0.006], [0.022, 0.014], [0.032, 0.022], [0.045, 0.03]];
 function boxTextClean(t) {
   t = String(t).toUpperCase();
   var o = "";
@@ -408,14 +415,23 @@ function drawBoxTextNow(ph, text, x, y, z, maxW, maxH, bg, btnId, prompt) {
   var px = PHONE_CONFIG.TEXT_PIXEL;
   var maxPx = Math.min(maxW / (t.length * 4 - 1), (maxH || 1) / 5);
   if (px > maxPx) px = Math.max(PHONE_CONFIG.TEXT_PIXEL_MIN, maxPx);
-  while (t.length > 1 && (t.length * 4 - 1) * px > maxW) t = t.slice(0, -1);
+  if (px > maxPx && maxPx >= PHONE_CONFIG.TEXT_PIXEL_MIN * 0.8) px = maxPx;   // a little smaller beats a cut word ("ALL" -> "AL")
+  var full = t;
+  while (t.length > 1 && (t.length * 4 - 1) * px > maxW) {
+    var sp = t.lastIndexOf(" ");
+    t = sp > 0 ? t.slice(0, sp) : t.slice(0, -1);        // drop whole words first
+  }
   t = t.trim();
+  // A cut number would read as another number ("+500" -> "+5"): leave it to the HUD.
+  var tw = t.split(" "), fw = full.split(" ")[tw.length - 1] || "";
+  if (tw[tw.length - 1] !== fw && /\d/.test(fw)) { PHONE_TEXT_SKIPPED++; return 0; }
   var cost = boxTextCost(t);
   var left = Math.min(PHONE_CONFIG.MAX_MESHES - ph.chrome.length - ph.content.length,
     PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT - ((typeof MESH_COUNT === "number") ? MESH_COUNT : 0));
   if (cost > left - PHONE_CONFIG.TEXT_RESERVE) { PHONE_TEXT_SKIPPED++; if (typeof PHONE_DEBUG_TEXT === "function") PHONE_DEBUG_TEXT(t, cost, left); return 0; }
   var color = pLum(bg || "#000000") > 0.55 ? "#101014" : "#ffffff";
   var x0 = x - (t.length * 4 - 1) * px / 2, yTop = y + 2.5 * px, n = 0;
+  z += PHONE_CONFIG.TEXT_DEPTH / 2;                        // z = front face of what is behind
   var list = ph.inChrome ? ph.chrome : ph.content;
   ph.noLabel = true;
   for (var i = 0; i < t.length; i++) {
@@ -424,7 +440,7 @@ function drawBoxTextNow(ph, text, x, y, z, maxW, maxH, bg, btnId, prompt) {
     for (var k = 0; k < g.length; k++) {
       var r = g[k];
       var id = privateBox(ph, x0 + (i * 4 + r[0] + r[2] / 2) * px, yTop - (r[1] + r[3] / 2) * px, z,
-        r[2] * px, r[3] * px, 0.004, color, prompt || null, btnId || null, color);
+        r[2] * px, r[3] * px, PHONE_CONFIG.TEXT_DEPTH, color, prompt || null, btnId || null, color);
       if (id !== null) { list.push(id); n++; }
     }
   }
@@ -473,7 +489,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   if (wantText) {
     var short = rawPrompt.indexOf("||") >= 0 ? rawPrompt.split("||")[1] : boxShortLabel(rawPrompt);
     (ph.inChrome ? ph.chrome : ph.content).push(id);           // keep order: base first
-    drawBoxText(ph, short, lx / S, ly / S, lz / S + d / S / 2 + 0.003, w / S * 0.9, h / S * 0.8, color, btnId, prompt);
+    drawBoxText(ph, short, lx / S, ly / S, lz / S + d / S / 2 + PHONE_CONFIG.TEXT_LIFT, w / S * 0.95, h / S * 0.9, color, btnId, prompt);
     var L = ph.inChrome ? ph.chrome : ph.content;
     var at = L.indexOf(id); if (at >= 0) L.splice(at, 1);       // caller pushes it again
   }
@@ -695,7 +711,7 @@ function phoneRenderApp(ph) {
   var ttl = ph.app === "home" ? "" : (APP_REGISTRY[ph.app] ? (APP_REGISTRY[ph.app].short || APP_REGISTRY[ph.app].name) : "");
   var appDef = APP_REGISTRY[ph.app];
   if (appDef && appDef.title) ttl = appDef.title(ph.appState[ph.app] || {});      // app can change / hide its title
-  if (ttl) drawBoxText(ph, ttl, 0, 0.525, Z_UI, 0.4, 0.03, "#000000");
+  if (ttl) drawBoxText(ph, ttl, 0, 0.5, Z_UI + PHONE_CONFIG.TEXT_LIFT, 0.4, 0.06, "#000000");
   if (ph.app === "home") renderHome(ph, ui);
   else {
     var app = APP_REGISTRY[ph.app];
@@ -722,7 +738,7 @@ function renderHome(ph, ui) {
     ph.noLabel = true;
     ui.button(x, y, size, size, a.iconColor, a.name, "__app:" + a.id);
     ph.noLabel = false;
-    drawBoxText(ph, a.short || a.name, x, y - size / 2 - 0.035, Z_UI, gapX * 0.95, 0.04, "#000000", "__app:" + a.id, a.name);
+    drawBoxText(ph, a.short || a.name, x, y - size / 2 - 0.04, Z_UI + PHONE_CONFIG.TEXT_LIFT, gapX * 0.98, 0.06, "#000000", "__app:" + a.id, a.name);
     // icon picture: parts [dx, dy, w, h, color] in icon units (-0.5 .. 0.5)
     var pic = a.icon || [];
     ph.noLabel = true;               // the icon base already carries the app name
@@ -1592,7 +1608,7 @@ registerApp({
   onClick: function (pid, btn) {
     if (btn === "lang:en" || btn === "lang:jp") { setPlayerLang(pid, btn.slice(5)); return false; }
     if (btn === "lab:up" || btn === "lab:down") {
-      PHONE_CONFIG.TEXT_PIXEL = Math.max(0.008, Math.min(0.024, PHONE_CONFIG.TEXT_PIXEL + (btn === "lab:up" ? 0.002 : -0.002)));
+      PHONE_CONFIG.TEXT_PIXEL = Math.max(0.012, Math.min(0.045, PHONE_CONFIG.TEXT_PIXEL + (btn === "lab:up" ? 0.002 : -0.002)));
       rebuildPhone(pid);
       return false;
     }
@@ -2207,6 +2223,34 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[PHONE] max meshes " + PHONE_CONFIG.MAX_MESHES + "  now used " + (ph0 ? ph0.chrome.length + ph0.content.length : 0) +
         "  all phones " + PMESH_COUNT + "  FAILED " + PMESH_FAILED + "  casino " + ((typeof MESH_COUNT === "number") ? MESH_COUNT : 0));
       if (ph0 && n) rebuildPhone(pid);
+      return true;
+    }
+    // Text size test: rows 1-4 on the open phone, each bigger and thicker.
+    // The smallest row number you can read is the size to use (/phone_textsize <row>).
+    case "phone_texttest": {
+      var tp = PHONES[pid];
+      if (!tp) { pmsg(pid, "[PHONE] open the phone first"); return true; }
+      pDeleteList(tp.content); tp.textQ = []; tp.screenText = [];
+      var keepPx = PHONE_CONFIG.TEXT_PIXEL, keepD = PHONE_CONFIG.TEXT_DEPTH, keepOn = PHONE_CONFIG.BOX_TEXT;
+      PHONE_CONFIG.BOX_TEXT = true;
+      for (var row = 0; row < PHONE_TEXT_SIZES.length; row++) {
+        PHONE_CONFIG.TEXT_PIXEL = PHONE_TEXT_SIZES[row][0]; PHONE_CONFIG.TEXT_DEPTH = PHONE_TEXT_SIZES[row][1];
+        drawBoxTextNow(tp, (row + 1) + "AB", 0, 0.36 - row * 0.24, Z_UI + 0.02, 0.56, 0.2, "#000000");
+      }
+      PHONE_CONFIG.TEXT_PIXEL = keepPx; PHONE_CONFIG.TEXT_DEPTH = keepD; PHONE_CONFIG.BOX_TEXT = keepOn;
+      pmsg(pid, "[PHONE] text test: rows 1-4 (bigger downward). Smallest row you can read -> /phone_textsize <row>. meshes " +
+        (tp.chrome.length + tp.content.length) + "  FAILED " + PMESH_FAILED);
+      return true;
+    }
+    case "phone_textsize": {
+      var rs = parseInt(arg, 10);
+      if (rs >= 1 && rs <= PHONE_TEXT_SIZES.length) {
+        PHONE_CONFIG.TEXT_PIXEL = PHONE_TEXT_SIZES[rs - 1][0]; PHONE_CONFIG.TEXT_DEPTH = PHONE_TEXT_SIZES[rs - 1][1];
+        PHONE_CONFIG.TEXT_PIXEL_MIN = Math.min(PHONE_CONFIG.TEXT_PIXEL_MIN, PHONE_CONFIG.TEXT_PIXEL);
+        PHONE_CONFIG.BOX_TEXT = true;
+        if (PHONES[pid]) rebuildPhone(pid);
+      }
+      pmsg(pid, "[PHONE] text pixel " + PHONE_CONFIG.TEXT_PIXEL + "  depth " + PHONE_CONFIG.TEXT_DEPTH + "   (/phone_textsize 1-4)");
       return true;
     }
     case "phone_text":

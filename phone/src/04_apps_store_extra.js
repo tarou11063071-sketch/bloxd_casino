@@ -229,7 +229,7 @@ registerApp({
   onClick: function (pid, btn) {
     if (btn === "lang:en" || btn === "lang:jp") { setPlayerLang(pid, btn.slice(5)); return false; }
     if (btn === "lab:up" || btn === "lab:down") {
-      PHONE_CONFIG.TEXT_PIXEL = Math.max(0.008, Math.min(0.024, PHONE_CONFIG.TEXT_PIXEL + (btn === "lab:up" ? 0.002 : -0.002)));
+      PHONE_CONFIG.TEXT_PIXEL = Math.max(0.012, Math.min(0.045, PHONE_CONFIG.TEXT_PIXEL + (btn === "lab:up" ? 0.002 : -0.002)));
       rebuildPhone(pid);
       return false;
     }

@@ -27,11 +27,15 @@ var PHONE_CONFIG = {
   TOTAL_MESH_LIMIT: 398,          // room limit 400 (casino + phones together)
   // Text labels: every button / labeled block also gets a name tag (text above it),
   // visible only to the owner. Turn off with /phone_text off if Bloxd shows none.
-  BOX_TEXT: false,                // text made of small boxes (3x5 pixel font). In game: not shown, so off
+  BOX_TEXT: true,                 // text made of small boxes (3x5 pixel font)
   HUD_SCREEN_TEXT: true,          // all screen text (buttons "> ", info) also in the right HUD (no meshes)
   HUD_SCREEN_LINES: 16,           // most lines of screen text in the HUD
-  TEXT_PIXEL: 0.014,              // one text pixel (local units)
-  TEXT_PIXEL_MIN: 0.006,
+  // Old size (pixel 0.014, depth 0.004, 0.003 in front) was not shown in game at all:
+  // bigger, thicker and farther in front of the button. Test sizes with /phone_texttest.
+  TEXT_PIXEL: 0.022,              // one text pixel (local units)
+  TEXT_PIXEL_MIN: 0.014,          // smaller than this: the text is cut short instead
+  TEXT_DEPTH: 0.014,              // text box thickness (local units, /phone_textsize)
+  TEXT_LIFT: 0.01,                // gap between the button front and the text
   TEXT_PER_TICK: 2,               // labels drawn per tick (spreads mesh creation)
   VIS_REFRESH_PER_TICK: 8,        // meshes per tick that get 'visible for the owner' sent again
   TEXT_RESERVE: 3,                // keep this many meshes free when drawing text
@@ -45,7 +49,8 @@ var PHONE_CONFIG = {
   LABEL_MAX_CHARS: 10,
   LABEL_FONT_SIZE: "7px",
   BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
-  MAX_MESHES: 70,                  // per phone (7 OS parts + icons with pictures / app parts)
+  MAX_MESHES: 100,                 // 70 = no text room. 100 tested in game: parts shown (/phone_max 70 if parts go missing)
+  // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black

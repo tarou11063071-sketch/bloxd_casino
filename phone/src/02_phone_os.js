@@ -93,6 +93,8 @@ var BOX_FONT = {};   // char -> list of [x, y, w, h] in pixels (y = row from top
   }
 })();
 
+// [pixel, depth] for /phone_texttest rows 1-4 (local units, x SCALE in the world)
+var PHONE_TEXT_SIZES = [[0.014, 0.006], [0.022, 0.014], [0.032, 0.022], [0.045, 0.03]];
 function boxTextClean(t) {
   t = String(t).toUpperCase();
   var o = "";
@@ -147,14 +149,23 @@ function drawBoxTextNow(ph, text, x, y, z, maxW, maxH, bg, btnId, prompt) {
   var px = PHONE_CONFIG.TEXT_PIXEL;
   var maxPx = Math.min(maxW / (t.length * 4 - 1), (maxH || 1) / 5);
   if (px > maxPx) px = Math.max(PHONE_CONFIG.TEXT_PIXEL_MIN, maxPx);
-  while (t.length > 1 && (t.length * 4 - 1) * px > maxW) t = t.slice(0, -1);
+  if (px > maxPx && maxPx >= PHONE_CONFIG.TEXT_PIXEL_MIN * 0.8) px = maxPx;   // a little smaller beats a cut word ("ALL" -> "AL")
+  var full = t;
+  while (t.length > 1 && (t.length * 4 - 1) * px > maxW) {
+    var sp = t.lastIndexOf(" ");
+    t = sp > 0 ? t.slice(0, sp) : t.slice(0, -1);        // drop whole words first
+  }
   t = t.trim();
+  // A cut number would read as another number ("+500" -> "+5"): leave it to the HUD.
+  var tw = t.split(" "), fw = full.split(" ")[tw.length - 1] || "";
+  if (tw[tw.length - 1] !== fw && /\d/.test(fw)) { PHONE_TEXT_SKIPPED++; return 0; }
   var cost = boxTextCost(t);
   var left = Math.min(PHONE_CONFIG.MAX_MESHES - ph.chrome.length - ph.content.length,
     PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT - ((typeof MESH_COUNT === "number") ? MESH_COUNT : 0));
   if (cost > left - PHONE_CONFIG.TEXT_RESERVE) { PHONE_TEXT_SKIPPED++; if (typeof PHONE_DEBUG_TEXT === "function") PHONE_DEBUG_TEXT(t, cost, left); return 0; }
   var color = pLum(bg || "#000000") > 0.55 ? "#101014" : "#ffffff";
   var x0 = x - (t.length * 4 - 1) * px / 2, yTop = y + 2.5 * px, n = 0;
+  z += PHONE_CONFIG.TEXT_DEPTH / 2;                        // z = front face of what is behind
   var list = ph.inChrome ? ph.chrome : ph.content;
   ph.noLabel = true;
   for (var i = 0; i < t.length; i++) {
@@ -163,7 +174,7 @@ function drawBoxTextNow(ph, text, x, y, z, maxW, maxH, bg, btnId, prompt) {
     for (var k = 0; k < g.length; k++) {
       var r = g[k];
       var id = privateBox(ph, x0 + (i * 4 + r[0] + r[2] / 2) * px, yTop - (r[1] + r[3] / 2) * px, z,
-        r[2] * px, r[3] * px, 0.004, color, prompt || null, btnId || null, color);
+        r[2] * px, r[3] * px, PHONE_CONFIG.TEXT_DEPTH, color, prompt || null, btnId || null, color);
       if (id !== null) { list.push(id); n++; }
     }
   }
@@ -212,7 +223,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   if (wantText) {
     var short = rawPrompt.indexOf("||") >= 0 ? rawPrompt.split("||")[1] : boxShortLabel(rawPrompt);
     (ph.inChrome ? ph.chrome : ph.content).push(id);           // keep order: base first
-    drawBoxText(ph, short, lx / S, ly / S, lz / S + d / S / 2 + 0.003, w / S * 0.9, h / S * 0.8, color, btnId, prompt);
+    drawBoxText(ph, short, lx / S, ly / S, lz / S + d / S / 2 + PHONE_CONFIG.TEXT_LIFT, w / S * 0.95, h / S * 0.9, color, btnId, prompt);
     var L = ph.inChrome ? ph.chrome : ph.content;
     var at = L.indexOf(id); if (at >= 0) L.splice(at, 1);       // caller pushes it again
   }
@@ -434,7 +445,7 @@ function phoneRenderApp(ph) {
   var ttl = ph.app === "home" ? "" : (APP_REGISTRY[ph.app] ? (APP_REGISTRY[ph.app].short || APP_REGISTRY[ph.app].name) : "");
   var appDef = APP_REGISTRY[ph.app];
   if (appDef && appDef.title) ttl = appDef.title(ph.appState[ph.app] || {});      // app can change / hide its title
-  if (ttl) drawBoxText(ph, ttl, 0, 0.525, Z_UI, 0.4, 0.03, "#000000");
+  if (ttl) drawBoxText(ph, ttl, 0, 0.5, Z_UI + PHONE_CONFIG.TEXT_LIFT, 0.4, 0.06, "#000000");
   if (ph.app === "home") renderHome(ph, ui);
   else {
     var app = APP_REGISTRY[ph.app];
@@ -461,7 +472,7 @@ function renderHome(ph, ui) {
     ph.noLabel = true;
     ui.button(x, y, size, size, a.iconColor, a.name, "__app:" + a.id);
     ph.noLabel = false;
-    drawBoxText(ph, a.short || a.name, x, y - size / 2 - 0.035, Z_UI, gapX * 0.95, 0.04, "#000000", "__app:" + a.id, a.name);
+    drawBoxText(ph, a.short || a.name, x, y - size / 2 - 0.04, Z_UI + PHONE_CONFIG.TEXT_LIFT, gapX * 0.98, 0.06, "#000000", "__app:" + a.id, a.name);
     // icon picture: parts [dx, dy, w, h, color] in icon units (-0.5 .. 0.5)
     var pic = a.icon || [];
     ph.noLabel = true;               // the icon base already carries the app name

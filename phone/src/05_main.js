@@ -59,6 +59,34 @@ function phoneCommand(pid, command) {
       if (ph0 && n) rebuildPhone(pid);
       return true;
     }
+    // Text size test: rows 1-4 on the open phone, each bigger and thicker.
+    // The smallest row number you can read is the size to use (/phone_textsize <row>).
+    case "phone_texttest": {
+      var tp = PHONES[pid];
+      if (!tp) { pmsg(pid, "[PHONE] open the phone first"); return true; }
+      pDeleteList(tp.content); tp.textQ = []; tp.screenText = [];
+      var keepPx = PHONE_CONFIG.TEXT_PIXEL, keepD = PHONE_CONFIG.TEXT_DEPTH, keepOn = PHONE_CONFIG.BOX_TEXT;
+      PHONE_CONFIG.BOX_TEXT = true;
+      for (var row = 0; row < PHONE_TEXT_SIZES.length; row++) {
+        PHONE_CONFIG.TEXT_PIXEL = PHONE_TEXT_SIZES[row][0]; PHONE_CONFIG.TEXT_DEPTH = PHONE_TEXT_SIZES[row][1];
+        drawBoxTextNow(tp, (row + 1) + "AB", 0, 0.36 - row * 0.24, Z_UI + 0.02, 0.56, 0.2, "#000000");
+      }
+      PHONE_CONFIG.TEXT_PIXEL = keepPx; PHONE_CONFIG.TEXT_DEPTH = keepD; PHONE_CONFIG.BOX_TEXT = keepOn;
+      pmsg(pid, "[PHONE] text test: rows 1-4 (bigger downward). Smallest row you can read -> /phone_textsize <row>. meshes " +
+        (tp.chrome.length + tp.content.length) + "  FAILED " + PMESH_FAILED);
+      return true;
+    }
+    case "phone_textsize": {
+      var rs = parseInt(arg, 10);
+      if (rs >= 1 && rs <= PHONE_TEXT_SIZES.length) {
+        PHONE_CONFIG.TEXT_PIXEL = PHONE_TEXT_SIZES[rs - 1][0]; PHONE_CONFIG.TEXT_DEPTH = PHONE_TEXT_SIZES[rs - 1][1];
+        PHONE_CONFIG.TEXT_PIXEL_MIN = Math.min(PHONE_CONFIG.TEXT_PIXEL_MIN, PHONE_CONFIG.TEXT_PIXEL);
+        PHONE_CONFIG.BOX_TEXT = true;
+        if (PHONES[pid]) rebuildPhone(pid);
+      }
+      pmsg(pid, "[PHONE] text pixel " + PHONE_CONFIG.TEXT_PIXEL + "  depth " + PHONE_CONFIG.TEXT_DEPTH + "   (/phone_textsize 1-4)");
+      return true;
+    }
     case "phone_text":
       PHONE_CONFIG.BOX_TEXT = arg !== "off";
       pmsg(pid, "[PHONE] text " + (PHONE_CONFIG.BOX_TEXT ? "ON" : "OFF"));
