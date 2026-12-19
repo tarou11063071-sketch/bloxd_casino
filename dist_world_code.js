@@ -2557,7 +2557,9 @@ var PHONE_CONFIG = {
   TOTAL_MESH_LIMIT: 398,          // room limit 400 (casino + phones together)
   // Text labels: every button / labeled block also gets a name tag (text above it),
   // visible only to the owner. Turn off with /phone_text off if Bloxd shows none.
-  BOX_TEXT: true,                 // text made of small boxes (3x5 pixel font)
+  BOX_TEXT: false,                // text made of small boxes (3x5 pixel font). In game: not shown, so off
+  HUD_SCREEN_TEXT: true,          // all screen text (buttons "> ", info) also in the right HUD (no meshes)
+  HUD_SCREEN_LINES: 16,           // most lines of screen text in the HUD
   TEXT_PIXEL: 0.014,              // one text pixel (local units)
   TEXT_PIXEL_MIN: 0.006,
   TEXT_PER_TICK: 2,               // labels drawn per tick (spreads mesh creation)
@@ -2573,7 +2575,7 @@ var PHONE_CONFIG = {
   LABEL_MAX_CHARS: 10,
   LABEL_FONT_SIZE: "7px",
   BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
-  MAX_MESHES: 100,                 // per phone (7 OS parts + icons with pictures / app parts)
+  MAX_MESHES: 70,                  // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
@@ -2668,7 +2670,7 @@ var PHONE_JP = {
   "AMOUNT: ": "金額: ", "MODE: ": "モード: ", "POST: ": "投稿: ", "TO: ": "送り先: ", "SEND ": "送金 ", "GET ": "入手 ",
   "REMOVE ": "削除 ", "(empty)": "(空き)", "Page ": "ページ ", "Calculator": "電卓", "Wallet": "財布", "Coins": "コイン",
   "Chips": "チップ", "JACKPOT": "ジャックポット", "Casino": "カジノ", "Board": "掲示板", "Store": "ストア", "Theme": "テーマ",
-  "Total": "合計", "Current": "現在", "BACK": "戻る", "HOME": "ホーム", "Home": "ホーム", "Apps": "アプリ", "Bank": "銀行",
+  "Total": "合計", "Current": "現在", "BACK": "戻る", "HOME": "ホーム", "Home": "ホーム", "Screen": "画面", "Apps": "アプリ", "Bank": "銀行",
   "Map": "マップ", "CHIPS": "チップ", "COINS": "コイン", "Not enough Chips.": "チップが足りません。", "Not enough Coins.": "コインが足りません。", "Coins -> Chips: ": "コイン -> チップ: ", "Chips -> Coins: ": "チップ -> コイン: ", "ZOOM ": "ズーム ", "Zoom": "ズーム", "Settings": "設定", "Text labels": "文字ラベル", "Text labels: ": "文字ラベル: ", "Label height": "文字の高さ", "Label UP": "文字を上へ", "Label DOWN": "文字を下へ", "Mode": "モード", "FREE": "無料", "blocks": "ブロック", "You": "自分"
 };
 var PHONE_JP_KEYS = Object.keys(PHONE_JP).sort(function (a, b) { return b.length - a.length; });
@@ -2912,6 +2914,7 @@ function pLum(color) {
 // Text is queued and drawn a few labels per tick: making 100+ meshes in one tick
 // can make the game drop some of them (parts of the phone not shown).
 function drawBoxText(ph, text, x, y, z, maxW, maxH, bg, btnId, prompt) {
+  if (!ph.inChrome) noteScreenText(ph, prompt || text, btnId);
   if (!PHONE_CONFIG.BOX_TEXT) return 0;
   (ph.textQ || (ph.textQ = [])).push([text, x, y, z, maxW, maxH, bg, btnId, prompt, !!ph.inChrome]);
   return 0;
@@ -2986,6 +2989,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
   if (prompt && PHONE_CONFIG.TEXT_LABELS && !ph.noLabel && (btnId || ph.labelNext)) addLabelAnchor(ph, lx / S, ly / S, prompt);
+  if (prompt && !ph.noLabel && !ph.inChrome && (btnId || ph.labelNext)) noteScreenText(ph, prompt, btnId);
   var wantText = rawPrompt && PHONE_CONFIG.BOX_TEXT && !ph.noLabel && (btnId || ph.labelNext);
   // interactable / interactionPrompt are already in the create options: fewer setting calls per mesh
   var p = phoneToWorld(fr, lx, ly, lz);
@@ -3001,6 +3005,18 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
     var at = L.indexOf(id); if (at >= 0) L.splice(at, 1);       // caller pushes it again
   }
   return id;
+}
+
+// Screen text for the HUD (RightInfoText): no meshes, so it always shows.
+// Buttons get "> " in front. Same text twice is kept once.
+function noteScreenText(ph, text, btnId) {
+  if (!PHONE_CONFIG.HUD_SCREEN_TEXT || !text) return;
+  var t = String(text).replace(/\s+/g, " ").trim();
+  if (!t) return;
+  var L = ph.screenText || (ph.screenText = []);
+  if (L.length >= PHONE_CONFIG.HUD_SCREEN_LINES) return;
+  var line = (btnId ? "> " : "") + t;
+  if (L.indexOf(line) < 0) L.push(line);
 }
 
 // Short text shown on the mesh (name tag) for the owner only.
@@ -3200,6 +3216,7 @@ function phoneOpenApp(pid, appId) {
 
 function phoneRenderApp(ph) {
   ph.textQ = [];
+  ph.screenText = [];
   pDeleteList(ph.content);                 // app switch: old app meshes are always removed
   var ui = makeUI(ph);
   var ttl = ph.app === "home" ? "" : (APP_REGISTRY[ph.app] ? (APP_REGISTRY[ph.app].short || APP_REGISTRY[ph.app].name) : "");
@@ -3341,6 +3358,11 @@ function phoneHudText(pid) {
     lines.push("Coins: " + pfmt(d.coins) + "   Bank: " + pfmt(d.bank));
     lines.push("----------");
     for (var i = 0; i < ph.hud.length; i++) lines.push(ph.hud[i]);
+    var st = ph.screenText || [];
+    if (st.length) {
+      lines.push("---- " + "Screen" + " ----");
+      for (var s2 = 0; s2 < st.length; s2++) lines.push(st[s2]);
+    }
     for (var j = 0; j < lines.length; j++) lines[j] = ptr(pid, lines[j]);
   } else {
     if (!PHONE_CONFIG.SHOW_HUD_WHEN_CLOSED) return "";

@@ -27,7 +27,9 @@ var PHONE_CONFIG = {
   TOTAL_MESH_LIMIT: 398,          // room limit 400 (casino + phones together)
   // Text labels: every button / labeled block also gets a name tag (text above it),
   // visible only to the owner. Turn off with /phone_text off if Bloxd shows none.
-  BOX_TEXT: true,                 // text made of small boxes (3x5 pixel font)
+  BOX_TEXT: false,                // text made of small boxes (3x5 pixel font). In game: not shown, so off
+  HUD_SCREEN_TEXT: true,          // all screen text (buttons "> ", info) also in the right HUD (no meshes)
+  HUD_SCREEN_LINES: 16,           // most lines of screen text in the HUD
   TEXT_PIXEL: 0.014,              // one text pixel (local units)
   TEXT_PIXEL_MIN: 0.006,
   TEXT_PER_TICK: 2,               // labels drawn per tick (spreads mesh creation)
@@ -43,7 +45,7 @@ var PHONE_CONFIG = {
   LABEL_MAX_CHARS: 10,
   LABEL_FONT_SIZE: "7px",
   BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
-  MAX_MESHES: 100,                 // per phone (7 OS parts + icons with pictures / app parts)
+  MAX_MESHES: 70,                  // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
@@ -138,7 +140,7 @@ var PHONE_JP = {
   "AMOUNT: ": "金額: ", "MODE: ": "モード: ", "POST: ": "投稿: ", "TO: ": "送り先: ", "SEND ": "送金 ", "GET ": "入手 ",
   "REMOVE ": "削除 ", "(empty)": "(空き)", "Page ": "ページ ", "Calculator": "電卓", "Wallet": "財布", "Coins": "コイン",
   "Chips": "チップ", "JACKPOT": "ジャックポット", "Casino": "カジノ", "Board": "掲示板", "Store": "ストア", "Theme": "テーマ",
-  "Total": "合計", "Current": "現在", "BACK": "戻る", "HOME": "ホーム", "Home": "ホーム", "Apps": "アプリ", "Bank": "銀行",
+  "Total": "合計", "Current": "現在", "BACK": "戻る", "HOME": "ホーム", "Home": "ホーム", "Screen": "画面", "Apps": "アプリ", "Bank": "銀行",
   "Map": "マップ", "CHIPS": "チップ", "COINS": "コイン", "Not enough Chips.": "チップが足りません。", "Not enough Coins.": "コインが足りません。", "Coins -> Chips: ": "コイン -> チップ: ", "Chips -> Coins: ": "チップ -> コイン: ", "ZOOM ": "ズーム ", "Zoom": "ズーム", "Settings": "設定", "Text labels": "文字ラベル", "Text labels: ": "文字ラベル: ", "Label height": "文字の高さ", "Label UP": "文字を上へ", "Label DOWN": "文字を下へ", "Mode": "モード", "FREE": "無料", "blocks": "ブロック", "You": "自分"
 };
 var PHONE_JP_KEYS = Object.keys(PHONE_JP).sort(function (a, b) { return b.length - a.length; });

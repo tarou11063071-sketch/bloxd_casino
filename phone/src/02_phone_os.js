@@ -126,6 +126,7 @@ function pLum(color) {
 // Text is queued and drawn a few labels per tick: making 100+ meshes in one tick
 // can make the game drop some of them (parts of the phone not shown).
 function drawBoxText(ph, text, x, y, z, maxW, maxH, bg, btnId, prompt) {
+  if (!ph.inChrome) noteScreenText(ph, prompt || text, btnId);
   if (!PHONE_CONFIG.BOX_TEXT) return 0;
   (ph.textQ || (ph.textQ = [])).push([text, x, y, z, maxW, maxH, bg, btnId, prompt, !!ph.inChrome]);
   return 0;
@@ -200,6 +201,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
   if (prompt && PHONE_CONFIG.TEXT_LABELS && !ph.noLabel && (btnId || ph.labelNext)) addLabelAnchor(ph, lx / S, ly / S, prompt);
+  if (prompt && !ph.noLabel && !ph.inChrome && (btnId || ph.labelNext)) noteScreenText(ph, prompt, btnId);
   var wantText = rawPrompt && PHONE_CONFIG.BOX_TEXT && !ph.noLabel && (btnId || ph.labelNext);
   // interactable / interactionPrompt are already in the create options: fewer setting calls per mesh
   var p = phoneToWorld(fr, lx, ly, lz);
@@ -215,6 +217,18 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
     var at = L.indexOf(id); if (at >= 0) L.splice(at, 1);       // caller pushes it again
   }
   return id;
+}
+
+// Screen text for the HUD (RightInfoText): no meshes, so it always shows.
+// Buttons get "> " in front. Same text twice is kept once.
+function noteScreenText(ph, text, btnId) {
+  if (!PHONE_CONFIG.HUD_SCREEN_TEXT || !text) return;
+  var t = String(text).replace(/\s+/g, " ").trim();
+  if (!t) return;
+  var L = ph.screenText || (ph.screenText = []);
+  if (L.length >= PHONE_CONFIG.HUD_SCREEN_LINES) return;
+  var line = (btnId ? "> " : "") + t;
+  if (L.indexOf(line) < 0) L.push(line);
 }
 
 // Short text shown on the mesh (name tag) for the owner only.
@@ -414,6 +428,7 @@ function phoneOpenApp(pid, appId) {
 
 function phoneRenderApp(ph) {
   ph.textQ = [];
+  ph.screenText = [];
   pDeleteList(ph.content);                 // app switch: old app meshes are always removed
   var ui = makeUI(ph);
   var ttl = ph.app === "home" ? "" : (APP_REGISTRY[ph.app] ? (APP_REGISTRY[ph.app].short || APP_REGISTRY[ph.app].name) : "");
@@ -555,6 +570,11 @@ function phoneHudText(pid) {
     lines.push("Coins: " + pfmt(d.coins) + "   Bank: " + pfmt(d.bank));
     lines.push("----------");
     for (var i = 0; i < ph.hud.length; i++) lines.push(ph.hud[i]);
+    var st = ph.screenText || [];
+    if (st.length) {
+      lines.push("---- " + "Screen" + " ----");
+      for (var s2 = 0; s2 < st.length; s2++) lines.push(st[s2]);
+    }
     for (var j = 0; j < lines.length; j++) lines[j] = ptr(pid, lines[j]);
   } else {
     if (!PHONE_CONFIG.SHOW_HUD_WHEN_CLOSED) return "";
