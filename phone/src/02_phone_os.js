@@ -40,6 +40,7 @@ var PHONES = {};
 // PMESH[id] = { id, pid, btnId, wx, wy, wz, ww, wh, wd }
 var PMESH = {};
 var PMESH_COUNT = 0;
+var PMESH_FAILED = 0;            // meshes the game did not create (see /phone_max)
 
 // Local frame: lx = right (as the owner sees it), ly = up, lz = toward the owner
 function phoneFrame(cx, cy, cz, fx, fz) {
@@ -188,7 +189,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   if (prompt) prompt = ptr(ph.pid, prompt);
   if (prompt) { opts.interactable = true; opts.interactionPrompt = prompt; }
   var id = psafe(function () { return api.attemptCreateMeshEntity("Box", opts, ""); }, null);
-  if (id === null || id === undefined) return null;
+  if (id === null || id === undefined) { PMESH_FAILED++; return null; }     // the game refused this mesh
   PMESH_COUNT++;
   var pid = ph.pid;
   if (PHONE_CONFIG.PRIVATE) {
