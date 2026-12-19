@@ -80,7 +80,7 @@ ctx.playerCommand("p1", "/phone"); trackMax();
 check(!!ctx.PHONES.p1, "phone open");
 check(privacyOk(), "only owner can see meshes");
 tick(600); const homeIcons = ctx.PHONES.p1.content.length;
-check(homeIcons >= 18, "6 icons with picture + label on home (" + homeIcons + ")");
+check(homeIcons >= 12, "6 icons with picture + label on home (" + homeIcons + ")");
 // phone is in front (+z) of p1
 const bezel = meshes.get(ctx.PHONES.p1.chrome[0]).pos;
 check(bezel[2] > 0.4 && Math.abs(bezel[0]) < 0.01, "phone in front of player " + bezel);

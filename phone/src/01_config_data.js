@@ -27,7 +27,7 @@ var PHONE_CONFIG = {
   TOTAL_MESH_LIMIT: 398,          // room limit 400 (casino + phones together)
   // Text labels: every button / labeled block also gets a name tag (text above it),
   // visible only to the owner. Turn off with /phone_text off if Bloxd shows none.
-  BOX_TEXT: true,                 // text made of small boxes (3x5 pixel font)
+  BOX_TEXT: false,                // text made of small boxes (3x5 pixel font)
   TEXT_PIXEL: 0.014,              // one text pixel (local units)
   TEXT_PIXEL_MIN: 0.006,
   TEXT_PER_TICK: 2,               // labels drawn per tick (spreads mesh creation)
@@ -43,7 +43,7 @@ var PHONE_CONFIG = {
   LABEL_MAX_CHARS: 10,
   LABEL_FONT_SIZE: "7px",
   BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
-  MAX_MESHES: 155,                 // per phone (7 OS parts + icons with pictures / app parts)
+  MAX_MESHES: 70,                  // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black

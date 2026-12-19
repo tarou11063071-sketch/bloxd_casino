@@ -151,8 +151,26 @@ function setupLangShop() {
 }
 
 // ---- Callbacks ------------------------------------------------------------------
+// Meshes left from an earlier run of the code (the code was replaced while a phone was
+// open) still count toward the world limit: their ids are saved, and deleted on join.
+function cleanOldPhoneMeshes(pid) {
+  var raw = dbGetP(pid, "phone_mesh_ids"), list = [];
+  try { list = JSON.parse(raw || "[]") || []; } catch (e) { list = []; }
+  for (var i = 0; i < list.length; i++) { var id = list[i]; if (!PMESH[id]) { try { api.deleteMeshEntity(id); } catch (e) {} } }   // already gone: fine
+  if (list.length) dbSetP(pid, "phone_mesh_ids", "[]");
+  return list.length;
+}
+function savePhoneMeshIds(pid) {
+  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content) : [];
+  var txt = JSON.stringify(ids);
+  if (PD(pid).savedMeshIds === txt) return;
+  PD(pid).savedMeshIds = txt;
+  dbSetP(pid, "phone_mesh_ids", txt);
+}
+
 PHONE_CB.onPlayerJoin = function (playerId) {
   loadPhoneData(playerId);
+  cleanOldPhoneMeshes(playerId);
   if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN) givePhoneIfMissing(playerId);
   pmsg(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone.");
 };
@@ -233,6 +251,8 @@ PHONE_CB.tick = function (ms) {
       PHONE_CB.lastRegive = now;
       for (var rp in PPD) if (hasPhoneItem(rp) === false) givePhoneItem(rp);
     }
+    // remember which meshes exist (so a code reload can clean them up)
+    if (now - (PHONE_CB.lastIdSave || 0) > 3000) { PHONE_CB.lastIdSave = now; for (var sp in PPD) savePhoneMeshIds(sp); }
     // slow work: auto close by distance, app onTick, jackpot growth
     if (now - _phoneSlowTick >= 500) {
       _phoneSlowTick = now;
