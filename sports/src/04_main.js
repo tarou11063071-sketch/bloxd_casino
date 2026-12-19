@@ -139,4 +139,4 @@ SPORTS_CB.onClose = function () {                            // world code stops
   for (var id in SP_TABLES) spRemoveTable(SP_TABLES[id]);
 };
 SPORTS_CB.tick = function () { spTick(); };
-// Global callbacks are set by the glue files (glue/combined.js, glue/casino_only.js, glue/sports_only.js).
+// Global callbacks are set by the glue files (glue/casino_sports.js, glue/sports_only.js).

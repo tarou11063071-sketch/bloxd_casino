@@ -37,7 +37,7 @@ var SP_COUNTER = 0;
 // Set by a glue file when sports run together with the casino (one world code).
 var SP_HOOKS = {
   getLang: null,                  // function (pid) -> "en" | "jp" (casino language, /lang is the casino's)
-  hudBlocked: null,               // function (pid) -> true while another HUD owns the screen (open phone)
+  hudBlocked: null,               // function (pid) -> true while another HUD owns the screen
   hudReleased: null,              // function (pid): sports HUD ended, the casino draws its own again
   meshRoom: null,                 // function () -> meshes sports may still add (shared 400 room)
   meshAdded: null                 // function (delta): +1 on every ball mesh created, -1 on delete

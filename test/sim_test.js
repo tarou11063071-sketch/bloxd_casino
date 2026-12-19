@@ -158,22 +158,6 @@ check(ctx.pkEvaluate([C(11, 1), C(11, 0), C(3, 0), C(4, 2), C(9, 0)]) === "jb", 
 check(ctx.pkEvaluate([C(10, 1), C(10, 0), C(3, 0), C(4, 2), C(9, 0)]) === null, "tens no win");
 check(ctx.pkEvaluate([C(5, 1), C(5, 0), C(5, 2), C(9, 2), C(9, 0)]) === "fh", "full house");
 
-// Combined build: phone shares the casino wallet
-if (ctx.PHONES) {
-  ctx.PDATA.p1.coins = 700; const chipsBefore = ctx.PDATA.p1.chips;
-  ctx.playerCommand("p1", "/phone bank");
-  check(!!ctx.PHONES.p1 && ctx.PHONES.p1.app === "bank", "phone opens in combined build");
-  const ph = ctx.PHONES.p1;
-  const dep = ph.content.find((id) => ctx.PMESH[id].btnId === "dep:500");
-  tick(300); ctx.phonePress("p1", dep);
-  check(ctx.PDATA.p1.coins === 200 && ctx.PPD.p1.bank === 500, "bank deposit uses casino wallet");
-  ctx.playerCommand("p1", "/phone casino");
-  const c2h = ctx.PHONES.p1.content.find((id) => ctx.PMESH[id].btnId === "c2h:100");
-  tick(300); ctx.phonePress("p1", c2h);
-  check(ctx.PDATA.p1.coins === 100 && ctx.PDATA.p1.chips === chipsBefore + 100, "phone casino: coins -> chips");
-  ctx.playerCommand("p1", "/phone");
-  check(!ctx.PHONES.p1, "phone closed");
-}
 
 // Lang / list / remove
 ctx.playerCommand("p1", "/lang");
@@ -193,7 +177,7 @@ check(ctx.MESH_COUNT === 0 && apiMeshes.size === 0 && Object.keys(ctx.MESH).leng
 // Preset + limit
 ctx.playerCommand("p1", "/casino_floor");
 console.log("preset machines:", Object.keys(ctx.ACTIVE_MACHINES).join(", "), "meshes:", apiMeshes.size);
-check(Object.keys(ctx.ACTIVE_MACHINES).length === 6, "casino_floor placed 6");
+check(Object.keys(ctx.ACTIVE_MACHINES).length === ctx.PRESET_MACHINES[0].machines.length, "casino_floor placed all " + ctx.PRESET_MACHINES[0].machines.length);
 for (let i = 0; i < 10; i++) ctx.playerCommand("p1", "/place bj");
 check(ctx.reservedMeshes() <= 395 && apiMeshes.size < 400, "mesh limit respected");
 ctx.onClose();

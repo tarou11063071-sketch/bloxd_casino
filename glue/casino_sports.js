@@ -1,4 +1,4 @@
-// ---- glue: casino + sports (no phone) ------------------------------------------
+// ---- glue: casino + sports (the one casino world code) --------------------------
 onPlayerJoin = function (p) { CASINO_CB.onPlayerJoin(p); SPORTS_CB.onPlayerJoin(p); };
 onPlayerLeave = function (p) { SPORTS_CB.onPlayerLeave(p); CASINO_CB.onPlayerLeave(p); };
 playerCommand = function (p, c) { return SPORTS_CB.playerCommand(p, c) || CASINO_CB.playerCommand(p, c); };

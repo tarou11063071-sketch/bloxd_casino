@@ -5,12 +5,11 @@ Bloxd.io World Code 用「リアル3Dカジノゲーム集（5種＋キャッシ
 ## 使い方
 
 1. `npm install` のあと `node build.js` を実行すると、次のファイルができます。
-   - `dist_world_code.min.js` : カジノ + スマホ（おすすめ。圧縮版で約9万文字）
+   - `dist_world_code.min.js` : カジノ + スポーツ（卓球・ビリヤード）の圧縮版
    - `dist_world_code.js` : 同じ内容のコメント付き版
-   - `dist_casino_only.min.js` : カジノだけ
-   - スマホだけは `node phone/build.js` → `phone/dist_world_code.min.js`
+   - スマホはカジノとは組み合わせず、単体の World Code です: `node phone/build.js` → `phone/dist_world_code.min.js`
    - カジノ建築だけは `node building/build.js` → `building/dist_world_code.min.js`（約1.5万文字。メッシュを使わない。コマンドは `/build_casino [here]` `/clear_casino` `/build_status` `/lang`）
-2. どちらか一方の中身を Bloxd.io の World Code にそのまま貼り付けます。
+2. 使いたいファイルの中身を Bloxd.io の World Code にそのまま貼り付けます。
 3. ゲーム内で次のコマンドを使います。
 
 | コマンド | 内容 |
@@ -62,7 +61,7 @@ Bloxd.io World Code 用「リアル3Dカジノゲーム集（5種＋キャッシ
 - 地下VIP（B1、床 = 基準の8ブロック下）: 1階奥（2階の床の下）の金のアーチから階段で降りる。黒 x 金の格子の床、金の柱4本、ハイリミット用テーブル区画2つ、中央のメダリオンと小シャンデリア、左右の壁沿いのスロット区画、VIPバー、奥の角のソファー席2つ、奥の壁の金の装飾。周りの壁で地形をせき止めます
 - ブロック名は `BUILD_CONFIG.B` にまとめてあります。ゲームに無い名前があると、建築後にチャットで名前が表示されます
 - 看板の文字が裏返って見える場合は `BUILD_CONFIG.SIGN_MIRROR` を `true` にします
-- メッシュ上限（400、スマホと合わせた版はカジノ側360）のため、`/setup_casino_tables` で置けるのは各ゲーム1台ずつ（キャッシャー + 5種）です。`CASINO_TABLE_SPOTS` の残りの場所（地下VIP、追加のスロット）は、上限に空きがあるときだけ使われます
+- メッシュ上限（400）のため、`/setup_casino_tables` で置けるのは各ゲーム1台ずつ（キャッシャー + 5種）です。`CASINO_TABLE_SPOTS` の残りの場所（地下VIP、追加のスロット）は、上限に空きがあるときだけ使われます
 
 `npm test` でビルド・構文チェック・動作テスト・RTP 検証をまとめて実行します。
 
@@ -93,7 +92,7 @@ API の細かい挙動は環境で違うことがあるため、次の値で調�
 
 ## スポーツ（卓球・ビリヤード） `sports/`
 
-スポーツは常にカジノと一緒にビルドされます。`dist_world_code.js`（カジノ＋スマホ＋スポーツ）と `dist_casino_only.js`（カジノ＋スポーツ）のどちらにも入っています。
+スポーツは常にカジノと一緒にビルドされ、`dist_world_code.js`（カジノ＋スポーツ）に入っています。
 `sports/dist_world_code.js` はテスト用の単体版です。カジノと一緒のときは、言語（`/lang`）、右HUD、メッシュ上限（400）をカジノと共有します（`glue/sports_casino.js`）。スポーツの台の近くにいる間は、右HUDにスポーツの表示が出ます。
 台はすべて通常ブロックで作り、3Dボタンはありません。メッシュは動く玉だけ（卓球1個、ビリヤード7個）です。
 

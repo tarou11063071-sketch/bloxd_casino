@@ -40,7 +40,7 @@ var SP_COUNTER = 0;
 // Set by a glue file when sports run together with the casino (one world code).
 var SP_HOOKS = {
   getLang: null,                  // function (pid) -> "en" | "jp" (casino language, /lang is the casino's)
-  hudBlocked: null,               // function (pid) -> true while another HUD owns the screen (open phone)
+  hudBlocked: null,               // function (pid) -> true while another HUD owns the screen
   hudReleased: null,              // function (pid): sports HUD ended, the casino draws its own again
   meshRoom: null,                 // function () -> meshes sports may still add (shared 400 room)
   meshAdded: null                 // function (delta): +1 on every ball mesh created, -1 on delete
@@ -1033,7 +1033,7 @@ SPORTS_CB.onClose = function () {                            // world code stops
   for (var id in SP_TABLES) spRemoveTable(SP_TABLES[id]);
 };
 SPORTS_CB.tick = function () { spTick(); };
-// Global callbacks are set by the glue files (glue/combined.js, glue/casino_only.js, glue/sports_only.js).
+// Global callbacks are set by the glue files (glue/casino_sports.js, glue/sports_only.js).
 
 // ---------------------------------------------------------------- sports_only.js
 // ---- glue: sports only (testing; the casino builds always include sports) ----------

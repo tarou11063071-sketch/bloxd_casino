@@ -5,7 +5,7 @@
 // No emoji anywhere (UI / chat / comments). Plain symbols only.
 // ============================================================================
 
-var CASINO_PRESENT = false;      // set true by glue/combined.js
+var CASINO_PRESENT = false;      // the phone is built on its own (not with the casino)
 var PHONE_CONFIG = {
   // ---- Open / close -------------------------------------------------------
   ITEM_NAMES: ["Smartphone"],     // held item whose name or custom name matches opens the phone
