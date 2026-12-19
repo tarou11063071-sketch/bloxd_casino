@@ -15,7 +15,9 @@ var PHONE_CONFIG = {
   // Item types tried in order by /phone_item (first one the server accepts is used).
   // The item gets the custom name "Smartphone".
   GIVE_ITEM_TYPES: ["Stick", "Paper", "Book"],   // Book opens its own book screen, so it is last
-  GIVE_ON_FIRST_JOIN: true,       // every player gets one Smartphone on their first join
+  GIVE_ON_FIRST_JOIN: true,       // give a Smartphone on join, only if none is in the inventory
+  INVENTORY_SLOTS: 46,            // slots looked at for the Smartphone
+  REGIVE_CHECK_MS: 30000,         // every 30 s: a player without a Smartphone gets one (0 = off)
   DB_ITEM_GIVEN: "phone_item_given",
   SCALE: 0.32,                    // phone size (1 = 0.72 x 1.36 blocks)
   DISTANCE: 0.5,                  // blocks in front of the eyes
@@ -32,6 +34,7 @@ var PHONE_CONFIG = {
   TEXT_PIXEL: 0.014,              // one text pixel (local units)
   TEXT_PIXEL_MIN: 0.006,
   TEXT_PER_TICK: 2,               // labels drawn per tick (spreads mesh creation)
+  VIS_REFRESH_PER_TICK: 8,        // meshes per tick that get 'visible for the owner' sent again
   TEXT_RESERVE: 3,                // keep this many meshes free when drawing text
   TEXT_LABELS: false,              // text on buttons / info blocks (Settings app can turn off)
   // Bloxd draws a name tag this far ABOVE its mesh. Each label gets a tiny hidden
@@ -453,10 +456,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
   if (prompt && PHONE_CONFIG.TEXT_LABELS && !ph.noLabel && (btnId || ph.labelNext)) addLabelAnchor(ph, lx / S, ly / S, prompt);
   var wantText = rawPrompt && PHONE_CONFIG.BOX_TEXT && !ph.noLabel && (btnId || ph.labelNext);
-  if (prompt) {
-    psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactable", true); }, null);
-    psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactionPrompt", prompt); }, null);
-  }
+  // interactable / interactionPrompt are already in the create options: fewer setting calls per mesh
   var p = phoneToWorld(fr, lx, ly, lz);
   var y = PHONE_CONFIG.MESH_ANCHOR === "bottom" ? p[1] - h / 2 : p[1];
   psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
@@ -497,6 +497,20 @@ function addLabelAnchor(ph, x, y, text) {
   if (aid === null) return;
   (ph.inChrome ? ph.chrome : ph.content).push(aid);
   setPhoneLabel(ph.pid, aid, text, "#ffffff");
+}
+
+// Some per-player settings can get lost when many meshes are made in one tick
+// (parts of the phone not shown). While a phone is open, its meshes get
+// "visible for the owner" sent again, a few per tick, round and round.
+function refreshPhoneVisibility(ph, n) {
+  if (!PHONE_CONFIG.PRIVATE) return;
+  var all = ph.chrome.concat(ph.content);
+  if (!all.length) return;
+  for (var i = 0; i < n; i++) {
+    ph.visIdx = ((ph.visIdx || 0) + 1) % all.length;
+    var id = all[ph.visIdx], pid = ph.pid;
+    psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
+  }
 }
 
 function pMove(ph, id, lx, ly, lz) {
@@ -923,9 +937,32 @@ function mapToScreen(me, pos, radius) {
   return { x: x, y: MAP_CY + y, inside: inside };
 }
 
+// Pins: places a player saved (max MAP_MAX_PINS), kept in the player data.
+var MAP_MAX_PINS = 3;
+var MAP_PIN_COLORS = ["#ffd020", "#ff60c0", "#60e0ff"];
+function mapPins(pid) {
+  var d = PD(pid);
+  if (!d.pins) {
+    var raw = dbGetP(pid, "phone_pins"), list = [];
+    try { list = JSON.parse(raw || "[]") || []; } catch (e) { list = []; }
+    d.pins = list;
+  }
+  return d.pins;
+}
+function mapSavePins(pid) { dbSetP(pid, "phone_pins", JSON.stringify(mapPins(pid))); }
+// every place the map knows: fixed spots, then this player's pins
+function mapTargets(pid) {
+  var L = [];
+  for (var i = 0; i < MAP_SPOTS.length; i++) L.push({ key: "s" + i, name: MAP_SPOTS[i].name, pos: MAP_SPOTS[i].pos, color: MAP_SPOTS[i].color });
+  var pins = mapPins(pid);
+  for (var k = 0; k < pins.length; k++) L.push({ key: "p" + k, name: "PIN " + (k + 1), pos: pins[k], color: MAP_PIN_COLORS[k], pin: true });
+  return L;
+}
+function mapDist(me, pos) { var dx = pos[0] - me[0], dz = pos[2] - me[2]; return Math.round(Math.sqrt(dx * dx + dz * dz)); }
+
 registerApp({
   id: "map", name: "Map", iconColor: "#3aa860", icon: [[0, 0.12, 0.3, 0.34, "#e03030"]], defaultInstalled: true, price: 0, core: true,
-  description: "Mini map of the area and the main spots. Check distance or warp.",
+  description: "Mini map: terrain, players, spots and your pins. Guide, distance and warp.",
   render: function (pid, ui) {
     var st = ui.state;
     if (!st.mode) st.mode = "INFO";
@@ -933,9 +970,16 @@ registerApp({
     var radius = MAP_ZOOMS[st.zoom];
     var me = psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0];
     st.center = [me[0], me[2]];
+    var targets = mapTargets(pid), others = [];
+    var ids = psafe(function () { return api.getPlayerIds(); }, []) || [];
+    for (var o = 0; o < ids.length; o++) {
+      if (ids[o] === pid) continue;
+      var op = psafe(function () { return api.getPosition(ids[o]); }, null);
+      if (op && mapDist(me, op) <= radius) others.push({ id: ids[o], pos: op });
+    }
     ui.block(0, MAP_CY, MAP_SIZE + 0.03, MAP_SIZE + 0.03, "#0c0e12", null, 0.008);     // frame
-    // terrain: as fine as the mesh budget allows (spots / buttons / labels reserved)
-    var reserve = MAP_SPOTS.length * 2 + 8;
+    // terrain: as fine as the mesh budget allows (markers / buttons / text reserved)
+    var reserve = targets.length * 2 + others.length + 60;
     var budget = ui.meshesLeft() - reserve, runs = null, g = 0;
     var sizes = [12, 9, 6, 4];
     for (var si = 0; si < sizes.length; si++) {
@@ -948,48 +992,98 @@ registerApp({
       var ru = runs[i];
       ui.block(-MAP_SIZE / 2 + (ru.k0 + ru.n / 2) * cs, MAP_CY + MAP_SIZE / 2 - (ru.r + 0.5) * cs, ru.n * cs, cs, ru.col, null, 0.012);
     }
-    // spots
-    for (var s = 0; s < MAP_SPOTS.length; s++) {
-      var sp = MAP_SPOTS[s], p = mapToScreen(me, sp.pos, radius);
-      var dx = sp.pos[0] - me[0], dz = sp.pos[2] - me[2];
-      var dist = Math.round(Math.sqrt(dx * dx + dz * dz));
-      ui.button(p.x, p.y, p.inside ? 0.06 : 0.04, p.inside ? 0.06 : 0.04, sp.color,
-        sp.name + " " + dist + "m" + (st.mode === "WARP" ? " [ WARP ]" : ""), "spot:" + s);
+    // other players (blue)
+    for (var q = 0; q < others.length && q < 8; q++) {
+      var pp = mapToScreen(me, others[q].pos, radius);
+      ui.part(pp.x, pp.y, 0.03, 0.03, "#2060ff", 0.01, 0.006, "#2060ff");
     }
-    ui.block(0, MAP_CY, 0.035, 0.035, "#ff2020", null, 0.03);                          // you (center)
-    ui.block(0, MAP_CY + MAP_SIZE / 2 - 0.02, 0.03, 0.03, "#ffffff", "N", 0.02);       // north mark
-    ui.button(-0.14, -0.3, 0.25, 0.08, st.mode === "WARP" ? PCOL.PURPLE : PCOL.BLUE, "MODE: " + st.mode, "mode");
-    ui.button(0.14, -0.3, 0.25, 0.08, PCOL.GREY, "ZOOM " + radius + "m", "zoom");
+    // spots and pins (the guide target gets a white ring)
+    for (var s = 0; s < targets.length; s++) {
+      var tg = targets[s], p = mapToScreen(me, tg.pos, radius), dist = mapDist(me, tg.pos);
+      if (st.guide === tg.key) ui.part(p.x, p.y, 0.075, 0.075, "#ffffff", 0.004, 0.006, "#ffffff");
+      ui.button(p.x, p.y, p.inside ? 0.055 : 0.04, p.inside ? 0.055 : 0.04, tg.color,
+        tg.name + " " + dist + "m" + (st.mode === "WARP" ? " [ WARP ]" : " [ GUIDE ]") + "||", "spot:" + tg.key);
+    }
+    // you: red dot + white tip in the facing direction
+    ui.part(0, MAP_CY, 0.035, 0.035, "#ff2020", 0.02, 0.008, "#ff2020");
+    var f = psafe(function () { return api.getPlayerFacingInfo(pid); }, null);
+    if (f && f.dir) {
+      var l = Math.sqrt(f.dir[0] * f.dir[0] + f.dir[2] * f.dir[2]) || 1;
+      ui.part(f.dir[0] / l * 0.035, MAP_CY - f.dir[2] / l * 0.035, 0.02, 0.02, "#ffffff", 0.024, 0.008, "#ffffff");
+    }
+    ui.block(0, MAP_CY + MAP_SIZE / 2 - 0.02, 0.04, 0.04, "#ffffff", "North||N", 0.02);   // north mark
+    // guide line under the map
+    var gt = null;
+    for (var t = 0; t < targets.length; t++) if (targets[t].key === st.guide) gt = targets[t];
+    var info = gt ? (gt.name + " " + mapDist(me, gt.pos) + "M " + compassDir(gt.pos[0] - me[0], gt.pos[2] - me[2]))
+                  : (Math.round(me[0]) + " " + Math.round(me[1]) + " " + Math.round(me[2]));
+    ui.block(0, -0.24, 0.54, 0.06, gt ? "#4a3a10" : "#202630", (gt ? "Guide: " : "Position: ") + info + "||" + info, 0.012);
+    ui.button(-0.19, -0.33, 0.16, 0.07, st.mode === "WARP" ? PCOL.PURPLE : PCOL.BLUE, "MODE: " + st.mode + " (click = change)||" + st.mode, "mode");
+    ui.button(0, -0.33, 0.16, 0.07, PCOL.GREY, "ZOOM " + radius + "m||" + radius + "M", "zoom");
+    ui.button(0.19, -0.33, 0.16, 0.07, "#c8a020", "PIN HERE (save this place)||PIN", "pin");
+    ui.button(-0.1, -0.415, 0.2, 0.06, "#803030", "CLEAR PINS||CLEAR", "clear");
+    ui.button(0.12, -0.415, 0.2, 0.06, "#303848", "STOP GUIDE||STOP", "noguide");
+    st.drawnAt = [me[0], me[2]]; st.drawnTime = Date.now();
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
-    var me = psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0];
-    var L = ["Mode: " + ui.state.mode + "   Zoom: " + MAP_ZOOMS[ui.state.zoom] + "m",
+    var st = ui.state, me = psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0];
+    var L = ["Mode: " + st.mode + "   Zoom: " + MAP_ZOOMS[st.zoom] + "m",
              "You: " + Math.round(me[0]) + ", " + Math.round(me[1]) + ", " + Math.round(me[2])];
-    for (var i = 0; i < MAP_SPOTS.length; i++) {
-      var p = MAP_SPOTS[i].pos, dx = p[0] - me[0], dz = p[2] - me[2];
-      L.push(MAP_SPOTS[i].name + ": " + Math.round(Math.sqrt(dx * dx + dz * dz)) + "m " + compassDir(dx, dz));
+    var targets = mapTargets(pid);
+    for (var i = 0; i < targets.length; i++) {
+      var tg = targets[i], dx = tg.pos[0] - me[0], dz = tg.pos[2] - me[2];
+      L.push((st.guide === tg.key ? "> " : "") + tg.name + ": " + mapDist(me, tg.pos) + "m " + compassDir(dx, dz));
     }
     ui.hud(L);
   },
   onClick: function (pid, btn, ui) {
-    if (btn === "mode") { ui.state.mode = ui.state.mode === "INFO" ? "WARP" : "INFO"; return true; }
-    if (btn === "zoom") { ui.state.zoom = (ui.state.zoom + 1) % MAP_ZOOMS.length; return true; }
+    var st = ui.state;
+    if (btn === "mode") { st.mode = st.mode === "INFO" ? "WARP" : "INFO"; return true; }
+    if (btn === "zoom") { st.zoom = (st.zoom + 1) % MAP_ZOOMS.length; return true; }
+    if (btn === "noguide") { st.guide = null; return true; }
+    if (btn === "pin") {
+      var me0 = psafe(function () { return api.getPosition(pid); }, null);
+      if (!me0) return false;
+      var pins = mapPins(pid);
+      if (pins.length >= MAP_MAX_PINS) pins.shift();
+      pins.push([Math.round(me0[0]), Math.round(me0[1]), Math.round(me0[2])]);
+      mapSavePins(pid);
+      ui.toast("Pin saved: " + pins[pins.length - 1].join(", "), "#ffe080");
+      return true;
+    }
+    if (btn === "clear") { PD(pid).pins = []; mapSavePins(pid); st.guide = null; ui.toast("Pins cleared"); return true; }
     if (btn.indexOf("spot:") === 0) {
-      var s = MAP_SPOTS[Number(btn.slice(5))];
-      if (!s) return false;
-      if (ui.state.mode === "WARP") {
-        ui.toast("Warping to " + s.name + "...", "#c0a0ff");
-        warpPlayer(pid, s.pos, "map");
-      } else {
-        var me = psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0];
-        var dx = s.pos[0] - me[0], dz = s.pos[2] - me[2];
-        ui.toast(s.name + ": " + Math.round(Math.sqrt(dx * dx + dz * dz)) + " blocks " + compassDir(dx, dz) + "  (" + s.pos.join(", ") + ")");
+      var key = btn.slice(5), tg = null, targets = mapTargets(pid);
+      for (var i = 0; i < targets.length; i++) if (targets[i].key === key) tg = targets[i];
+      if (!tg) return false;
+      if (st.mode === "WARP") {
+        ui.toast("Warping to " + tg.name + "...", "#c0a0ff");
+        warpPlayer(pid, tg.pos, "map");
+        return false;
       }
+      st.guide = st.guide === key ? null : key;
+      var me = psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0];
+      ui.toast(tg.name + ": " + mapDist(me, tg.pos) + " blocks " + compassDir(tg.pos[0] - me[0], tg.pos[2] - me[2]) +
+        "  (" + tg.pos.join(", ") + ")" + (st.guide ? "  - guide ON" : "  - guide OFF"));
+      return true;
     }
     return false;
   },
-  onTick: function (pid, ui) { this.hudLines(pid, ui); }
+  // redraw while walking (every 2 s at most, when moved far enough for this zoom)
+  onTick: function (pid, ui, now) {
+    var st = ui.state, me = psafe(function () { return api.getPosition(pid); }, null);
+    this.hudLines(pid, ui);
+    if (!me || !st.drawnAt || (now || Date.now()) - st.drawnTime < 2000) return;
+    var dx = me[0] - st.drawnAt[0], dz = me[2] - st.drawnAt[1];
+    if (Math.sqrt(dx * dx + dz * dz) >= MAP_ZOOMS[st.zoom] / 8) ui.refresh();
+    else if (st.guide) {
+      var tgs = mapTargets(pid);
+      for (var i = 0; i < tgs.length; i++) if (tgs[i].key === st.guide && mapDist(me, tgs[i].pos) <= 3) {
+        ui.toast("Arrived: " + tgs[i].name, "#80ff90"); st.guide = null; ui.refresh();
+      }
+    }
+  }
 });
 
 // ============================================================================
@@ -1836,6 +1930,196 @@ registerApp({
   }
 });
 
+// ---------------------------------------------------------------- 04_dgames.js
+// ============================================================================
+// 04_dgames.js  -  GAMES app: mini games (download from the Store, free)
+//   TAP RUSH : hit the lit square, 20 seconds          reward 2 Coins / hit
+//   MEMORY   : repeat the color order, it gets longer  reward 10 Coins / level
+//   GUESS    : find the number 1..100 in 7 tries       reward 70 - 10 per try
+//   Rewards are capped at GAMES_DAILY_CAP Coins per player per day.
+// ============================================================================
+var GAMES_DAILY_CAP = 300;
+var GAMES_PADS = [["#d83030", "#ff8080"], ["#28a048", "#80ff90"], ["#2a6ae0", "#90c0ff"], ["#e0b020", "#fff080"]];
+
+function gamesReward(pid, ui, amt) {
+  var day = Math.floor(Date.now() / 86400000), d = PD(pid);
+  if (d.gameDay === undefined) { d.gameDay = dbGetP(pid, "phone_game_day"); d.gameEarned = dbGetP(pid, "phone_game_earned") || 0; }
+  if (d.gameDay !== day) { d.gameDay = day; d.gameEarned = 0; }
+  var give = Math.max(0, Math.min(amt, GAMES_DAILY_CAP - d.gameEarned));
+  d.gameEarned += give;
+  dbSetP(pid, "phone_game_day", day); dbSetP(pid, "phone_game_earned", d.gameEarned);
+  if (give > 0) d.coins = d.coins + give;
+  ui.toast(give > 0 ? "Reward: +" + give + " Coins (today " + d.gameEarned + " / " + GAMES_DAILY_CAP + ")"
+                    : "Daily reward limit reached (" + GAMES_DAILY_CAP + " Coins). Play for fun!", give > 0 ? "#80ff90" : "#ffd060");
+  return give;
+}
+
+registerApp({
+  id: "games", name: "Games", short: "GAMES", iconColor: "#20a0a0",
+  icon: [[0, 0, 0.7, 0.4, "#18181c"], [-0.18, 0, 0.08, 0.22, "#f0f0f0"], [-0.18, 0, 0.22, 0.08, "#f0f0f0"], [0.18, 0.05, 0.1, 0.1, "#ff4040"]],
+  defaultInstalled: false, price: 0,
+  description: "Mini games: TAP RUSH, MEMORY, GUESS. Small Coin rewards.",
+  title: function (st) { return st.game ? st.game : "GAMES"; },
+  render: function (pid, ui) {
+    var st = ui.state;
+    if (st.game === "TAP RUSH") return this.tapRender(pid, ui, st);
+    if (st.game === "MEMORY") return this.memRender(pid, ui, st);
+    if (st.game === "GUESS") return this.guessRender(pid, ui, st);
+    var list = [["TAP RUSH", "#d83050", "Hit the lit square"], ["MEMORY", "#2a6ae0", "Repeat the colors"], ["GUESS", "#20a060", "Find the number"]];
+    for (var i = 0; i < list.length; i++) {
+      ui.part(0, 0.3 - i * 0.2, 0.52, 0.17, "#20242c", -0.006, 0.004);
+      ui.button(0, 0.32 - i * 0.2, 0.46, 0.1, list[i][1], list[i][0] + " - " + list[i][2] + "||" + list[i][0], "play:" + list[i][0]);
+    }
+    var d = PD(pid);
+    ui.hud(["GAMES", "Rewards today: " + (d.gameEarned || 0) + " / " + GAMES_DAILY_CAP + " Coins", "TAP RUSH: 2 / hit", "MEMORY: 10 / level", "GUESS: 70 - 10 per try"]);
+  },
+  back: function (ui) { ui.button(0, -0.415, 0.24, 0.06, PCOL.GREY, "BACK||<", "back"); },
+  onClick: function (pid, btn, ui) {
+    var st = ui.state;
+    if (btn === "back") { st.game = null; st.run = false; return true; }
+    if (btn.indexOf("play:") === 0) { st.game = btn.slice(5); st.run = false; st.msg = null; return true; }
+    if (st.game === "TAP RUSH") return this.tapClick(pid, btn, ui, st);
+    if (st.game === "MEMORY") return this.memClick(pid, btn, ui, st);
+    if (st.game === "GUESS") return this.guessClick(pid, btn, ui, st);
+    return false;
+  },
+
+  // ---- TAP RUSH: 3 x 3, one lit square moves every 650 ms ----------------------
+  tapCell: function (ui, st, i) {
+    var lit = st.run && st.lit === i;
+    return ui.button(-0.16 + (i % 3) * 0.16, 0.25 - Math.floor(i / 3) * 0.16, 0.14, 0.14,
+      lit ? "#ffe040" : "#2a303c", (lit ? "HIT!" : "miss") + "||", "tap:" + i);
+  },
+  tapRender: function (pid, ui, st) {
+    ui.part(0, 0.09, 0.52, 0.52, "#101420", -0.008, 0.004);
+    st.cells = [];
+    for (var i = 0; i < 9; i++) st.cells.push(this.tapCell(ui, st, i));
+    if (!st.run) ui.button(0, -0.24, 0.4, 0.08, "#d83050", "START (20 seconds)||START", "start");
+    ui.block(0, -0.33, 0.54, 0.06, "#262a34", (st.msg || "Hit the yellow square") + "||" + (st.short || "TAP RUSH"), 0.012);
+    this.back(ui);
+    ui.hud(["TAP RUSH", st.run ? "Hits: " + st.hits + "   Time: " + Math.max(0, Math.ceil((st.end - Date.now()) / 1000)) + " s" : "20 seconds. 2 Coins per hit.", st.msg || ""]);
+  },
+  tapMove: function (ui, st) {
+    var old = st.lit, n = Math.floor(Math.random() * 8);
+    st.lit = n >= old ? n + 1 : n;
+    if (old >= 0) { ui.remove(st.cells[old]); st.cells[old] = this.tapCell(ui, st, old); }
+    ui.remove(st.cells[st.lit]); st.cells[st.lit] = this.tapCell(ui, st, st.lit);
+  },
+  tapClick: function (pid, btn, ui, st) {
+    var self = this;
+    if (btn === "start" && !st.run) {
+      st.run = true; st.hits = 0; st.lit = -1; st.end = Date.now() + 20000; st.msg = null; st.short = null;
+      var token = st.token = Math.random();
+      var loop = function () {
+        if (st.token !== token || !st.run) return;
+        if (Date.now() >= st.end) {
+          st.run = false;
+          st.msg = "Time up! " + st.hits + " hits"; st.short = st.hits + " HITS";
+          gamesReward(pid, ui, st.hits * 2);
+          ui.refresh();
+          return;
+        }
+        self.tapMove(ui, st);
+        ui.hud(["TAP RUSH", "Hits: " + st.hits + "   Time: " + Math.ceil((st.end - Date.now()) / 1000) + " s"]);
+        ui.after(650, loop);
+      };
+      ui.refresh();
+      ui.after(300, loop);
+      return false;
+    }
+    if (btn.indexOf("tap:") === 0 && st.run) {
+      if (Number(btn.slice(4)) === st.lit) { st.hits++; this.tapMove(ui, st); }
+      ui.hud(["TAP RUSH", "Hits: " + st.hits + "   Time: " + Math.ceil((st.end - Date.now()) / 1000) + " s"]);
+    }
+    return false;
+  },
+
+  // ---- MEMORY: 4 pads flash an order, repeat it -------------------------------
+  memPad: function (ui, i, lit) {
+    var c = GAMES_PADS[i];
+    return ui.button(-0.1 + (i % 2) * 0.2, 0.27 - Math.floor(i / 2) * 0.2, 0.18, 0.18, lit ? c[1] : c[0], "PAD " + (i + 1) + "||", "pad:" + i);
+  },
+  memRender: function (pid, ui, st) {
+    ui.part(0, 0.17, 0.44, 0.44, "#101420", -0.008, 0.004);
+    st.pads = [];
+    for (var i = 0; i < 4; i++) st.pads.push(this.memPad(ui, i, false));
+    if (!st.run) ui.button(0, -0.13, 0.4, 0.08, "#2a6ae0", "START||START", "start");
+    ui.block(0, -0.26, 0.54, 0.06, "#262a34", (st.msg || "Watch, then repeat") + "||" + (st.short || "MEMORY"), 0.012);
+    this.back(ui);
+    ui.hud(["MEMORY", st.run ? "Level " + st.seq.length : "10 Coins per level", st.msg || ""]);
+  },
+  memFlash: function (ui, st, i, ms) {
+    var self = this;
+    ui.remove(st.pads[i]); st.pads[i] = self.memPad(ui, i, true);
+    ui.after(ms, function () { if (st.pads) { ui.remove(st.pads[i]); st.pads[i] = self.memPad(ui, i, false); } });
+  },
+  memShow: function (ui, st) {
+    var self = this, k = 0;
+    st.input = false; st.pos = 0;
+    var next = function () {
+      if (!st.run) return;
+      if (k >= st.seq.length) { st.input = true; ui.hud(["MEMORY", "Level " + st.seq.length, "Your turn!"]); return; }
+      self.memFlash(ui, st, st.seq[k++], 380);
+      ui.after(600, next);
+    };
+    ui.hud(["MEMORY", "Level " + st.seq.length, "Watch..."]);
+    ui.after(500, next);
+  },
+  memClick: function (pid, btn, ui, st) {
+    if (btn === "start" && !st.run) {
+      st.run = true; st.seq = [Math.floor(Math.random() * 4)]; st.msg = null; st.short = null;
+      ui.refresh();
+      this.memShow(ui, st);
+      return false;
+    }
+    if (btn.indexOf("pad:") !== 0 || !st.run || !st.input) return false;
+    var i = Number(btn.slice(4));
+    this.memFlash(ui, st, i, 200);
+    if (i !== st.seq[st.pos]) {
+      var lv = st.seq.length - 1;
+      st.run = false; st.input = false;
+      st.msg = "Wrong! Cleared " + lv + " levels"; st.short = "LEVEL " + lv;
+      gamesReward(pid, ui, lv * 10);
+      ui.after(400, function () { ui.refresh(); });
+      return false;
+    }
+    st.pos++;
+    if (st.pos >= st.seq.length) { st.seq.push(Math.floor(Math.random() * 4)); this.memShow(ui, st); }
+    return false;
+  },
+
+  // ---- GUESS: number 1..100, HIGHER / LOWER hints, 7 tries ---------------------
+  guessRender: function (pid, ui, st) {
+    if (!st.run) { st.run = true; st.secret = 1 + Math.floor(Math.random() * 100); st.val = 50; st.tries = 0; st.lo = 1; st.hi = 100; }
+    ui.block(0, 0.3, 0.3, 0.14, "#0c1810", "GUESS " + st.val + "||" + st.val, 0.014);
+    ui.block(0, 0.17, 0.54, 0.06, "#202630", "Between " + st.lo + " and " + st.hi + "||" + st.lo + " - " + st.hi, 0.012);
+    var steps = [-10, -1, 1, 10];
+    for (var i = 0; i < 4; i++) ui.button(-0.195 + i * 0.13, 0.05, 0.115, 0.08, "#3a3f48", (steps[i] > 0 ? "+" : "") + steps[i], "step:" + steps[i]);
+    ui.button(0, -0.07, 0.4, 0.09, "#20a060", "GUESS (try " + (st.tries + 1) + " of 7)||GUESS", "guess");
+    // tries left as lamps
+    for (var t = 0; t < 7; t++) ui.part(-0.15 + t * 0.05, -0.17, 0.03, 0.03, t < 7 - st.tries ? "#40e060" : "#303640", 0.004, 0.006);
+    ui.block(0, -0.27, 0.54, 0.06, "#262a34", (st.msg || "Find the number") + "||" + (st.short || "?"), 0.012);
+    this.back(ui);
+    ui.hud(["GUESS", "Range: " + st.lo + " - " + st.hi, "Tries left: " + (7 - st.tries), st.msg || ""]);
+  },
+  guessClick: function (pid, btn, ui, st) {
+    if (btn.indexOf("step:") === 0) { st.val = Math.max(1, Math.min(100, st.val + Number(btn.slice(5)))); return true; }
+    if (btn !== "guess") return false;
+    st.tries++;
+    if (st.val === st.secret) {
+      var r = Math.max(0, 70 - (st.tries - 1) * 10);
+      st.msg = "Correct! " + st.secret + " in " + st.tries + " tries"; st.short = "OK " + st.secret;
+      gamesReward(pid, ui, r);
+      st.run = false;
+      return true;
+    }
+    if (st.val < st.secret) { st.lo = Math.max(st.lo, st.val + 1); st.msg = st.val + " is too LOW"; st.short = "HIGHER"; }
+    else { st.hi = Math.min(st.hi, st.val - 1); st.msg = st.val + " is too HIGH"; st.short = "LOWER"; }
+    if (st.tries >= 7) { st.msg = "Out of tries. It was " + st.secret; st.short = "IT WAS " + st.secret; st.run = false; ui.toast(st.msg); }
+    return true;
+  }
+});
+
 // ---------------------------------------------------------------- 05_main.js
 // ============================================================================
 // 05_main.js  -  Commands, engine callbacks, tick
@@ -1851,7 +2135,7 @@ function phoneCommand(pid, command) {
       else togglePhone(pid);
       return true;
     case "phone_item":
-      givePhoneItem(pid);
+      if (!givePhoneIfMissing(pid, arg === "force")) pmsg(pid, "[PHONE] You already have a Smartphone. (/phone_item force = give another)");
       return true;
     case "phone_reset":                 // reset installed apps / theme (testing)
       PD(pid).apps = defaultApps();
@@ -1905,6 +2189,31 @@ function phoneCommand(pid, command) {
 }
 
 // Give one "Smartphone" item. Tries each type in GIVE_ITEM_TYPES until one works.
+// Is a Smartphone in the inventory? true / false, or null when the game gives no way to look.
+function hasPhoneItem(pid) {
+  var names = PHONE_CONFIG.ITEM_NAMES, seen = false;
+  for (var i = 0; i < PHONE_CONFIG.INVENTORY_SLOTS; i++) {
+    var it, ok = true;
+    try { it = api.getItemSlot(pid, i); } catch (e) { ok = false; }
+    if (!ok) break;
+    seen = true;
+    if (!it) continue;
+    var t = JSON.stringify(it);
+    for (var k = 0; k < names.length; k++) if (t.indexOf(names[k]) >= 0) return true;
+  }
+  if (seen) return false;
+  return null;
+}
+
+// Give one Smartphone, but only when the player has none (force = skip the check).
+function givePhoneIfMissing(pid, force) {
+  var has = hasPhoneItem(pid);
+  if (has === true && !force) return false;
+  if (has === null && !force && dbGetP(pid, PHONE_CONFIG.DB_ITEM_GIVEN)) return false;   // can not look: old rule
+  if (givePhoneItem(pid)) { dbSetP(pid, PHONE_CONFIG.DB_ITEM_GIVEN, true); return true; }
+  return false;
+}
+
 function givePhoneItem(pid) {
   var types = PHONE_CONFIG.GIVE_ITEM_TYPES, name = PHONE_CONFIG.ITEM_NAMES[0];
   for (var i = 0; i < types.length; i++) {
@@ -1954,9 +2263,7 @@ function setupLangShop() {
 // ---- Callbacks ------------------------------------------------------------------
 PHONE_CB.onPlayerJoin = function (playerId) {
   loadPhoneData(playerId);
-  if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN && !dbGetP(playerId, PHONE_CONFIG.DB_ITEM_GIVEN)) {
-    if (givePhoneItem(playerId)) dbSetP(playerId, PHONE_CONFIG.DB_ITEM_GIVEN, true);
-  }
+  if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN) givePhoneIfMissing(playerId);
   pmsg(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone.");
 };
 
@@ -2016,6 +2323,7 @@ PHONE_CB.tick = function (ms) {
       var ph = PHONES[k];
       var guard = 0;
       flushBoxText(ph, PHONE_CONFIG.TEXT_PER_TICK);
+      refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
       while (ph.timers.length && guard++ < 10) {
         var idx = -1, at = 1e15;
         for (var t = 0; t < ph.timers.length; t++) if (ph.timers[t].at < at) { at = ph.timers[t].at; idx = t; }
@@ -2029,6 +2337,11 @@ PHONE_CB.tick = function (ms) {
     for (var r in PENDING_REOPEN) {
       var pr = PENDING_REOPEN[r];
       if (now >= pr.at) { delete PENDING_REOPEN[r]; openPhone(pr.pid, pr.app); }
+    }
+    // lost the phone (death, dropped, chest): give a new one, only when none is in the inventory
+    if (PHONE_CONFIG.REGIVE_CHECK_MS && now - (PHONE_CB.lastRegive || 0) > PHONE_CONFIG.REGIVE_CHECK_MS) {
+      PHONE_CB.lastRegive = now;
+      for (var rp in PPD) if (hasPhoneItem(rp) === false) givePhoneItem(rp);
     }
     // slow work: auto close by distance, app onTick, jackpot growth
     if (now - _phoneSlowTick >= 500) {

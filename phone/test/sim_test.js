@@ -11,6 +11,7 @@ let held = { p1: null, p2: null };
 const given = [];
 const shop = { items: [] };
 const WORLD = new Map();
+const dropped = {};
 const api = {
   attemptCreateMeshEntity(kind, o, x) {
     if (kind !== "Box" || x !== "" || typeof o.width !== "number") throw new Error("bad create args");
@@ -36,6 +37,7 @@ const api = {
   setBlock(x, y, z, n) { WORLD.set(x + "," + y + "," + z, n); },
   getBlock(x, y, z) { const w = WORLD.get(x + "," + y + "," + z); if (w) return w; if (y > 5) return "Air"; if (x > 10 && x < 20) return "Water"; return z < -10 ? "Sand" : "Grass"; },
   configureShopCategory(c, o) { shop.cat = [c, o]; }, createShopItem(c, k, it) { shop.items.push(k); },
+  getItemSlot(p, i) { const mine = given.filter((g) => g[0] === p && !dropped[p]); const g = mine[i]; return g ? { name: g[1], amount: 1, attributes: { customDisplayName: g[2] } } : null; },
   giveItem(p, type, n, attr) { if (type === "Stick") throw new Error("unknown item"); given.push([p, type, attr && attr.customDisplayName]); }, setClientOption() {}
 };
 class FakeDate extends Date { static now() { return clock; } }
@@ -66,7 +68,11 @@ const trackMax = () => { maxMeshes = Math.max(maxMeshes, phoneMeshes("p1")); };
 
 ctx.onPlayerJoin("p1"); ctx.onPlayerJoin("p2"); tick(100);
 check(given.length === 2 && given[0][1] === "Paper" && given[0][2] === "Smartphone", "first join gives Smartphone (fallback type) " + JSON.stringify(given));
-ctx.playerCommand("p1", "/phone_item"); check(given.length === 3, "/phone_item gives another");
+ctx.playerCommand("p1", "/phone_item"); check(given.length === 2, "/phone_item: already has one");
+ctx.onPlayerJoin("p1"); check(given.length === 2, "rejoin with phone: no new one");
+ctx.playerCommand("p1", "/phone_item force"); check(given.length === 3, "/phone_item force gives another");
+dropped.p2 = true; tick(31000); check(given.filter((g) => g[0] === "p2").length === 2, "lost phone is given again");
+dropped.p2 = false; tick(31000); check(given.filter((g) => g[0] === "p2").length === 2, "no extra phone while holding one");
 check(ctx.PPD.p1.coins === 1000 && ctx.PPD.p1.apps.join() === "map,bank,casino,board,store,settings", "defaults " + ctx.PPD.p1.apps.join());
 
 // open with /phone
@@ -145,6 +151,29 @@ check(ctx.PHONES.p1.appState.calc.disp === "2.25", "9 / 4 = 2.25 (" + ctx.PHONES
 ["C", "5", "/", "0", "="].forEach((k) => press("p1", k));
 check(ctx.PHONES.p1.appState.calc.disp === "ERR", "divide by zero");
 press("p1", "STATISTICS"); press("p1", "HOME");
+// map pins + guide
+press("p1", "Map"); press("p1", "PIN HERE");
+check(ctx.PPD.p1.pins.length === 1, "pin saved");
+press("p1", "PIN 1"); check(ctx.PHONES.p1.appState.map.guide === "p0", "guide to pin");
+press("p1", "CLEAR PINS"); check(ctx.PPD.p1.pins.length === 0 && !ctx.PHONES.p1.appState.map.guide, "pins cleared");
+press("p1", "HOME");
+// GAMES app
+press("p1", "Store"); press("p1", "GET Games"); tick(1600);
+check(ctx.PPD.p1.apps.indexOf("games") >= 0, "games installed");
+press("p1", "Games"); press("p1", "TAP RUSH");
+press("p1", "START");
+{ const st = ctx.PHONES.p1.appState.games; let hits = 0;
+  for (let i = 0; i < 30 && st.run; i++) { tick(300); if (st.lit >= 0 && st.run) { press("p1", "HIT!"); hits++; } }
+  tick(21000); check(!st.run && st.hits > 0, "tap rush finished with hits " + st.hits); }
+press("p1", "BACK"); press("p1", "GUESS");
+{ const st = ctx.PHONES.p1.appState.games; const secret = st.secret;
+  while (st.val < secret) press("p1", "+1"); while (st.val > secret) press("p1", "-1");
+  const before = ctx.PPD.p1.coins; press("p1", "GUESS (try"); check(/Correct/.test(st.msg) && ctx.PPD.p1.coins === before + 70, "guess correct reward"); }
+press("p1", "BACK"); press("p1", "MEMORY"); press("p1", "START");
+{ const st = ctx.PHONES.p1.appState.games; tick(2000); check(st.input, "memory waits for input");
+  press("p1", "PAD " + (st.seq[0] + 1)); tick(2500); check(st.seq.length === 2 && st.run, "memory level 2");
+  press("p1", "PAD " + (((st.seq[0] + 1) % 4) + 1)); tick(800); check(!st.run, "memory wrong ends"); }
+press("p1", "HOME");
 // BLOZON shop
 press("p1", "Store"); press("p1", "GET BLOZON"); tick(1600);
 check(ctx.PPD.p1.apps.indexOf("blozon") >= 0, "blozon installed");

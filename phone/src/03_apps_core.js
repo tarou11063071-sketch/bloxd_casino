@@ -100,9 +100,32 @@ function mapToScreen(me, pos, radius) {
   return { x: x, y: MAP_CY + y, inside: inside };
 }
 
+// Pins: places a player saved (max MAP_MAX_PINS), kept in the player data.
+var MAP_MAX_PINS = 3;
+var MAP_PIN_COLORS = ["#ffd020", "#ff60c0", "#60e0ff"];
+function mapPins(pid) {
+  var d = PD(pid);
+  if (!d.pins) {
+    var raw = dbGetP(pid, "phone_pins"), list = [];
+    try { list = JSON.parse(raw || "[]") || []; } catch (e) { list = []; }
+    d.pins = list;
+  }
+  return d.pins;
+}
+function mapSavePins(pid) { dbSetP(pid, "phone_pins", JSON.stringify(mapPins(pid))); }
+// every place the map knows: fixed spots, then this player's pins
+function mapTargets(pid) {
+  var L = [];
+  for (var i = 0; i < MAP_SPOTS.length; i++) L.push({ key: "s" + i, name: MAP_SPOTS[i].name, pos: MAP_SPOTS[i].pos, color: MAP_SPOTS[i].color });
+  var pins = mapPins(pid);
+  for (var k = 0; k < pins.length; k++) L.push({ key: "p" + k, name: "PIN " + (k + 1), pos: pins[k], color: MAP_PIN_COLORS[k], pin: true });
+  return L;
+}
+function mapDist(me, pos) { var dx = pos[0] - me[0], dz = pos[2] - me[2]; return Math.round(Math.sqrt(dx * dx + dz * dz)); }
+
 registerApp({
   id: "map", name: "Map", iconColor: "#3aa860", icon: [[0, 0.12, 0.3, 0.34, "#e03030"]], defaultInstalled: true, price: 0, core: true,
-  description: "Mini map of the area and the main spots. Check distance or warp.",
+  description: "Mini map: terrain, players, spots and your pins. Guide, distance and warp.",
   render: function (pid, ui) {
     var st = ui.state;
     if (!st.mode) st.mode = "INFO";
@@ -110,9 +133,16 @@ registerApp({
     var radius = MAP_ZOOMS[st.zoom];
     var me = psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0];
     st.center = [me[0], me[2]];
+    var targets = mapTargets(pid), others = [];
+    var ids = psafe(function () { return api.getPlayerIds(); }, []) || [];
+    for (var o = 0; o < ids.length; o++) {
+      if (ids[o] === pid) continue;
+      var op = psafe(function () { return api.getPosition(ids[o]); }, null);
+      if (op && mapDist(me, op) <= radius) others.push({ id: ids[o], pos: op });
+    }
     ui.block(0, MAP_CY, MAP_SIZE + 0.03, MAP_SIZE + 0.03, "#0c0e12", null, 0.008);     // frame
-    // terrain: as fine as the mesh budget allows (spots / buttons / labels reserved)
-    var reserve = MAP_SPOTS.length * 2 + 8;
+    // terrain: as fine as the mesh budget allows (markers / buttons / text reserved)
+    var reserve = targets.length * 2 + others.length + 60;
     var budget = ui.meshesLeft() - reserve, runs = null, g = 0;
     var sizes = [12, 9, 6, 4];
     for (var si = 0; si < sizes.length; si++) {
@@ -125,48 +155,98 @@ registerApp({
       var ru = runs[i];
       ui.block(-MAP_SIZE / 2 + (ru.k0 + ru.n / 2) * cs, MAP_CY + MAP_SIZE / 2 - (ru.r + 0.5) * cs, ru.n * cs, cs, ru.col, null, 0.012);
     }
-    // spots
-    for (var s = 0; s < MAP_SPOTS.length; s++) {
-      var sp = MAP_SPOTS[s], p = mapToScreen(me, sp.pos, radius);
-      var dx = sp.pos[0] - me[0], dz = sp.pos[2] - me[2];
-      var dist = Math.round(Math.sqrt(dx * dx + dz * dz));
-      ui.button(p.x, p.y, p.inside ? 0.06 : 0.04, p.inside ? 0.06 : 0.04, sp.color,
-        sp.name + " " + dist + "m" + (st.mode === "WARP" ? " [ WARP ]" : ""), "spot:" + s);
+    // other players (blue)
+    for (var q = 0; q < others.length && q < 8; q++) {
+      var pp = mapToScreen(me, others[q].pos, radius);
+      ui.part(pp.x, pp.y, 0.03, 0.03, "#2060ff", 0.01, 0.006, "#2060ff");
     }
-    ui.block(0, MAP_CY, 0.035, 0.035, "#ff2020", null, 0.03);                          // you (center)
-    ui.block(0, MAP_CY + MAP_SIZE / 2 - 0.02, 0.03, 0.03, "#ffffff", "N", 0.02);       // north mark
-    ui.button(-0.14, -0.3, 0.25, 0.08, st.mode === "WARP" ? PCOL.PURPLE : PCOL.BLUE, "MODE: " + st.mode, "mode");
-    ui.button(0.14, -0.3, 0.25, 0.08, PCOL.GREY, "ZOOM " + radius + "m", "zoom");
+    // spots and pins (the guide target gets a white ring)
+    for (var s = 0; s < targets.length; s++) {
+      var tg = targets[s], p = mapToScreen(me, tg.pos, radius), dist = mapDist(me, tg.pos);
+      if (st.guide === tg.key) ui.part(p.x, p.y, 0.075, 0.075, "#ffffff", 0.004, 0.006, "#ffffff");
+      ui.button(p.x, p.y, p.inside ? 0.055 : 0.04, p.inside ? 0.055 : 0.04, tg.color,
+        tg.name + " " + dist + "m" + (st.mode === "WARP" ? " [ WARP ]" : " [ GUIDE ]") + "||", "spot:" + tg.key);
+    }
+    // you: red dot + white tip in the facing direction
+    ui.part(0, MAP_CY, 0.035, 0.035, "#ff2020", 0.02, 0.008, "#ff2020");
+    var f = psafe(function () { return api.getPlayerFacingInfo(pid); }, null);
+    if (f && f.dir) {
+      var l = Math.sqrt(f.dir[0] * f.dir[0] + f.dir[2] * f.dir[2]) || 1;
+      ui.part(f.dir[0] / l * 0.035, MAP_CY - f.dir[2] / l * 0.035, 0.02, 0.02, "#ffffff", 0.024, 0.008, "#ffffff");
+    }
+    ui.block(0, MAP_CY + MAP_SIZE / 2 - 0.02, 0.04, 0.04, "#ffffff", "North||N", 0.02);   // north mark
+    // guide line under the map
+    var gt = null;
+    for (var t = 0; t < targets.length; t++) if (targets[t].key === st.guide) gt = targets[t];
+    var info = gt ? (gt.name + " " + mapDist(me, gt.pos) + "M " + compassDir(gt.pos[0] - me[0], gt.pos[2] - me[2]))
+                  : (Math.round(me[0]) + " " + Math.round(me[1]) + " " + Math.round(me[2]));
+    ui.block(0, -0.24, 0.54, 0.06, gt ? "#4a3a10" : "#202630", (gt ? "Guide: " : "Position: ") + info + "||" + info, 0.012);
+    ui.button(-0.19, -0.33, 0.16, 0.07, st.mode === "WARP" ? PCOL.PURPLE : PCOL.BLUE, "MODE: " + st.mode + " (click = change)||" + st.mode, "mode");
+    ui.button(0, -0.33, 0.16, 0.07, PCOL.GREY, "ZOOM " + radius + "m||" + radius + "M", "zoom");
+    ui.button(0.19, -0.33, 0.16, 0.07, "#c8a020", "PIN HERE (save this place)||PIN", "pin");
+    ui.button(-0.1, -0.415, 0.2, 0.06, "#803030", "CLEAR PINS||CLEAR", "clear");
+    ui.button(0.12, -0.415, 0.2, 0.06, "#303848", "STOP GUIDE||STOP", "noguide");
+    st.drawnAt = [me[0], me[2]]; st.drawnTime = Date.now();
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
-    var me = psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0];
-    var L = ["Mode: " + ui.state.mode + "   Zoom: " + MAP_ZOOMS[ui.state.zoom] + "m",
+    var st = ui.state, me = psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0];
+    var L = ["Mode: " + st.mode + "   Zoom: " + MAP_ZOOMS[st.zoom] + "m",
              "You: " + Math.round(me[0]) + ", " + Math.round(me[1]) + ", " + Math.round(me[2])];
-    for (var i = 0; i < MAP_SPOTS.length; i++) {
-      var p = MAP_SPOTS[i].pos, dx = p[0] - me[0], dz = p[2] - me[2];
-      L.push(MAP_SPOTS[i].name + ": " + Math.round(Math.sqrt(dx * dx + dz * dz)) + "m " + compassDir(dx, dz));
+    var targets = mapTargets(pid);
+    for (var i = 0; i < targets.length; i++) {
+      var tg = targets[i], dx = tg.pos[0] - me[0], dz = tg.pos[2] - me[2];
+      L.push((st.guide === tg.key ? "> " : "") + tg.name + ": " + mapDist(me, tg.pos) + "m " + compassDir(dx, dz));
     }
     ui.hud(L);
   },
   onClick: function (pid, btn, ui) {
-    if (btn === "mode") { ui.state.mode = ui.state.mode === "INFO" ? "WARP" : "INFO"; return true; }
-    if (btn === "zoom") { ui.state.zoom = (ui.state.zoom + 1) % MAP_ZOOMS.length; return true; }
+    var st = ui.state;
+    if (btn === "mode") { st.mode = st.mode === "INFO" ? "WARP" : "INFO"; return true; }
+    if (btn === "zoom") { st.zoom = (st.zoom + 1) % MAP_ZOOMS.length; return true; }
+    if (btn === "noguide") { st.guide = null; return true; }
+    if (btn === "pin") {
+      var me0 = psafe(function () { return api.getPosition(pid); }, null);
+      if (!me0) return false;
+      var pins = mapPins(pid);
+      if (pins.length >= MAP_MAX_PINS) pins.shift();
+      pins.push([Math.round(me0[0]), Math.round(me0[1]), Math.round(me0[2])]);
+      mapSavePins(pid);
+      ui.toast("Pin saved: " + pins[pins.length - 1].join(", "), "#ffe080");
+      return true;
+    }
+    if (btn === "clear") { PD(pid).pins = []; mapSavePins(pid); st.guide = null; ui.toast("Pins cleared"); return true; }
     if (btn.indexOf("spot:") === 0) {
-      var s = MAP_SPOTS[Number(btn.slice(5))];
-      if (!s) return false;
-      if (ui.state.mode === "WARP") {
-        ui.toast("Warping to " + s.name + "...", "#c0a0ff");
-        warpPlayer(pid, s.pos, "map");
-      } else {
-        var me = psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0];
-        var dx = s.pos[0] - me[0], dz = s.pos[2] - me[2];
-        ui.toast(s.name + ": " + Math.round(Math.sqrt(dx * dx + dz * dz)) + " blocks " + compassDir(dx, dz) + "  (" + s.pos.join(", ") + ")");
+      var key = btn.slice(5), tg = null, targets = mapTargets(pid);
+      for (var i = 0; i < targets.length; i++) if (targets[i].key === key) tg = targets[i];
+      if (!tg) return false;
+      if (st.mode === "WARP") {
+        ui.toast("Warping to " + tg.name + "...", "#c0a0ff");
+        warpPlayer(pid, tg.pos, "map");
+        return false;
       }
+      st.guide = st.guide === key ? null : key;
+      var me = psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0];
+      ui.toast(tg.name + ": " + mapDist(me, tg.pos) + " blocks " + compassDir(tg.pos[0] - me[0], tg.pos[2] - me[2]) +
+        "  (" + tg.pos.join(", ") + ")" + (st.guide ? "  - guide ON" : "  - guide OFF"));
+      return true;
     }
     return false;
   },
-  onTick: function (pid, ui) { this.hudLines(pid, ui); }
+  // redraw while walking (every 2 s at most, when moved far enough for this zoom)
+  onTick: function (pid, ui, now) {
+    var st = ui.state, me = psafe(function () { return api.getPosition(pid); }, null);
+    this.hudLines(pid, ui);
+    if (!me || !st.drawnAt || (now || Date.now()) - st.drawnTime < 2000) return;
+    var dx = me[0] - st.drawnAt[0], dz = me[2] - st.drawnAt[1];
+    if (Math.sqrt(dx * dx + dz * dz) >= MAP_ZOOMS[st.zoom] / 8) ui.refresh();
+    else if (st.guide) {
+      var tgs = mapTargets(pid);
+      for (var i = 0; i < tgs.length; i++) if (tgs[i].key === st.guide && mapDist(me, tgs[i].pos) <= 3) {
+        ui.toast("Arrived: " + tgs[i].name, "#80ff90"); st.guide = null; ui.refresh();
+      }
+    }
+  }
 });
 
 // ============================================================================

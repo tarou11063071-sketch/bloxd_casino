@@ -12,7 +12,7 @@ function phoneCommand(pid, command) {
       else togglePhone(pid);
       return true;
     case "phone_item":
-      givePhoneItem(pid);
+      if (!givePhoneIfMissing(pid, arg === "force")) pmsg(pid, "[PHONE] You already have a Smartphone. (/phone_item force = give another)");
       return true;
     case "phone_reset":                 // reset installed apps / theme (testing)
       PD(pid).apps = defaultApps();
@@ -66,6 +66,31 @@ function phoneCommand(pid, command) {
 }
 
 // Give one "Smartphone" item. Tries each type in GIVE_ITEM_TYPES until one works.
+// Is a Smartphone in the inventory? true / false, or null when the game gives no way to look.
+function hasPhoneItem(pid) {
+  var names = PHONE_CONFIG.ITEM_NAMES, seen = false;
+  for (var i = 0; i < PHONE_CONFIG.INVENTORY_SLOTS; i++) {
+    var it, ok = true;
+    try { it = api.getItemSlot(pid, i); } catch (e) { ok = false; }
+    if (!ok) break;
+    seen = true;
+    if (!it) continue;
+    var t = JSON.stringify(it);
+    for (var k = 0; k < names.length; k++) if (t.indexOf(names[k]) >= 0) return true;
+  }
+  if (seen) return false;
+  return null;
+}
+
+// Give one Smartphone, but only when the player has none (force = skip the check).
+function givePhoneIfMissing(pid, force) {
+  var has = hasPhoneItem(pid);
+  if (has === true && !force) return false;
+  if (has === null && !force && dbGetP(pid, PHONE_CONFIG.DB_ITEM_GIVEN)) return false;   // can not look: old rule
+  if (givePhoneItem(pid)) { dbSetP(pid, PHONE_CONFIG.DB_ITEM_GIVEN, true); return true; }
+  return false;
+}
+
 function givePhoneItem(pid) {
   var types = PHONE_CONFIG.GIVE_ITEM_TYPES, name = PHONE_CONFIG.ITEM_NAMES[0];
   for (var i = 0; i < types.length; i++) {
@@ -115,9 +140,7 @@ function setupLangShop() {
 // ---- Callbacks ------------------------------------------------------------------
 PHONE_CB.onPlayerJoin = function (playerId) {
   loadPhoneData(playerId);
-  if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN && !dbGetP(playerId, PHONE_CONFIG.DB_ITEM_GIVEN)) {
-    if (givePhoneItem(playerId)) dbSetP(playerId, PHONE_CONFIG.DB_ITEM_GIVEN, true);
-  }
+  if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN) givePhoneIfMissing(playerId);
   pmsg(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone.");
 };
 
@@ -177,6 +200,7 @@ PHONE_CB.tick = function (ms) {
       var ph = PHONES[k];
       var guard = 0;
       flushBoxText(ph, PHONE_CONFIG.TEXT_PER_TICK);
+      refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
       while (ph.timers.length && guard++ < 10) {
         var idx = -1, at = 1e15;
         for (var t = 0; t < ph.timers.length; t++) if (ph.timers[t].at < at) { at = ph.timers[t].at; idx = t; }
@@ -190,6 +214,11 @@ PHONE_CB.tick = function (ms) {
     for (var r in PENDING_REOPEN) {
       var pr = PENDING_REOPEN[r];
       if (now >= pr.at) { delete PENDING_REOPEN[r]; openPhone(pr.pid, pr.app); }
+    }
+    // lost the phone (death, dropped, chest): give a new one, only when none is in the inventory
+    if (PHONE_CONFIG.REGIVE_CHECK_MS && now - (PHONE_CB.lastRegive || 0) > PHONE_CONFIG.REGIVE_CHECK_MS) {
+      PHONE_CB.lastRegive = now;
+      for (var rp in PPD) if (hasPhoneItem(rp) === false) givePhoneItem(rp);
     }
     // slow work: auto close by distance, app onTick, jackpot growth
     if (now - _phoneSlowTick >= 500) {

@@ -12,7 +12,9 @@ var PHONE_CONFIG = {
   // Item types tried in order by /phone_item (first one the server accepts is used).
   // The item gets the custom name "Smartphone".
   GIVE_ITEM_TYPES: ["Stick", "Paper", "Book"],   // Book opens its own book screen, so it is last
-  GIVE_ON_FIRST_JOIN: true,       // every player gets one Smartphone on their first join
+  GIVE_ON_FIRST_JOIN: true,       // give a Smartphone on join, only if none is in the inventory
+  INVENTORY_SLOTS: 46,            // slots looked at for the Smartphone
+  REGIVE_CHECK_MS: 30000,         // every 30 s: a player without a Smartphone gets one (0 = off)
   DB_ITEM_GIVEN: "phone_item_given",
   SCALE: 0.32,                    // phone size (1 = 0.72 x 1.36 blocks)
   DISTANCE: 0.5,                  // blocks in front of the eyes
@@ -29,6 +31,7 @@ var PHONE_CONFIG = {
   TEXT_PIXEL: 0.014,              // one text pixel (local units)
   TEXT_PIXEL_MIN: 0.006,
   TEXT_PER_TICK: 2,               // labels drawn per tick (spreads mesh creation)
+  VIS_REFRESH_PER_TICK: 8,        // meshes per tick that get 'visible for the owner' sent again
   TEXT_RESERVE: 3,                // keep this many meshes free when drawing text
   TEXT_LABELS: false,              // text on buttons / info blocks (Settings app can turn off)
   // Bloxd draws a name tag this far ABOVE its mesh. Each label gets a tiny hidden

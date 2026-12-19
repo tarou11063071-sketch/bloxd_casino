@@ -198,10 +198,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
   if (prompt && PHONE_CONFIG.TEXT_LABELS && !ph.noLabel && (btnId || ph.labelNext)) addLabelAnchor(ph, lx / S, ly / S, prompt);
   var wantText = rawPrompt && PHONE_CONFIG.BOX_TEXT && !ph.noLabel && (btnId || ph.labelNext);
-  if (prompt) {
-    psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactable", true); }, null);
-    psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactionPrompt", prompt); }, null);
-  }
+  // interactable / interactionPrompt are already in the create options: fewer setting calls per mesh
   var p = phoneToWorld(fr, lx, ly, lz);
   var y = PHONE_CONFIG.MESH_ANCHOR === "bottom" ? p[1] - h / 2 : p[1];
   psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
@@ -242,6 +239,20 @@ function addLabelAnchor(ph, x, y, text) {
   if (aid === null) return;
   (ph.inChrome ? ph.chrome : ph.content).push(aid);
   setPhoneLabel(ph.pid, aid, text, "#ffffff");
+}
+
+// Some per-player settings can get lost when many meshes are made in one tick
+// (parts of the phone not shown). While a phone is open, its meshes get
+// "visible for the owner" sent again, a few per tick, round and round.
+function refreshPhoneVisibility(ph, n) {
+  if (!PHONE_CONFIG.PRIVATE) return;
+  var all = ph.chrome.concat(ph.content);
+  if (!all.length) return;
+  for (var i = 0; i < n; i++) {
+    ph.visIdx = ((ph.visIdx || 0) + 1) % all.length;
+    var id = all[ph.visIdx], pid = ph.pid;
+    psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
+  }
 }
 
 function pMove(ph, id, lx, ly, lz) {
