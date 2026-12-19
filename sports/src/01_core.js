@@ -1,14 +1,19 @@
 // ============================================================================
 // 01_core.js  -  Sports (ping pong / billiards): config, helpers, tables, HUD
 // ----------------------------------------------------------------------------
-// Light design: table bodies are real blocks (api.setBlock), no 3D buttons.
-// Meshes are used ONLY for moving balls (ping pong 1, billiards 7).
-// Every table remembers the blocks it replaced and puts them back on removal.
+// STYLE "mesh" (default): realistic tables made of meshes (top, lines, net, legs,
+//   rails, cushions, pockets) + invisible solid blocks under them (meshes have no hitbox).
+// STYLE "block": tables of real blocks, meshes only for the balls (lightest).
+// No 3D buttons in either style. Every table remembers the blocks it replaced
+// and puts them back on removal.
 // NOTE: No emoji anywhere (UI / chat / comments). Plain symbols only.
 // New sports: register in SP_TYPES (see 02_pingpong.js / 03_billiards.js).
 // ============================================================================
 
 var SP_CONFIG = {
+  STYLE: "mesh",                  // "mesh" = realistic mesh tables  /  "block" = block tables (balls only are meshes)
+  COLLISION: true,                // mesh style: invisible solid blocks under the table
+  COLLISION_BLOCKS: ["Barrier", "Invisible Solid", "Invisible Block"],   // first one that works is used
   MESH_LIMIT: 395,                // room limit is 400 meshes
   HIDE_DIST: 96,                  // hideDist of every ball mesh
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
@@ -157,15 +162,14 @@ function spShade(hex, k) {
   var r = Math.floor(((v >> 16) & 255) * k), g = Math.floor(((v >> 8) & 255) * k), b = Math.floor((v & 255) * k);
   return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
 }
-// Returns { id, size } or null
 function spMeshRoom() {
   var room = SP_CONFIG.MESH_LIMIT - SP_MESH_COUNT;
   if (SP_HOOKS.meshRoom) room = Math.min(room, spSafe(SP_HOOKS.meshRoom, 0));
   return room;
 }
-function spCreateBall(t, size, hex) {
+function spMakeMesh(t, w, h, d, hex) {
   if (spMeshRoom() < 1) return null;
-  var opts = { width: size, height: size, depth: size, diffuseColor: spColor(hex), emissiveColor: spColor(spShade(hex, SP_CONFIG.SELF_LIGHT)), hideDist: SP_CONFIG.HIDE_DIST };
+  var opts = { width: w, height: h, depth: d, diffuseColor: spColor(hex), emissiveColor: spColor(spShade(hex, SP_CONFIG.SELF_LIGHT)), hideDist: SP_CONFIG.HIDE_DIST };
   var id = spSafe(function () { return api.attemptCreateMeshEntity("Box", opts, ""); }, null);
   if (id === null || id === undefined) return null;
   SP_MESH_COUNT++;
@@ -173,8 +177,31 @@ function spCreateBall(t, size, hex) {
   SP_MESH_OWNER[id] = t.id;
   t.meshes.push(id);
   spSafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
-  return { id: id, size: size };
+  return id;
 }
+// Returns { id, size } or null
+function spCreateBall(t, size, hex) {
+  var id = spMakeMesh(t, size, size, size, hex);
+  return id === null ? null : { id: id, size: size };
+}
+// Static table part: center (r, f), bottom at height h, wr = size across (r), hh = height, wf = size along (f).
+function spBox(t, r, f, h, wr, hh, wf, hex) {
+  var alongX = Math.abs(t.fr.Fx) > 0.5;                       // f runs along world x
+  var id = spMakeMesh(t, alongX ? wf : wr, hh, alongX ? wr : wf, hex);
+  if (id === null) return null;
+  var p = spToWorld(t.fr, r, f, h);
+  var y = SP_CONFIG.MESH_ANCHOR === "bottom" ? p[1] : p[1] + hh / 2;
+  spSafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
+  return id;
+}
+// Mesh style: invisible solid blocks on the cells r0..r1, f0..f1 (floor level)
+function spCollision(t, r0, r1, f0, f1) {
+  if (!SP_CONFIG.COLLISION) return;
+  for (var f = f0; f <= f1; f++) for (var r = r0; r <= r1; r++) spSetBlock(t, r, f, 0, SP_CONFIG.COLLISION_BLOCKS);
+}
+function spMeshStyle() { return SP_CONFIG.STYLE !== "block"; }
+// meshes one table of this type needs (number or function)
+function spNeed(def) { return typeof def.meshes === "function" ? def.meshes() : def.meshes; }
 // (r, f) local, h = height of the ball CENTER above the floor
 function spMoveBall(t, ball, r, f, h) {
   if (!ball) return;
@@ -259,7 +286,7 @@ function spPlace(pid, type) {
   var own = SP_OWNED[pid] || (SP_OWNED[pid] = {});
   if (own[type]) spRemoveTable(SP_TABLES[own[type]]);
   var room = spMeshRoom();
-  if (room < def.meshes) { spMsgT(pid, SPC_LOSE, "meshLimit", def.meshes, Math.max(0, room)); return null; }
+  if (room < spNeed(def)) { spMsgT(pid, SPC_LOSE, "meshLimit", spNeed(def), Math.max(0, room)); return null; }
   var F = spCardinal(spLookDir(pid)), D = SP_CONFIG.PLACE_DIST;
   var fr = spFrame(Math.floor(pos[0]) + 0.5 + F[0] * D, Math.floor(pos[1] + 0.01), Math.floor(pos[2]) + 0.5 + F[1] * D, F[0], F[1]);
   var t = spNewTable(type, pid, fr);

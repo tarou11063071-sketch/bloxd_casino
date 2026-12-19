@@ -1,8 +1,10 @@
 // ============================================================================
-// 03_billiards.js  -  Billiards  (/billiards)   meshes: 7 (cue ball + 6 balls)
+// 03_billiards.js  -  Billiards  (/billiards)   meshes: 29 (mesh style) / 7 (block style)
 // ----------------------------------------------------------------------------
-// Table: maple frame f = 0 / 10, r = -3 / 3; green felt f = 1..9, r = -2..2;
-// 6 black pockets at the felt corners and the middle of both long sides.
+// Playing area (felt): r = -2.5..2.5, f = 0.5..9.5.
+//   mesh style : felt 0.8 high, green cushions, wooden rails, 6 black pockets at the
+//                corners and the middle of the long sides, wooden body and legs (22 meshes)
+//   block style: maple frame + green felt + 6 black pocket blocks (balls only are meshes)
 // Hold the cue: right click = shoot the cue ball toward where you look.
 // Left click or crouch = power WEAK -> MID -> POWER.
 // Physics in tick: friction, cushion bounce, elastic ball-ball hits, pockets.
@@ -13,6 +15,10 @@ var BL_CONFIG = {
   FRAME: ["Maple Wood Planks", "Maple Planks", "Oak Wood Planks", "Planks"],
   FELT: ["Green Concrete", "Green Wool"],
   POCKET: ["Black Concrete", "Black Wool"],
+  // mesh style
+  FELT_H: 0.8,                    // felt height (floor = 0)
+  COL_FELT: "#1d7a3a", COL_CUSHION: "#14602c", COL_RAIL: "#5a3418", COL_BODY: "#3e2210", COL_POCKET: "#060606",
+  MESH_POCKET_R: 0.34,            // mesh style pockets are real pocket spots: smaller catch radius
   BALL_SIZE: 0.28,
   POWERS: [["WEAK", 3.5], ["MID", 7], ["POWER", 11]],    // name, blocks per second
   DECEL: 1.1,                     // rolling friction (blocks/s per s)
@@ -30,7 +36,8 @@ var BL_CONFIG = {
   ITEM_NAME: "Billiard Cue"
 };
 var BL_MIN_R = -2.5, BL_MAX_R = 2.5, BL_MIN_F = 0.5, BL_MAX_F = 9.5;   // felt edges
-var BL_POCKETS = [[-2, 1], [2, 1], [-2, 5], [2, 5], [-2, 9], [2, 9]];
+var BL_POCKETS = [[-2, 1], [2, 1], [-2, 5], [2, 5], [-2, 9], [2, 9]];               // block style (pocket cells)
+var BL_POCKETS_MESH = [[-2.45, 0.55], [2.45, 0.55], [-2.52, 5], [2.52, 5], [-2.45, 9.45], [2.45, 9.45]];   // mesh style
 var BL_CUE_SPOT = [0, 3];
 // [label, color]  (index 0 = cue ball)
 var BL_BALLS = [["CUE", "#f4f4f4"], ["1", "#f0d020"], ["2", "#2050e0"], ["3", "#e02020"],
@@ -70,6 +77,13 @@ SP_STR.en.blPowerSet = "Power: {0}";
 SP_STR.jp.blPowerSet = "パワー: {0}";
 
 function blBuild(t) {
+  if (spMeshStyle()) blBuildMesh(t); else blBuildBlocks(t);
+  t.bl = { balls: [], shots: 0, score: 0, moving: false, scratch: false, clear: false, lastShooter: t.owner };
+  blRack(t);
+  if (!t.bl.balls[0].mesh) throw new Error("ball meshes");
+}
+function blBuildBlocks(t) {
+  t.blTop = 1; t.pockets = BL_POCKETS; t.pocketR = BL_CONFIG.POCKET_R;
   var pocket = {};
   for (var i = 0; i < BL_POCKETS.length; i++) pocket[BL_POCKETS[i][0] + "," + BL_POCKETS[i][1]] = true;
   for (var f = 0; f <= 10; f++)
@@ -77,9 +91,35 @@ function blBuild(t) {
       var edge = (f === 0 || f === 10 || r === -3 || r === 3);
       spSetBlock(t, r, f, 0, edge ? BL_CONFIG.FRAME : (pocket[r + "," + f] ? BL_CONFIG.POCKET : BL_CONFIG.FELT));
     }
-  t.bl = { balls: [], shots: 0, score: 0, moving: false, scratch: false, clear: false, lastShooter: t.owner };
-  blRack(t);
-  if (!t.bl.balls[0].mesh) throw new Error("ball meshes");
+}
+// 22 meshes: felt, 6 cushions, 4 rails, 6 pockets, body, 4 legs
+function blBuildMesh(t) {
+  var C = BL_CONFIG, S = C.FELT_H, fc = 5, i;
+  t.blTop = S; t.pockets = BL_POCKETS_MESH; t.pocketR = C.MESH_POCKET_R;
+  spBox(t, 0, fc, S - 0.08, 5, 0.08, 9, C.COL_FELT);                           // felt
+  var ch = 0.07, cw = 0.14, cr = 2.5 + cw / 2;
+  spBox(t, -cr, 2.775, S, cw, ch, 3.95, C.COL_CUSHION);                       // long cushions (split by the middle pockets)
+  spBox(t, -cr, 7.225, S, cw, ch, 3.95, C.COL_CUSHION);
+  spBox(t, cr, 2.775, S, cw, ch, 3.95, C.COL_CUSHION);
+  spBox(t, cr, 7.225, S, cw, ch, 3.95, C.COL_CUSHION);
+  spBox(t, 0, 0.5 - cw / 2, S, 4.4, ch, cw, C.COL_CUSHION);                   // end cushions
+  spBox(t, 0, 9.5 + cw / 2, S, 4.4, ch, cw, C.COL_CUSHION);
+  var rw = 0.52, ri = 2.5 + cw, rt = S + 0.08, rb = S - 0.06;
+  spBox(t, -(ri + rw / 2), fc, rb, rw, rt - rb, 9 + 2 * (cw + rw), C.COL_RAIL); // long rails (wood)
+  spBox(t, ri + rw / 2, fc, rb, rw, rt - rb, 9 + 2 * (cw + rw), C.COL_RAIL);
+  spBox(t, 0, 0.5 - cw - rw / 2, rb, 2 * ri, rt - rb, rw, C.COL_RAIL);        // end rails
+  spBox(t, 0, 9.5 + cw + rw / 2, rb, 2 * ri, rt - rb, rw, C.COL_RAIL);
+  for (i = 0; i < BL_POCKETS_MESH.length; i++) {                              // pockets (black, over the rail corners)
+    var pk = BL_POCKETS_MESH[i];
+    spBox(t, pk[0], pk[1], S - 0.005, 0.46, rt - S + 0.01, 0.46, C.COL_POCKET);
+  }
+  var bw = 2 * (ri + rw), bl = 9 + 2 * (cw + rw);
+  spBox(t, 0, fc, S - 0.36, bw - 0.1, 0.3, bl - 0.1, C.COL_BODY);             // body under the felt
+  spBox(t, -(bw / 2 - 0.4), 0.7, 0, 0.36, S - 0.36, 0.36, C.COL_BODY);        // legs
+  spBox(t, bw / 2 - 0.4, 0.7, 0, 0.36, S - 0.36, 0.36, C.COL_BODY);
+  spBox(t, -(bw / 2 - 0.4), 9.3, 0, 0.36, S - 0.36, 0.36, C.COL_BODY);
+  spBox(t, bw / 2 - 0.4, 9.3, 0, 0.36, S - 0.36, 0.36, C.COL_BODY);
+  spCollision(t, -3, 3, 0, 10);
 }
 
 // (Re)create the 7 balls: cue ball + triangle of 6 at the far side
@@ -101,7 +141,7 @@ function blRack(t) {
   bl.shots = 0; bl.score = 0; bl.moving = false; bl.scratch = false; bl.clear = false;
 }
 function blShowBall(t, b) {
-  if (b.mesh) spMoveBall(t, b.mesh, b.r, b.f, 1 + BL_CONFIG.BALL_SIZE / 2);
+  if (b.mesh) spMoveBall(t, b.mesh, b.r, b.f, t.blTop + BL_CONFIG.BALL_SIZE / 2);
 }
 
 function blShoot(t, pid, now) {
@@ -168,9 +208,9 @@ function blTick(t, now) {
     for (i = 0; i < balls.length; i++) {
       b = balls[i];
       if (!b.inPlay) continue;
-      for (j = 0; j < BL_POCKETS.length; j++) {
-        var pr = b.r - BL_POCKETS[j][0], pf = b.f - BL_POCKETS[j][1];
-        if (pr * pr + pf * pf < C.POCKET_R * C.POCKET_R) { blPot(t, b, j); break; }
+      for (j = 0; j < t.pockets.length; j++) {
+        var pr = b.r - t.pockets[j][0], pf = b.f - t.pockets[j][1];
+        if (pr * pr + pf * pf < t.pocketR * t.pocketR) { blPot(t, b, j); break; }
       }
     }
   }
@@ -189,7 +229,7 @@ function blPot(t, b, pocketIdx) {
   b.inPlay = false; b.vr = 0; b.vf = 0;
   if (b.n === 0) {                                           // cue ball: hide it in the pocket for now
     bl.scratch = true;
-    spMoveBall(t, b.mesh, BL_POCKETS[pocketIdx][0], BL_POCKETS[pocketIdx][1], 0.6);
+    spMoveBall(t, b.mesh, t.pockets[pocketIdx][0], t.pockets[pocketIdx][1], t.blTop - 0.25);   // down in the pocket
     return;
   }
   spDeleteBall(t, b.mesh);
@@ -303,7 +343,7 @@ function blNearestTable(pid) {
 }
 
 SP_TYPES.billiards = {
-  meshes: 7, build: blBuild, tick: blTick, onClick: blClick, hud: blHud,
+  meshes: function () { return spMeshStyle() ? 29 : 7; }, build: blBuild, tick: blTick, onClick: blClick, hud: blHud,
   slowTick: blCrouchPoll,
   owns: function (t, pid) { return blNear(t, pid, BL_CONFIG.REACH); }
 };

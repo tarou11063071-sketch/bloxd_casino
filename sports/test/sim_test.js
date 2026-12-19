@@ -70,6 +70,10 @@ function tick(ms) {
 }
 const cmd = (p, c) => ctx.playerCommand(p, c);
 const click = (p, alt) => { clock += 300; return alt ? ctx.onPlayerAttemptAltAction(p) : ctx.onPlayerClick(p, false); };
+if (process.env.SP_STYLE) ctx.SP_CONFIG.STYLE = process.env.SP_STYLE;
+const MESH = ctx.spMeshStyle();
+const PPN = ctx.spNeed(ctx.SP_TYPES.pingpong), BLN = ctx.spNeed(ctx.SP_TYPES.billiards);
+console.log("style " + ctx.SP_CONFIG.STYLE + "  meshes: ping pong " + PPN + ", billiards " + BLN);
 ctx.onPlayerJoin("p1"); ctx.onPlayerJoin("p2");
 
 // ---------------------------------------------------------------- ping pong
@@ -77,11 +81,16 @@ WORLD.set("0,5,5", "Grass");                       // an old block under the tab
 cmd("p1", "/pingpong");
 const pp = Object.values(ctx.SP_TABLES).find((t) => t.type === "pingpong");
 check(!!pp, "ping pong table placed");
-check(meshes.size === 1, "ping pong uses exactly 1 mesh");
-check([...WORLD.values()].filter((b) => b === "Blue Concrete").length === 45 && [...WORLD.values()].filter((b) => b === "White Concrete").length === 5, "45 blue table blocks + 5 white net blocks");
+check(meshes.size === PPN && pp.meshes.length === PPN, "ping pong uses " + PPN + " meshes");
+if (MESH) check([...WORLD.values()].filter((b) => b === "Barrier").length === 45, "mesh table: 45 invisible solid blocks under it");
+else check([...WORLD.values()].filter((b) => b === "Blue Concrete").length === 45 && [...WORLD.values()].filter((b) => b === "White Concrete").length === 5, "45 blue table blocks + 5 white net blocks");
+if (MESH) {
+  const tops = [...meshes.values()].filter((m) => m.opts.width >= 5 && m.opts.depth >= 5);
+  check(tops.length === 1 && Math.abs(tops[0].pos[1] - (5 + 0.72)) < 1e-6, "table top mesh: 5 x 9, top at 0.78");
+}
 check(held.p1 && JSON.stringify(held.p1).includes("Ping Pong Paddle"), "paddle given");
 // table is in front of the player (+z), first row 3 blocks ahead
-check(WORLD.get("0,5,3") === "Blue Concrete" && !WORLD.has("0,5,2"), "table starts 3 blocks in front");
+check(WORLD.get("0,5,3") === (MESH ? "Barrier" : "Blue Concrete") && !WORLD.has("0,5,2"), "table starts 3 blocks in front");
 tick(300);
 check(/PING PONG/.test(hud.p1 || ""), "HUD shows ping pong");
 
@@ -103,7 +112,7 @@ check(chat.some((l) => /wins 5 -|wins \d - 5/.test(l)), "win message");
 // ball clears the net: height when crossing f = 4 must be above net top (2.0 + radius)
 cmd("p1", "/pingpong");
 const pp2 = Object.values(ctx.SP_TABLES).find((t) => t.type === "pingpong");
-check(meshes.size === 1, "placing again replaces the old table (still 1 mesh)");
+check(meshes.size === PPN, "placing again replaces the old table (still " + PPN + " meshes)");
 let lowest = 99;
 for (let k = 0; k < 200; k++) {
   pp2.pp.rally = k % 20;
@@ -112,7 +121,8 @@ for (let k = 0; k < 200; k++) {
   const b = ctx.ppBallAt(pp2, s.start + s.T1 * tn);
   lowest = Math.min(lowest, b.h);
 }
-check(lowest > 2.1, "ball always flies over the net (lowest " + lowest.toFixed(2) + ")");
+const netTop = ctx.ppNetTop(pp2) + 0.1;
+check(lowest > netTop, "ball always flies over the net (lowest " + lowest.toFixed(2) + " > " + netTop.toFixed(2) + ")");
 // 1v1: p2 stands at the far end
 pp2.pp.state = "serve"; pp2.pp.shot = null;
 positions.p2 = [0.5, 5, 0.5 + 3 + 10];
@@ -139,10 +149,13 @@ check(ctx.onPlayerChangeBlock("p1", 0, 5, 5) === undefined, "blocks free after r
 // ---------------------------------------------------------------- billiards
 cmd("p1", "/billiards");
 const bl = Object.values(ctx.SP_TABLES).find((t) => t.type === "billiards");
-check(!!bl && meshes.size === 7, "billiards: 7 ball meshes");
-if (WITH_CASINO) check(ctx.MESH_COUNT === 7 && ctx.reservedMeshes() === 7, "ball meshes count in the casino mesh budget");
+check(!!bl && meshes.size === BLN && bl.bl.balls.every((b) => b.mesh), "billiards: " + BLN + " meshes (7 balls)");
+if (WITH_CASINO) check(ctx.MESH_COUNT === BLN && ctx.reservedMeshes() === BLN, "table meshes count in the casino mesh budget");
 const vals = [...WORLD.values()];
-check(vals.filter((b) => b === "Maple Wood Planks").length === 32 && vals.filter((b) => b === "Green Concrete").length === 39 && vals.filter((b) => b === "Black Concrete").length === 6, "frame 32 + felt 39 + 6 pockets");
+if (MESH) check(vals.filter((b) => b === "Barrier").length === 77, "mesh table: 77 invisible solid blocks under it");
+else check(vals.filter((b) => b === "Maple Wood Planks").length === 32 && vals.filter((b) => b === "Green Concrete").length === 39 && vals.filter((b) => b === "Black Concrete").length === 6, "frame 32 + felt 39 + 6 pockets");
+const ballY = bl.bl.balls[0].mesh && meshes.get(bl.bl.balls[0].mesh.id).pos[1];
+check(Math.abs(ballY - (5 + bl.blTop)) < 1e-6, "balls sit on the felt (" + bl.blTop + ")");
 check(held.p1 && JSON.stringify(held.p1).includes("Billiard Cue"), "cue given");
 tick(300);
 check(/Power: MID/.test(hud.p1 || ""), "HUD shows power MID");
@@ -179,13 +192,14 @@ cue.r = -1.6; cue.f = 8.6; cue.vr = -2; cue.vf = 2; bl.bl.moving = true; bl.bl.l
 steps = 0; while (bl.bl.moving && steps++ < 400) tick(50);
 check(cue.inPlay && chat.some((l) => l.includes("SCRATCH")) && meshes.has(cue.mesh.id), "scratch: cue ball back on the table");
 // clear: pot the rest
-bl.bl.balls.forEach((b) => { if (b.n > 0 && b.inPlay) { b.r = -2; b.f = 5; b.vr = 0.5; b.vf = 0; } });
+const midPocket = bl.pockets[2];
+bl.bl.balls.forEach((b) => { if (b.n > 0 && b.inPlay) { b.r = midPocket[0] + 0.2; b.f = midPocket[1]; b.vr = -0.5; b.vf = 0; } });
 bl.bl.moving = true; bl.bl.lastTick = clock;
 steps = 0; while (bl.bl.moving && steps++ < 400) tick(50);
-check(bl.bl.clear && meshes.size === 1 && chat.some((l) => l.includes("CLEAR in")), "all balls in: CLEAR (only the cue ball mesh left)");
+check(bl.bl.clear && meshes.size === BLN - 6 && chat.some((l) => l.includes("CLEAR in")), "all balls in: CLEAR (object ball meshes gone)");
 check(db["p1:sports_billiards_best"] === bl.bl.shots, "best shots saved");
 cmd("p1", "/billiards_reset");
-check(meshes.size === 7 && !bl.bl.clear && bl.bl.shots === 0, "billiards_reset racks 7 balls again");
+check(meshes.size === BLN && !bl.bl.clear && bl.bl.shots === 0, "billiards_reset racks 7 balls again");
 // the Smartphone (also a Stick, other name) is not a cue
 held.p1 = { name: "Stick", attributes: { customDisplayName: "Smartphone" } };
 clock += 300; ctx.onPlayerAttemptAltAction("p1");
@@ -204,7 +218,12 @@ positions.p1 = [0.5, 5, 0.5];
 // both tables at once, then leave
 facing.p1 = [1, 0, 0];
 cmd("p1", "/pingpong");
-check(ctx.SP_MESH_COUNT === 8 && meshes.size === 8 + (ctx.PMESH_COUNT || 0), "ping pong + billiards together = 8 meshes (" + meshes.size + ", phones " + Object.keys(ctx.PHONES || {}).length + ", sp " + ctx.SP_MESH_COUNT + ", room " + ctx.spMeshRoom() + ")");
+if (MESH) {
+  const side = Object.values(ctx.SP_TABLES).find((t) => t.type === "pingpong");
+  const top = side.meshes.map((id) => meshes.get(id).opts).find((o) => o.height === 0.06 && o.width * o.depth >= 45);
+  check(top && top.width === 9 && top.depth === 5, "table facing east: top mesh is 9 along x, 5 along z");
+}
+check(ctx.SP_MESH_COUNT === PPN + BLN && meshes.size === PPN + BLN + (ctx.PMESH_COUNT || 0), "ping pong + billiards together = " + (PPN + BLN) + " meshes (" + meshes.size + ", phones " + Object.keys(ctx.PHONES || {}).length + ", sp " + ctx.SP_MESH_COUNT + ", room " + ctx.spMeshRoom() + ")");
 tick(2000);
 ctx.onPlayerLeave("p1");
 check(meshes.size === 0 && WORLD.size === 1 && WORLD.get("0,5,5") === "Grass", "leaving removes every table (meshes + blocks)");
