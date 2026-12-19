@@ -57,7 +57,7 @@ registerApp({
       var a = list[start + i];
       if (!a) break;
       var y = 0.4 - i * 0.12;
-      ui.block(-0.1, y, 0.3, 0.09, a.iconColor, a.name + (a.price ? " (" + a.price + " Coins)" : " (FREE)") + " - " + (a.description || ""), 0.02);
+      ui.block(-0.1, y, 0.3, 0.09, a.iconColor, a.name + (a.price ? " (" + a.price + " Coins)" : " (FREE)") + " - " + (a.description || ""), 0.02, false);
       if (st.view === "manage") ui.button(0.18, y, 0.16, 0.08, PCOL.RED, "REMOVE " + a.name, "remove:" + a.id);
       else ui.button(0.18, y, 0.16, 0.08, PCOL.BLUE, "GET " + a.name + (a.price ? " (" + a.price + " Coins)" : " (FREE)"), "get:" + a.id);
     }

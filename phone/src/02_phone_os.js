@@ -91,14 +91,14 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
 
 // Short text shown on the mesh (name tag) for the owner only.
 function phoneLabelText(prompt) {
-  var t = String(prompt).replace(/\s*\(.*?\)\s*/g, " ").replace(/\s*\[.*?\]\s*/g, " ").trim();
+  var t = String(prompt).split(" - ")[0].replace(/\s*\(.*?\)\s*/g, " ").replace(/\s*\[.*?\]\s*/g, " ").trim();
   if (t.length > PHONE_CONFIG.LABEL_MAX_CHARS) t = t.slice(0, PHONE_CONFIG.LABEL_MAX_CHARS - 1) + ".";
   return t;
 }
 function setPhoneLabel(pid, id, prompt, color) {
   var info = {
     backgroundColor: "#00000000",
-    content: [{ str: phoneLabelText(prompt), style: { color: color || "#ffffff", fontSize: "12px", fontWeight: "bold" } }]
+    content: [{ str: phoneLabelText(prompt), style: { color: color || "#ffffff", fontSize: PHONE_CONFIG.LABEL_FONT_SIZE, fontWeight: "bold" } }]
   };
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", null); }, null);
   psafe(function () { api.setOtherEntitySetting(pid, id, "nameTagInfo", info); }, null);

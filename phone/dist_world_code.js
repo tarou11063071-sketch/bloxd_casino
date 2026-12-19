@@ -32,10 +32,11 @@ var PHONE_CONFIG = {
   // Bloxd draws a name tag this far ABOVE its mesh. Each label gets a tiny hidden
   // anchor mesh placed this much lower, so the text lands on the button itself.
   // Adjust in the Settings app (Label height) or with /phone_label <value>.
-  LABEL_OFFSET_Y: 0.37,
+  LABEL_OFFSET_Y: 0.45,
   ICON_PICTURE_PARTS: 1,          // picture parts drawn on each home icon (labels need the room)
   TITLE_LABEL: true,              // one text line above the phone: current app name
-  LABEL_MAX_CHARS: 14,
+  LABEL_MAX_CHARS: 10,
+  LABEL_FONT_SIZE: "7px",
   MAX_MESHES: 44,                 // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 16,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
@@ -339,14 +340,14 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
 
 // Short text shown on the mesh (name tag) for the owner only.
 function phoneLabelText(prompt) {
-  var t = String(prompt).replace(/\s*\(.*?\)\s*/g, " ").replace(/\s*\[.*?\]\s*/g, " ").trim();
+  var t = String(prompt).split(" - ")[0].replace(/\s*\(.*?\)\s*/g, " ").replace(/\s*\[.*?\]\s*/g, " ").trim();
   if (t.length > PHONE_CONFIG.LABEL_MAX_CHARS) t = t.slice(0, PHONE_CONFIG.LABEL_MAX_CHARS - 1) + ".";
   return t;
 }
 function setPhoneLabel(pid, id, prompt, color) {
   var info = {
     backgroundColor: "#00000000",
-    content: [{ str: phoneLabelText(prompt), style: { color: color || "#ffffff", fontSize: "12px", fontWeight: "bold" } }]
+    content: [{ str: phoneLabelText(prompt), style: { color: color || "#ffffff", fontSize: PHONE_CONFIG.LABEL_FONT_SIZE, fontWeight: "bold" } }]
   };
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", null); }, null);
   psafe(function () { api.setOtherEntitySetting(pid, id, "nameTagInfo", info); }, null);
@@ -1117,7 +1118,7 @@ registerApp({
       var a = list[start + i];
       if (!a) break;
       var y = 0.4 - i * 0.12;
-      ui.block(-0.1, y, 0.3, 0.09, a.iconColor, a.name + (a.price ? " (" + a.price + " Coins)" : " (FREE)") + " - " + (a.description || ""), 0.02);
+      ui.block(-0.1, y, 0.3, 0.09, a.iconColor, a.name + (a.price ? " (" + a.price + " Coins)" : " (FREE)") + " - " + (a.description || ""), 0.02, false);
       if (st.view === "manage") ui.button(0.18, y, 0.16, 0.08, PCOL.RED, "REMOVE " + a.name, "remove:" + a.id);
       else ui.button(0.18, y, 0.16, 0.08, PCOL.BLUE, "GET " + a.name + (a.price ? " (" + a.price + " Coins)" : " (FREE)"), "get:" + a.id);
     }

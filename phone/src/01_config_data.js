@@ -29,10 +29,11 @@ var PHONE_CONFIG = {
   // Bloxd draws a name tag this far ABOVE its mesh. Each label gets a tiny hidden
   // anchor mesh placed this much lower, so the text lands on the button itself.
   // Adjust in the Settings app (Label height) or with /phone_label <value>.
-  LABEL_OFFSET_Y: 0.37,
+  LABEL_OFFSET_Y: 0.45,
   ICON_PICTURE_PARTS: 1,          // picture parts drawn on each home icon (labels need the room)
   TITLE_LABEL: true,              // one text line above the phone: current app name
-  LABEL_MAX_CHARS: 14,
+  LABEL_MAX_CHARS: 10,
+  LABEL_FONT_SIZE: "7px",
   MAX_MESHES: 44,                 // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 16,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
