@@ -272,8 +272,11 @@ var STR = {
 
 // ---- Safe API wrapper (never throw into the engine) ------------------------
 // CASINO_DEBUG (optional global function) receives swallowed errors in tests.
+var CASINO_ERRORS = [];   // last swallowed errors (see /casino_errors)
 function safeCall(fn, fallback) {
   try { return fn(); } catch (e) {
+    CASINO_ERRORS.push(String(e && e.message || e));
+    if (CASINO_ERRORS.length > 10) CASINO_ERRORS.shift();
     if (typeof CASINO_DEBUG === "function") CASINO_DEBUG(e);
     return fallback;
   }
@@ -2053,7 +2056,7 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
   var ok = safeCall(function () { def.build(m); return true; }, false);
   if (!ok || m.meshCount() === 0) {
     removeMachine(id);
-    return { error: "limit" };
+    return { error: ok ? "create" : "build" };
   }
   return { machine: m };
 }
@@ -2143,6 +2146,8 @@ function isAdmin(pid) {
 function reportPlace(pid, type, res) {
   if (res.machine) { msgT(pid, C_WIN, "placed", MACHINE_TYPES[type].name, res.machine.id); return true; }
   if (res.error === "limit") msgT(pid, C_LOSE, "placeFail", reservedMeshes(), CONFIG.MESH_HARD_LIMIT);
+  if (CASINO_ERRORS.length) msg(pid, "[DEBUG] " + CASINO_ERRORS[CASINO_ERRORS.length - 1] + "  (/casino_errors)", C_LOSE);
+  msg(pid, "[DEBUG] " + (res.error === "create" ? "attemptCreateMeshEntity returned no mesh" : "build failed: " + res.error) + "  -> try /casino_test", C_LOSE);
   return false;
 }
 
@@ -2213,6 +2218,26 @@ function handleCommand(pid, command) {
     case "balance": {
       var b = P(pid);
       msgT(pid, C_SYS, "balance", fmtNum(b.coins), fmtNum(b.chips));
+      return true;
+    }
+    case "casino_errors": {
+      if (!CASINO_ERRORS.length) msg(pid, "[DEBUG] no errors", C_SYS);
+      for (var ei = 0; ei < CASINO_ERRORS.length; ei++) msg(pid, "[DEBUG] " + CASINO_ERRORS[ei], C_LOSE);
+      return true;
+    }
+    case "casino_test": {
+      // Creates one red box 2 blocks above the player and reports every step.
+      var tp = safeCall(function () { return api.getPosition(pid); }, null);
+      msg(pid, "[TEST] position: " + JSON.stringify(tp), C_SYS);
+      var topts = { width: 1, height: 1, depth: 1, diffuseColor: meshColor(COL.RED), emissiveColor: meshColor("#000000"), hideDist: CONFIG.MESH_HIDE_DIST };
+      var tid, terr = "";
+      try { tid = api.attemptCreateMeshEntity("Box", topts, ""); } catch (e1) { terr = String(e1 && e1.message || e1); }
+      msg(pid, "[TEST] attemptCreateMeshEntity -> " + JSON.stringify(tid) + (terr ? "  ERROR: " + terr : ""), terr ? C_LOSE : C_SYS);
+      if (tid !== null && tid !== undefined && tp) {
+        try { api.setPosition(tid, tp[0], tp[1] + 2, tp[2]); msg(pid, "[TEST] setPosition OK (look up)", C_SYS); }
+        catch (e2) { msg(pid, "[TEST] setPosition ERROR: " + String(e2 && e2.message || e2), C_LOSE); }
+      }
+      msg(pid, "[TEST] meshes " + MESH_COUNT + "/" + CONFIG.MESH_HARD_LIMIT + ", machines " + Object.keys(ACTIVE_MACHINES).length, C_SYS);
       return true;
     }
     case "casino":

@@ -4,8 +4,11 @@
 
 // ---- Safe API wrapper (never throw into the engine) ------------------------
 // CASINO_DEBUG (optional global function) receives swallowed errors in tests.
+var CASINO_ERRORS = [];   // last swallowed errors (see /casino_errors)
 function safeCall(fn, fallback) {
   try { return fn(); } catch (e) {
+    CASINO_ERRORS.push(String(e && e.message || e));
+    if (CASINO_ERRORS.length > 10) CASINO_ERRORS.shift();
     if (typeof CASINO_DEBUG === "function") CASINO_DEBUG(e);
     return fallback;
   }
