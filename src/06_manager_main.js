@@ -222,7 +222,7 @@ function handleCommand(pid, command) {
   }
 
   if (adminCmds[cmd] && !isAdmin(pid)) { msgT(pid, C_LOSE, "noPerm"); return true; }
-  if (buildingCommand(pid, cmd, arg)) return true;       // 07_building.js
+  if (casinoBuildCommand(pid, cmd, arg)) return true;    // building + 07_casino_setup.js
 
   switch (cmd) {
     case "place": {

@@ -63,7 +63,7 @@ function runTicks(n) {
 }
 ctx.onPlayerJoin("p1");
 // some terrain inside the box that must be cleared
-api.setBlock(5, 22, 5, "Dirt");
+api.setBlock(5, 22, 5, "Dirt"); api.setBlock(5, 17, 5, "Dirt");
 chat.length = 0;
 ctx.playerCommand("p1", "build_casino");
 check(ctx.BUILD_QUEUE.length === 1, "build job queued");
@@ -75,12 +75,17 @@ check(!ctx.BUILD_QUEUE.length && ctx.CASINO_BUILT, "build finished");
 const prog = chat.filter((l) => l.startsWith("p1:") && /\[ BUILD \] (25|50|75|100)%/.test(l)).map((l) => l.match(/(\d+)%/)[1]);
 check(prog.join(",") === "25,50,75,100", "progress 25/50/75/100 sent (" + prog.join(",") + ")");
 const B = (lx, ly, lz) => api.getBlock(lx, 20 + ly, lz);
-check(B(5, 2, 5) === "Air", "terrain inside cleared");
+check(B(5, 2, 5) === "Air" && B(5, -3, 5) === "Air", "terrain inside cleared (1F and B1)");
 check(B(0, 1, 10) === "Block of Gold" && B(0, 8, 10) === "Dim Lamp On", "outer wall gold trim + neon line");
 check(B(22, 2, 0) === "Air" && B(19, 3, 0) === "Glass", "glass arch entrance open in the middle");
 check(B(22, 1, -3) === "Red Carpet", "red carpet in front");
 check(B(22, 13, 14) === "Block of Iron" && B(22, 6, 14) === "Dim Lamp On" && B(27, 11, 14) === "Dim Lamp On", "chandelier");
-check(B(10, 8, 35) === "Block of Gold" || B(10, 9, 36) === "Red Carpet", "2F VIP room");
+check(B(10, 9, 36) === "Red Carpet", "2F lounge room");
+check(B(22, -8, 20) === "Dim Lamp On" && B(12, -8, 20) === "Red Concrete", "B1 VIP floor (medallion, table zone)");
+check(B(22, -2, 39) === "Red Carpet" && B(22, 0, 36) === "Air" && B(22, -7, 32) === "Red Carpet", "stairs down to B1 VIP");
+check(B(8, -5, 10) === "Block of Gold" && B(20, -7, 4) === "Maple Wood Planks", "B1 gold pillar + VIP bar");
+check(B(19, 1, 37) === "Glass" && B(25, 1, 37) === "Glass", "glass rail around the stair hole on 1F");
+check(B(5, -3, 5) === "Air" && B(0, -3, 10) !== "Air", "B1 room dug out, walls keep the terrain out");
 check(B(15, 9, 30) === "Red Carpet" && B(15, 2, 23) === "Red Carpet", "stairs from 1F to 2F");
 check(B(20, 9, 31) === "Glass", "glass railing on 2F");
 check(B(11, 1, 3) === "Block of Gold" && B(11, 2, 3) === "Glass", "cashier counter");
@@ -104,8 +109,27 @@ ctx.playerCommand("p1", "clear_casino");
 check(Object.keys(ctx.ACTIVE_MACHINES).length === 0 && apiMeshes.size === 0, "clear removes the tables and their meshes");
 runTicks(1000);
 let left = 0;
-for (const [k, v] of WORLD) { const [x, y, z] = k.split(",").map(Number); if (y >= 20 && v !== "Dirt") left++; }
+for (const [k, v] of WORLD) { const [x, y, z] = k.split(",").map(Number); if (y >= 12 && v !== "Dirt") left++; }
 check(left === 0 && !ctx.CASINO_BUILT, "clear removes every placed block (" + left + " left)");
 check(errors.length === 0 || errors.every((e) => !/Error/.test(e)), "no runtime errors");
+
+// ---- standalone building code (building/dist_world_code.js) ----
+{
+  WORLD.clear(); chat.length = 0;
+  const code2 = fs.readFileSync(path.join(__dirname, "..", "building", "dist_world_code.js"), "utf8");
+  const ctx2 = { api, console, Math, Date: FakeDate, CASINO_DEBUG: (e) => errors.push("standalone: " + (e.stack || String(e))) };
+  vm.createContext(ctx2); vm.runInContext(code2, ctx2);
+  check(typeof ctx2.placeMachine === "undefined" && typeof ctx2.attemptCreateMeshEntity === "undefined", "standalone has no casino / mesh code");
+  ctx2.onPlayerJoin("p1");
+  ctx2.playerCommand("p1", "lang jp");
+  ctx2.playerCommand("p1", "build_casino");
+  let n = 0; while (ctx2.BUILD_QUEUE.length && n < 1000) { clock += 50; ctx2.tick(50); n++; }
+  check(ctx2.CASINO_BUILT && WORLD.size > 10000, "standalone build finished (" + WORLD.size + " blocks, " + n + " ticks)");
+  check(chat.some((l) => l.includes("[ 建築 ] 100%")) && chat.some((l) => l.includes("完成")), "standalone messages in JP");
+  check(!chat.some((l) => l.includes("setup_casino_tables")), "standalone does not mention table setup");
+  ctx2.playerCommand("p1", "clear_casino");
+  n = 0; while (ctx2.BUILD_QUEUE.length && n < 1000) { clock += 50; ctx2.tick(50); n++; }
+  check(WORLD.size === 0, "standalone clear leaves nothing");
+}
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log("[build_test] OK");

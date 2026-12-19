@@ -9,6 +9,7 @@ Bloxd.io World Code 用「リアル3Dカジノゲーム集（5種＋キャッシ
    - `dist_world_code.js` : 同じ内容のコメント付き版
    - `dist_casino_only.min.js` : カジノだけ
    - スマホだけは `node phone/build.js` → `phone/dist_world_code.min.js`
+   - カジノ建築だけは `node building/build.js` → `building/dist_world_code.min.js`（約1.5万文字。メッシュを使わない。コマンドは `/build_casino [here]` `/clear_casino` `/build_status` `/lang`）
 2. どちらか一方の中身を Bloxd.io の World Code にそのまま貼り付けます。
 3. ゲーム内で次のコマンドを使います。
 
@@ -22,10 +23,10 @@ Bloxd.io World Code 用「リアル3Dカジノゲーム集（5種＋キャッシ
 | `/casino_floor` `/slot_row` | `PRESET_MACHINES` のレイアウトを、自分の位置・向きを基準に一括設置 |
 | `/lang` (`/lang en` / `/lang jp`) | 表示言語の切替 |
 | `/balance` | 所持 Coins / Chips |
-| `/build_casino` | `CASINO_ORIGIN`（初期値 x0 y20 z0）に2階建てカジノ（幅45 x 奥行45 x 高さ16）を建築。1ティック400ブロックずつ置き、25% / 50% / 75% / 100% をチャットで通知 |
+| `/build_casino` | `CASINO_ORIGIN`（初期値 x0 y20 z0）に2階建て + 地下VIPのカジノ（幅45 x 奥行45 x 高さ16、地下8）を建築。1ティック400ブロックずつ置き、25% / 50% / 75% / 100% をチャットで通知 |
 | `/build_casino here` | 自分の足元を基準に建築（自分が正面広場の中央、入口が目の前） |
 | `/clear_casino` | 建築したブロックを Air に戻し、中の台も撤去 |
-| `/setup_casino_tables` | キャッシャーと全ゲーム台を建物内の決まった場所へ自動配置（もう一度打つと置き直し） |
+| `/setup_casino_tables` | キャッシャーと全ゲーム台を建物内の決まった場所へ自動配置（もう一度打つと置き直し。カジノ入りのコードだけ） |
 | `/build_status` | 建築・撤去の進み具合 |
 
 操作はすべて台の上の3Dメッシュボタンを右クリック（またはタップ）します。
@@ -38,7 +39,9 @@ Bloxd.io World Code 用「リアル3Dカジノゲーム集（5種＋キャッシ
 - `src/04_games_slot_roulette.js` スロット、ルーレット
 - `src/05_games_cards.js` ブラックジャック、ハイ&ロー、ビデオポーカー
 - `src/06_manager_main.js` `ACTIVE_MACHINES` 管理、設置/撤去、コマンド、エンジンコールバック
-- `src/07_building.js` カジノ建築（設計図、`BUILD_QUEUE`、`/build_casino` `/clear_casino`）、`/setup_casino_tables` の配置場所 `CASINO_TABLE_SPOTS`
+- `building/src/01_building.js` カジノ建築（設計図、`BUILD_QUEUE`、`/build_casino` `/clear_casino`）。単体でも、カジノのコードに入れても動く
+- `glue/building_only.js` 建築だけの単体コード用のつなぎ
+- `src/07_casino_setup.js` `/setup_casino_tables` と配置場所 `CASINO_TABLE_SPOTS`
 - `build.js` 結合 + 構文チェック + 絵文字チェック
 - `test/sim_test.js` モックAPIで全ゲームを自動プレイする動作テスト
 - `test/rtp_check.js` 払い戻し率の検証
@@ -48,10 +51,11 @@ Bloxd.io World Code 用「リアル3Dカジノゲーム集（5種＋キャッシ
 
 - 外観: 黒 x 赤 x 金の外壁、2本の金のライン、ネオンライン（`Dim Lamp On`）、ガラス窓、ガラスアーチの入口と金の柱のひさし、正面広場のレッドカーペット、屋上の金枠「CASINO」看板
 - 1階: 入口左に金とガラスのキャッシャーカウンター、2階まで吹き抜けの中央に金・ランプ・ガラスの5段シャンデリア（屋根に天窓）、黒 x 赤 x 金のひし形模様の床、中央に4つのテーブル区画（赤床 + 金の縁 + 角にランプ）、左右の壁沿いにスロットエリア
-- 2階: 奥の左右に広がるレッドカーペットの大階段、吹き抜けを見下ろすガラス手すり、左右2か所のVIPルーム（赤カーペット + 金の縁）、バーカウンター（棚 + スツール）、ソファー席
+- 2階ラウンジ: 奥の左右に広がるレッドカーペットの大階段、吹き抜けを見下ろすガラス手すり、左右2か所のラウンジルーム（赤カーペット + 金の縁）、バーカウンター（棚 + スツール）、ソファー席
+- 地下VIP（B1、床 = 基準の8ブロック下）: 1階奥（2階の床の下）の金のアーチから階段で降りる。黒 x 金の格子の床、金の柱4本、ハイリミット用テーブル区画2つ、中央のメダリオンと小シャンデリア、左右の壁沿いのスロット区画、VIPバー、奥の角のソファー席2つ、奥の壁の金の装飾。周りの壁で地形をせき止めます
 - ブロック名は `BUILD_CONFIG.B` にまとめてあります。ゲームに無い名前があると、建築後にチャットで名前が表示されます
 - 看板の文字が裏返って見える場合は `BUILD_CONFIG.SIGN_MIRROR` を `true` にします
-- メッシュ上限（400、スマホと合わせた版はカジノ側360）のため、`/setup_casino_tables` で置けるのは各ゲーム1台ずつ（キャッシャー + 5種）です。`CASINO_TABLE_SPOTS` の残りの場所（2階VIPルーム、追加のスロット）は、上限に空きがあるときだけ使われます
+- メッシュ上限（400、スマホと合わせた版はカジノ側360）のため、`/setup_casino_tables` で置けるのは各ゲーム1台ずつ（キャッシャー + 5種）です。`CASINO_TABLE_SPOTS` の残りの場所（地下VIP、追加のスロット）は、上限に空きがあるときだけ使われます
 
 `npm test` でビルド・構文チェック・動作テスト・RTP 検証をまとめて実行します。
 
