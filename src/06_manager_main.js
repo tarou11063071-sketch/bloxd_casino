@@ -64,25 +64,29 @@ function tryCollisionBlock(x, y, z) {
 }
 function addCollision(m) {
   m.solid = [];
-  var oy = Math.floor(m.frame.oy), done = {};
+  var oy = Math.floor(m.frame.oy), done = {}, top = oy, cells = [];
+  // footprint: every block cell the body touches (so the hitbox matches the look)
   for (var k in m.meshes) {
     var inf = MESH[m.meshes[k]];
-    if (!inf || inf.onPress || inf.h < 0.25) continue;
-    var x0 = inf.wx - inf.ww / 2 + 0.2, x1 = inf.wx + inf.ww / 2 - 0.2;
-    var z0 = inf.wz - inf.wd / 2 + 0.2, z1 = inf.wz + inf.wd / 2 - 0.2;
-    var y0 = inf.wy - inf.h / 2, y1 = inf.wy + inf.h / 2;
-    for (var bx = Math.floor(x0); bx <= Math.floor(x1); bx++)
-      for (var bz = Math.floor(z0); bz <= Math.floor(z1); bz++)
-        for (var by = oy; by < oy + CONFIG.COLLISION_HEIGHT; by++) {
-          if (y1 < by + 0.2 || y0 > by + 0.8) continue;
-          var key = bx + "," + by + "," + bz;
-          if (done[key]) continue;
-          done[key] = true;
-          var cur = safeCall(function () { return api.getBlock(bx, by, bz); }, "Air");
-          if (cur && cur !== "Air" && cur !== 0) continue;          // never replace real blocks
-          if (tryCollisionBlock(bx, by, bz)) m.solid.push([bx, by, bz]);
-        }
+    if (!inf || inf.h < 0.1) continue;
+    top = Math.max(top, Math.ceil(inf.wy + inf.h / 2 - 0.05));
+    if (inf.onPress) continue;
+    var e = CONFIG.COLLISION_EDGE;
+    for (var bx = Math.floor(inf.wx - inf.ww / 2 + e); bx <= Math.floor(inf.wx + inf.ww / 2 - e); bx++)
+      for (var bz = Math.floor(inf.wz - inf.wd / 2 + e); bz <= Math.floor(inf.wz + inf.wd / 2 - e); bz++) {
+        if (done[bx + "," + bz]) continue;
+        done[bx + "," + bz] = true; cells.push([bx, bz]);
+      }
   }
+  // column from the floor up to the top + COLLISION_ABOVE: too high to jump onto
+  var yMax = Math.max(top, oy + 1) + CONFIG.COLLISION_ABOVE;
+  for (var i = 0; i < cells.length; i++)
+    for (var by = oy; by < yMax; by++) {
+      var x = cells[i][0], z = cells[i][1];
+      var cur = safeCall(function () { return api.getBlock(x, by, z); }, "Air");
+      if (cur && cur !== "Air" && cur !== 0) continue;          // never replace real blocks
+      if (tryCollisionBlock(x, by, z)) m.solid.push([x, by, z]);
+    }
 }
 function clearCollision(m) {
   var s = m.solid || [];
