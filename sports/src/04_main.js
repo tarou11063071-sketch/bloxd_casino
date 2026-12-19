@@ -5,7 +5,7 @@
 //   /billiards         billiards table + 7 balls in front of you, cue given
 //   /remove_sport      remove your tables (blocks put back, ball meshes deleted)
 //   /billiards_reset   rack the balls of the nearest billiards table again
-//   /sport_help  /sport_list  /sport_errors  /lang
+//   /sport_help  /sport_list  /sport_errors  /lang (sports only build; with the casino /lang is the casino's)
 // ============================================================================
 SP_STR.en.help1 = "[ SPORTS ] /pingpong  /billiards  /remove_sport  /billiards_reset";
 SP_STR.jp.help1 = "[ スポーツ ] /pingpong  /billiards  /remove_sport  /billiards_reset";
@@ -35,7 +35,6 @@ function spCommand(pid, cmd, arg) {
       return true;
     case "remove_sport": case "remove_sports":
       spMsgT(pid, SPC_SYS, "removed", spRemoveOwned(pid));
-      spSetHud(pid, "");
       return true;
     case "billiards_reset":
       t = blNearestTable(pid);
@@ -57,6 +56,7 @@ function spCommand(pid, cmd, arg) {
       for (var i = Math.max(0, SP_ERRORS.length - 8); i < SP_ERRORS.length; i++) spMsg(pid, "[DEBUG] " + SP_ERRORS[i], SPC_LOSE);
       return true;
     case "lang": {
+      if (SP_HOOKS.getLang) return false;                    // the casino owns /lang
       var d = spP(pid);
       d.lang = (arg === "jp" || arg === "ja") ? "jp" : (arg === "en") ? "en" : (d.lang === "en" ? "jp" : "en");
       spSafe(function () { api.setPlayerDbValue(pid, SP_CONFIG.DB_LANG, d.lang); }, null);
@@ -130,17 +130,13 @@ SPORTS_CB.onPlayerDamagingMeshEntity = function (pid, meshId) {
   if (SP_MESH_OWNER[meshId]) { spHandleClick(pid, false); return "preventDamage"; }
 };
 // Table blocks can not be broken / replaced by players
+function spIsTableBlock(x, y, z) { return !!SP_BLOCK_KEY[Math.floor(x) + "," + Math.floor(y) + "," + Math.floor(z)]; }
 SPORTS_CB.onPlayerChangeBlock = function (pid, x, y, z) {
-  if (SP_CONFIG.PROTECT_BLOCKS && SP_BLOCK_KEY[Math.floor(x) + "," + Math.floor(y) + "," + Math.floor(z)]) return "preventChange";
+  if (SP_CONFIG.PROTECT_BLOCKS && spIsTableBlock(x, y, z)) return "preventChange";
+};
+SPORTS_CB.onPlayerAttemptBreakBlock = SPORTS_CB.onPlayerChangeBlock;
+SPORTS_CB.onClose = function () {                            // world code stops: tidy up every table
+  for (var id in SP_TABLES) spRemoveTable(SP_TABLES[id]);
 };
 SPORTS_CB.tick = function () { spTick(); };
-
-onPlayerJoin = SPORTS_CB.onPlayerJoin;
-onPlayerLeave = SPORTS_CB.onPlayerLeave;
-playerCommand = SPORTS_CB.playerCommand;
-onPlayerAttemptAltAction = SPORTS_CB.onPlayerAttemptAltAction;
-onPlayerAltAction = SPORTS_CB.onPlayerAltAction;
-onPlayerClick = SPORTS_CB.onPlayerClick;
-onPlayerDamagingMeshEntity = SPORTS_CB.onPlayerDamagingMeshEntity;
-onPlayerChangeBlock = SPORTS_CB.onPlayerChangeBlock;
-tick = SPORTS_CB.tick;
+// Global callbacks are set by the glue files (glue/combined.js, glue/casino_only.js, glue/sports_only.js).

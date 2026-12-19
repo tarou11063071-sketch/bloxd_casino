@@ -167,7 +167,6 @@ function ppCheckOpponent(t) {
     if (L && L[1] > PP_LEN - 0.5 && L[1] < PP_LEN + 4 && Math.abs(L[0]) <= 4) { found = pid; if (pid === pp.p2) break; }
   }
   if (found !== pp.p2) {
-    if (pp.p2 !== null) spSetHud(pp.p2, "");
     pp.p2 = found;
     pp.score = [0, 0]; pp.server = 0; pp.rally = 0; pp.state = "serve";
     if (found !== null) { spMsgT(t.owner, SPC_SYS, "ppJoin", spName(found)); spMsgT(found, SPC_SYS, "ppJoin", spName(found)); }
@@ -248,13 +247,8 @@ function ppHud(t, pid) {
   return L;
 }
 
-function ppOnRemove(t) {
-  if (t.pp && t.pp.p2 !== null) spSetHud(t.pp.p2, "");
-  spSetHud(t.owner, "");
-}
-
 SP_TYPES.pingpong = {
-  meshes: 1, build: ppBuild, tick: ppTick, onClick: ppClick, hud: ppHud, onRemove: ppOnRemove,
+  meshes: 1, build: ppBuild, tick: ppTick, onClick: ppClick, hud: ppHud,
   // is pid a player of this table? (clicks go here)
   owns: function (t, pid) { return ppSideOf(t, pid) >= 0; }
 };

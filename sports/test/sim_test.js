@@ -1,10 +1,14 @@
 // sports/test/sim_test.js - ping pong + billiards against a mock api.
-//   node sports/build.js && node sports/test/sim_test.js
+//   node sports/build.js && node sports/test/sim_test.js            (sports test build)
+//   node build.js && node sports/test/sim_test.js dist_world_code.js  (inside the casino build)
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 
-const code = fs.readFileSync(path.join(__dirname, "..", "dist_world_code.js"), "utf8");
+const file = process.argv[2] ? path.resolve(__dirname, "..", "..", process.argv[2]) : path.join(__dirname, "..", "dist_world_code.js");
+const code = fs.readFileSync(file, "utf8");
+const WITH_CASINO = code.includes("CASINO_CB");
+console.log("[sports sim_test] " + path.relative(process.cwd(), file) + (WITH_CASINO ? "  (with casino)" : ""));
 let clock = 1000000;
 const meshes = new Map();
 let nextId = 1;
@@ -13,11 +17,11 @@ const db = {}, chat = [], hud = {};
 const players = ["p1", "p2"];
 const positions = { p1: [0.5, 5, 0.5], p2: [40.5, 5, 0.5] };
 const facing = { p1: [0, 0, 1], p2: [0, 0, -1] };
-const held = { p1: null, p2: null };
+const held = { p1: null, p2: null }, given = [];
 let crouch = false, maxCost = 0;
 const errors = [];
 
-const api = {
+const apiBase = {
   getBlock: (x, y, z) => WORLD.get(x + "," + y + "," + z) || "Air",
   setBlock(x, y, z, n) {
     if (![x, y, z].every(Number.isInteger)) throw new Error("setBlock not integer " + [x, y, z]);
@@ -43,12 +47,16 @@ const api = {
   setClientOption(p, k, v) { if (k === "RightInfoText") hud[p] = v; },
   getPosition: (p) => (positions[p] ? positions[p].slice() : null),
   getPlayerFacingInfo: (p) => ({ camPos: positions[p], dir: facing[p] }),
-  giveItem(p, type, n, attr) { held[p] = { name: type, attributes: attr }; },
+  // giving does not change the held item in the game; the test "holds" sports items it was given
+  giveItem(p, type, n, attr) { given.push(p + ":" + type + ":" + JSON.stringify(attr)); if (attr && /Paddle|Cue/.test(attr.customDisplayName)) held[p] = { name: type, attributes: attr }; },
   getHeldItem: (p) => held[p],
-  isPlayerCrouching: () => crouch
+  isPlayerCrouching: () => crouch,
+  broadcastMessage(t) { chat.push("ALL: " + t); }
 };
+// any other api function (casino / phone use more) does nothing
+const api = new Proxy(apiBase, { get: (o, k) => (k in o ? o[k] : () => undefined) });
 class FakeDate extends Date { static now() { return clock; } }
-const ctx = { api, console, Math, JSON, Date: FakeDate };
+const ctx = { api, console, Math, JSON, Date: FakeDate, CASINO_DEBUG: (e) => errors.push("CASINO: " + (e.stack || e)) };
 vm.createContext(ctx);
 vm.runInContext(code, ctx);
 function check(cond, label) { if (!cond) errors.push("CHECK FAILED: " + label); else console.log("ok  " + label); }
@@ -120,12 +128,19 @@ check(ctx.onPlayerChangeBlock("p1", 0, 5, 5, "Blue Concrete", "Air") === "preven
 cmd("p1", "/remove_sport");
 check(meshes.size === 0, "remove_sport deletes the ball mesh");
 check(WORLD.get("0,5,5") === "Grass" && WORLD.size === 1, "remove_sport puts the old blocks back");
+if (WITH_CASINO) {
+  tick(500);
+  check(ctx.MESH_COUNT === 0, "casino mesh count back to 0");
+  check(/Chips/.test(hud.p1 || "") && !/PING PONG/.test(hud.p1), "casino HUD comes back after the sports table is gone");
+  check(chat.some((l) => /pingpong/.test(l)) || ctx.STR.en.help2.includes("/pingpong"), "casino help lists the sports");
+}
 check(ctx.onPlayerChangeBlock("p1", 0, 5, 5) === undefined, "blocks free after removal");
 
 // ---------------------------------------------------------------- billiards
 cmd("p1", "/billiards");
 const bl = Object.values(ctx.SP_TABLES).find((t) => t.type === "billiards");
 check(!!bl && meshes.size === 7, "billiards: 7 ball meshes");
+if (WITH_CASINO) check(ctx.MESH_COUNT === 7 && ctx.reservedMeshes() === 7, "ball meshes count in the casino mesh budget");
 const vals = [...WORLD.values()];
 check(vals.filter((b) => b === "Maple Wood Planks").length === 32 && vals.filter((b) => b === "Green Concrete").length === 39 && vals.filter((b) => b === "Black Concrete").length === 6, "frame 32 + felt 39 + 6 pockets");
 check(held.p1 && JSON.stringify(held.p1).includes("Billiard Cue"), "cue given");
@@ -171,6 +186,10 @@ check(bl.bl.clear && meshes.size === 1 && chat.some((l) => l.includes("CLEAR in"
 check(db["p1:sports_billiards_best"] === bl.bl.shots, "best shots saved");
 cmd("p1", "/billiards_reset");
 check(meshes.size === 7 && !bl.bl.clear && bl.bl.shots === 0, "billiards_reset racks 7 balls again");
+// the Smartphone (also a Stick, other name) is not a cue
+held.p1 = { name: "Stick", attributes: { customDisplayName: "Smartphone" } };
+clock += 300; ctx.onPlayerAttemptAltAction("p1");
+check(!bl.bl.moving, "a Smartphone (Stick) is not a cue");
 // not holding the cue = no shot
 held.p1 = { name: "Dirt" };
 clock += 300; ctx.onPlayerAttemptAltAction("p1");
@@ -185,7 +204,7 @@ positions.p1 = [0.5, 5, 0.5];
 // both tables at once, then leave
 facing.p1 = [1, 0, 0];
 cmd("p1", "/pingpong");
-check(meshes.size === 8, "ping pong + billiards together = 8 meshes");
+check(ctx.SP_MESH_COUNT === 8 && meshes.size === 8 + (ctx.PMESH_COUNT || 0), "ping pong + billiards together = 8 meshes (" + meshes.size + ", phones " + Object.keys(ctx.PHONES || {}).length + ", sp " + ctx.SP_MESH_COUNT + ", room " + ctx.spMeshRoom() + ")");
 tick(2000);
 ctx.onPlayerLeave("p1");
 check(meshes.size === 0 && WORLD.size === 1 && WORLD.get("0,5,5") === "Grass", "leaving removes every table (meshes + blocks)");

@@ -37,6 +37,15 @@ var SP_P = {};                    // pid -> per player state
 var SP_TYPES = {};                // type -> { build, tick, onClick, onRemove, hud, isNear }
 var SP_COUNTER = 0;
 
+// Set by a glue file when sports run together with the casino (one world code).
+var SP_HOOKS = {
+  getLang: null,                  // function (pid) -> "en" | "jp" (casino language, /lang is the casino's)
+  hudBlocked: null,               // function (pid) -> true while another HUD owns the screen (open phone)
+  hudReleased: null,              // function (pid): sports HUD ended, the casino draws its own again
+  meshRoom: null,                 // function () -> meshes sports may still add (shared 400 room)
+  meshAdded: null                 // function (delta): +1 on every ball mesh created, -1 on delete
+};
+
 function spSafe(fn, fb) {
   try { return fn(); }
   catch (e) {
@@ -56,8 +65,12 @@ function spP(pid) {
   }
   return d;
 }
+function spLang(pid) {
+  var l = SP_HOOKS.getLang ? spSafe(function () { return SP_HOOKS.getLang(pid); }, null) : null;
+  return (l === "jp" || l === "en") ? l : spP(pid).lang;
+}
 function spT(pid, key) {
-  var s = SP_STR[spP(pid).lang][key];
+  var s = SP_STR[spLang(pid)][key];
   if (s === undefined) s = SP_STR.en[key];
   if (s === undefined) s = key;
   for (var i = 2; i < arguments.length; i++) s = s.split("{" + (i - 2) + "}").join(String(arguments[i]));
@@ -118,6 +131,7 @@ function spHolds(pid, types, name) {
   if (!it) return false;
   var text = spSafe(function () { return JSON.stringify(it); }, "") || "";
   if (name && text.indexOf(name) >= 0) return true;
+  if (text.indexOf("customDisplayName") >= 0) return false;   // another named item (e.g. the Smartphone is also a Stick)
   for (var i = 0; i < types.length; i++) if (text.indexOf(types[i]) >= 0) return true;
   return false;
 }
@@ -147,12 +161,18 @@ function spShade(hex, k) {
   return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
 }
 // Returns { id, size } or null
+function spMeshRoom() {
+  var room = SP_CONFIG.MESH_LIMIT - SP_MESH_COUNT;
+  if (SP_HOOKS.meshRoom) room = Math.min(room, spSafe(SP_HOOKS.meshRoom, 0));
+  return room;
+}
 function spCreateBall(t, size, hex) {
-  if (SP_MESH_COUNT >= SP_CONFIG.MESH_LIMIT) return null;
+  if (spMeshRoom() < 1) return null;
   var opts = { width: size, height: size, depth: size, diffuseColor: spColor(hex), emissiveColor: spColor(spShade(hex, SP_CONFIG.SELF_LIGHT)), hideDist: SP_CONFIG.HIDE_DIST };
   var id = spSafe(function () { return api.attemptCreateMeshEntity("Box", opts, ""); }, null);
   if (id === null || id === undefined) return null;
   SP_MESH_COUNT++;
+  if (SP_HOOKS.meshAdded) spSafe(function () { SP_HOOKS.meshAdded(1); }, null);
   SP_MESH_OWNER[id] = t.id;
   t.meshes.push(id);
   spSafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
@@ -171,7 +191,10 @@ function spDeleteBall(t, ball) {
   if (i >= 0) t.meshes.splice(i, 1);
   delete SP_MESH_OWNER[id];
   spSafe(function () { api.deleteMeshEntity(id); }, null);
-  SP_MESH_COUNT = Math.max(0, SP_MESH_COUNT - 1);
+  if (SP_MESH_COUNT > 0) {
+    SP_MESH_COUNT--;
+    if (SP_HOOKS.meshAdded) spSafe(function () { SP_HOOKS.meshAdded(-1); }, null);
+  }
 }
 
 // ---- Table blocks ---------------------------------------------------------------------
@@ -238,7 +261,8 @@ function spPlace(pid, type) {
   if (!def || !pos) return null;
   var own = SP_OWNED[pid] || (SP_OWNED[pid] = {});
   if (own[type]) spRemoveTable(SP_TABLES[own[type]]);
-  if (SP_MESH_COUNT + def.meshes > SP_CONFIG.MESH_LIMIT) { spMsgT(pid, SPC_LOSE, "meshLimit", SP_MESH_COUNT, SP_CONFIG.MESH_LIMIT); return null; }
+  var room = spMeshRoom();
+  if (room < def.meshes) { spMsgT(pid, SPC_LOSE, "meshLimit", def.meshes, Math.max(0, room)); return null; }
   var F = spCardinal(spLookDir(pid)), D = SP_CONFIG.PLACE_DIST;
   var fr = spFrame(Math.floor(pos[0]) + 0.5 + F[0] * D, Math.floor(pos[1] + 0.01), Math.floor(pos[2]) + 0.5 + F[1] * D, F[0], F[1]);
   var t = spNewTable(type, pid, fr);
@@ -256,17 +280,27 @@ function spSetHud(pid, text) {
   spSafe(function () { api.setClientOption(pid, "RightInfoText", text); }, null);
 }
 // Each type's hud(t, pid) returns lines, or null when pid is not at that table.
+// While a player is at a table the sports HUD owns RightInfoText (hudOn);
+// when they walk away it is handed back (SP_HOOKS.hudReleased) or cleared.
+function spHudActive(pid) { return !!(SP_P[pid] && SP_P[pid].hudOn); }
 function spHudTick() {
   var ids = spPlayerIds();
   for (var i = 0; i < ids.length; i++) {
-    var pid = ids[i], lines = null;
+    var pid = ids[i], d = spP(pid), lines = null;
+    if (SP_HOOKS.hudBlocked && spSafe(function () { return SP_HOOKS.hudBlocked(pid); }, false)) { d.hudOn = false; d.hud = null; continue; }
     for (var id in SP_TABLES) {
       var t = SP_TABLES[id], def = SP_TYPES[t.type];
       lines = def.hud ? spSafe(function () { return def.hud(t, pid); }, null) : null;
       if (lines) break;
     }
-    if (lines) spSetHud(pid, lines.join("\n"));
-    else if (spP(pid).hud) spSetHud(pid, "");
+    if (lines) {
+      if (!d.hudOn) { d.hudOn = true; d.hud = null; }
+      spSetHud(pid, lines.join("\n"));
+    } else if (d.hudOn) {
+      d.hudOn = false; d.hud = null;
+      if (SP_HOOKS.hudReleased) spSafe(function () { SP_HOOKS.hudReleased(pid); }, null);
+      else spSetHud(pid, "");
+    }
   }
 }
 // Cached player positions (read every PLAYER_SCAN_MS)
@@ -285,8 +319,8 @@ function spLocalOf(t, pid) {
 }
 
 // ---- Shared strings ---------------------------------------------------------------------------
-SP_STR.en.meshLimit = "Mesh limit reached ({0}/{1}). Remove a table first.";
-SP_STR.jp.meshLimit = "メッシュ上限です ({0}/{1})。先に台を撤去してください。";
+SP_STR.en.meshLimit = "Not enough mesh room (needs {0}, free {1}). Remove a table first.";
+SP_STR.jp.meshLimit = "メッシュの空きが足りません (必要 {0}, 空き {1})。先に台を撤去してください。";
 SP_STR.en.buildFail = "Could not build the table here. See /sport_errors.";
 SP_STR.jp.buildFail = "ここには台を作れませんでした。/sport_errors を見てください。";
 
@@ -460,7 +494,6 @@ function ppCheckOpponent(t) {
     if (L && L[1] > PP_LEN - 0.5 && L[1] < PP_LEN + 4 && Math.abs(L[0]) <= 4) { found = pid; if (pid === pp.p2) break; }
   }
   if (found !== pp.p2) {
-    if (pp.p2 !== null) spSetHud(pp.p2, "");
     pp.p2 = found;
     pp.score = [0, 0]; pp.server = 0; pp.rally = 0; pp.state = "serve";
     if (found !== null) { spMsgT(t.owner, SPC_SYS, "ppJoin", spName(found)); spMsgT(found, SPC_SYS, "ppJoin", spName(found)); }
@@ -541,13 +574,8 @@ function ppHud(t, pid) {
   return L;
 }
 
-function ppOnRemove(t) {
-  if (t.pp && t.pp.p2 !== null) spSetHud(t.pp.p2, "");
-  spSetHud(t.owner, "");
-}
-
 SP_TYPES.pingpong = {
-  meshes: 1, build: ppBuild, tick: ppTick, onClick: ppClick, hud: ppHud, onRemove: ppOnRemove,
+  meshes: 1, build: ppBuild, tick: ppTick, onClick: ppClick, hud: ppHud,
   // is pid a player of this table? (clicks go here)
   owns: function (t, pid) { return ppSideOf(t, pid) >= 0; }
 };
@@ -871,7 +899,7 @@ SP_TYPES.billiards = {
 //   /billiards         billiards table + 7 balls in front of you, cue given
 //   /remove_sport      remove your tables (blocks put back, ball meshes deleted)
 //   /billiards_reset   rack the balls of the nearest billiards table again
-//   /sport_help  /sport_list  /sport_errors  /lang
+//   /sport_help  /sport_list  /sport_errors  /lang (sports only build; with the casino /lang is the casino's)
 // ============================================================================
 SP_STR.en.help1 = "[ SPORTS ] /pingpong  /billiards  /remove_sport  /billiards_reset";
 SP_STR.jp.help1 = "[ スポーツ ] /pingpong  /billiards  /remove_sport  /billiards_reset";
@@ -901,7 +929,6 @@ function spCommand(pid, cmd, arg) {
       return true;
     case "remove_sport": case "remove_sports":
       spMsgT(pid, SPC_SYS, "removed", spRemoveOwned(pid));
-      spSetHud(pid, "");
       return true;
     case "billiards_reset":
       t = blNearestTable(pid);
@@ -923,6 +950,7 @@ function spCommand(pid, cmd, arg) {
       for (var i = Math.max(0, SP_ERRORS.length - 8); i < SP_ERRORS.length; i++) spMsg(pid, "[DEBUG] " + SP_ERRORS[i], SPC_LOSE);
       return true;
     case "lang": {
+      if (SP_HOOKS.getLang) return false;                    // the casino owns /lang
       var d = spP(pid);
       d.lang = (arg === "jp" || arg === "ja") ? "jp" : (arg === "en") ? "en" : (d.lang === "en" ? "jp" : "en");
       spSafe(function () { api.setPlayerDbValue(pid, SP_CONFIG.DB_LANG, d.lang); }, null);
@@ -996,11 +1024,19 @@ SPORTS_CB.onPlayerDamagingMeshEntity = function (pid, meshId) {
   if (SP_MESH_OWNER[meshId]) { spHandleClick(pid, false); return "preventDamage"; }
 };
 // Table blocks can not be broken / replaced by players
+function spIsTableBlock(x, y, z) { return !!SP_BLOCK_KEY[Math.floor(x) + "," + Math.floor(y) + "," + Math.floor(z)]; }
 SPORTS_CB.onPlayerChangeBlock = function (pid, x, y, z) {
-  if (SP_CONFIG.PROTECT_BLOCKS && SP_BLOCK_KEY[Math.floor(x) + "," + Math.floor(y) + "," + Math.floor(z)]) return "preventChange";
+  if (SP_CONFIG.PROTECT_BLOCKS && spIsTableBlock(x, y, z)) return "preventChange";
+};
+SPORTS_CB.onPlayerAttemptBreakBlock = SPORTS_CB.onPlayerChangeBlock;
+SPORTS_CB.onClose = function () {                            // world code stops: tidy up every table
+  for (var id in SP_TABLES) spRemoveTable(SP_TABLES[id]);
 };
 SPORTS_CB.tick = function () { spTick(); };
+// Global callbacks are set by the glue files (glue/combined.js, glue/casino_only.js, glue/sports_only.js).
 
+// ---------------------------------------------------------------- sports_only.js
+// ---- glue: sports only (testing; the casino builds always include sports) ----------
 onPlayerJoin = SPORTS_CB.onPlayerJoin;
 onPlayerLeave = SPORTS_CB.onPlayerLeave;
 playerCommand = SPORTS_CB.playerCommand;
@@ -1009,4 +1045,6 @@ onPlayerAltAction = SPORTS_CB.onPlayerAltAction;
 onPlayerClick = SPORTS_CB.onPlayerClick;
 onPlayerDamagingMeshEntity = SPORTS_CB.onPlayerDamagingMeshEntity;
 onPlayerChangeBlock = SPORTS_CB.onPlayerChangeBlock;
+onPlayerAttemptBreakBlock = SPORTS_CB.onPlayerAttemptBreakBlock;
 tick = SPORTS_CB.tick;
+onClose = SPORTS_CB.onClose;

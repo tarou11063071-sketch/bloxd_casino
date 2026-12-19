@@ -32,6 +32,14 @@ async function buildOne(title, files, outFile) {
     try { new vm.Script(src, { filename: path.basename(name) }); }
     catch (e) { console.error("[ERROR] syntax in " + path.basename(name) + ": " + e.message); errors++; }
   }
+  // the same top-level name in two modules would silently replace one of them
+  const seen = {};
+  out.split("\n").forEach((line, i) => {
+    const m = /^(?:function|var)\s+([A-Za-z_$][\w$]*)/.exec(line);
+    if (!m) return;
+    if (seen[m[1]]) { console.error("[ERROR] duplicate top-level name " + m[1] + " at lines " + seen[m[1]] + " and " + (i + 1)); errors++; }
+    else seen[m[1]] = i + 1;
+  });
   const emoji = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\uFE0F]/u;
   out.split("\n").forEach((line, i) => {
     if (emoji.test(line)) { console.error("[ERROR] emoji at line " + (i + 1) + ": " + line.trim()); errors++; }
