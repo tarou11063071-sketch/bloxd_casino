@@ -10,3 +10,4 @@ onPlayerDamagingMeshEntity = PHONE_CB.onPlayerDamagingMeshEntity;
 tick = PHONE_CB.tick;
 onClose = PHONE_CB.onClose;
 onPlayerBoughtShopItem = PHONE_CB.onPlayerBoughtShopItem;
+onPlayerAttemptBreakBlock = PHONE_CB.onPlayerAttemptBreakBlock;

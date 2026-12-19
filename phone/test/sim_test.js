@@ -10,6 +10,7 @@ const facing = { p1: [0, 0, 1], p2: [1, 0, 0] };
 let held = { p1: null, p2: null };
 const given = [];
 const shop = { items: [] };
+const WORLD = new Map();
 const api = {
   attemptCreateMeshEntity(kind, o, x) {
     if (kind !== "Box" || x !== "" || typeof o.width !== "number") throw new Error("bad create args");
@@ -32,7 +33,8 @@ const api = {
   getPosition(p) { return pos[p].slice(); },
   getPlayerFacingInfo(p) { const q = pos[p]; return { camPos: [q[0], q[1] + 1.6, q[2]], dir: facing[p] }; },
   getHeldItem(p) { return held[p]; },
-  getBlock(x, y, z) { if (y > 5) return "Air"; if (x > 10 && x < 20) return "Water"; return z < -10 ? "Sand" : "Grass"; },
+  setBlock(x, y, z, n) { WORLD.set(x + "," + y + "," + z, n); },
+  getBlock(x, y, z) { const w = WORLD.get(x + "," + y + "," + z); if (w) return w; if (y > 5) return "Air"; if (x > 10 && x < 20) return "Water"; return z < -10 ? "Sand" : "Grass"; },
   configureShopCategory(c, o) { shop.cat = [c, o]; }, createShopItem(c, k, it) { shop.items.push(k); },
   giveItem(p, type, n, attr) { if (type === "Stick") throw new Error("unknown item"); given.push([p, type, attr.customDisplayName]); }, setClientOption() {}
 };
@@ -172,6 +174,32 @@ check(ctx.PPD.p1.lang === "jp", "shop sets jp");
 check(ctx.ptr("p1", "Maple Map") === "Maple マップ", "whole word translation");
 ctx.playerCommand("p1", "/lang en"); check(ctx.PPD.p1.lang === "en", "/lang en");
 ctx.playerCommand("p1", "/phone");
+// ---- block slot
+{
+  ctx.playerCommand("p1", "/bslot_place");
+  const sl = ctx.BSLOTS[0];
+  check(sl && Object.keys(sl.cells).length === 25, "block slot built");
+  ctx.PPD.p1.coins = 100000;
+  const spin = Object.keys(sl.cells).find((k) => sl.cells[k] === "spin").split(",").map(Number);
+  const bet2 = Object.keys(sl.cells).find((k) => sl.cells[k] === "bet:2").split(",").map(Number);
+  tick(300); ctx.onPlayerAttemptAltAction("p1", bet2[0], bet2[1], bet2[2], "x", null);
+  check(sl.bet === 2, "bslot bet select");
+  let spent = 0, won = 0;
+  for (let i = 0; i < 40; i++) {
+    const before = ctx.PPD.p1.coins;
+    tick(300); ctx.onPlayerAttemptAltAction("p1", spin[0], spin[1], spin[2], "x", null);
+    check(sl.busy, "bslot spinning " + i + " coins " + ctx.PPD.p1.coins);
+    tick(2300);
+    check(!sl.busy, "bslot stopped");
+    spent += 100; won += ctx.PPD.p1.coins - before + 100;
+  }
+  const res = [0, 1, 2].map((r) => ctx.BSLOT_STRIPS[r][sl.reels[r].pos]);
+  const mid = [0, 1, 2].map((r) => WORLD.get(ctx.bsWorld(sl, r - 1, 2).join(",")));
+  check(mid.join() === res.map((k) => ctx.BSLOT_CONFIG.BLOCKS.SYMS[k]).join(), "bslot payline shows result");
+  console.log("bslot 40 spins: spent", spent, "won", won);
+  ctx.playerCommand("p1", "/bslot_remove");
+  check(ctx.BSLOTS.length === 0, "bslot removed");
+}
 check(maxMeshes <= ctx.PHONE_CONFIG.MAX_MESHES, "max meshes per phone " + maxMeshes);
 console.log("max meshes per phone:", maxMeshes);
 console.log("--- sample chat ---\n" + chat.filter((l) => l.startsWith("p1")).slice(-6).join("\n"));
