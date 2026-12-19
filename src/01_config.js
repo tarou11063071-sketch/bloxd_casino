@@ -35,6 +35,8 @@ var CONFIG = {
     ["Green Wool", "#307020"], ["Cyan Wool", "#20a0b0"], ["Blue Wool", "#2040b0"], ["Purple Wool", "#7030b0"],
     ["Brown Wool", "#6a4020"], ["Pink Wool", "#e080a0"]
   ],
+  FURNITURE: true,                // real blocks around tables: stools, carpet, pillars (no meshes)
+  FURN: { STOOL: "Red Concrete", CARPET: "Red Carpet", PILLAR: "Block of Gold", LAMP: "Dim Lamp On", BASE: "Black Concrete" },
   COLLISION: true,                // fill machine bodies with invisible solid blocks (meshes have no hitbox)
   COLLISION_BLOCKS: ["Barrier", "Invisible Solid", "Invisible Block"],   // first one that works is used
   COLLISION_EDGE: 0.08,           // a cell counts if the body covers more than this of it
@@ -157,6 +159,7 @@ var STR = {
     presetDone: "Preset '{0}' placed {1} machine(s).",
     help1: "[ CASINO ] /place <slot|roulette|bj|highlow|poker|cashier>",
     help2: "/remove <ID>  /remove_near  /remove_all  /casino_list  /lang  /balance",
+    help4: "/place_dealer  /remove_dealer  /dealer_all  /dealer_mode mesh|mob <type>",
     balance: "Coins: {0}  Chips: {1}",
     // slot
     slotName: "Slot Machine",
@@ -237,6 +240,7 @@ var STR = {
     presetDone: "プリセット '{0}' で {1} 台を設置しました。",
     help1: "[ カジノ ] /place <slot|roulette|bj|highlow|poker|cashier>",
     help2: "/remove <ID>  /remove_near  /remove_all  /casino_list  /lang  /balance",
+    help4: "/place_dealer  /remove_dealer  /dealer_all  /dealer_mode mesh|mob <type>",
     balance: "コイン: {0}  チップ: {1}",
     slotName: "スロット",
     slotJackpot: "ジャックポット!",

@@ -23,6 +23,11 @@ Bloxd.io World Code 用「リアル3Dカジノゲーム集（5種＋キャッシ
 | `/casino_floor` `/slot_row` | `PRESET_MACHINES` のレイアウトを、自分の位置・向きを基準に一括設置 |
 | `/lang` (`/lang en` / `/lang jp`) | 表示言語の切替 |
 | `/balance` | 所持 Coins / Chips |
+| `/place_dealer` | 一番近いテーブルにディーラー（キャッシャーは店員）を立たせる。スロットには置けない |
+| `/remove_dealer` | 一番近いテーブルのディーラーを外す（台を撤去すると一緒に消える） |
+| `/dealer_all` | ディーラーのいない全テーブルに置く（メッシュ上限まで） |
+| `/dealer_mode mesh` / `/dealer_mode mob <モブ名>` | ディーラーの作り方。mesh = メッシュ9個の人形（確実）、mob = ゲームのモブ（メッシュ不要、失敗したら mesh） |
+| `/dealer_test <モブ名>` | そのモブが出せるか目の前で試す |
 | `/build_casino` | `CASINO_ORIGIN`（初期値 x0 y20 z0）に2階建て + 地下VIPのカジノ（幅45 x 奥行45 x 高さ16、地下8）を建築。1ティック400ブロックずつ置き、25% / 50% / 75% / 100% をチャットで通知 |
 | `/build_casino here` | 自分の足元を基準に建築（自分が正面広場の中央、入口が目の前） |
 | `/clear_casino` | 建築したブロックを Air に戻し、中の台も撤去 |
@@ -41,6 +46,7 @@ Bloxd.io World Code 用「リアル3Dカジノゲーム集（5種＋キャッシ
 - `src/06_manager_main.js` `ACTIVE_MACHINES` 管理、設置/撤去、コマンド、エンジンコールバック
 - `building/src/01_building.js` カジノ建築（設計図、`BUILD_QUEUE`、`/build_casino` `/clear_casino`）。単体でも、カジノのコードに入れても動く
 - `glue/building_only.js` 建築だけの単体コード用のつなぎ
+- `src/06_dealer.js` ディーラーNPC（`DEALER_CONFIG`、立つ位置 `DEALER_SPOTS`、`AUTO: true` で台を置くと自動で立つ）
 - `src/07_casino_setup.js` `/setup_casino_tables` と配置場所 `CASINO_TABLE_SPOTS`
 - `build.js` 結合 + 構文チェック + 絵文字チェック
 - `test/sim_test.js` モックAPIで全ゲームを自動プレイする動作テスト
@@ -76,3 +82,10 @@ API の細かい挙動は環境で違うことがあるため、次の値で調�
 - `MESH_ANCHOR` : `setPosition` がメッシュの中心を指すなら `"center"`、底面なら `"bottom"`
 - `COLOR_FORMAT` : 色指定が `"#rrggbb"` なら `"hex"`、`[r,g,b]`（0〜1）なら `"rgb01"`、0〜255 なら `"rgb255"`
 - `ADMIN_NAMES` : 空なら誰でも `/place` `/remove` 可。名前を入れるとその人だけ
+
+## 台の見た目（ブロック併用）
+
+- 大きい部品（土台・筐体）は本物のブロック、ボタン・リール・カード・ホイールなど動く部分と細部だけメッシュ
+- 台の周りに本物のブロックで家具を置きます（メッシュ0）: テーブル手前のスツールとカーペット、スロット手前のカーペット、キャッシャー両脇のランプ付き金の柱。台を撤去すると一緒に消えます
+- ブラックジャックは手前が丸いテーブル（カーブしたレール）、チップトレー付き。ルーレットはディーラー側にチップラック、スロットは段付きの上飾りとコイン受け
+- 家具のブロック名は `CONFIG.FURN`、家具をやめるときは `CONFIG.FURNITURE: false`

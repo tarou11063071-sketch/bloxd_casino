@@ -58,6 +58,8 @@ function buildSlot(m) {
   m.box(0, 0.06, 0, 1.75, 0.12, 1.0, COL.CHROME);                          // chrome plinth
   m.box(0, 2.46, 0.05, 1.4, 0.5, 0.3, COL.GOLD, { emissive: COL.GOLD_DARK }); // top sign
   drawGlyphs(m, "777", 0, 2.46, 0.215, 1.35, COL.RED);                        // "777" on the sign
+  m.box(0, 2.76, 0.05, 1.0, 0.1, 0.26, COL.GOLD, { emissive: COL.GOLD_DARK });   // rounded topper (steps)
+  m.box(0, 0.72, 0.47, 0.8, 0.1, 0.12, COL.CHROME);                          // coin tray
   // Front panel with a window (reels visible through the opening)
   var oh = 0.21;
   m.box(0, (SLOT_CY + oh + 2.1) / 2, 0.42, 1.5, 2.1 - SLOT_CY - oh, 0.05, COL.CABINET);
@@ -98,6 +100,9 @@ function buildSlot(m) {
   // Shelf buttons
   addBetButtons(m, -0.65, 1.2, 0.6, 0.28, simpleBetSelect(m));
   m.button(0.48, 1.2, 0.6, 0.34, 0.08, 0.22, COL.BTN_RED, "SPIN", function (pid) { slotSpin(m, pid); });
+
+  m.furn(0, 0, 1, CONFIG.FURN.CARPET);                                        // carpet in front
+  m.furn(0, 0, -1, CONFIG.FURN.BASE);                                         // service box behind
 
   m.lastResult = null;
   m.lastWin = 0;
@@ -267,6 +272,9 @@ function buildRoulette(m) {
   m.box(0, 0.93, 0, 3.2, 0.06, 2.0, COL.FELT);
   tableRail(m, 3.2, 2.0, 1.0, 0);
   m.box(0, 1.0, -1.0, 3.36, 0.12, 0.16, "#2a140a");                          // back rail
+  m.box(0.6, 1.0, -0.84, 0.9, 0.06, 0.16, "#1a1a1a");                         // dealer chip rack
+  m.furn(-2, 0, 2, CONFIG.FURN.STOOL); m.furn(2, 0, 2, CONFIG.FURN.STOOL);   // stools + carpet in front
+  m.furnRow(-1, 1, 0, 2, CONFIG.FURN.CARPET);
   // Wheel
   m.box(ROU_CX, 0.97, ROU_CZ, 2.05, 0.04, 2.05, COL.GOLD, { emissive: COL.GOLD_DARK });   // gold rim
   m.box(ROU_CX, 0.99, ROU_CZ, 1.95, 0.08, 1.95, COL.WOOD_DARK);

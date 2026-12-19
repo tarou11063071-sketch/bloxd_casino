@@ -610,6 +610,8 @@ var CONFIG = {
     ["Green Wool", "#307020"], ["Cyan Wool", "#20a0b0"], ["Blue Wool", "#2040b0"], ["Purple Wool", "#7030b0"],
     ["Brown Wool", "#6a4020"], ["Pink Wool", "#e080a0"]
   ],
+  FURNITURE: true,                // real blocks around tables: stools, carpet, pillars (no meshes)
+  FURN: { STOOL: "Red Concrete", CARPET: "Red Carpet", PILLAR: "Block of Gold", LAMP: "Dim Lamp On", BASE: "Black Concrete" },
   COLLISION: true,                // fill machine bodies with invisible solid blocks (meshes have no hitbox)
   COLLISION_BLOCKS: ["Barrier", "Invisible Solid", "Invisible Block"],   // first one that works is used
   COLLISION_EDGE: 0.08,           // a cell counts if the body covers more than this of it
@@ -732,6 +734,7 @@ var STR = {
     presetDone: "Preset '{0}' placed {1} machine(s).",
     help1: "[ CASINO ] /place <slot|roulette|bj|highlow|poker|cashier>",
     help2: "/remove <ID>  /remove_near  /remove_all  /casino_list  /lang  /balance",
+    help4: "/place_dealer  /remove_dealer  /dealer_all  /dealer_mode mesh|mob <type>",
     balance: "Coins: {0}  Chips: {1}",
     // slot
     slotName: "Slot Machine",
@@ -812,6 +815,7 @@ var STR = {
     presetDone: "プリセット '{0}' で {1} 台を設置しました。",
     help1: "[ カジノ ] /place <slot|roulette|bj|highlow|poker|cashier>",
     help2: "/remove <ID>  /remove_near  /remove_all  /casino_list  /lang  /balance",
+    help4: "/place_dealer  /remove_dealer  /dealer_all  /dealer_mode mesh|mob <type>",
     balance: "コイン: {0}  チップ: {1}",
     slotName: "スロット",
     slotJackpot: "ジャックポット!",
@@ -1047,6 +1051,11 @@ function buildCashier(m) {
   m.box(-1.0, 1.45, -0.42, 0.5, 0.06, 0.06, COL.GOLD);
   m.box(1.0, 1.45, -0.42, 0.5, 0.06, 0.06, COL.BTN_PURPLE);
 
+  // gold pillars with lamps at both ends, carpet in front (real blocks)
+  for (var py = 0; py <= 2; py++) { m.furn(-2, py, 0, CONFIG.FURN.PILLAR); m.furn(2, py, 0, CONFIG.FURN.PILLAR); }
+  m.furn(-2, 3, 0, CONFIG.FURN.LAMP); m.furn(2, 3, 0, CONFIG.FURN.LAMP);
+  m.furnRow(-1, 1, 0, 1, CONFIG.FURN.CARPET); m.furnRow(-1, 1, 0, 2, CONFIG.FURN.CARPET);
+
   var y = 1.13;
   // Left group : COINS -> CHIPS
   m.button(-1.05, y, 0.2, 0.32, 0.08, 0.3, COL.GOLD, "COINS -> CHIPS  +100", function (pid) { exchange(pid, "c2h", 100); });
@@ -1249,6 +1258,7 @@ Machine.prototype.meshCount = function () {
 
 Machine.prototype.destroy = function () {
   this.dead = true;
+  if (this.dealer) removeDealer(this);
   var b = this.blocks || [];
   for (var i = 0; i < b.length; i++) { var p = b[i]; safeCall(function () { api.setBlock(p[0], p[1], p[2], "Air"); }, null); }
   this.blocks = [];
@@ -1586,6 +1596,41 @@ function tableRail(m, w, d, y, zc) {
   m.box(w / 2, y, zc, 0.16, 0.12, d, c);
 }
 
+// Front rail with a rounded (kidney) front: 3 steps each side + felt filling.
+// 6 meshes for the front instead of 1.
+function tableRailCurved(m, w, d, y, zc) {
+  var c = "#2a140a", z0 = zc + d / 2, h = w / 2;
+  m.box(-h, y, zc, 0.16, 0.12, d, c);
+  m.box(h, y, zc, 0.16, 0.12, d, c);
+  var segs = [[-h - 0.08, -0.38 * w, 0], [-0.38 * w, -0.18 * w, 0.07], [-0.18 * w, 0.18 * w, 0.13],
+              [0.18 * w, 0.38 * w, 0.07], [0.38 * w, h + 0.08, 0]];
+  for (var i = 0; i < segs.length; i++) {
+    var s = segs[i];
+    m.box((s[0] + s[1]) / 2, y, z0 + s[2], s[1] - s[0], 0.12, 0.16, c);
+  }
+  m.box(0, y - 0.07, z0 + 0.06, 0.76 * w, 0.06, 0.14, COL.FELT);          // felt under the bulge
+}
+
+// ---- Real blocks around a machine (stools, carpet, pillars): no meshes -------
+// dx, dz = local block offsets (right / front), dy = blocks above the floor.
+// Never replaces a block that is already there. Removed with the machine.
+var FURN_BAD = {};
+Machine.prototype.furn = function (dx, dy, dz, name) {
+  if (!CONFIG.FURNITURE || FURN_BAD[name]) return false;
+  var p = frameToWorld(this.frame, dx, dy, dz);
+  var c = [Math.floor(p[0]), Math.floor(p[1] + 0.01), Math.floor(p[2])];
+  var cur = safeCall(function () { return api.getBlock(c[0], c[1], c[2]); }, "Air");
+  if (cur && cur !== "Air" && cur !== 0) return false;
+  safeCall(function () { api.setBlock(c[0], c[1], c[2], name); }, null);
+  var got = safeCall(function () { return api.getBlock(c[0], c[1], c[2]); }, null);
+  if (got !== name && !(got && got !== "Air" && got !== 0)) { FURN_BAD[name] = true; return false; }
+  (this.blocks || (this.blocks = [])).push(c);
+  return true;
+};
+Machine.prototype.furnRow = function (dx0, dx1, dy, dz, name) {
+  for (var x = dx0; x <= dx1; x++) this.furn(x, dy, dz, name);
+};
+
 // Estimated meshes of one face-up card (used for budget checks)
 var CARD_MESH_EST = 9;
 
@@ -1650,6 +1695,8 @@ function buildSlot(m) {
   m.box(0, 0.06, 0, 1.75, 0.12, 1.0, COL.CHROME);                          // chrome plinth
   m.box(0, 2.46, 0.05, 1.4, 0.5, 0.3, COL.GOLD, { emissive: COL.GOLD_DARK }); // top sign
   drawGlyphs(m, "777", 0, 2.46, 0.215, 1.35, COL.RED);                        // "777" on the sign
+  m.box(0, 2.76, 0.05, 1.0, 0.1, 0.26, COL.GOLD, { emissive: COL.GOLD_DARK });   // rounded topper (steps)
+  m.box(0, 0.72, 0.47, 0.8, 0.1, 0.12, COL.CHROME);                          // coin tray
   // Front panel with a window (reels visible through the opening)
   var oh = 0.21;
   m.box(0, (SLOT_CY + oh + 2.1) / 2, 0.42, 1.5, 2.1 - SLOT_CY - oh, 0.05, COL.CABINET);
@@ -1690,6 +1737,9 @@ function buildSlot(m) {
   // Shelf buttons
   addBetButtons(m, -0.65, 1.2, 0.6, 0.28, simpleBetSelect(m));
   m.button(0.48, 1.2, 0.6, 0.34, 0.08, 0.22, COL.BTN_RED, "SPIN", function (pid) { slotSpin(m, pid); });
+
+  m.furn(0, 0, 1, CONFIG.FURN.CARPET);                                        // carpet in front
+  m.furn(0, 0, -1, CONFIG.FURN.BASE);                                         // service box behind
 
   m.lastResult = null;
   m.lastWin = 0;
@@ -1859,6 +1909,9 @@ function buildRoulette(m) {
   m.box(0, 0.93, 0, 3.2, 0.06, 2.0, COL.FELT);
   tableRail(m, 3.2, 2.0, 1.0, 0);
   m.box(0, 1.0, -1.0, 3.36, 0.12, 0.16, "#2a140a");                          // back rail
+  m.box(0.6, 1.0, -0.84, 0.9, 0.06, 0.16, "#1a1a1a");                         // dealer chip rack
+  m.furn(-2, 0, 2, CONFIG.FURN.STOOL); m.furn(2, 0, 2, CONFIG.FURN.STOOL);   // stools + carpet in front
+  m.furnRow(-1, 1, 0, 2, CONFIG.FURN.CARPET);
   // Wheel
   m.box(ROU_CX, 0.97, ROU_CZ, 2.05, 0.04, 2.05, COL.GOLD, { emissive: COL.GOLD_DARK });   // gold rim
   m.box(ROU_CX, 0.99, ROU_CZ, 1.95, 0.08, 1.95, COL.WOOD_DARK);
@@ -2161,8 +2214,12 @@ function buildBlackjack(m) {
   m.box(1.35, 1.1, -0.2, 0.3, 0.26, 0.42, "#1c1c1c");                // shoe
   m.box(1.35, 1.25, -0.08, 0.22, 0.04, 0.12, COL.CARD_BACK);
   m.box(0, 0.965, 0.22, 2.9, 0.01, 0.02, COL.GOLD);                   // player line
-  tableRail(m, 3.0, 1.7, 1.0, 0.05);
+  tableRailCurved(m, 3.0, 1.7, 1.0, 0.05);
   drawGlyphs(m, "21", 0, 1.25, -0.43, 1.3, COL.GOLD);                  // "21" on the dealer riser
+  m.box(-0.9, 1.0, -0.3, 0.8, 0.05, 0.16, "#1a1a1a");                  // chip tray
+  m.furn(-2, 0, 2, CONFIG.FURN.STOOL); m.furn(-1, 0, 2, CONFIG.FURN.STOOL);   // 4 stools, middle free
+  m.furn(1, 0, 2, CONFIG.FURN.STOOL); m.furn(2, 0, 2, CONFIG.FURN.STOOL);
+  m.furn(0, 0, 2, CONFIG.FURN.CARPET);
 
   var y = 1.0, z = 0.72;
   m.button(-1.0, y, z, 0.32, 0.08, 0.24, COL.BTN_BLUE, "DEAL", function (pid) { bjDeal(m, pid); });
@@ -2382,6 +2439,8 @@ function buildHighLow(m) {
   m.box(0, 2.08, -0.6, 2.6, 0.06, 0.14, COL.GOLD);
   tableRail(m, 2.8, 1.4, 1.0, 0.05);
   drawGlyphs(m, "HLo", 0, 1.45, -0.54, 1.1, COL.GOLD);   // "HLo" (Hi-Lo)
+  m.furn(-1, 0, 2, CONFIG.FURN.STOOL); m.furn(1, 0, 2, CONFIG.FURN.STOOL);
+  m.furn(0, 0, 2, CONFIG.FURN.CARPET);
   m.box(0, 0.98, HL_Z - 0.1, 1.4, 0.04, 0.24, COL.WOOD_DARK);           // card rail
   // streak lamps (dim bases)
   m.lamps = [];
@@ -2552,6 +2611,8 @@ function buildPoker(m) {
   m.box(0, 2.27, -0.6, 2.8, 0.05, 0.12, COL.GOLD);
   m.box(0, 1.23, -0.6, 2.8, 0.05, 0.12, COL.GOLD);
   tableRail(m, 2.8, 1.3, 1.0, 0.05);
+  m.furn(-1, 0, 2, CONFIG.FURN.STOOL); m.furn(1, 0, 2, CONFIG.FURN.STOOL);
+  m.furn(0, 0, 2, CONFIG.FURN.CARPET);
   // pay-board bars (longer bar = bigger hand), lit like a video poker screen
   var bars = [["#ffd040", 2.2], ["#ff6060", 1.8], ["#60c0ff", 1.4], ["#60ff80", 1.0], ["#ffffff", 0.6]];
   for (var bi = 0; bi < bars.length; bi++) m.box(0, 2.12 - bi * 0.17, -0.55, bars[bi][1], 0.08, 0.02, bars[bi][0], { emissive: bars[bi][0] });
@@ -2686,6 +2747,189 @@ function pkFinish(m) {
   scheduleTableClear(m, 20000);
 }
 
+// ---------------------------------------------------------------- 06_dealer.js
+// ============================================================================
+// 06_dealer.js  -  Dealer NPC that stands at a table (decoration only)
+// ----------------------------------------------------------------------------
+//   /place_dealer           dealer at the nearest table (cashier: a clerk)
+//   /remove_dealer          remove the dealer of the nearest table
+//   /dealer_all             dealer at every table that has none
+//   /dealer_mode mesh|mob   how dealers are made (see DEALER_CONFIG.MODE)
+//   /dealer_test <MobType>  spawn one mob in front of you to test a mob type
+// The dealer belongs to its table: removing the table removes the dealer.
+// ============================================================================
+
+var DEALER_CONFIG = {
+  // "mesh": a person made of 9 meshes (always works, uses the shared mesh room)
+  // "mob" : a game mob (no meshes). Uses MOB_TYPE; falls back to "mesh" if it fails.
+  MODE: "mesh",
+  MOB_TYPE: "",                   // e.g. a humanoid mob name of your Bloxd version (/dealer_test to try)
+  MOB_HOLD_MS: 1500,              // a mob is put back on its spot this often (it should not walk away)
+  AUTO: false,                    // true = every new table gets a dealer automatically
+  MESHES: 9,                      // meshes of one mesh dealer (budget check)
+  SKIN: "#e8b894", HAIR: "#2a1a10", SUIT: "#141418", SHIRT: "#f4f4f4", TIE: "#c01820", PANTS: "#202024"
+};
+
+// Where the dealer stands, in table-local coords [lx, lz] (lz < 0 = behind the table).
+// Card tables have their cards / boards in the middle, so the dealer stands at the end.
+var DEALER_SPOTS = {
+  roulette: [-0.85, -1.45],       // behind the wheel
+  bj:       [1.9, -0.55],         // right end, next to the card shoe
+  highlow:  [-1.75, -0.35],       // left end of the table
+  poker:    [-1.85, -0.35],
+  cashier:  [0, -0.25]            // clerk behind the counter
+};
+
+STR.en.dlPlaced = "Dealer placed at {0}.";
+STR.en.dlRemoved = "Dealer removed from {0}.";
+STR.en.dlNone = "No table with a dealer spot nearby (slots have no dealer).";
+STR.en.dlHas = "{0} already has a dealer.";
+STR.en.dlNoDealer = "{0} has no dealer.";
+STR.en.dlLimit = "Cannot place a dealer: mesh limit ({0}/{1}). Try /dealer_mode mob.";
+STR.en.dlAll = "Dealers placed: {0}";
+STR.en.dlMode = "Dealer mode: {0}  mob type: {1}";
+STR.jp.dlPlaced = "{0} にディーラーを置きました。";
+STR.jp.dlRemoved = "{0} のディーラーを外しました。";
+STR.jp.dlNone = "近くにディーラーを置ける台がありません (スロットには置けません)。";
+STR.jp.dlHas = "{0} にはもうディーラーがいます。";
+STR.jp.dlNoDealer = "{0} にはディーラーがいません。";
+STR.jp.dlLimit = "ディーラーを置けません: メッシュ上限 ({0}/{1})。/dealer_mode mob を試してください。";
+STR.jp.dlAll = "ディーラーを置いた台: {0}";
+STR.jp.dlMode = "ディーラーの作り方: {0}  モブ: {1}";
+
+// ---- Mesh dealer: legs, suit, shirt, bow tie, arms, head, hair (faces the table front)
+function buildMeshDealer(m, x, z) {
+  var C = DEALER_CONFIG, ids = [], add = function (id) { if (id !== null) ids.push(id); };
+  var o = { mesh: true };
+  add(m.box(x - 0.1, 0.42, z, 0.16, 0.84, 0.18, C.PANTS, o));             // legs
+  add(m.box(x + 0.1, 0.42, z, 0.16, 0.84, 0.18, C.PANTS, o));
+  add(m.box(x, 1.14, z, 0.46, 0.6, 0.24, C.SUIT, o));                     // jacket
+  add(m.box(x, 1.2, z + 0.125, 0.14, 0.44, 0.02, C.SHIRT, o));            // shirt front
+  add(m.box(x, 1.38, z + 0.14, 0.16, 0.06, 0.02, C.TIE, { mesh: true, emissive: C.TIE }));   // bow tie
+  add(m.box(x - 0.3, 1.12, z + 0.04, 0.12, 0.56, 0.14, C.SUIT, o));       // arms (a little forward)
+  add(m.box(x + 0.3, 1.12, z + 0.04, 0.12, 0.56, 0.14, C.SUIT, o));
+  add(m.box(x, 1.62, z, 0.3, 0.3, 0.3, C.SKIN, o));                       // head
+  add(m.box(x, 1.79, z - 0.01, 0.32, 0.07, 0.32, C.HAIR, o));             // hair
+  return ids;
+}
+
+// ---- Mob dealer (optional). Returns the mob id or null.
+function spawnMobDealer(type, p) {
+  if (!type || typeof api.attemptSpawnMob !== "function") return null;
+  var id = safeCall(function () { return api.attemptSpawnMob(type, p[0], p[1], p[2]); }, null);
+  if (id === null || id === undefined) return null;
+  // try to make it calm and harmless (names differ between versions: errors are ignored)
+  var calm = [["attackDamage", 0], ["walkingSpeed", 0], ["runningSpeed", 0], ["baseWalkingSpeed", 0], ["baseRunningSpeed", 0]];
+  for (var i = 0; i < calm.length; i++) {
+    (function (k, v) { safeCall(function () { api.setMobSetting(id, k, v); }, null); })(calm[i][0], calm[i][1]);
+  }
+  return id;
+}
+function despawnMob(id) {
+  if (id === null || id === undefined) return;
+  if (typeof api.despawnMob === "function") { safeCall(function () { api.despawnMob(id); }, null); return; }
+  if (typeof api.killLifeform === "function") safeCall(function () { api.killLifeform(id); }, null);
+}
+
+function addDealer(m) {
+  var spot = DEALER_SPOTS[m.type];
+  if (!spot || m.dealer) return { error: spot ? "has" : "spot" };
+  if (DEALER_CONFIG.MODE === "mob" && DEALER_CONFIG.MOB_TYPE) {
+    var p = frameToWorld(m.frame, spot[0], 0, spot[1]);
+    var mid = spawnMobDealer(DEALER_CONFIG.MOB_TYPE, p);
+    if (mid !== null) { m.dealer = { mob: mid, pos: p, at: 0 }; return { ok: true }; }
+  }
+  if (reservedMeshes() + DEALER_CONFIG.MESHES > CONFIG.MESH_HARD_LIMIT) return { error: "limit" };
+  var ids = buildMeshDealer(m, spot[0], spot[1]);
+  if (!ids.length) return { error: "limit" };
+  m.dealer = { meshes: ids };
+  m.est = (m.est || 0) + ids.length;
+  return { ok: true };
+}
+
+function removeDealer(m) {
+  var d = m.dealer;
+  if (!d) return false;
+  if (d.mob !== undefined) despawnMob(d.mob);
+  if (d.meshes) { for (var i = 0; i < d.meshes.length; i++) m.del(d.meshes[i]); m.est = Math.max(0, (m.est || 0) - d.meshes.length); }
+  m.dealer = null;
+  return true;
+}
+
+// Keep a mob dealer on its spot (called every tick from the manager)
+function dealerTick(m, now) {
+  var d = m.dealer;
+  if (!d || d.mob === undefined || now - d.at < DEALER_CONFIG.MOB_HOLD_MS) return;
+  d.at = now;
+  safeCall(function () { api.setPosition(d.mob, d.pos[0], d.pos[1], d.pos[2]); }, null);
+}
+
+// Nearest table that can have a dealer
+function nearestDealerTable(pid) {
+  var pos = safeCall(function () { return api.getPosition(pid); }, null);
+  if (!pos) return null;
+  var best = null, bd = 16 * 16;
+  for (var id in ACTIVE_MACHINES) {
+    var m = ACTIVE_MACHINES[id];
+    if (!DEALER_SPOTS[m.type]) continue;
+    var o = m.origin, dx = o[0] - pos[0], dy = o[1] - pos[1], dz = o[2] - pos[2], d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 < bd) { bd = d2; best = m; }
+  }
+  return best;
+}
+
+function reportDealer(pid, m, r) {
+  if (r.ok) msgT(pid, C_WIN, "dlPlaced", m.id);
+  else if (r.error === "has") msgT(pid, C_LOSE, "dlHas", m.id);
+  else if (r.error === "limit") msgT(pid, C_LOSE, "dlLimit", reservedMeshes(), CONFIG.MESH_HARD_LIMIT);
+  else msgT(pid, C_LOSE, "dlNone");
+}
+
+// Returns true when the command was a dealer command.
+function dealerCommand(pid, cmd, arg, rawArg) {
+  var m;
+  switch (cmd) {
+    case "place_dealer":
+      m = nearestDealerTable(pid);
+      if (!m) { msgT(pid, C_LOSE, "dlNone"); return true; }
+      reportDealer(pid, m, addDealer(m));
+      return true;
+    case "remove_dealer":
+      m = nearestDealerTable(pid);
+      if (!m) { msgT(pid, C_LOSE, "dlNone"); return true; }
+      if (removeDealer(m)) msgT(pid, C_WIN, "dlRemoved", m.id); else msgT(pid, C_LOSE, "dlNoDealer", m.id);
+      return true;
+    case "dealer_all": {
+      var n = 0;
+      for (var id in ACTIVE_MACHINES) {
+        var mm = ACTIVE_MACHINES[id];
+        if (!DEALER_SPOTS[mm.type] || mm.dealer) continue;
+        var r = addDealer(mm);
+        if (r.ok) n++;
+        else if (r.error === "limit") { reportDealer(pid, mm, r); break; }
+      }
+      msgT(pid, C_WIN, "dlAll", n);
+      return true;
+    }
+    case "dealer_mode":
+      if (arg === "mesh" || arg === "mob") DEALER_CONFIG.MODE = arg;
+      if (rawArg && arg === "mob" && rawArg.length > 4) DEALER_CONFIG.MOB_TYPE = rawArg.slice(4).trim();
+      msgT(pid, C_SYS, "dlMode", DEALER_CONFIG.MODE, DEALER_CONFIG.MOB_TYPE || "-");
+      return true;
+    case "dealer_test": {
+      var type = (rawArg || "").trim();
+      var pos = safeCall(function () { return api.getPosition(pid); }, null);
+      if (!type || !pos) { msg(pid, "[DEBUG] /dealer_test <MobType>", C_SYS); return true; }
+      var f = playerFacing(pid);
+      var mid = spawnMobDealer(type, [pos[0] + f[0] * 2, pos[1], pos[2] + f[1] * 2]);
+      msg(pid, "[DEBUG] attemptSpawnMob(\"" + type + "\") -> " + (mid === null ? "FAILED " + (CASINO_ERRORS[CASINO_ERRORS.length - 1] || "") : mid) +
+        (mid !== null ? "   use: /dealer_mode mob " + type : ""), mid === null ? C_LOSE : C_WIN);
+      return true;
+    }
+  }
+  return false;
+}
+
 // ---------------------------------------------------------------- 06_manager_main.js
 // ============================================================================
 // 06_manager_main.js  -  ACTIVE_MACHINES manager, place / remove, commands,
@@ -2696,12 +2940,12 @@ var ACTIVE_MACHINES = {};      // id -> Machine
 var MACHINE_COUNTERS = {};     // type -> last number used
 
 // est = reserved mesh budget per machine (static meshes + worst-case cards)
-// Static mesh counts: slot 69, roulette 63, bj 26, highlow 39, poker 21, cashier 19.
+// Static mesh counts: slot 71, roulette 64, bj 32, highlow 39, poker 21, cashier 19.
 // Card tables reserve room for typical card counts (about 9 meshes per card).
 var MACHINE_TYPES = {
-  slot:     { build: buildSlot,      est: 69, name: "Slot Machine" },
-  roulette: { build: buildRoulette,  est: 68, name: "Roulette" },          // + 5 chip markers
-  bj:       { build: buildBlackjack, est: 26 + 5 * CARD_MESH_EST, name: "Blackjack" },
+  slot:     { build: buildSlot,      est: 71, name: "Slot Machine" },
+  roulette: { build: buildRoulette,  est: 69, name: "Roulette" },          // + 5 chip markers
+  bj:       { build: buildBlackjack, est: 32 + 5 * CARD_MESH_EST, name: "Blackjack" },
   highlow:  { build: buildHighLow,   est: 39 + 2 * CARD_MESH_EST, name: "High & Low" },
   poker:    { build: buildPoker,     est: 21 + 5 * CARD_MESH_EST + 5, name: "Video Poker" },
   cashier:  { build: buildCashier,   est: 19, name: "Cashier" }
@@ -2739,6 +2983,7 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
     return { error: ok ? "create" : "build" };
   }
   if (CONFIG.COLLISION) addCollision(m);
+  if (DEALER_CONFIG.AUTO && DEALER_SPOTS[type]) addDealer(m);
   return { machine: m };
 }
 
@@ -2890,7 +3135,8 @@ function handleCommand(pid, command) {
   var cmd = (parts[0] || "").toLowerCase();
   var arg = (parts[1] || "").toLowerCase();
   var adminCmds = { place: 1, remove: 1, remove_near: 1, remove_all: 1,
-                    build_casino: 1, clear_casino: 1, setup_casino_tables: 1 };
+                    build_casino: 1, clear_casino: 1, setup_casino_tables: 1,
+                    place_dealer: 1, remove_dealer: 1, dealer_all: 1, dealer_mode: 1, dealer_test: 1 };
   var i;
 
   // preset commands
@@ -2912,6 +3158,7 @@ function handleCommand(pid, command) {
 
   if (adminCmds[cmd] && !isAdmin(pid)) { msgT(pid, C_LOSE, "noPerm"); return true; }
   if (casinoBuildCommand(pid, cmd, arg)) return true;    // building + 07_casino_setup.js
+  if (dealerCommand(pid, cmd, arg, raw.slice(parts[0].length).trim())) return true;   // 06_dealer.js
 
   switch (cmd) {
     case "place": {
@@ -3025,6 +3272,7 @@ function handleCommand(pid, command) {
       msgT(pid, C_SYS, "help1");
       msgT(pid, C_SYS, "help2");
       msgT(pid, C_SYS, "help3");
+      msgT(pid, C_SYS, "help4");
       return true;
     }
   }
@@ -3091,6 +3339,7 @@ CASINO_CB.tick = function (ms) {
       var m = ACTIVE_MACHINES[id];
       m.runQueue(now);
       if (!m.dead && m.tick) m.tick(now);
+      if (!m.dead && m.dealer) dealerTick(m, now);
     }
     flushHuds(now);
     flushDirtyPlayers(now);

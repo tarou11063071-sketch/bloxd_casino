@@ -188,6 +188,11 @@ function buildCashier(m) {
   m.box(-1.0, 1.45, -0.42, 0.5, 0.06, 0.06, COL.GOLD);
   m.box(1.0, 1.45, -0.42, 0.5, 0.06, 0.06, COL.BTN_PURPLE);
 
+  // gold pillars with lamps at both ends, carpet in front (real blocks)
+  for (var py = 0; py <= 2; py++) { m.furn(-2, py, 0, CONFIG.FURN.PILLAR); m.furn(2, py, 0, CONFIG.FURN.PILLAR); }
+  m.furn(-2, 3, 0, CONFIG.FURN.LAMP); m.furn(2, 3, 0, CONFIG.FURN.LAMP);
+  m.furnRow(-1, 1, 0, 1, CONFIG.FURN.CARPET); m.furnRow(-1, 1, 0, 2, CONFIG.FURN.CARPET);
+
   var y = 1.13;
   // Left group : COINS -> CHIPS
   m.button(-1.05, y, 0.2, 0.32, 0.08, 0.3, COL.GOLD, "COINS -> CHIPS  +100", function (pid) { exchange(pid, "c2h", 100); });

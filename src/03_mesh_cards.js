@@ -168,6 +168,7 @@ Machine.prototype.meshCount = function () {
 
 Machine.prototype.destroy = function () {
   this.dead = true;
+  if (this.dealer) removeDealer(this);
   var b = this.blocks || [];
   for (var i = 0; i < b.length; i++) { var p = b[i]; safeCall(function () { api.setBlock(p[0], p[1], p[2], "Air"); }, null); }
   this.blocks = [];
@@ -504,6 +505,41 @@ function tableRail(m, w, d, y, zc) {
   m.box(-w / 2, y, zc, 0.16, 0.12, d, c);
   m.box(w / 2, y, zc, 0.16, 0.12, d, c);
 }
+
+// Front rail with a rounded (kidney) front: 3 steps each side + felt filling.
+// 6 meshes for the front instead of 1.
+function tableRailCurved(m, w, d, y, zc) {
+  var c = "#2a140a", z0 = zc + d / 2, h = w / 2;
+  m.box(-h, y, zc, 0.16, 0.12, d, c);
+  m.box(h, y, zc, 0.16, 0.12, d, c);
+  var segs = [[-h - 0.08, -0.38 * w, 0], [-0.38 * w, -0.18 * w, 0.07], [-0.18 * w, 0.18 * w, 0.13],
+              [0.18 * w, 0.38 * w, 0.07], [0.38 * w, h + 0.08, 0]];
+  for (var i = 0; i < segs.length; i++) {
+    var s = segs[i];
+    m.box((s[0] + s[1]) / 2, y, z0 + s[2], s[1] - s[0], 0.12, 0.16, c);
+  }
+  m.box(0, y - 0.07, z0 + 0.06, 0.76 * w, 0.06, 0.14, COL.FELT);          // felt under the bulge
+}
+
+// ---- Real blocks around a machine (stools, carpet, pillars): no meshes -------
+// dx, dz = local block offsets (right / front), dy = blocks above the floor.
+// Never replaces a block that is already there. Removed with the machine.
+var FURN_BAD = {};
+Machine.prototype.furn = function (dx, dy, dz, name) {
+  if (!CONFIG.FURNITURE || FURN_BAD[name]) return false;
+  var p = frameToWorld(this.frame, dx, dy, dz);
+  var c = [Math.floor(p[0]), Math.floor(p[1] + 0.01), Math.floor(p[2])];
+  var cur = safeCall(function () { return api.getBlock(c[0], c[1], c[2]); }, "Air");
+  if (cur && cur !== "Air" && cur !== 0) return false;
+  safeCall(function () { api.setBlock(c[0], c[1], c[2], name); }, null);
+  var got = safeCall(function () { return api.getBlock(c[0], c[1], c[2]); }, null);
+  if (got !== name && !(got && got !== "Air" && got !== 0)) { FURN_BAD[name] = true; return false; }
+  (this.blocks || (this.blocks = [])).push(c);
+  return true;
+};
+Machine.prototype.furnRow = function (dx0, dx1, dy, dz, name) {
+  for (var x = dx0; x <= dx1; x++) this.furn(x, dy, dz, name);
+};
 
 // Estimated meshes of one face-up card (used for budget checks)
 var CARD_MESH_EST = 9;

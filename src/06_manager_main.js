@@ -7,12 +7,12 @@ var ACTIVE_MACHINES = {};      // id -> Machine
 var MACHINE_COUNTERS = {};     // type -> last number used
 
 // est = reserved mesh budget per machine (static meshes + worst-case cards)
-// Static mesh counts: slot 69, roulette 63, bj 26, highlow 39, poker 21, cashier 19.
+// Static mesh counts: slot 71, roulette 64, bj 32, highlow 39, poker 21, cashier 19.
 // Card tables reserve room for typical card counts (about 9 meshes per card).
 var MACHINE_TYPES = {
-  slot:     { build: buildSlot,      est: 69, name: "Slot Machine" },
-  roulette: { build: buildRoulette,  est: 68, name: "Roulette" },          // + 5 chip markers
-  bj:       { build: buildBlackjack, est: 26 + 5 * CARD_MESH_EST, name: "Blackjack" },
+  slot:     { build: buildSlot,      est: 71, name: "Slot Machine" },
+  roulette: { build: buildRoulette,  est: 69, name: "Roulette" },          // + 5 chip markers
+  bj:       { build: buildBlackjack, est: 32 + 5 * CARD_MESH_EST, name: "Blackjack" },
   highlow:  { build: buildHighLow,   est: 39 + 2 * CARD_MESH_EST, name: "High & Low" },
   poker:    { build: buildPoker,     est: 21 + 5 * CARD_MESH_EST + 5, name: "Video Poker" },
   cashier:  { build: buildCashier,   est: 19, name: "Cashier" }
@@ -50,6 +50,7 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
     return { error: ok ? "create" : "build" };
   }
   if (CONFIG.COLLISION) addCollision(m);
+  if (DEALER_CONFIG.AUTO && DEALER_SPOTS[type]) addDealer(m);
   return { machine: m };
 }
 
@@ -201,7 +202,8 @@ function handleCommand(pid, command) {
   var cmd = (parts[0] || "").toLowerCase();
   var arg = (parts[1] || "").toLowerCase();
   var adminCmds = { place: 1, remove: 1, remove_near: 1, remove_all: 1,
-                    build_casino: 1, clear_casino: 1, setup_casino_tables: 1 };
+                    build_casino: 1, clear_casino: 1, setup_casino_tables: 1,
+                    place_dealer: 1, remove_dealer: 1, dealer_all: 1, dealer_mode: 1, dealer_test: 1 };
   var i;
 
   // preset commands
@@ -223,6 +225,7 @@ function handleCommand(pid, command) {
 
   if (adminCmds[cmd] && !isAdmin(pid)) { msgT(pid, C_LOSE, "noPerm"); return true; }
   if (casinoBuildCommand(pid, cmd, arg)) return true;    // building + 07_casino_setup.js
+  if (dealerCommand(pid, cmd, arg, raw.slice(parts[0].length).trim())) return true;   // 06_dealer.js
 
   switch (cmd) {
     case "place": {
@@ -336,6 +339,7 @@ function handleCommand(pid, command) {
       msgT(pid, C_SYS, "help1");
       msgT(pid, C_SYS, "help2");
       msgT(pid, C_SYS, "help3");
+      msgT(pid, C_SYS, "help4");
       return true;
     }
   }
@@ -402,6 +406,7 @@ CASINO_CB.tick = function (ms) {
       var m = ACTIVE_MACHINES[id];
       m.runQueue(now);
       if (!m.dead && m.tick) m.tick(now);
+      if (!m.dead && m.dealer) dealerTick(m, now);
     }
     flushHuds(now);
     flushDirtyPlayers(now);
