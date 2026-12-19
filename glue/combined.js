@@ -2,6 +2,9 @@
 // The casino owns Coins / Chips and the right HUD; while a phone is open the
 // phone shows its own HUD. Mesh room (400) is shared.
 
+CASINO_PRESENT = true;
+PHONE_HOOKS.getLang = function (pid) { return P(pid).lang; };
+PHONE_HOOKS.setLang = function (pid, l) { var d = P(pid); d.lang = l; d.dirty = true; d.hudDirty = true; };
 CONFIG.MESH_HARD_LIMIT = 360;               // leave room for phones (TOTAL_MESH_LIMIT 398)
 PHONE_CONFIG.SHOW_HUD_WHEN_CLOSED = false;
 PHONE_HOOKS.ownsCoins = false;
@@ -41,4 +44,5 @@ onPlayerDamagingMeshEntity = function (p, id) {
   if (PMESH[id] || MESH[id]) { combinedClick(p, id, false); return "preventDamage"; }
 };
 tick = function (ms) { CASINO_CB.tick(ms); PHONE_CB.tick(ms); };
+onPlayerBoughtShopItem = function (p, cat, item) { PHONE_CB.onPlayerBoughtShopItem(p, cat, item); };
 onClose = function () { PHONE_CB.onClose(); CASINO_CB.onClose(); };

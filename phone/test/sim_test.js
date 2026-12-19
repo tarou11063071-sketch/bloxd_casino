@@ -9,6 +9,7 @@ const pos = { p1: [0, 5, 0], p2: [3, 5, 0] };
 const facing = { p1: [0, 0, 1], p2: [1, 0, 0] };
 let held = { p1: null, p2: null };
 const given = [];
+const shop = { items: [] };
 const api = {
   attemptCreateMeshEntity(kind, o, x) {
     if (kind !== "Box" || x !== "" || typeof o.width !== "number") throw new Error("bad create args");
@@ -31,6 +32,7 @@ const api = {
   getPosition(p) { return pos[p].slice(); },
   getPlayerFacingInfo(p) { const q = pos[p]; return { camPos: [q[0], q[1] + 1.6, q[2]], dir: facing[p] }; },
   getHeldItem(p) { return held[p]; },
+  configureShopCategory(c, o) { shop.cat = [c, o]; }, createShopItem(c, k, it) { shop.items.push(k); },
   giveItem(p, type, n, attr) { if (type === "Stick") throw new Error("unknown item"); given.push([p, type, attr.customDisplayName]); }, setClientOption() {}
 };
 class FakeDate extends Date { static now() { return clock; } }
@@ -160,6 +162,14 @@ check(typeof db["p1phone_apps"] === "string", "apps persisted");
 ctx.onPlayerLeave("p1"); ctx.onPlayerJoin("p1");
 check(ctx.PPD.p1.apps.indexOf("theme") >= 0 && ctx.PPD.p1.theme === "#c8502a", "persistence reload");
 
+check(shop.items.join() === "lang_en,lang_jp", "language shop items created");
+ctx.playerCommand("p1", "/phone"); ctx.onPlayerBoughtShopItem("p1", "settings", "lang_jp");
+check(ctx.PPD.p1.lang === "jp", "shop sets jp");
+{ const ph = ctx.PHONES.p1; const prompts = ph.content.concat(ph.chrome).map((id) => meshes.get(id).o.interactionPrompt).filter(Boolean);
+  check(prompts.indexOf("マップ") >= 0 && prompts.indexOf("ホーム") >= 0, "phone UI in Japanese " + prompts.join("|")); }
+check(ctx.ptr("p1", "Maple Map") === "Maple マップ", "whole word translation");
+ctx.playerCommand("p1", "/lang en"); check(ctx.PPD.p1.lang === "en", "/lang en");
+ctx.playerCommand("p1", "/phone");
 check(maxMeshes <= 30, "max meshes per phone " + maxMeshes);
 console.log("max meshes per phone:", maxMeshes);
 console.log("--- sample chat ---\n" + chat.filter((l) => l.startsWith("p1")).slice(-6).join("\n"));

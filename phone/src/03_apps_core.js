@@ -268,7 +268,7 @@ registerApp({
     var posts = SERVER_DATA.board, start = st.page * 5;
     for (var i = 0; i < 5; i++) {
       var p = posts[start + i];
-      if (p) ui.block(0, 0.4 - i * 0.1, 0.54, 0.08, authorColor(p.author), p.author + ": " + p.text, 0.014);
+      if (p) ui.block(0, 0.4 - i * 0.1, 0.54, 0.08, authorColor(p.author), p.author + ": " + p.text, 0.014, true);
       else ui.block(0, 0.4 - i * 0.1, 0.54, 0.08, "#2a3040", "(empty)", 0.008);
     }
     var pr = PHONE_CONFIG.BOARD_PRESETS;

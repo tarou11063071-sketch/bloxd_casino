@@ -65,6 +65,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
     emissiveColor: pColor(emissive || pShade(color, PHONE_CONFIG.SELF_LIGHT)),
     hideDist: PHONE_CONFIG.MESH_HIDE_DIST
   };
+  if (prompt) prompt = ptr(ph.pid, prompt);
   if (prompt) { opts.interactable = true; opts.interactionPrompt = prompt; }
   var id = psafe(function () { return api.attemptCreateMeshEntity("Box", opts, ""); }, null);
   if (id === null || id === undefined) return null;
@@ -75,7 +76,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
     psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
   }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
-  if (prompt && PHONE_CONFIG.TEXT_LABELS) setPhoneLabel(pid, id, prompt, btnId ? "#ffffff" : "#d8e4ff");
+  if (prompt && PHONE_CONFIG.TEXT_LABELS && (btnId || ph.labelNext)) setPhoneLabel(pid, id, prompt, btnId ? "#ffffff" : "#d8e4ff");
   if (prompt) {
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactable", true); }, null);
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactionPrompt", prompt); }, null);
@@ -143,8 +144,11 @@ function makeUI(ph) {
       return id;
     },
     // decoration. prompt (optional) shows text on hover
-    block: function (x, y, w, h, color, prompt, depth) {
+    // labeled = true: also show the prompt as text (e.g. board posts)
+    block: function (x, y, w, h, color, prompt, depth, labeled) {
+      ph.labelNext = !!labeled;
       var id = privateBox(ph, x, y, Z_UI - 0.004, w, h, depth || 0.018, color, prompt || null, null);
+      ph.labelNext = false;
       if (id !== null) ph.content.push(id);
       return id;
     },
@@ -372,11 +376,13 @@ function phoneHudText(pid) {
     lines.push("Coins: " + pfmt(d.coins) + "   Bank: " + pfmt(d.bank));
     lines.push("----------");
     for (var i = 0; i < ph.hud.length; i++) lines.push(ph.hud[i]);
+    for (var j = 0; j < lines.length; j++) lines[j] = ptr(pid, lines[j]);
   } else {
     if (!PHONE_CONFIG.SHOW_HUD_WHEN_CLOSED) return "";
     lines.push("Coins: " + pfmt(d.coins));
     lines.push("Bank: " + pfmt(d.bank));
     lines.push("/phone to open");
+    for (var j2 = 0; j2 < lines.length; j2++) lines[j2] = ptr(pid, lines[j2]);
   }
   return lines.join("\n");
 }

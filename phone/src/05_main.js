@@ -26,6 +26,11 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[DEBUG] held: " + psafe(function () { return JSON.stringify(it); }, String(it)) + "  isPhone=" + heldIsPhone(pid));
       return true;
     }
+    case "lang": {
+      var nl = (arg === "jp" || arg === "ja") ? "jp" : (arg === "en") ? "en" : (PHONE_HOOKS.getLang(pid) === "en" ? "jp" : "en");
+      setPlayerLang(pid, nl);
+      return true;
+    }
     case "phone_text":
       PHONE_CONFIG.TEXT_LABELS = arg !== "off";
       pmsg(pid, "[PHONE] text labels " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF"));
@@ -64,6 +69,33 @@ function givePhoneItem(pid) {
 
 // Callbacks are collected here; glue/*.js connects them to the engine.
 var PHONE_CB = {};
+
+// ---- Language: B key shop ("Settings" tab) + /lang ------------------------------
+// Bloxd shop API calls are wrapped: if a name differs on the server, see /phone_errors.
+var LANG_SHOP_CATEGORY = "settings";
+function setPlayerLang(pid, lang) {
+  PHONE_HOOKS.setLang(pid, lang);
+  pmsg(pid, lang === "jp" ? "[PHONE] 言語: 日本語" : "[PHONE] Language: English", "#80ff90");
+  if (PHONES[pid]) rebuildPhone(pid);
+  PD(pid).hudDirty = true;
+}
+function setupLangShop() {
+  psafe(function () {
+    api.configureShopCategory(LANG_SHOP_CATEGORY, { displayName: "Settings / 設定", sortPriority: 100, autoSelectCategory: false });
+  }, null);
+  var items = [["lang_en", "Language: English", "Show casino and phone in English"],
+               ["lang_jp", "言語: 日本語", "カジノとスマホを日本語で表示"]];
+  for (var i = 0; i < items.length; i++) {
+    (function (it, prio) {
+      psafe(function () {
+        api.createShopItem(LANG_SHOP_CATEGORY, it[0], {
+          image: "Paper", cost: 0, currency: "Gold Coin", sortPriority: prio,
+          customTitle: it[1], description: it[2], buyButtonText: "SET / 設定"
+        });
+      }, null);
+    })(items[i], 10 - i);
+  }
+}
 
 // ---- Callbacks ------------------------------------------------------------------
 PHONE_CB.onPlayerJoin = function (playerId) {
@@ -110,6 +142,10 @@ PHONE_CB.onPlayerDamagingMeshEntity = function (playerId, damagedId) {
   if (PMESH[damagedId]) { phoneHandleClick(playerId, damagedId, false); return "preventDamage"; }
 };
 
+PHONE_CB.onPlayerBoughtShopItem = function (playerId, categoryKey, itemKey) {
+  if (itemKey === "lang_en" || itemKey === "lang_jp") { setPlayerLang(playerId, itemKey === "lang_jp" ? "jp" : "en"); return; }
+};
+
 var _phoneSlowTick = 0, _phoneJackpotAt = 0, _phoneInit = false;
 PHONE_CB.tick = function (ms) {
   var now = Date.now();
@@ -117,6 +153,7 @@ PHONE_CB.tick = function (ms) {
     if (!_phoneInit) {
       _phoneInit = true;
       _phoneJackpotAt = now;
+      setupLangShop();
       var ids = onlineIds();
       for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) loadPhoneData(ids[i]);
     }

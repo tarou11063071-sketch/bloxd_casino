@@ -39,7 +39,7 @@ var CONFIG = {
   MESH_SIZE_SCALE: 1,
   // "center": api.setPosition puts the box center at (x,y,z)
   // "bottom": api.setPosition puts the box bottom-center at (x,y,z)
-  MESH_ANCHOR: "center",
+  MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   // Color format passed to diffuseColor / emissiveColor
   // "hex" = "#rrggbb"  /  "rgb01" = [r,g,b] 0..1  /  "rgb255" = [r,g,b] 0..255
   COLOR_FORMAT: "rgb255",       // confirmed in-game: hex = invisible, rgb01 = black

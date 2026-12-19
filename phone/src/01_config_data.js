@@ -5,6 +5,7 @@
 // No emoji anywhere (UI / chat / comments). Plain symbols only.
 // ============================================================================
 
+var CASINO_PRESENT = false;      // set true by glue/combined.js
 var PHONE_CONFIG = {
   // ---- Open / close -------------------------------------------------------
   ITEM_NAMES: ["Smartphone"],     // held item whose name or custom name matches opens the phone
@@ -28,7 +29,7 @@ var PHONE_CONFIG = {
   LABEL_MAX_CHARS: 14,
   MAX_MESHES: 30,                 // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 16,
-  MESH_ANCHOR: "center",          // "center" or "bottom" (what api.setPosition points at)
+  MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
   SELF_LIGHT: 0.55,               // emissive = color * this (sides are dark otherwise)
   SCREEN_LIGHT: 0.9,              // wallpaper glows brighter
@@ -43,6 +44,7 @@ var PHONE_CONFIG = {
   DB_BANK: "phone_bank",
   DB_APPS: "phone_apps",
   DB_THEME: "phone_theme",
+  DB_LANG: "casino_lang",         // shared with the casino
   START_COINS: 1000,
   DB_FLUSH_MS: 1000,
 
@@ -96,7 +98,49 @@ function pfmt(n) {
   while (s.length > 3) { out = "," + s.slice(-3) + out; s = s.slice(0, -3); }
   return (n < 0 ? "-" : "") + s + out;
 }
-function pmsg(pid, text, color) { psafe(function () { api.sendMessage(pid, text, { color: color || "#9fd8ff" }); }, null); }
+function pmsg(pid, text, color) { text = ptr(pid, text); psafe(function () { api.sendMessage(pid, text, { color: color || "#9fd8ff" }); }, null); }
+
+// ---- Japanese translation (phrase table, English is the source) --------------
+var PHONE_JP = {
+  "Type /phone (or hold a Smartphone and right click) to open your phone.": "/phone (またはスマホを持って右クリック) で開きます。",
+  "Type your post in chat now (it will not be sent to chat).": "今チャットに入力した内容が投稿されます (チャットには流れません)。",
+  "installed. It is now on your home screen.": "をインストールしました。ホーム画面に追加されました。",
+  "[ ONLINE CASINO (COMING SOON) ]": "[ オンラインカジノ (準備中) ]", "[ CASINO WARP ]": "[ カジノへワープ ]",
+  "DEPOSIT (wallet -> bank)": "預ける", "WITHDRAW (bank -> wallet)": "引き出す", "SEND (bank -> player's bank)": "送金 (銀行 -> 相手の銀行)",
+  "WRITE (type your post in chat)": "書く (チャット入力)", "SHOW: MANAGE (remove apps)": "表示: 管理", "SHOW: STORE": "表示: ストア",
+  "Not enough Coins in your wallet.": "財布のコインが足りません。", "Not enough money in the bank.": "銀行の残高が足りません。",
+  "Red dot = you. Top = North": "赤い点 = 自分 / 上 = 北", "[ Type your post in chat ]": "[ チャットに入力してください ]",
+  "Installed apps (removable)": "インストール済み (削除可)", "Please wait a few seconds.": "数秒待ってください。",
+  "Write cancelled.": "書き込みを取り消しました。", "Nobody else is online.": "他に誰もオンラインではありません。",
+  "click = next player": "クリックで次の人", "click = change": "クリックで変更", "click to switch": "クリックで切替",
+  "All apps installed": "全てインストール済み", "Available apps": "入手できるアプリ", "No posts yet.": "まだ投稿はありません。",
+  "Choose a wallpaper": "壁紙を選択", "ONLINE CASINO": "オンラインカジノ", "COMING SOON": "準備中", "nobody online": "オンラインの人なし",
+  "Download in progress...": "ダウンロード中...", "/phone to open": "/phone で開く", "Language": "言語",
+  "PREV PAGE": "前へ", "NEXT PAGE": "次へ", "REFRESH": "更新", "STATISTICS": "統計", "Statistics": "統計",
+  "CLOSE [X]": "閉じる", "WALLPAPER: ": "壁紙: ", "Downloading ": "ダウンロード中 ", "Deposited ": "預けました ",
+  "Withdrew ": "引き出しました ", "Warping to ": "ワープ中: ", "Posted.": "投稿しました。", "closed": "閉じました",
+  "AMOUNT: ": "金額: ", "MODE: ": "モード: ", "POST: ": "投稿: ", "TO: ": "送り先: ", "SEND ": "送金 ", "GET ": "入手 ",
+  "REMOVE ": "削除 ", "(empty)": "(空き)", "Page ": "ページ ", "Calculator": "電卓", "Wallet": "財布", "Coins": "コイン",
+  "Chips": "チップ", "JACKPOT": "ジャックポット", "Casino": "カジノ", "Board": "掲示板", "Store": "ストア", "Theme": "テーマ",
+  "Total": "合計", "Current": "現在", "BACK": "戻る", "HOME": "ホーム", "Home": "ホーム", "Apps": "アプリ", "Bank": "銀行",
+  "Map": "マップ", "Mode": "モード", "FREE": "無料", "blocks": "ブロック", "You": "自分"
+};
+var PHONE_JP_KEYS = Object.keys(PHONE_JP).sort(function (a, b) { return b.length - a.length; });
+function isLetter(c) { return !!c && /[A-Za-z]/.test(c); }
+function ptr(pid, text) {
+  if (typeof text !== "string" || PHONE_HOOKS.getLang(pid) !== "jp") return text;
+  var s = text;
+  for (var i = 0; i < PHONE_JP_KEYS.length; i++) {
+    var k = PHONE_JP_KEYS[i], from = 0, at;
+    while ((at = s.indexOf(k, from)) >= 0) {
+      // whole words only (so "Map" does not change "Maple")
+      if ((isLetter(k[0]) && isLetter(s[at - 1])) || (isLetter(k[k.length - 1]) && isLetter(s[at + k.length]))) { from = at + 1; continue; }
+      s = s.slice(0, at) + PHONE_JP[k] + s.slice(at + k.length);
+      from = at + PHONE_JP[k].length;
+    }
+  }
+  return s;
+}
 function pname(pid) { return psafe(function () { return api.getEntityName(pid); }, "Player") || "Player"; }
 function onlineIds() { return psafe(function () { return api.getPlayerIds(); }, []) || []; }
 
@@ -119,6 +163,7 @@ function loadPhoneData(pid) {
   var bank = dbGetP(pid, PHONE_CONFIG.DB_BANK);
   var appsRaw = dbGetP(pid, PHONE_CONFIG.DB_APPS);
   var theme = dbGetP(pid, PHONE_CONFIG.DB_THEME);
+  var lang = dbGetP(pid, PHONE_CONFIG.DB_LANG);
   var apps = null;
   if (typeof appsRaw === "string") apps = psafe(function () { return JSON.parse(appsRaw); }, null);
   else if (appsRaw && appsRaw.length !== undefined) apps = appsRaw;
@@ -135,6 +180,7 @@ function loadPhoneData(pid) {
     bank: typeof bank === "number" ? bank : 0,
     apps: apps,
     theme: typeof theme === "string" ? theme : THEMES[0].color,
+    lang: lang === "jp" ? "jp" : "en",
     pid: pid, dirty: isNew, hudDirty: true, lastClick: 0
   };
   // d.coins always goes through PHONE_HOOKS (the casino can own the wallet)
@@ -153,6 +199,7 @@ function savePhoneData(pid) {
   dbSetP(pid, PHONE_CONFIG.DB_BANK, Math.floor(d.bank));
   dbSetP(pid, PHONE_CONFIG.DB_APPS, JSON.stringify(d.apps));
   dbSetP(pid, PHONE_CONFIG.DB_THEME, d.theme);
+  if (PHONE_HOOKS.ownsCoins) dbSetP(pid, PHONE_CONFIG.DB_LANG, d.lang);
   d.dirty = false;
 }
 function markDirty(pid) { var d = PPD[pid]; if (d) { d.dirty = true; d.hudDirty = true; } }
@@ -172,7 +219,9 @@ var SERVER_DATA = {
 
 // Hooks so other scripts (casino, RPG) can plug in their own values
 var PHONE_HOOKS = {
-  ownsCoins: true,       // false when another script (casino) saves the wallet
+  ownsCoins: true,
+  getLang: function (pid) { return PPD[pid] ? PPD[pid].lang : "en"; },
+  setLang: function (pid, l) { PD(pid).lang = l; markDirty(pid); },       // false when another script (casino) saves the wallet
   getCoins: function (pid) { return PPD[pid] ? PPD[pid]._coins : 0; },
   setCoins: function (pid, v) { if (PPD[pid]) { PPD[pid]._coins = v; markDirty(pid); } },
   getJackpot: function () { return SERVER_DATA.jackpot; },
