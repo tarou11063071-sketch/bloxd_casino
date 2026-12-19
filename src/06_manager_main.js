@@ -214,18 +214,35 @@ function handleCommand(pid, command) {
       return true;
     }
     case "casino_test": {
-      // Creates one red box 2 blocks above the player and reports every step.
+      // 3 boxes above the player, one per color format: left hex / middle rgb01 / right rgb255
       var tp = safeCall(function () { return api.getPosition(pid); }, null);
       msg(pid, "[TEST] position: " + JSON.stringify(tp), C_SYS);
-      var topts = { width: 1, height: 1, depth: 1, diffuseColor: meshColor(COL.RED), emissiveColor: meshColor("#000000"), hideDist: CONFIG.MESH_HIDE_DIST };
-      var tid, terr = "";
-      try { tid = api.attemptCreateMeshEntity("Box", topts, ""); } catch (e1) { terr = String(e1 && e1.message || e1); }
-      msg(pid, "[TEST] attemptCreateMeshEntity -> " + JSON.stringify(tid) + (terr ? "  ERROR: " + terr : ""), terr ? C_LOSE : C_SYS);
-      if (tid !== null && tid !== undefined && tp) {
-        try { api.setPosition(tid, tp[0], tp[1] + 2, tp[2]); msg(pid, "[TEST] setPosition OK (look up)", C_SYS); }
-        catch (e2) { msg(pid, "[TEST] setPosition ERROR: " + String(e2 && e2.message || e2), C_LOSE); }
+      var fmts = ["hex", "rgb01", "rgb255"], cols = ["#ff2020", "#20ff20", "#2060ff"];
+      var keep = CONFIG.COLOR_FORMAT;
+      for (var fi = 0; fi < 3; fi++) {
+        CONFIG.COLOR_FORMAT = fmts[fi];
+        var topts = { width: 1, height: 1, depth: 1, diffuseColor: meshColor(cols[fi]), emissiveColor: meshColor(cols[fi]), hideDist: CONFIG.MESH_HIDE_DIST };
+        var tid = null, terr = "";
+        try { tid = api.attemptCreateMeshEntity("Box", topts, ""); } catch (e1) { terr = String(e1 && e1.message || e1); }
+        if (tid !== null && tid !== undefined && tp) {
+          try { api.setPosition(tid, tp[0] - 2 + fi * 2, tp[1] + 3, tp[2]); } catch (e2) { terr += " setPosition: " + String(e2 && e2.message || e2); }
+        }
+        msg(pid, "[TEST] " + fmts[fi] + " (" + ["red", "green", "blue"][fi] + ") -> id " + JSON.stringify(tid) + (terr ? " ERROR: " + terr : ""), terr ? C_LOSE : C_SYS);
       }
-      msg(pid, "[TEST] meshes " + MESH_COUNT + "/" + CONFIG.MESH_HARD_LIMIT + ", machines " + Object.keys(ACTIVE_MACHINES).length, C_SYS);
+      CONFIG.COLOR_FORMAT = keep;
+      msg(pid, "[TEST] Look up. If only one color is visible, run /casino_color <hex|rgb01|rgb255>", C_SYS);
+      return true;
+    }
+    case "casino_color": {
+      if (arg !== "hex" && arg !== "rgb01" && arg !== "rgb255") { msg(pid, "/casino_color <hex|rgb01|rgb255>  now: " + CONFIG.COLOR_FORMAT, C_SYS); return true; }
+      CONFIG.COLOR_FORMAT = arg;
+      msg(pid, "COLOR_FORMAT = " + arg + "  (re-place machines: /remove_all then /place ...)", C_WIN);
+      return true;
+    }
+    case "casino_anchor": {
+      if (arg !== "center" && arg !== "bottom") { msg(pid, "/casino_anchor <center|bottom>  now: " + CONFIG.MESH_ANCHOR, C_SYS); return true; }
+      CONFIG.MESH_ANCHOR = arg;
+      msg(pid, "MESH_ANCHOR = " + arg, C_WIN);
       return true;
     }
     case "casino":
