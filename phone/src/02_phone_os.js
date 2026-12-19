@@ -49,6 +49,108 @@ function phoneToWorld(fr, lx, ly, lz) {
   return [fr.ox + lx * fr.Rx + lz * fr.Fx, fr.oy + ly, fr.oz + lx * fr.Rz + lz * fr.Fz];
 }
 
+// ---- Box text: 3x5 pixel font built from small boxes ------------------------
+// Each glyph: 5 rows of 3 pixels ("1" = on). Adjacent pixels merge into one box.
+var BOX_FONT_SRC = {
+  "0":"111101101101111","1":"010010010010010","2":"111001111100111","3":"111001111001111",
+  "4":"101101111001001","5":"111100111001111","6":"111100111101111","7":"111001010010010",
+  "8":"111101111101111","9":"111101111001111","A":"010101111101101","B":"110101110101110",
+  "C":"011100100100011","D":"110101101101110","E":"111100110100111","F":"111100110100100",
+  "G":"011100101101011","H":"101101111101101","I":"111010010010111","J":"001001001101010",
+  "K":"101101110101101","L":"100100100100111","M":"101111111101101","N":"110101101101101",
+  "O":"010101101101010","P":"110101110100100","Q":"010101101110011","R":"110101110101101",
+  "S":"011100010001110","T":"111010010010010","U":"101101101101111","V":"101101101101010",
+  "W":"101101111111101","X":"101101010101101","Y":"101101010010010","Z":"111001010100111",
+  "+":"000010111010000","-":"000000111000000","=":"000111000111000",".":"000000000000010",
+  ",":"000000000010100",":":"000010000010000","/":"001001010100100","%":"101001010100101",
+  ">":"100010001010100","<":"001010100010001","?":"111001010000010","!":"010010010000010",
+  "[":"110100100100110","]":"011001001001011","(":"010100100100010",")":"010001001001010",
+  "$":"011110010011110","*":"000101010101000","#":"101111101111101","'":"010010000000000"
+};
+var BOX_FONT = {};   // char -> list of [x, y, w, h] in pixels (y = row from top)
+(function () {
+  for (var ch in BOX_FONT_SRC) {
+    var s = BOX_FONT_SRC[ch], rects = [], prev = [];
+    for (var r = 0; r < 5; r++) {
+      var runs = [], c = 0;
+      while (c < 3) {
+        if (s.charAt(r * 3 + c) === "1") { var c0 = c; while (c < 3 && s.charAt(r * 3 + c) === "1") c++; runs.push([c0, c - c0]); }
+        else c++;
+      }
+      var cur = [];
+      for (var i = 0; i < runs.length; i++) {
+        var hit = null;
+        for (var j = 0; j < prev.length; j++) if (prev[j][0] === runs[i][0] && prev[j][2] === runs[i][1]) hit = prev[j];
+        if (hit) { hit[3]++; cur.push(hit); }
+        else { var nr = [runs[i][0], r, runs[i][1], 1]; rects.push(nr); cur.push(nr); }
+      }
+      prev = cur;
+    }
+    BOX_FONT[ch] = rects;
+  }
+})();
+
+function boxTextClean(t) {
+  t = String(t).toUpperCase();
+  var o = "";
+  for (var i = 0; i < t.length; i++) { var ch = t.charAt(i); if (ch === " " || BOX_FONT[ch]) o += ch; }
+  return o.replace(/\s+/g, " ").trim();
+}
+// Auto short label: "+500" / "ALL" style amount if present, else the first word.
+function boxShortLabel(p) {
+  var words = String(p).replace(/\(.*?\)|\[.*?\]/g, " ").split(/\s+/), first = "";
+  for (var i = 0; i < words.length; i++) {
+    var w = words[i];
+    if (!w) continue;
+    if (!first) first = w;
+    if (/^[+\-]\d/.test(w) || w === "ALL") return w;
+  }
+  return first.slice(0, 7);
+}
+function boxTextCost(t) {
+  t = boxTextClean(t);
+  var n = 0;
+  for (var i = 0; i < t.length; i++) if (BOX_FONT[t.charAt(i)]) n += BOX_FONT[t.charAt(i)].length;
+  return n;
+}
+function pLum(color) {
+  var c = String(color).replace("#", "");
+  if (c.length < 6) return 0;
+  return (parseInt(c.substr(0, 2), 16) * 0.3 + parseInt(c.substr(2, 2), 16) * 0.59 + parseInt(c.substr(4, 2), 16) * 0.11) / 255;
+}
+// Draw text centered at (x, y) on the plane z, fitting inside maxW x maxH.
+// Clicks on the text go to btnId. Returns the number of boxes made.
+function drawBoxText(ph, text, x, y, z, maxW, maxH, bg, btnId, prompt) {
+  if (!PHONE_CONFIG.BOX_TEXT) return 0;
+  var t = boxTextClean(text);
+  if (!t) return 0;
+  var px = PHONE_CONFIG.TEXT_PIXEL;
+  var maxPx = Math.min(maxW / (t.length * 4 - 1), (maxH || 1) / 5);
+  if (px > maxPx) px = Math.max(PHONE_CONFIG.TEXT_PIXEL_MIN, maxPx);
+  while (t.length > 1 && (t.length * 4 - 1) * px > maxW) t = t.slice(0, -1);
+  t = t.trim();
+  var cost = boxTextCost(t);
+  var left = Math.min(PHONE_CONFIG.MAX_MESHES - ph.chrome.length - ph.content.length,
+    PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT - ((typeof MESH_COUNT === "number") ? MESH_COUNT : 0));
+  if (cost > left - PHONE_CONFIG.TEXT_RESERVE) return 0;
+  var color = pLum(bg || "#000000") > 0.55 ? "#101014" : "#ffffff";
+  var x0 = x - (t.length * 4 - 1) * px / 2, yTop = y + 2.5 * px, n = 0;
+  var list = ph.inChrome ? ph.chrome : ph.content;
+  ph.noLabel = true;
+  for (var i = 0; i < t.length; i++) {
+    var g = BOX_FONT[t.charAt(i)];
+    if (!g) continue;
+    for (var k = 0; k < g.length; k++) {
+      var r = g[k];
+      var id = privateBox(ph, x0 + (i * 4 + r[0] + r[2] / 2) * px, yTop - (r[1] + r[3] / 2) * px, z,
+        r[2] * px, r[3] * px, 0.004, color, prompt || null, btnId || null, color);
+      if (id !== null) { list.push(id); n++; }
+    }
+  }
+  ph.noLabel = false;
+  return n;
+}
+
 // Create one private mesh: hidden for everyone, visible only for the owner.
 function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   if (ph.chrome.length + ph.content.length >= PHONE_CONFIG.MAX_MESHES) return null;
@@ -65,6 +167,8 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
     emissiveColor: pColor(emissive || pShade(color, PHONE_CONFIG.SELF_LIGHT)),
     hideDist: PHONE_CONFIG.MESH_HIDE_DIST
   };
+  var rawPrompt = prompt;
+  if (prompt && prompt.indexOf("||") >= 0) prompt = prompt.split("||")[0];
   if (prompt) prompt = ptr(ph.pid, prompt);
   if (prompt) { opts.interactable = true; opts.interactionPrompt = prompt; }
   var id = psafe(function () { return api.attemptCreateMeshEntity("Box", opts, ""); }, null);
@@ -77,6 +181,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
   if (prompt && PHONE_CONFIG.TEXT_LABELS && !ph.noLabel && (btnId || ph.labelNext)) addLabelAnchor(ph, lx / S, ly / S, prompt);
+  var wantText = rawPrompt && PHONE_CONFIG.BOX_TEXT && !ph.noLabel && (btnId || ph.labelNext);
   if (prompt) {
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactable", true); }, null);
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactionPrompt", prompt); }, null);
@@ -86,6 +191,13 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
   PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, h: h,
                 wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd };
+  if (wantText) {
+    var short = rawPrompt.indexOf("||") >= 0 ? rawPrompt.split("||")[1] : boxShortLabel(rawPrompt);
+    (ph.inChrome ? ph.chrome : ph.content).push(id);           // keep order: base first
+    drawBoxText(ph, short, lx / S, ly / S, lz / S + d / S / 2 + 0.003, w / S * 0.9, h / S * 0.8, color, btnId, prompt);
+    var L = ph.inChrome ? ph.chrome : ph.content;
+    var at = L.indexOf(id); if (at >= 0) L.splice(at, 1);       // caller pushes it again
+  }
   return id;
 }
 
@@ -264,6 +376,8 @@ function phoneOpenApp(pid, appId) {
 function phoneRenderApp(ph) {
   pDeleteList(ph.content);                 // app switch: old app meshes are always removed
   var ui = makeUI(ph);
+  var ttl = ph.app === "home" ? "" : (APP_REGISTRY[ph.app] ? (APP_REGISTRY[ph.app].short || APP_REGISTRY[ph.app].name) : "");
+  if (ttl) drawBoxText(ph, ttl, 0, 0.525, Z_UI, 0.4, 0.03, "#000000");
   if (ph.app === "home") renderHome(ph, ui);
   else {
     var app = APP_REGISTRY[ph.app];
@@ -287,7 +401,10 @@ function renderHome(ph, ui) {
     var a = list[k];
     var x = ((k % cols) - 1) * gapX, y = top - Math.floor(k / cols) * gapY;
     if (newest === a.id) ui.block(x, y, size + 0.04, size + 0.04, "#fff4a0", null, 0.01);   // "NEW" glow
+    ph.noLabel = true;
     ui.button(x, y, size, size, a.iconColor, a.name, "__app:" + a.id);
+    ph.noLabel = false;
+    drawBoxText(ph, a.short || a.name, x, y - size / 2 - 0.035, Z_UI, gapX * 0.95, 0.04, "#000000", "__app:" + a.id, a.name);
     // icon picture: parts [dx, dy, w, h, color] in icon units (-0.5 .. 0.5)
     var pic = a.icon || [];
     ph.noLabel = true;               // the icon base already carries the app name

@@ -29,6 +29,9 @@ var CONFIG = {
   IDLE_TIMEOUT_MS: 90000,         // card tables auto-resolve after 90s idle
 
   // ---- Meshes -------------------------------------------------------------
+  COLLISION: true,                // fill machine bodies with invisible solid blocks (meshes have no hitbox)
+  COLLISION_BLOCKS: ["Barrier", "Invisible Solid", "Invisible Block"],   // first one that works is used
+  COLLISION_HEIGHT: 2,
   MESH_HARD_LIMIT: 395,           // room limit is 400 physics-less meshes
   MESH_HIDE_DIST: 48,             // hideDist for every mesh
   // Bloxd lights meshes only from above: sides turn black. Every mesh without
@@ -2102,7 +2105,51 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
     removeMachine(id);
     return { error: ok ? "create" : "build" };
   }
+  if (CONFIG.COLLISION) addCollision(m);
   return { machine: m };
+}
+
+// ---- Hitbox: meshes have no collision, so solid invisible blocks fill each body cell
+var COLLISION_BLOCK = null;
+function tryCollisionBlock(x, y, z) {
+  var list = COLLISION_BLOCK ? [COLLISION_BLOCK] : CONFIG.COLLISION_BLOCKS;
+  for (var i = 0; i < list.length; i++) {
+    var name = list[i];
+    safeCall(function () { api.setBlock(x, y, z, name); }, null);
+    var got = safeCall(function () { return api.getBlock(x, y, z); }, null);
+    if (got === name || (got && got !== "Air" && got !== 0)) { COLLISION_BLOCK = name; return true; }
+  }
+  return false;
+}
+function addCollision(m) {
+  m.solid = [];
+  var oy = Math.floor(m.frame.oy), done = {};
+  for (var k in m.meshes) {
+    var inf = MESH[m.meshes[k]];
+    if (!inf || inf.onPress || inf.h < 0.25) continue;
+    var x0 = inf.wx - inf.ww / 2 + 0.2, x1 = inf.wx + inf.ww / 2 - 0.2;
+    var z0 = inf.wz - inf.wd / 2 + 0.2, z1 = inf.wz + inf.wd / 2 - 0.2;
+    var y0 = inf.wy - inf.h / 2, y1 = inf.wy + inf.h / 2;
+    for (var bx = Math.floor(x0); bx <= Math.floor(x1); bx++)
+      for (var bz = Math.floor(z0); bz <= Math.floor(z1); bz++)
+        for (var by = oy; by < oy + CONFIG.COLLISION_HEIGHT; by++) {
+          if (y1 < by + 0.2 || y0 > by + 0.8) continue;
+          var key = bx + "," + by + "," + bz;
+          if (done[key]) continue;
+          done[key] = true;
+          var cur = safeCall(function () { return api.getBlock(bx, by, bz); }, "Air");
+          if (cur && cur !== "Air" && cur !== 0) continue;          // never replace real blocks
+          if (tryCollisionBlock(bx, by, bz)) m.solid.push([bx, by, bz]);
+        }
+  }
+}
+function clearCollision(m) {
+  var s = m.solid || [];
+  for (var i = 0; i < s.length; i++) {
+    var c = s[i];
+    safeCall(function () { api.setBlock(c[0], c[1], c[2], "Air"); }, null);
+  }
+  m.solid = [];
 }
 
 function removeMachine(id) {
@@ -2113,6 +2160,7 @@ function removeMachine(id) {
     var refund = (m.type === "slot") ? m.spinBet : m.curBet;
     if (refund) giveChips(m.owner, refund);
   }
+  clearCollision(m);
   m.destroy();
   delete ACTIVE_MACHINES[id];
   for (var pid in PDATA) {
@@ -2427,16 +2475,20 @@ var PHONE_CONFIG = {
   TOTAL_MESH_LIMIT: 398,          // room limit 400 (casino + phones together)
   // Text labels: every button / labeled block also gets a name tag (text above it),
   // visible only to the owner. Turn off with /phone_text off if Bloxd shows none.
-  TEXT_LABELS: true,              // text on buttons / info blocks (Settings app can turn off)
+  BOX_TEXT: true,                 // text made of small boxes (3x5 pixel font)
+  TEXT_PIXEL: 0.014,              // one text pixel (local units)
+  TEXT_PIXEL_MIN: 0.008,
+  TEXT_RESERVE: 4,                // keep this many meshes free when drawing text
+  TEXT_LABELS: false,              // text on buttons / info blocks (Settings app can turn off)
   // Bloxd draws a name tag this far ABOVE its mesh. Each label gets a tiny hidden
   // anchor mesh placed this much lower, so the text lands on the button itself.
   // Adjust in the Settings app (Label height) or with /phone_label <value>.
   LABEL_OFFSET_Y: 0.45,
   ICON_PICTURE_PARTS: 1,          // picture parts drawn on each home icon (labels need the room)
-  TITLE_LABEL: true,              // one text line above the phone: current app name
+  TITLE_LABEL: false,              // one text line above the phone: current app name
   LABEL_MAX_CHARS: 10,
   LABEL_FONT_SIZE: "7px",
-  MAX_MESHES: 44,                 // per phone (7 OS parts + icons with pictures / app parts)
+  MAX_MESHES: 160,                 // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 16,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
@@ -2698,6 +2750,108 @@ function phoneToWorld(fr, lx, ly, lz) {
   return [fr.ox + lx * fr.Rx + lz * fr.Fx, fr.oy + ly, fr.oz + lx * fr.Rz + lz * fr.Fz];
 }
 
+// ---- Box text: 3x5 pixel font built from small boxes ------------------------
+// Each glyph: 5 rows of 3 pixels ("1" = on). Adjacent pixels merge into one box.
+var BOX_FONT_SRC = {
+  "0":"111101101101111","1":"010010010010010","2":"111001111100111","3":"111001111001111",
+  "4":"101101111001001","5":"111100111001111","6":"111100111101111","7":"111001010010010",
+  "8":"111101111101111","9":"111101111001111","A":"010101111101101","B":"110101110101110",
+  "C":"011100100100011","D":"110101101101110","E":"111100110100111","F":"111100110100100",
+  "G":"011100101101011","H":"101101111101101","I":"111010010010111","J":"001001001101010",
+  "K":"101101110101101","L":"100100100100111","M":"101111111101101","N":"110101101101101",
+  "O":"010101101101010","P":"110101110100100","Q":"010101101110011","R":"110101110101101",
+  "S":"011100010001110","T":"111010010010010","U":"101101101101111","V":"101101101101010",
+  "W":"101101111111101","X":"101101010101101","Y":"101101010010010","Z":"111001010100111",
+  "+":"000010111010000","-":"000000111000000","=":"000111000111000",".":"000000000000010",
+  ",":"000000000010100",":":"000010000010000","/":"001001010100100","%":"101001010100101",
+  ">":"100010001010100","<":"001010100010001","?":"111001010000010","!":"010010010000010",
+  "[":"110100100100110","]":"011001001001011","(":"010100100100010",")":"010001001001010",
+  "$":"011110010011110","*":"000101010101000","#":"101111101111101","'":"010010000000000"
+};
+var BOX_FONT = {};   // char -> list of [x, y, w, h] in pixels (y = row from top)
+(function () {
+  for (var ch in BOX_FONT_SRC) {
+    var s = BOX_FONT_SRC[ch], rects = [], prev = [];
+    for (var r = 0; r < 5; r++) {
+      var runs = [], c = 0;
+      while (c < 3) {
+        if (s.charAt(r * 3 + c) === "1") { var c0 = c; while (c < 3 && s.charAt(r * 3 + c) === "1") c++; runs.push([c0, c - c0]); }
+        else c++;
+      }
+      var cur = [];
+      for (var i = 0; i < runs.length; i++) {
+        var hit = null;
+        for (var j = 0; j < prev.length; j++) if (prev[j][0] === runs[i][0] && prev[j][2] === runs[i][1]) hit = prev[j];
+        if (hit) { hit[3]++; cur.push(hit); }
+        else { var nr = [runs[i][0], r, runs[i][1], 1]; rects.push(nr); cur.push(nr); }
+      }
+      prev = cur;
+    }
+    BOX_FONT[ch] = rects;
+  }
+})();
+
+function boxTextClean(t) {
+  t = String(t).toUpperCase();
+  var o = "";
+  for (var i = 0; i < t.length; i++) { var ch = t.charAt(i); if (ch === " " || BOX_FONT[ch]) o += ch; }
+  return o.replace(/\s+/g, " ").trim();
+}
+// Auto short label: "+500" / "ALL" style amount if present, else the first word.
+function boxShortLabel(p) {
+  var words = String(p).replace(/\(.*?\)|\[.*?\]/g, " ").split(/\s+/), first = "";
+  for (var i = 0; i < words.length; i++) {
+    var w = words[i];
+    if (!w) continue;
+    if (!first) first = w;
+    if (/^[+\-]\d/.test(w) || w === "ALL") return w;
+  }
+  return first.slice(0, 7);
+}
+function boxTextCost(t) {
+  t = boxTextClean(t);
+  var n = 0;
+  for (var i = 0; i < t.length; i++) if (BOX_FONT[t.charAt(i)]) n += BOX_FONT[t.charAt(i)].length;
+  return n;
+}
+function pLum(color) {
+  var c = String(color).replace("#", "");
+  if (c.length < 6) return 0;
+  return (parseInt(c.substr(0, 2), 16) * 0.3 + parseInt(c.substr(2, 2), 16) * 0.59 + parseInt(c.substr(4, 2), 16) * 0.11) / 255;
+}
+// Draw text centered at (x, y) on the plane z, fitting inside maxW x maxH.
+// Clicks on the text go to btnId. Returns the number of boxes made.
+function drawBoxText(ph, text, x, y, z, maxW, maxH, bg, btnId, prompt) {
+  if (!PHONE_CONFIG.BOX_TEXT) return 0;
+  var t = boxTextClean(text);
+  if (!t) return 0;
+  var px = PHONE_CONFIG.TEXT_PIXEL;
+  var maxPx = Math.min(maxW / (t.length * 4 - 1), (maxH || 1) / 5);
+  if (px > maxPx) px = Math.max(PHONE_CONFIG.TEXT_PIXEL_MIN, maxPx);
+  while (t.length > 1 && (t.length * 4 - 1) * px > maxW) t = t.slice(0, -1);
+  t = t.trim();
+  var cost = boxTextCost(t);
+  var left = Math.min(PHONE_CONFIG.MAX_MESHES - ph.chrome.length - ph.content.length,
+    PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT - ((typeof MESH_COUNT === "number") ? MESH_COUNT : 0));
+  if (cost > left - PHONE_CONFIG.TEXT_RESERVE) return 0;
+  var color = pLum(bg || "#000000") > 0.55 ? "#101014" : "#ffffff";
+  var x0 = x - (t.length * 4 - 1) * px / 2, yTop = y + 2.5 * px, n = 0;
+  var list = ph.inChrome ? ph.chrome : ph.content;
+  ph.noLabel = true;
+  for (var i = 0; i < t.length; i++) {
+    var g = BOX_FONT[t.charAt(i)];
+    if (!g) continue;
+    for (var k = 0; k < g.length; k++) {
+      var r = g[k];
+      var id = privateBox(ph, x0 + (i * 4 + r[0] + r[2] / 2) * px, yTop - (r[1] + r[3] / 2) * px, z,
+        r[2] * px, r[3] * px, 0.004, color, prompt || null, btnId || null, color);
+      if (id !== null) { list.push(id); n++; }
+    }
+  }
+  ph.noLabel = false;
+  return n;
+}
+
 // Create one private mesh: hidden for everyone, visible only for the owner.
 function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   if (ph.chrome.length + ph.content.length >= PHONE_CONFIG.MAX_MESHES) return null;
@@ -2714,6 +2868,8 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
     emissiveColor: pColor(emissive || pShade(color, PHONE_CONFIG.SELF_LIGHT)),
     hideDist: PHONE_CONFIG.MESH_HIDE_DIST
   };
+  var rawPrompt = prompt;
+  if (prompt && prompt.indexOf("||") >= 0) prompt = prompt.split("||")[0];
   if (prompt) prompt = ptr(ph.pid, prompt);
   if (prompt) { opts.interactable = true; opts.interactionPrompt = prompt; }
   var id = psafe(function () { return api.attemptCreateMeshEntity("Box", opts, ""); }, null);
@@ -2726,6 +2882,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
   if (prompt && PHONE_CONFIG.TEXT_LABELS && !ph.noLabel && (btnId || ph.labelNext)) addLabelAnchor(ph, lx / S, ly / S, prompt);
+  var wantText = rawPrompt && PHONE_CONFIG.BOX_TEXT && !ph.noLabel && (btnId || ph.labelNext);
   if (prompt) {
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactable", true); }, null);
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactionPrompt", prompt); }, null);
@@ -2735,6 +2892,13 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
   PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, h: h,
                 wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd };
+  if (wantText) {
+    var short = rawPrompt.indexOf("||") >= 0 ? rawPrompt.split("||")[1] : boxShortLabel(rawPrompt);
+    (ph.inChrome ? ph.chrome : ph.content).push(id);           // keep order: base first
+    drawBoxText(ph, short, lx / S, ly / S, lz / S + d / S / 2 + 0.003, w / S * 0.9, h / S * 0.8, color, btnId, prompt);
+    var L = ph.inChrome ? ph.chrome : ph.content;
+    var at = L.indexOf(id); if (at >= 0) L.splice(at, 1);       // caller pushes it again
+  }
   return id;
 }
 
@@ -2913,6 +3077,8 @@ function phoneOpenApp(pid, appId) {
 function phoneRenderApp(ph) {
   pDeleteList(ph.content);                 // app switch: old app meshes are always removed
   var ui = makeUI(ph);
+  var ttl = ph.app === "home" ? "" : (APP_REGISTRY[ph.app] ? (APP_REGISTRY[ph.app].short || APP_REGISTRY[ph.app].name) : "");
+  if (ttl) drawBoxText(ph, ttl, 0, 0.525, Z_UI, 0.4, 0.03, "#000000");
   if (ph.app === "home") renderHome(ph, ui);
   else {
     var app = APP_REGISTRY[ph.app];
@@ -2936,7 +3102,10 @@ function renderHome(ph, ui) {
     var a = list[k];
     var x = ((k % cols) - 1) * gapX, y = top - Math.floor(k / cols) * gapY;
     if (newest === a.id) ui.block(x, y, size + 0.04, size + 0.04, "#fff4a0", null, 0.01);   // "NEW" glow
+    ph.noLabel = true;
     ui.button(x, y, size, size, a.iconColor, a.name, "__app:" + a.id);
+    ph.noLabel = false;
+    drawBoxText(ph, a.short || a.name, x, y - size / 2 - 0.035, Z_UI, gapX * 0.95, 0.04, "#000000", "__app:" + a.id, a.name);
     // icon picture: parts [dx, dy, w, h, color] in icon units (-0.5 .. 0.5)
     var pic = a.icon || [];
     ph.noLabel = true;               // the icon base already carries the app name
@@ -3271,17 +3440,17 @@ registerApp({
     if (st.amtIdx === undefined) st.amtIdx = 0;
     if (st.target === undefined) st.target = 0;
     var row = function (y, label, color, dir) {
-      ui.block(0, y, 0.54, 0.06, pShade(color, 0.6), label, 0.012);
+      ui.block(0, y, 0.54, 0.06, pShade(color, 0.6), label + "||" + label.split(" ")[0], 0.012);
       ui.button(-0.18, y - 0.1, 0.16, 0.08, color, label + " +100", dir + ":100");
       ui.button(0, y - 0.1, 0.16, 0.08, color, label + " +500", dir + ":500");
       ui.button(0.18, y - 0.1, 0.16, 0.08, pShade(color, 0.8), label + " ALL", dir + ":all");
     };
     row(0.38, "DEPOSIT (wallet -> bank)", PCOL.GREEN, "dep");
     row(0.12, "WITHDRAW (bank -> wallet)", PCOL.ORANGE, "wd");
-    ui.block(0, -0.14, 0.54, 0.06, pShade(PCOL.PURPLE, 0.6), "SEND (bank -> player's bank)", 0.012);
+    ui.block(0, -0.14, 0.54, 0.06, pShade(PCOL.PURPLE, 0.6), "SEND (bank -> player's bank)||SEND TO", 0.012);
     var tg = sendTargets(pid), tname = tg.length ? pname(tg[st.target % tg.length]) : "nobody online";
-    ui.button(-0.17, -0.25, 0.2, 0.08, PCOL.CYAN, "TO: " + tname + " (click = next player)", "target");
-    ui.button(0.03, -0.25, 0.16, 0.08, PCOL.GOLD, "AMOUNT: " + SEND_AMOUNTS[st.amtIdx] + " (click = change)", "amount");
+    ui.button(-0.17, -0.25, 0.2, 0.08, PCOL.CYAN, "TO: " + tname + " (click = next player)||" + tname, "target");
+    ui.button(0.03, -0.25, 0.16, 0.08, PCOL.GOLD, "AMOUNT: " + SEND_AMOUNTS[st.amtIdx] + " (click = change)||" + SEND_AMOUNTS[st.amtIdx], "amount");
     ui.button(0.2, -0.25, 0.14, 0.08, PCOL.PURPLE, "SEND " + SEND_AMOUNTS[st.amtIdx] + " to " + tname, "send");
     this.hudLines(pid, ui);
   },
@@ -3607,7 +3776,7 @@ function calcApply(a, b, op) {
 }
 
 registerApp({
-  id: "calc", name: "Calculator", iconColor: "#5a5f6a", icon: [[0, 0.24, 0.72, 0.2, "#1c3a24"], [0, -0.14, 0.72, 0.42, "#f08a24"]], defaultInstalled: false, price: 0,
+  id: "calc", name: "Calculator", short: "CALC", iconColor: "#5a5f6a", icon: [[0, 0.24, 0.72, 0.2, "#1c3a24"], [0, -0.14, 0.72, 0.42, "#f08a24"]], defaultInstalled: false, price: 0,
   description: "Calculator with player statistics.",
   render: function (pid, ui) {
     var st = ui.state;
@@ -3683,7 +3852,7 @@ registerApp({
 // SETTINGS (core) - language and text labels
 // ============================================================================
 registerApp({
-  id: "settings", name: "Settings", iconColor: "#6a707c", icon: [[0, 0, 0.56, 0.56, "#d0d4dc"], [0, 0, 0.22, 0.22, "#6a707c"]],
+  id: "settings", name: "Settings", short: "SET", iconColor: "#6a707c", icon: [[0, 0, 0.56, 0.56, "#d0d4dc"], [0, 0, 0.22, 0.22, "#6a707c"]],
   defaultInstalled: true, price: 0, core: true,
   description: "Language and display settings.",
   render: function (pid, ui) {

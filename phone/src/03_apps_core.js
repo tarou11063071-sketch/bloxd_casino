@@ -198,17 +198,17 @@ registerApp({
     if (st.amtIdx === undefined) st.amtIdx = 0;
     if (st.target === undefined) st.target = 0;
     var row = function (y, label, color, dir) {
-      ui.block(0, y, 0.54, 0.06, pShade(color, 0.6), label, 0.012);
+      ui.block(0, y, 0.54, 0.06, pShade(color, 0.6), label + "||" + label.split(" ")[0], 0.012);
       ui.button(-0.18, y - 0.1, 0.16, 0.08, color, label + " +100", dir + ":100");
       ui.button(0, y - 0.1, 0.16, 0.08, color, label + " +500", dir + ":500");
       ui.button(0.18, y - 0.1, 0.16, 0.08, pShade(color, 0.8), label + " ALL", dir + ":all");
     };
     row(0.38, "DEPOSIT (wallet -> bank)", PCOL.GREEN, "dep");
     row(0.12, "WITHDRAW (bank -> wallet)", PCOL.ORANGE, "wd");
-    ui.block(0, -0.14, 0.54, 0.06, pShade(PCOL.PURPLE, 0.6), "SEND (bank -> player's bank)", 0.012);
+    ui.block(0, -0.14, 0.54, 0.06, pShade(PCOL.PURPLE, 0.6), "SEND (bank -> player's bank)||SEND TO", 0.012);
     var tg = sendTargets(pid), tname = tg.length ? pname(tg[st.target % tg.length]) : "nobody online";
-    ui.button(-0.17, -0.25, 0.2, 0.08, PCOL.CYAN, "TO: " + tname + " (click = next player)", "target");
-    ui.button(0.03, -0.25, 0.16, 0.08, PCOL.GOLD, "AMOUNT: " + SEND_AMOUNTS[st.amtIdx] + " (click = change)", "amount");
+    ui.button(-0.17, -0.25, 0.2, 0.08, PCOL.CYAN, "TO: " + tname + " (click = next player)||" + tname, "target");
+    ui.button(0.03, -0.25, 0.16, 0.08, PCOL.GOLD, "AMOUNT: " + SEND_AMOUNTS[st.amtIdx] + " (click = change)||" + SEND_AMOUNTS[st.amtIdx], "amount");
     ui.button(0.2, -0.25, 0.14, 0.08, PCOL.PURPLE, "SEND " + SEND_AMOUNTS[st.amtIdx] + " to " + tname, "send");
     this.hudLines(pid, ui);
   },

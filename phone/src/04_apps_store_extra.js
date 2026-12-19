@@ -130,7 +130,7 @@ function calcApply(a, b, op) {
 }
 
 registerApp({
-  id: "calc", name: "Calculator", iconColor: "#5a5f6a", icon: [[0, 0.24, 0.72, 0.2, "#1c3a24"], [0, -0.14, 0.72, 0.42, "#f08a24"]], defaultInstalled: false, price: 0,
+  id: "calc", name: "Calculator", short: "CALC", iconColor: "#5a5f6a", icon: [[0, 0.24, 0.72, 0.2, "#1c3a24"], [0, -0.14, 0.72, 0.42, "#f08a24"]], defaultInstalled: false, price: 0,
   description: "Calculator with player statistics.",
   render: function (pid, ui) {
     var st = ui.state;
@@ -206,7 +206,7 @@ registerApp({
 // SETTINGS (core) - language and text labels
 // ============================================================================
 registerApp({
-  id: "settings", name: "Settings", iconColor: "#6a707c", icon: [[0, 0, 0.56, 0.56, "#d0d4dc"], [0, 0, 0.22, 0.22, "#6a707c"]],
+  id: "settings", name: "Settings", short: "SET", iconColor: "#6a707c", icon: [[0, 0, 0.56, 0.56, "#d0d4dc"], [0, 0, 0.22, 0.22, "#6a707c"]],
   defaultInstalled: true, price: 0, core: true,
   description: "Language and display settings.",
   render: function (pid, ui) {

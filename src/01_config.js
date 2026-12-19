@@ -26,6 +26,9 @@ var CONFIG = {
   IDLE_TIMEOUT_MS: 90000,         // card tables auto-resolve after 90s idle
 
   // ---- Meshes -------------------------------------------------------------
+  COLLISION: true,                // fill machine bodies with invisible solid blocks (meshes have no hitbox)
+  COLLISION_BLOCKS: ["Barrier", "Invisible Solid", "Invisible Block"],   // first one that works is used
+  COLLISION_HEIGHT: 2,
   MESH_HARD_LIMIT: 395,           // room limit is 400 physics-less meshes
   MESH_HIDE_DIST: 48,             // hideDist for every mesh
   // Bloxd lights meshes only from above: sides turn black. Every mesh without

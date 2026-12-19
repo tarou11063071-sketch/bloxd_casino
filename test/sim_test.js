@@ -14,7 +14,10 @@ const chat = [];
 const players = ["p1", "p2"];
 const positions = { p1: [0, 5, 0], p2: [2, 5, 0] };
 
+const WORLD = new Map();
 const api = {
+  getBlock: (x, y, z) => WORLD.get(x + ',' + y + ',' + z) || (y < 0 ? 'Grass' : 'Air'),
+  setBlock: (x, y, z, n) => { if (n === 'Air') WORLD.delete(x + ',' + y + ',' + z); else WORLD.set(x + ',' + y + ',' + z, n); },
   attemptCreateMeshEntity(kind, opts, x) {
     if (kind !== "Box" || typeof opts.width !== "number" || x !== "") throw new Error("bad create args");
     if (apiMeshes.size >= 400) return null;
@@ -181,7 +184,9 @@ ctx.playerCommand("p1", "/remove_near");
 check(!ctx.ACTIVE_MACHINES.cashier_1, "remove_near removed cashier");
 ctx.playerCommand("p1", "/remove slot_1");
 check(!ctx.ACTIVE_MACHINES.slot_1, "remove by id");
+check(WORLD.size > 10, "collision blocks placed (" + WORLD.size + ")");
 ctx.playerCommand("p1", "/remove_all");
+check(WORLD.size === 0, "collision blocks removed (" + WORLD.size + ")");
 check(Object.keys(ctx.ACTIVE_MACHINES).length === 0, "remove_all");
 check(ctx.MESH_COUNT === 0 && apiMeshes.size === 0 && Object.keys(ctx.MESH).length === 0, "all meshes deleted (api " + apiMeshes.size + ")");
 

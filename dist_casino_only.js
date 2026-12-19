@@ -29,6 +29,9 @@ var CONFIG = {
   IDLE_TIMEOUT_MS: 90000,         // card tables auto-resolve after 90s idle
 
   // ---- Meshes -------------------------------------------------------------
+  COLLISION: true,                // fill machine bodies with invisible solid blocks (meshes have no hitbox)
+  COLLISION_BLOCKS: ["Barrier", "Invisible Solid", "Invisible Block"],   // first one that works is used
+  COLLISION_HEIGHT: 2,
   MESH_HARD_LIMIT: 395,           // room limit is 400 physics-less meshes
   MESH_HIDE_DIST: 48,             // hideDist for every mesh
   // Bloxd lights meshes only from above: sides turn black. Every mesh without
@@ -2102,7 +2105,51 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
     removeMachine(id);
     return { error: ok ? "create" : "build" };
   }
+  if (CONFIG.COLLISION) addCollision(m);
   return { machine: m };
+}
+
+// ---- Hitbox: meshes have no collision, so solid invisible blocks fill each body cell
+var COLLISION_BLOCK = null;
+function tryCollisionBlock(x, y, z) {
+  var list = COLLISION_BLOCK ? [COLLISION_BLOCK] : CONFIG.COLLISION_BLOCKS;
+  for (var i = 0; i < list.length; i++) {
+    var name = list[i];
+    safeCall(function () { api.setBlock(x, y, z, name); }, null);
+    var got = safeCall(function () { return api.getBlock(x, y, z); }, null);
+    if (got === name || (got && got !== "Air" && got !== 0)) { COLLISION_BLOCK = name; return true; }
+  }
+  return false;
+}
+function addCollision(m) {
+  m.solid = [];
+  var oy = Math.floor(m.frame.oy), done = {};
+  for (var k in m.meshes) {
+    var inf = MESH[m.meshes[k]];
+    if (!inf || inf.onPress || inf.h < 0.25) continue;
+    var x0 = inf.wx - inf.ww / 2 + 0.2, x1 = inf.wx + inf.ww / 2 - 0.2;
+    var z0 = inf.wz - inf.wd / 2 + 0.2, z1 = inf.wz + inf.wd / 2 - 0.2;
+    var y0 = inf.wy - inf.h / 2, y1 = inf.wy + inf.h / 2;
+    for (var bx = Math.floor(x0); bx <= Math.floor(x1); bx++)
+      for (var bz = Math.floor(z0); bz <= Math.floor(z1); bz++)
+        for (var by = oy; by < oy + CONFIG.COLLISION_HEIGHT; by++) {
+          if (y1 < by + 0.2 || y0 > by + 0.8) continue;
+          var key = bx + "," + by + "," + bz;
+          if (done[key]) continue;
+          done[key] = true;
+          var cur = safeCall(function () { return api.getBlock(bx, by, bz); }, "Air");
+          if (cur && cur !== "Air" && cur !== 0) continue;          // never replace real blocks
+          if (tryCollisionBlock(bx, by, bz)) m.solid.push([bx, by, bz]);
+        }
+  }
+}
+function clearCollision(m) {
+  var s = m.solid || [];
+  for (var i = 0; i < s.length; i++) {
+    var c = s[i];
+    safeCall(function () { api.setBlock(c[0], c[1], c[2], "Air"); }, null);
+  }
+  m.solid = [];
 }
 
 function removeMachine(id) {
@@ -2113,6 +2160,7 @@ function removeMachine(id) {
     var refund = (m.type === "slot") ? m.spinBet : m.curBet;
     if (refund) giveChips(m.owner, refund);
   }
+  clearCollision(m);
   m.destroy();
   delete ACTIVE_MACHINES[id];
   for (var pid in PDATA) {
