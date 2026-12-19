@@ -8,6 +8,7 @@ const meshes = new Map(); let nextId = 1;
 const pos = { p1: [0, 5, 0], p2: [3, 5, 0] };
 const facing = { p1: [0, 0, 1], p2: [1, 0, 0] };
 let held = { p1: null, p2: null };
+const given = [];
 const api = {
   attemptCreateMeshEntity(kind, o, x) {
     if (kind !== "Box" || x !== "" || typeof o.width !== "number") throw new Error("bad create args");
@@ -30,7 +31,7 @@ const api = {
   getPosition(p) { return pos[p].slice(); },
   getPlayerFacingInfo(p) { const q = pos[p]; return { camPos: [q[0], q[1] + 1.6, q[2]], dir: facing[p] }; },
   getHeldItem(p) { return held[p]; },
-  giveItem() {}, setClientOption() {}
+  giveItem(p, type, n, attr) { if (type === "Book") throw new Error("unknown item"); given.push([p, type, attr.customDisplayName]); }, setClientOption() {}
 };
 class FakeDate extends Date { static now() { return clock; } }
 const ctx = { api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) };
@@ -59,6 +60,8 @@ let maxMeshes = 0;
 const trackMax = () => { maxMeshes = Math.max(maxMeshes, phoneMeshes("p1")); };
 
 ctx.onPlayerJoin("p1"); ctx.onPlayerJoin("p2"); tick(100);
+check(given.length === 2 && given[0][1] === "Paper" && given[0][2] === "Smartphone", "first join gives Smartphone (fallback type) " + JSON.stringify(given));
+ctx.playerCommand("p1", "/phone_item"); check(given.length === 3, "/phone_item gives another");
 check(ctx.PPD.p1.coins === 1000 && ctx.PPD.p1.apps.join() === "map,bank,casino,board,store", "defaults " + ctx.PPD.p1.apps.join());
 
 // open with /phone

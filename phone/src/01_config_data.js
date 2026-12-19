@@ -8,7 +8,11 @@
 var PHONE_CONFIG = {
   // ---- Open / close -------------------------------------------------------
   ITEM_NAMES: ["Smartphone"],     // held item whose name or custom name matches opens the phone
-  GIVE_ITEM_TYPE: "Book",         // item type given by /phone_item (custom name "Smartphone")
+  // Item types tried in order by /phone_item (first one the server accepts is used).
+  // The item gets the custom name "Smartphone".
+  GIVE_ITEM_TYPES: ["Book", "Paper", "Stick"],
+  GIVE_ON_FIRST_JOIN: true,       // every player gets one Smartphone on their first join
+  DB_ITEM_GIVEN: "phone_item_given",
   DISTANCE: 1.25,                 // blocks in front of the eyes
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
   Y_OFFSET: -0.2,                 // phone center relative to eye height

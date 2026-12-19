@@ -11,14 +11,9 @@ function phoneCommand(pid, command) {
       if (arg && APP_REGISTRY[arg]) { if (PHONES[pid]) phoneOpenApp(pid, arg); else openPhone(pid, arg); }
       else togglePhone(pid);
       return true;
-    case "phone_item": {
-      var ok = psafe(function () {
-        api.giveItem(pid, PHONE_CONFIG.GIVE_ITEM_TYPE, 1, { customDisplayName: PHONE_CONFIG.ITEM_NAMES[0] });
-        return true;
-      }, false);
-      pmsg(pid, ok ? "[PHONE] You got a Smartphone. Hold it and right click to open." : "[PHONE] Could not give the item (check GIVE_ITEM_TYPE).", ok ? "#80ff90" : "#ff8080");
+    case "phone_item":
+      givePhoneItem(pid);
       return true;
-    }
     case "phone_reset":                 // reset installed apps / theme (testing)
       PD(pid).apps = defaultApps();
       PD(pid).theme = THEMES[0].color;
@@ -35,9 +30,29 @@ function phoneCommand(pid, command) {
   return false;
 }
 
+// Give one "Smartphone" item. Tries each type in GIVE_ITEM_TYPES until one works.
+function givePhoneItem(pid) {
+  var types = PHONE_CONFIG.GIVE_ITEM_TYPES, name = PHONE_CONFIG.ITEM_NAMES[0];
+  for (var i = 0; i < types.length; i++) {
+    var type = types[i], err = "";
+    try { api.giveItem(pid, type, 1, { customDisplayName: name }); }
+    catch (e) { err = String(e && e.message || e); }
+    if (!err) {
+      pmsg(pid, "[PHONE] You got a " + name + " (" + type + "). Hold it and right click to open.", "#80ff90");
+      return true;
+    }
+    PHONE_ERRORS.push("giveItem " + type + ": " + err);
+  }
+  pmsg(pid, "[PHONE] Could not give the item. Use /phone, and see /phone_errors.", "#ff8080");
+  return false;
+}
+
 // ---- Callbacks ------------------------------------------------------------------
 onPlayerJoin = function (playerId) {
   loadPhoneData(playerId);
+  if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN && !dbGetP(playerId, PHONE_CONFIG.DB_ITEM_GIVEN)) {
+    if (givePhoneItem(playerId)) dbSetP(playerId, PHONE_CONFIG.DB_ITEM_GIVEN, true);
+  }
   pmsg(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone.");
 };
 
