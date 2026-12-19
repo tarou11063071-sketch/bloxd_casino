@@ -135,6 +135,7 @@ function flushBoxText(ph, n) {
     ph.inChrome = keep;
   }
 }
+var PHONE_TEXT_SKIPPED = 0;
 function drawBoxTextNow(ph, text, x, y, z, maxW, maxH, bg, btnId, prompt) {
   if (!PHONE_CONFIG.BOX_TEXT) return 0;
   var t = boxTextClean(text);
@@ -147,7 +148,7 @@ function drawBoxTextNow(ph, text, x, y, z, maxW, maxH, bg, btnId, prompt) {
   var cost = boxTextCost(t);
   var left = Math.min(PHONE_CONFIG.MAX_MESHES - ph.chrome.length - ph.content.length,
     PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT - ((typeof MESH_COUNT === "number") ? MESH_COUNT : 0));
-  if (cost > left - PHONE_CONFIG.TEXT_RESERVE) return 0;
+  if (cost > left - PHONE_CONFIG.TEXT_RESERVE) { PHONE_TEXT_SKIPPED++; if (typeof PHONE_DEBUG_TEXT === "function") PHONE_DEBUG_TEXT(t, cost, left); return 0; }
   var color = pLum(bg || "#000000") > 0.55 ? "#101014" : "#ffffff";
   var x0 = x - (t.length * 4 - 1) * px / 2, yTop = y + 2.5 * px, n = 0;
   var list = ph.inChrome ? ph.chrome : ph.content;
@@ -291,6 +292,14 @@ function makeUI(ph) {
       if (id !== null) ph.content.push(id);
       return id;
     },
+    // picture part without text or click: dz = layer offset in front of the UI plane
+    part: function (x, y, w, h, color, dz, depth, emissive) {
+      ph.noLabel = true;
+      var id = privateBox(ph, x, y, Z_UI + (dz || 0), w, h, depth || 0.006, color, null, null, emissive);
+      ph.noLabel = false;
+      if (id !== null) ph.content.push(id);
+      return id;
+    },
     move: function (id, x, y) { pMove(ph, id, x, y, PMESH[id] ? PMESH[id].lz / PHONE_CONFIG.SCALE : Z_UI); },
     remove: function (id) {
       var i = ph.content.indexOf(id);
@@ -393,6 +402,8 @@ function phoneRenderApp(ph) {
   pDeleteList(ph.content);                 // app switch: old app meshes are always removed
   var ui = makeUI(ph);
   var ttl = ph.app === "home" ? "" : (APP_REGISTRY[ph.app] ? (APP_REGISTRY[ph.app].short || APP_REGISTRY[ph.app].name) : "");
+  var appDef = APP_REGISTRY[ph.app];
+  if (appDef && appDef.title) ttl = appDef.title(ph.appState[ph.app] || {});      // app can change / hide its title
   if (ttl) drawBoxText(ph, ttl, 0, 0.525, Z_UI, 0.4, 0.03, "#000000");
   if (ph.app === "home") renderHome(ph, ui);
   else {

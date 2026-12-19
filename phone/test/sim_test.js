@@ -39,7 +39,7 @@ const api = {
   giveItem(p, type, n, attr) { if (type === "Stick") throw new Error("unknown item"); given.push([p, type, attr && attr.customDisplayName]); }, setClientOption() {}
 };
 class FakeDate extends Date { static now() { return clock; } }
-const ctx = { api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) };
+const ctx = { PHONE_DEBUG_TEXT: (t, c, l) => { if (ctx.__dbg) console.log("[skip]", t, c, l); }, api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) };
 vm.createContext(ctx); vm.runInContext(code, ctx);
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
@@ -108,12 +108,12 @@ press("p1", "Casino"); press("p1", "ONLINE CASINO"); check(ctx.PHONES.p1.appStat
 // online games
 ctx.PPD.p1.coins = 100000;
 press("p1", "MINI SLOT"); check(ctx.PHONES.p1.appState.casino.view === "g:slot", "mini slot open");
-press("p1", "BET 100"); press("p1", "SPIN 100"); tick(3000);
+ctx.__dbg = 1; ctx.PHONE_TEXT_SKIPPED = 0; ctx.phoneRenderApp(ctx.PHONES.p1); tick(3000); console.log("[cnt] slot", phoneMeshes("p1"), "skipped", ctx.PHONE_TEXT_SKIPPED); press("p1", "BET 10 "); press("p1", "BET 50 "); press("p1", "SPIN 100"); tick(3000);
 check(!ctx.PHONES.p1.appState.casino.gs.slot.busy && /WIN|No win/.test(ctx.PHONES.p1.appState.casino.gs.slot.msg), "mini slot result");
-press("p1", "BACK"); press("p1", "COIN FLIP"); press("p1", "TAILS"); press("p1", "FLIP"); tick(2000);
+press("p1", "BACK"); press("p1", "COIN FLIP"); ctx.__dbg = 1; ctx.PHONE_TEXT_SKIPPED = 0; ctx.phoneRenderApp(ctx.PHONES.p1); tick(3000); console.log("[cnt] flip", phoneMeshes("p1"), "skipped", ctx.PHONE_TEXT_SKIPPED); press("p1", "TAILS"); press("p1", "FLIP"); tick(2000);
 check(/HEADS|TAILS/.test(ctx.PHONES.p1.appState.casino.gs.flip.msg), "coin flip result");
 press("p1", "BACK"); press("p1", "HIGH & LOW");
-{ const g = ctx.PHONES.p1.appState.casino.gs.hilo; g.n = 1; ctx.phoneRenderApp(ctx.PHONES.p1); press("p1", "HIGH x");
+ctx.__dbg = 1; ctx.PHONE_TEXT_SKIPPED = 0; ctx.phoneRenderApp(ctx.PHONES.p1); tick(3000); console.log("[cnt] hilo", phoneMeshes("p1"), "skipped", ctx.PHONE_TEXT_SKIPPED); { const g = ctx.PHONES.p1.appState.casino.gs.hilo; g.n = 1; ctx.phoneRenderApp(ctx.PHONES.p1); press("p1", "HIGH x");
   check(g.live || /LOSE/.test(g.msg), "high low guess"); if (g.live) { press("p1", "CASH OUT"); check(!g.live, "cash out"); } }
 check(ctx.PPD.p1.coins > 99000, "online coins sane " + ctx.PPD.p1.coins);
 ctx.PPD.p1.coins = 0;

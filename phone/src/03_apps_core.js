@@ -262,6 +262,7 @@ registerOnlineGame({ id: "hilo", name: "High & Low", color: "#2a8ae0", comingSoo
 registerApp({
   id: "casino", name: "Casino", iconColor: "#c8a020", icon: [[0, 0, 0.66, 0.66, "#f0c830"], [0, 0, 0.28, 0.28, "#c01828"]], defaultInstalled: true, price: 0, core: true,
   description: "Chips, jackpot, VIP rank and online games.",
+  title: function (st) { var g = casinoGame(st); return g ? g.name : "CASINO"; },
   render: function (pid, ui) {
     var st = ui.state;
     var og = casinoGame(st);
