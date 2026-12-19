@@ -36,7 +36,8 @@ const api = {
   setClientOption() {},
   getPosition(p) { return positions[p].slice(); },
   getPlayerFacingInfo() { return { camPos: [0, 6.6, 0], dir: [0, 0, 1] }; },
-  playParticleEffect() {}, playSound() {}
+  playParticleEffect() {}, playSound() {},
+  setOtherEntitySetting() {}, getHeldItem() { return null; }, giveItem() {}
 };
 class FakeDate extends Date { static now() { return clock; } }
 const ctx = { api, console, Math, Date: FakeDate, CASINO_DEBUG: (e) => errors.push(e.stack || String(e)) };
@@ -153,6 +154,19 @@ check(ctx.pkEvaluate([C(1, 1), C(2, 0), C(3, 0), C(4, 2), C(5, 0)]) === "st", "w
 check(ctx.pkEvaluate([C(11, 1), C(11, 0), C(3, 0), C(4, 2), C(9, 0)]) === "jb", "jacks");
 check(ctx.pkEvaluate([C(10, 1), C(10, 0), C(3, 0), C(4, 2), C(9, 0)]) === null, "tens no win");
 check(ctx.pkEvaluate([C(5, 1), C(5, 0), C(5, 2), C(9, 2), C(9, 0)]) === "fh", "full house");
+
+// Combined build: phone shares the casino wallet
+if (ctx.PHONES) {
+  ctx.PDATA.p1.coins = 700;
+  ctx.playerCommand("p1", "/phone bank");
+  check(!!ctx.PHONES.p1 && ctx.PHONES.p1.app === "bank", "phone opens in combined build");
+  const ph = ctx.PHONES.p1;
+  const dep = ph.content.find((id) => ctx.PMESH[id].btnId === "dep:500");
+  tick(300); ctx.phonePress("p1", dep);
+  check(ctx.PDATA.p1.coins === 200 && ctx.PPD.p1.bank === 500, "bank deposit uses casino wallet");
+  ctx.playerCommand("p1", "/phone");
+  check(!ctx.PHONES.p1, "phone closed");
+}
 
 // Lang / list / remove
 ctx.playerCommand("p1", "/lang");

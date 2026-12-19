@@ -13,14 +13,16 @@ var PHONE_CONFIG = {
   GIVE_ITEM_TYPES: ["Stick", "Paper", "Book"],   // Book opens its own book screen, so it is last
   GIVE_ON_FIRST_JOIN: true,       // every player gets one Smartphone on their first join
   DB_ITEM_GIVEN: "phone_item_given",
-  DISTANCE: 1.25,                 // blocks in front of the eyes
+  SCALE: 0.55,                    // phone size (1 = 0.72 x 1.36 blocks)
+  DISTANCE: 0.78,                 // blocks in front of the eyes
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
-  Y_OFFSET: -0.2,                 // phone center relative to eye height
+  Y_OFFSET: -0.14,                 // phone center relative to eye height
   AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened
 
   // ---- Meshes -------------------------------------------------------------
   PRIVATE: true,                  // false = everyone can see phones (debug: /phone_private off)
-  MAX_MESHES: 25,                 // per phone (5 OS parts + up to 20 app parts)
+  TOTAL_MESH_LIMIT: 398,          // room limit 400 (casino + phones together)
+  MAX_MESHES: 30,                 // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 16,
   MESH_ANCHOR: "center",          // "center" or "bottom" (what api.setPosition points at)
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
@@ -124,13 +126,18 @@ function loadPhoneData(pid) {
   }
   var isNew = typeof coins !== "number";
   PPD[pid] = {
-    coins: isNew ? PHONE_CONFIG.START_COINS : coins,
+    _coins: isNew ? PHONE_CONFIG.START_COINS : coins,
     chips: typeof chips === "number" ? chips : 0,
     bank: typeof bank === "number" ? bank : 0,
     apps: apps,
     theme: typeof theme === "string" ? theme : THEMES[0].color,
     pid: pid, dirty: isNew, hudDirty: true, lastClick: 0
   };
+  // d.coins always goes through PHONE_HOOKS (the casino can own the wallet)
+  Object.defineProperty(PPD[pid], "coins", {
+    get: function () { return PHONE_HOOKS.getCoins(pid); },
+    set: function (v) { PHONE_HOOKS.setCoins(pid, v); }
+  });
   return PPD[pid];
 }
 function PD(pid) { return PPD[pid] || loadPhoneData(pid); }
@@ -138,7 +145,7 @@ function PD(pid) { return PPD[pid] || loadPhoneData(pid); }
 function savePhoneData(pid) {
   var d = PPD[pid];
   if (!d) return;
-  dbSetP(pid, PHONE_CONFIG.DB_COINS, Math.floor(d.coins));
+  if (PHONE_HOOKS.ownsCoins) dbSetP(pid, PHONE_CONFIG.DB_COINS, Math.floor(d._coins));
   dbSetP(pid, PHONE_CONFIG.DB_BANK, Math.floor(d.bank));
   dbSetP(pid, PHONE_CONFIG.DB_APPS, JSON.stringify(d.apps));
   dbSetP(pid, PHONE_CONFIG.DB_THEME, d.theme);
@@ -161,6 +168,9 @@ var SERVER_DATA = {
 
 // Hooks so other scripts (casino, RPG) can plug in their own values
 var PHONE_HOOKS = {
+  ownsCoins: true,       // false when another script (casino) saves the wallet
+  getCoins: function (pid) { return PPD[pid] ? PPD[pid]._coins : 0; },
+  setCoins: function (pid, v) { if (PPD[pid]) { PPD[pid]._coins = v; markDirty(pid); } },
   getJackpot: function () { return SERVER_DATA.jackpot; },
   getChips: function (pid) { var c = dbGetP(pid, PHONE_CONFIG.DB_CHIPS); return typeof c === "number" ? c : PD(pid).chips; }
 };

@@ -57,8 +57,11 @@ function givePhoneItem(pid) {
   return false;
 }
 
+// Callbacks are collected here; glue/*.js connects them to the engine.
+var PHONE_CB = {};
+
 // ---- Callbacks ------------------------------------------------------------------
-onPlayerJoin = function (playerId) {
+PHONE_CB.onPlayerJoin = function (playerId) {
   loadPhoneData(playerId);
   if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN && !dbGetP(playerId, PHONE_CONFIG.DB_ITEM_GIVEN)) {
     if (givePhoneItem(playerId)) dbSetP(playerId, PHONE_CONFIG.DB_ITEM_GIVEN, true);
@@ -66,7 +69,7 @@ onPlayerJoin = function (playerId) {
   pmsg(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone.");
 };
 
-onPlayerLeave = function (playerId) {
+PHONE_CB.onPlayerLeave = function (playerId) {
   closePhone(playerId, true);
   delete PENDING_CHAT[playerId];
   delete PENDING_REOPEN[playerId];
@@ -74,12 +77,12 @@ onPlayerLeave = function (playerId) {
   delete PPD[playerId];
 };
 
-playerCommand = function (playerId, command) {
+PHONE_CB.playerCommand = function (playerId, command) {
   return phoneCommand(playerId, command);
 };
 
 // Board "WRITE": the next chat line becomes a post and is not sent to chat
-onPlayerChat = function (playerId, message) {
+PHONE_CB.onPlayerChat = function (playerId, message) {
   if (PENDING_CHAT[playerId]) {
     delete PENDING_CHAT[playerId];
     boardPost(playerId, message);
@@ -89,21 +92,21 @@ onPlayerChat = function (playerId, message) {
   }
 };
 
-onPlayerAttemptAltAction = function (playerId, x, y, z, block, targetEId) {
+PHONE_CB.onPlayerAttemptAltAction = function (playerId, x, y, z, block, targetEId) {
   if (phoneHandleClick(playerId, targetEId, true)) return "preventAction";
 };
-onPlayerAltAction = function (playerId, x, y, z, block, targetEId) {
+PHONE_CB.onPlayerAltAction = function (playerId, x, y, z, block, targetEId) {
   phoneHandleClick(playerId, targetEId, true);
 };
-onPlayerClick = function (playerId, wasAltClick, x, y, z, block, targetEId) {
+PHONE_CB.onPlayerClick = function (playerId, wasAltClick, x, y, z, block, targetEId) {
   phoneHandleClick(playerId, targetEId, !!wasAltClick);
 };
-onPlayerDamagingMeshEntity = function (playerId, damagedId) {
+PHONE_CB.onPlayerDamagingMeshEntity = function (playerId, damagedId) {
   if (PMESH[damagedId]) { phoneHandleClick(playerId, damagedId, false); return "preventDamage"; }
 };
 
 var _phoneSlowTick = 0, _phoneJackpotAt = 0, _phoneInit = false;
-tick = function (ms) {
+PHONE_CB.tick = function (ms) {
   var now = Date.now();
   psafe(function () {
     if (!_phoneInit) {
@@ -156,7 +159,7 @@ tick = function (ms) {
   }, null);
 };
 
-onClose = function () {
+PHONE_CB.onClose = function () {
   for (var k in PHONES) closePhone(PHONES[k].pid, true);
   for (var p in PPD) savePhoneData(PPD[p].pid);
 };

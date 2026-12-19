@@ -4,7 +4,11 @@ Bloxd.io World Code 用「リアル3Dカジノゲーム集（5種＋キャッシ
 
 ## 使い方
 
-1. `node build.js` を実行すると `dist_world_code.js`（コメント付き）と `dist_world_code.min.js`（コメント・インデント除去版）が生成されます。
+1. `npm install` のあと `node build.js` を実行すると、次のファイルができます。
+   - `dist_world_code.min.js` : カジノ + スマホ（おすすめ。圧縮版で約9万文字）
+   - `dist_world_code.js` : 同じ内容のコメント付き版
+   - `dist_casino_only.min.js` : カジノだけ
+   - スマホだけは `node phone/build.js` → `phone/dist_world_code.min.js`
 2. どちらか一方の中身を Bloxd.io の World Code にそのまま貼り付けます。
 3. ゲーム内で次のコマンドを使います。
 

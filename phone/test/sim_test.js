@@ -69,10 +69,10 @@ ctx.playerCommand("p1", "/phone"); trackMax();
 check(!!ctx.PHONES.p1, "phone open");
 check(privacyOk(), "only owner can see meshes");
 const homeIcons = ctx.PHONES.p1.content.length;
-check(homeIcons === 5, "5 icons on home (" + homeIcons + ")");
+check(homeIcons === 15, "5 icons with pictures on home (" + homeIcons + ")");
 // phone is in front (+z) of p1
 const bezel = meshes.get(ctx.PHONES.p1.chrome[0]).pos;
-check(bezel[2] > 1 && Math.abs(bezel[0]) < 0.01, "phone in front of player " + bezel);
+check(bezel[2] > 0.5 && Math.abs(bezel[0]) < 0.01, "phone in front of player " + bezel);
 
 // every app
 for (const app of ["Map", "Bank", "Casino", "Board", "Store"]) {
@@ -152,7 +152,7 @@ check(!ctx.PHONES.p1 && meshes.size === 0, "auto close by distance");
 ctx.playerCommand("p1", "/phone"); ctx.playerCommand("p2", "/phone");
 check(privacyOk(), "two private phones");
 const p2bez = meshes.get(ctx.PHONES.p2.chrome[0]).pos;
-check(p2bez[0] > 4, "p2 phone in front along +x " + p2bez);
+check(p2bez[0] > 3.5, "p2 phone in front along +x " + p2bez);
 ctx.onPlayerLeave("p2"); check(!ctx.PHONES.p2, "leave closes");
 ctx.onClose(); check(meshes.size === 0, "onClose cleans all");
 check(typeof db["p1phone_apps"] === "string", "apps persisted");
@@ -160,7 +160,7 @@ check(typeof db["p1phone_apps"] === "string", "apps persisted");
 ctx.onPlayerLeave("p1"); ctx.onPlayerJoin("p1");
 check(ctx.PPD.p1.apps.indexOf("theme") >= 0 && ctx.PPD.p1.theme === "#c8502a", "persistence reload");
 
-check(maxMeshes <= 25, "max meshes per phone " + maxMeshes);
+check(maxMeshes <= 30, "max meshes per phone " + maxMeshes);
 console.log("max meshes per phone:", maxMeshes);
 console.log("--- sample chat ---\n" + chat.filter((l) => l.startsWith("p1")).slice(-6).join("\n"));
 if (errors.length) { console.error("FAILED:\n" + errors.slice(0, 15).join("\n")); process.exit(1); }

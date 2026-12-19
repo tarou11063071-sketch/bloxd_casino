@@ -52,6 +52,10 @@ function phoneToWorld(fr, lx, ly, lz) {
 // Create one private mesh: hidden for everyone, visible only for the owner.
 function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   if (ph.chrome.length + ph.content.length >= PHONE_CONFIG.MAX_MESHES) return null;
+  var others = (typeof MESH_COUNT === "number") ? MESH_COUNT : 0;        // casino meshes (combined build)
+  if (PMESH_COUNT + others >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  var S = PHONE_CONFIG.SCALE;
+  lx *= S; ly *= S; lz *= S; w *= S; h *= S; d *= S;
   var fr = ph.frame;
   var side = Math.abs(fr.Fx) > 0.5;          // front faces along X -> swap width / depth
   var ww = side ? d : w, wd = side ? w : d;
@@ -86,7 +90,8 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
 function pMove(ph, id, lx, ly, lz) {
   var m = PMESH[id];
   if (!m) return;
-  var p = phoneToWorld(ph.frame, lx, ly, lz);
+  var S = PHONE_CONFIG.SCALE;
+  var p = phoneToWorld(ph.frame, lx * S, ly * S, lz * S);
   m.lx = lx; m.ly = ly; m.lz = lz; m.wx = p[0]; m.wy = p[1]; m.wz = p[2];
   var y = PHONE_CONFIG.MESH_ANCHOR === "bottom" ? p[1] - m.h / 2 : p[1];
   psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
@@ -127,7 +132,7 @@ function makeUI(ph) {
       if (id !== null) ph.content.push(id);
       return id;
     },
-    move: function (id, x, y) { pMove(ph, id, x, y, PMESH[id] ? PMESH[id].lz : Z_UI); },
+    move: function (id, x, y) { pMove(ph, id, x, y, PMESH[id] ? PMESH[id].lz / PHONE_CONFIG.SCALE : Z_UI); },
     remove: function (id) {
       var i = ph.content.indexOf(id);
       if (i >= 0) ph.content.splice(i, 1);
@@ -172,11 +177,13 @@ function openPhone(pid, appId) {
 function buildChrome(ph) {
   var theme = PD(ph.pid).theme;
   var add = function (id) { if (id !== null) ph.chrome.push(id); return id; };
-  add(privateBox(ph, 0, 0, 0, PH_W, PH_H, PH_D, PCOL.BEZEL, null, null, "#000000"));               // bezel
+  add(privateBox(ph, 0, 0, 0, PH_W, PH_H, PH_D, PCOL.BEZEL, null, null, "#1a1a1e"));               // body / bezel
   ph.screenId = add(privateBox(ph, 0, 0, Z_SCREEN, SC_W, SC_H, 0.012, theme, null, null, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT))); // wallpaper
-  add(privateBox(ph, 0, 0.6, Z_UI, 0.2, 0.045, 0.02, PCOL.NOTCH, null, null, "#000000"));          // notch / speaker
-  add(privateBox(ph, 0, -0.56, Z_UI, 0.26, 0.045, 0.02, PCOL.HOME_BAR, "HOME", "__home"));         // home bar
-  add(privateBox(ph, 0.25, 0.6, Z_UI, 0.07, 0.07, 0.025, PCOL.CLOSE, "CLOSE [X]", "__close"));     // close X
+  add(privateBox(ph, 0, 0.555, Z_UI, 0.2, 0.05, 0.02, PCOL.NOTCH, "Camera", null, "#000000"));     // dynamic island (camera)
+  add(privateBox(ph, 0.21, 0.555, Z_UI, 0.07, 0.03, 0.015, "#40d060", "Battery 100%", null));      // battery
+  add(privateBox(ph, PH_W / 2 + 0.012, 0.25, 0, 0.025, 0.16, 0.04, "#2a2a30", null, null, "#101014")); // side button
+  add(privateBox(ph, 0, -0.545, Z_UI, 0.24, 0.03, 0.02, PCOL.HOME_BAR, "HOME", "__home"));         // home bar
+  add(privateBox(ph, -0.22, 0.555, Z_UI, 0.07, 0.05, 0.025, PCOL.CLOSE, "CLOSE [X]", "__close"));  // close X
 }
 
 function closePhone(pid, silent) {
@@ -241,8 +248,15 @@ function renderHome(ph, ui) {
   for (var k = 0; k < list.length && k < 15; k++) {
     var a = list[k];
     var x = ((k % cols) - 1) * gapX, y = top - Math.floor(k / cols) * gapY;
-    if (newest === a.id) ui.block(x, y, size + 0.05, size + 0.05, "#fff4a0", null, 0.01);   // "NEW" glow
+    if (newest === a.id) ui.block(x, y, size + 0.04, size + 0.04, "#fff4a0", null, 0.01);   // "NEW" glow
     ui.button(x, y, size, size, a.iconColor, a.name, "__app:" + a.id);
+    // icon picture: parts [dx, dy, w, h, color] in icon units (-0.5 .. 0.5)
+    var pic = a.icon || [];
+    for (var q = 0; q < pic.length && ui.meshesLeft() > 0; q++) {
+      var pp = pic[q];
+      var id = privateBox(ph, x + pp[0] * size, y + pp[1] * size, Z_UI + 0.016, pp[2] * size, pp[3] * size, 0.008, pp[4], a.name, "__app:" + a.id);
+      if (id !== null) ph.content.push(id);
+    }
   }
   var names = [];
   for (var n = 0; n < list.length; n++) names.push(list[n].name);
@@ -360,6 +374,7 @@ function flushPhoneHud(now) {
     if (!d.hudDirty) continue;
     d.hudDirty = false;
     var txt = phoneHudText(d.pid);
+    if (txt === "" && !PHONE_CONFIG.SHOW_HUD_WHEN_CLOSED) continue;    // another script owns the HUD
     psafe(function () { api.setClientOption(d.pid, "RightInfoText", txt); }, null);
   }
 }

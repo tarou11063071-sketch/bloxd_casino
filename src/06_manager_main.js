@@ -12,8 +12,8 @@ var MACHINE_COUNTERS = {};     // type -> last number used
 var MACHINE_TYPES = {
   slot:     { build: buildSlot,      est: 69, name: "Slot Machine" },
   roulette: { build: buildRoulette,  est: 68, name: "Roulette" },          // + 5 chip markers
-  bj:       { build: buildBlackjack, est: 26 + 7 * CARD_MESH_EST, name: "Blackjack" },
-  highlow:  { build: buildHighLow,   est: 39 + 2 * CARD_MESH_EST + 10, name: "High & Low" },
+  bj:       { build: buildBlackjack, est: 26 + 5 * CARD_MESH_EST, name: "Blackjack" },
+  highlow:  { build: buildHighLow,   est: 39 + 2 * CARD_MESH_EST, name: "High & Low" },
   poker:    { build: buildPoker,     est: 21 + 5 * CARD_MESH_EST + 5, name: "Video Poker" },
   cashier:  { build: buildCashier,   est: 19, name: "Cashier" }
 };
@@ -135,7 +135,7 @@ function reportPlace(pid, type, res) {
   if (res.machine) { msgT(pid, C_WIN, "placed", MACHINE_TYPES[type].name, res.machine.id); return true; }
   if (res.error === "limit") msgT(pid, C_LOSE, "placeFail", reservedMeshes(), CONFIG.MESH_HARD_LIMIT);
   if (CASINO_ERRORS.length) msg(pid, "[DEBUG] " + CASINO_ERRORS[CASINO_ERRORS.length - 1] + "  (/casino_errors)", C_LOSE);
-  msg(pid, "[DEBUG] " + (res.error === "create" ? "attemptCreateMeshEntity returned no mesh" : "build failed: " + res.error) + "  -> try /casino_test", C_LOSE);
+  if (res.error !== "limit") msg(pid, "[DEBUG] " + (res.error === "create" ? "attemptCreateMeshEntity returned no mesh" : "build failed: " + res.error) + "  -> try /casino_test", C_LOSE);
   return false;
 }
 
@@ -272,16 +272,19 @@ function handleCommand(pid, command) {
   return false;
 }
 
+// Callbacks are collected here; glue/*.js connects them to the engine.
+var CASINO_CB = {};
+
 // ============================================================================
 // Engine callbacks
 // ============================================================================
-onPlayerJoin = function (playerId) {
+CASINO_CB.onPlayerJoin = function (playerId) {
   loadPlayer(playerId);
   updateHud(playerId);
   msgT(playerId, C_SYS, "help1");
 };
 
-onPlayerLeave = function (playerId) {
+CASINO_CB.onPlayerLeave = function (playerId) {
   for (var id in ACTIVE_MACHINES) {
     var m = ACTIVE_MACHINES[id];
     if (m.onPlayerLeave) safeCall(function () { m.onPlayerLeave(playerId); }, null);
@@ -290,23 +293,23 @@ onPlayerLeave = function (playerId) {
   delete PDATA[playerId];
 };
 
-playerCommand = function (playerId, command) {
+CASINO_CB.playerCommand = function (playerId, command) {
   return handleCommand(playerId, command);
 };
 
 // Right click (main path). Returning "preventAction" stops block placing.
-onPlayerAttemptAltAction = function (playerId, x, y, z, block, targetEId) {
+CASINO_CB.onPlayerAttemptAltAction = function (playerId, x, y, z, block, targetEId) {
   if (handleInteract(playerId, targetEId)) return "preventAction";
 };
-onPlayerAltAction = function (playerId, x, y, z, block, targetEId) {
+CASINO_CB.onPlayerAltAction = function (playerId, x, y, z, block, targetEId) {
   handleInteract(playerId, targetEId);
 };
 // Any click / tap: ray-pick fallback (cooldown prevents double handling)
-onPlayerClick = function (playerId, wasAltClick, x, y, z, block, targetEId) {
+CASINO_CB.onPlayerClick = function (playerId, wasAltClick, x, y, z, block, targetEId) {
   handleInteract(playerId, targetEId);
 };
 // Left click on a mesh: treat as a press and cancel the damage
-onPlayerDamagingMeshEntity = function (playerId, damagedId) {
+CASINO_CB.onPlayerDamagingMeshEntity = function (playerId, damagedId) {
   if (MESH[damagedId]) {
     handleInteract(playerId, damagedId);
     return "preventDamage";
@@ -314,7 +317,7 @@ onPlayerDamagingMeshEntity = function (playerId, damagedId) {
 };
 
 var _tickBusy = false;
-tick = function (ms) {
+CASINO_CB.tick = function (ms) {
   if (_tickBusy) return;
   _tickBusy = true;
   var now = Date.now();
@@ -335,7 +338,7 @@ tick = function (ms) {
   _tickBusy = false;
 };
 
-onClose = function () {
+CASINO_CB.onClose = function () {
   removeAllMachines();
   for (var pid in PDATA) savePlayer(pid);
 };

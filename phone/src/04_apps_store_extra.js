@@ -36,7 +36,7 @@ function uninstallApp(pid, appId) {
 var STORE_ROWS = 5;
 
 registerApp({
-  id: "store", name: "Store", iconColor: "#2a7ae8", defaultInstalled: true, price: 0, core: true,
+  id: "store", name: "Store", iconColor: "#2a7ae8", icon: [[0, -0.08, 0.6, 0.5, "#ffffff"], [0, 0.26, 0.3, 0.12, "#ffffff"]], defaultInstalled: true, price: 0, core: true,
   description: "Download new apps.",
   listFor: function (pid, view) {
     var d = PD(pid), out = [];
@@ -130,7 +130,7 @@ function calcApply(a, b, op) {
 }
 
 registerApp({
-  id: "calc", name: "Calculator", iconColor: "#5a5f6a", defaultInstalled: false, price: 0,
+  id: "calc", name: "Calculator", iconColor: "#5a5f6a", icon: [[0, 0.24, 0.72, 0.2, "#1c3a24"], [0, -0.14, 0.72, 0.42, "#f08a24"]], defaultInstalled: false, price: 0,
   description: "Calculator with player statistics.",
   render: function (pid, ui) {
     var st = ui.state;
@@ -180,7 +180,7 @@ registerApp({
 // THEME (sample downloadable app) - wallpaper color
 // ============================================================================
 registerApp({
-  id: "theme", name: "Theme", iconColor: "#b03ab8", defaultInstalled: false, price: 100,
+  id: "theme", name: "Theme", iconColor: "#b03ab8", icon: [[-0.17, 0, 0.3, 0.62, "#ffd84a"], [0.17, 0, 0.3, 0.62, "#3ad0e0"]], defaultInstalled: false, price: 100,
   description: "Change the wallpaper color.",
   render: function (pid, ui) {
     var cur = PD(pid).theme;

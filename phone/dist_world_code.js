@@ -16,14 +16,16 @@ var PHONE_CONFIG = {
   GIVE_ITEM_TYPES: ["Stick", "Paper", "Book"],   // Book opens its own book screen, so it is last
   GIVE_ON_FIRST_JOIN: true,       // every player gets one Smartphone on their first join
   DB_ITEM_GIVEN: "phone_item_given",
-  DISTANCE: 1.25,                 // blocks in front of the eyes
+  SCALE: 0.55,                    // phone size (1 = 0.72 x 1.36 blocks)
+  DISTANCE: 0.78,                 // blocks in front of the eyes
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
-  Y_OFFSET: -0.2,                 // phone center relative to eye height
+  Y_OFFSET: -0.14,                 // phone center relative to eye height
   AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened
 
   // ---- Meshes -------------------------------------------------------------
   PRIVATE: true,                  // false = everyone can see phones (debug: /phone_private off)
-  MAX_MESHES: 25,                 // per phone (5 OS parts + up to 20 app parts)
+  TOTAL_MESH_LIMIT: 398,          // room limit 400 (casino + phones together)
+  MAX_MESHES: 30,                 // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 16,
   MESH_ANCHOR: "center",          // "center" or "bottom" (what api.setPosition points at)
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
@@ -127,13 +129,18 @@ function loadPhoneData(pid) {
   }
   var isNew = typeof coins !== "number";
   PPD[pid] = {
-    coins: isNew ? PHONE_CONFIG.START_COINS : coins,
+    _coins: isNew ? PHONE_CONFIG.START_COINS : coins,
     chips: typeof chips === "number" ? chips : 0,
     bank: typeof bank === "number" ? bank : 0,
     apps: apps,
     theme: typeof theme === "string" ? theme : THEMES[0].color,
     pid: pid, dirty: isNew, hudDirty: true, lastClick: 0
   };
+  // d.coins always goes through PHONE_HOOKS (the casino can own the wallet)
+  Object.defineProperty(PPD[pid], "coins", {
+    get: function () { return PHONE_HOOKS.getCoins(pid); },
+    set: function (v) { PHONE_HOOKS.setCoins(pid, v); }
+  });
   return PPD[pid];
 }
 function PD(pid) { return PPD[pid] || loadPhoneData(pid); }
@@ -141,7 +148,7 @@ function PD(pid) { return PPD[pid] || loadPhoneData(pid); }
 function savePhoneData(pid) {
   var d = PPD[pid];
   if (!d) return;
-  dbSetP(pid, PHONE_CONFIG.DB_COINS, Math.floor(d.coins));
+  if (PHONE_HOOKS.ownsCoins) dbSetP(pid, PHONE_CONFIG.DB_COINS, Math.floor(d._coins));
   dbSetP(pid, PHONE_CONFIG.DB_BANK, Math.floor(d.bank));
   dbSetP(pid, PHONE_CONFIG.DB_APPS, JSON.stringify(d.apps));
   dbSetP(pid, PHONE_CONFIG.DB_THEME, d.theme);
@@ -164,6 +171,9 @@ var SERVER_DATA = {
 
 // Hooks so other scripts (casino, RPG) can plug in their own values
 var PHONE_HOOKS = {
+  ownsCoins: true,       // false when another script (casino) saves the wallet
+  getCoins: function (pid) { return PPD[pid] ? PPD[pid]._coins : 0; },
+  setCoins: function (pid, v) { if (PPD[pid]) { PPD[pid]._coins = v; markDirty(pid); } },
   getJackpot: function () { return SERVER_DATA.jackpot; },
   getChips: function (pid) { var c = dbGetP(pid, PHONE_CONFIG.DB_CHIPS); return typeof c === "number" ? c : PD(pid).chips; }
 };
@@ -231,6 +241,10 @@ function phoneToWorld(fr, lx, ly, lz) {
 // Create one private mesh: hidden for everyone, visible only for the owner.
 function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   if (ph.chrome.length + ph.content.length >= PHONE_CONFIG.MAX_MESHES) return null;
+  var others = (typeof MESH_COUNT === "number") ? MESH_COUNT : 0;        // casino meshes (combined build)
+  if (PMESH_COUNT + others >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  var S = PHONE_CONFIG.SCALE;
+  lx *= S; ly *= S; lz *= S; w *= S; h *= S; d *= S;
   var fr = ph.frame;
   var side = Math.abs(fr.Fx) > 0.5;          // front faces along X -> swap width / depth
   var ww = side ? d : w, wd = side ? w : d;
@@ -265,7 +279,8 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
 function pMove(ph, id, lx, ly, lz) {
   var m = PMESH[id];
   if (!m) return;
-  var p = phoneToWorld(ph.frame, lx, ly, lz);
+  var S = PHONE_CONFIG.SCALE;
+  var p = phoneToWorld(ph.frame, lx * S, ly * S, lz * S);
   m.lx = lx; m.ly = ly; m.lz = lz; m.wx = p[0]; m.wy = p[1]; m.wz = p[2];
   var y = PHONE_CONFIG.MESH_ANCHOR === "bottom" ? p[1] - m.h / 2 : p[1];
   psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
@@ -306,7 +321,7 @@ function makeUI(ph) {
       if (id !== null) ph.content.push(id);
       return id;
     },
-    move: function (id, x, y) { pMove(ph, id, x, y, PMESH[id] ? PMESH[id].lz : Z_UI); },
+    move: function (id, x, y) { pMove(ph, id, x, y, PMESH[id] ? PMESH[id].lz / PHONE_CONFIG.SCALE : Z_UI); },
     remove: function (id) {
       var i = ph.content.indexOf(id);
       if (i >= 0) ph.content.splice(i, 1);
@@ -351,11 +366,13 @@ function openPhone(pid, appId) {
 function buildChrome(ph) {
   var theme = PD(ph.pid).theme;
   var add = function (id) { if (id !== null) ph.chrome.push(id); return id; };
-  add(privateBox(ph, 0, 0, 0, PH_W, PH_H, PH_D, PCOL.BEZEL, null, null, "#000000"));               // bezel
+  add(privateBox(ph, 0, 0, 0, PH_W, PH_H, PH_D, PCOL.BEZEL, null, null, "#1a1a1e"));               // body / bezel
   ph.screenId = add(privateBox(ph, 0, 0, Z_SCREEN, SC_W, SC_H, 0.012, theme, null, null, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT))); // wallpaper
-  add(privateBox(ph, 0, 0.6, Z_UI, 0.2, 0.045, 0.02, PCOL.NOTCH, null, null, "#000000"));          // notch / speaker
-  add(privateBox(ph, 0, -0.56, Z_UI, 0.26, 0.045, 0.02, PCOL.HOME_BAR, "HOME", "__home"));         // home bar
-  add(privateBox(ph, 0.25, 0.6, Z_UI, 0.07, 0.07, 0.025, PCOL.CLOSE, "CLOSE [X]", "__close"));     // close X
+  add(privateBox(ph, 0, 0.555, Z_UI, 0.2, 0.05, 0.02, PCOL.NOTCH, "Camera", null, "#000000"));     // dynamic island (camera)
+  add(privateBox(ph, 0.21, 0.555, Z_UI, 0.07, 0.03, 0.015, "#40d060", "Battery 100%", null));      // battery
+  add(privateBox(ph, PH_W / 2 + 0.012, 0.25, 0, 0.025, 0.16, 0.04, "#2a2a30", null, null, "#101014")); // side button
+  add(privateBox(ph, 0, -0.545, Z_UI, 0.24, 0.03, 0.02, PCOL.HOME_BAR, "HOME", "__home"));         // home bar
+  add(privateBox(ph, -0.22, 0.555, Z_UI, 0.07, 0.05, 0.025, PCOL.CLOSE, "CLOSE [X]", "__close"));  // close X
 }
 
 function closePhone(pid, silent) {
@@ -420,8 +437,15 @@ function renderHome(ph, ui) {
   for (var k = 0; k < list.length && k < 15; k++) {
     var a = list[k];
     var x = ((k % cols) - 1) * gapX, y = top - Math.floor(k / cols) * gapY;
-    if (newest === a.id) ui.block(x, y, size + 0.05, size + 0.05, "#fff4a0", null, 0.01);   // "NEW" glow
+    if (newest === a.id) ui.block(x, y, size + 0.04, size + 0.04, "#fff4a0", null, 0.01);   // "NEW" glow
     ui.button(x, y, size, size, a.iconColor, a.name, "__app:" + a.id);
+    // icon picture: parts [dx, dy, w, h, color] in icon units (-0.5 .. 0.5)
+    var pic = a.icon || [];
+    for (var q = 0; q < pic.length && ui.meshesLeft() > 0; q++) {
+      var pp = pic[q];
+      var id = privateBox(ph, x + pp[0] * size, y + pp[1] * size, Z_UI + 0.016, pp[2] * size, pp[3] * size, 0.008, pp[4], a.name, "__app:" + a.id);
+      if (id !== null) ph.content.push(id);
+    }
   }
   var names = [];
   for (var n = 0; n < list.length; n++) names.push(list[n].name);
@@ -539,6 +563,7 @@ function flushPhoneHud(now) {
     if (!d.hudDirty) continue;
     d.hudDirty = false;
     var txt = phoneHudText(d.pid);
+    if (txt === "" && !PHONE_CONFIG.SHOW_HUD_WHEN_CLOSED) continue;    // another script owns the HUD
     psafe(function () { api.setClientOption(d.pid, "RightInfoText", txt); }, null);
   }
 }
@@ -581,7 +606,7 @@ function mapProject(pos) {
 }
 
 registerApp({
-  id: "map", name: "Map", iconColor: "#3aa860", defaultInstalled: true, price: 0, core: true,
+  id: "map", name: "Map", iconColor: "#3aa860", icon: [[0, -0.18, 0.9, 0.14, "#d8c890"], [0, 0.12, 0.3, 0.34, "#e03030"]], defaultInstalled: true, price: 0, core: true,
   description: "Mini map of the main spots. Check distance or warp.",
   render: function (pid, ui) {
     var st = ui.state;
@@ -658,7 +683,7 @@ function sendTargets(pid) {
 }
 
 registerApp({
-  id: "bank", name: "Bank", iconColor: "#2a9a50", defaultInstalled: true, price: 0, core: true,
+  id: "bank", name: "Bank", iconColor: "#2a9a50", icon: [[0, 0.27, 0.8, 0.16, "#f0f0f0"], [0, -0.1, 0.62, 0.42, "#f0f0f0"]], defaultInstalled: true, price: 0, core: true,
   description: "Deposit, withdraw and send Coins.",
   render: function (pid, ui) {
     var st = ui.state;
@@ -722,7 +747,7 @@ registerOnlineGame({ id: "crash", name: "Crash", color: "#e07020", comingSoon: t
 registerOnlineGame({ id: "hilo", name: "High & Low", color: "#2a8ae0", comingSoon: true });
 
 registerApp({
-  id: "casino", name: "Casino", iconColor: "#c8a020", defaultInstalled: true, price: 0, core: true,
+  id: "casino", name: "Casino", iconColor: "#c8a020", icon: [[0, 0, 0.66, 0.66, "#f0c830"], [0, 0, 0.28, 0.28, "#c01828"]], defaultInstalled: true, price: 0, core: true,
   description: "Chips, jackpot, VIP rank and online games.",
   render: function (pid, ui) {
     var st = ui.state;
@@ -806,7 +831,7 @@ function authorColor(name) {
 }
 
 registerApp({
-  id: "board", name: "Board", iconColor: "#e07a30", defaultInstalled: true, price: 0, core: true,
+  id: "board", name: "Board", iconColor: "#e07a30", icon: [[0, 0, 0.62, 0.74, "#fafafa"], [0, 0.1, 0.42, 0.07, "#707070"]], defaultInstalled: true, price: 0, core: true,
   description: "Server message board.",
   render: function (pid, ui) {
     var st = ui.state;
@@ -891,7 +916,7 @@ function uninstallApp(pid, appId) {
 var STORE_ROWS = 5;
 
 registerApp({
-  id: "store", name: "Store", iconColor: "#2a7ae8", defaultInstalled: true, price: 0, core: true,
+  id: "store", name: "Store", iconColor: "#2a7ae8", icon: [[0, -0.08, 0.6, 0.5, "#ffffff"], [0, 0.26, 0.3, 0.12, "#ffffff"]], defaultInstalled: true, price: 0, core: true,
   description: "Download new apps.",
   listFor: function (pid, view) {
     var d = PD(pid), out = [];
@@ -985,7 +1010,7 @@ function calcApply(a, b, op) {
 }
 
 registerApp({
-  id: "calc", name: "Calculator", iconColor: "#5a5f6a", defaultInstalled: false, price: 0,
+  id: "calc", name: "Calculator", iconColor: "#5a5f6a", icon: [[0, 0.24, 0.72, 0.2, "#1c3a24"], [0, -0.14, 0.72, 0.42, "#f08a24"]], defaultInstalled: false, price: 0,
   description: "Calculator with player statistics.",
   render: function (pid, ui) {
     var st = ui.state;
@@ -1035,7 +1060,7 @@ registerApp({
 // THEME (sample downloadable app) - wallpaper color
 // ============================================================================
 registerApp({
-  id: "theme", name: "Theme", iconColor: "#b03ab8", defaultInstalled: false, price: 100,
+  id: "theme", name: "Theme", iconColor: "#b03ab8", icon: [[-0.17, 0, 0.3, 0.62, "#ffd84a"], [0.17, 0, 0.3, 0.62, "#3ad0e0"]], defaultInstalled: false, price: 100,
   description: "Change the wallpaper color.",
   render: function (pid, ui) {
     var cur = PD(pid).theme;
@@ -1117,8 +1142,11 @@ function givePhoneItem(pid) {
   return false;
 }
 
+// Callbacks are collected here; glue/*.js connects them to the engine.
+var PHONE_CB = {};
+
 // ---- Callbacks ------------------------------------------------------------------
-onPlayerJoin = function (playerId) {
+PHONE_CB.onPlayerJoin = function (playerId) {
   loadPhoneData(playerId);
   if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN && !dbGetP(playerId, PHONE_CONFIG.DB_ITEM_GIVEN)) {
     if (givePhoneItem(playerId)) dbSetP(playerId, PHONE_CONFIG.DB_ITEM_GIVEN, true);
@@ -1126,7 +1154,7 @@ onPlayerJoin = function (playerId) {
   pmsg(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone.");
 };
 
-onPlayerLeave = function (playerId) {
+PHONE_CB.onPlayerLeave = function (playerId) {
   closePhone(playerId, true);
   delete PENDING_CHAT[playerId];
   delete PENDING_REOPEN[playerId];
@@ -1134,12 +1162,12 @@ onPlayerLeave = function (playerId) {
   delete PPD[playerId];
 };
 
-playerCommand = function (playerId, command) {
+PHONE_CB.playerCommand = function (playerId, command) {
   return phoneCommand(playerId, command);
 };
 
 // Board "WRITE": the next chat line becomes a post and is not sent to chat
-onPlayerChat = function (playerId, message) {
+PHONE_CB.onPlayerChat = function (playerId, message) {
   if (PENDING_CHAT[playerId]) {
     delete PENDING_CHAT[playerId];
     boardPost(playerId, message);
@@ -1149,21 +1177,21 @@ onPlayerChat = function (playerId, message) {
   }
 };
 
-onPlayerAttemptAltAction = function (playerId, x, y, z, block, targetEId) {
+PHONE_CB.onPlayerAttemptAltAction = function (playerId, x, y, z, block, targetEId) {
   if (phoneHandleClick(playerId, targetEId, true)) return "preventAction";
 };
-onPlayerAltAction = function (playerId, x, y, z, block, targetEId) {
+PHONE_CB.onPlayerAltAction = function (playerId, x, y, z, block, targetEId) {
   phoneHandleClick(playerId, targetEId, true);
 };
-onPlayerClick = function (playerId, wasAltClick, x, y, z, block, targetEId) {
+PHONE_CB.onPlayerClick = function (playerId, wasAltClick, x, y, z, block, targetEId) {
   phoneHandleClick(playerId, targetEId, !!wasAltClick);
 };
-onPlayerDamagingMeshEntity = function (playerId, damagedId) {
+PHONE_CB.onPlayerDamagingMeshEntity = function (playerId, damagedId) {
   if (PMESH[damagedId]) { phoneHandleClick(playerId, damagedId, false); return "preventDamage"; }
 };
 
 var _phoneSlowTick = 0, _phoneJackpotAt = 0, _phoneInit = false;
-tick = function (ms) {
+PHONE_CB.tick = function (ms) {
   var now = Date.now();
   psafe(function () {
     if (!_phoneInit) {
@@ -1216,7 +1244,20 @@ tick = function (ms) {
   }, null);
 };
 
-onClose = function () {
+PHONE_CB.onClose = function () {
   for (var k in PHONES) closePhone(PHONES[k].pid, true);
   for (var p in PPD) savePhoneData(PPD[p].pid);
 };
+
+// ---------------------------------------------------------------- phone_only.js
+// ---- glue: phone only ---------------------------------------------------------
+onPlayerJoin = PHONE_CB.onPlayerJoin;
+onPlayerLeave = PHONE_CB.onPlayerLeave;
+playerCommand = PHONE_CB.playerCommand;
+onPlayerChat = PHONE_CB.onPlayerChat;
+onPlayerAttemptAltAction = PHONE_CB.onPlayerAttemptAltAction;
+onPlayerAltAction = PHONE_CB.onPlayerAltAction;
+onPlayerClick = PHONE_CB.onPlayerClick;
+onPlayerDamagingMeshEntity = PHONE_CB.onPlayerDamagingMeshEntity;
+tick = PHONE_CB.tick;
+onClose = PHONE_CB.onClose;

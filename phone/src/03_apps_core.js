@@ -35,7 +35,7 @@ function mapProject(pos) {
 }
 
 registerApp({
-  id: "map", name: "Map", iconColor: "#3aa860", defaultInstalled: true, price: 0, core: true,
+  id: "map", name: "Map", iconColor: "#3aa860", icon: [[0, -0.18, 0.9, 0.14, "#d8c890"], [0, 0.12, 0.3, 0.34, "#e03030"]], defaultInstalled: true, price: 0, core: true,
   description: "Mini map of the main spots. Check distance or warp.",
   render: function (pid, ui) {
     var st = ui.state;
@@ -112,7 +112,7 @@ function sendTargets(pid) {
 }
 
 registerApp({
-  id: "bank", name: "Bank", iconColor: "#2a9a50", defaultInstalled: true, price: 0, core: true,
+  id: "bank", name: "Bank", iconColor: "#2a9a50", icon: [[0, 0.27, 0.8, 0.16, "#f0f0f0"], [0, -0.1, 0.62, 0.42, "#f0f0f0"]], defaultInstalled: true, price: 0, core: true,
   description: "Deposit, withdraw and send Coins.",
   render: function (pid, ui) {
     var st = ui.state;
@@ -176,7 +176,7 @@ registerOnlineGame({ id: "crash", name: "Crash", color: "#e07020", comingSoon: t
 registerOnlineGame({ id: "hilo", name: "High & Low", color: "#2a8ae0", comingSoon: true });
 
 registerApp({
-  id: "casino", name: "Casino", iconColor: "#c8a020", defaultInstalled: true, price: 0, core: true,
+  id: "casino", name: "Casino", iconColor: "#c8a020", icon: [[0, 0, 0.66, 0.66, "#f0c830"], [0, 0, 0.28, 0.28, "#c01828"]], defaultInstalled: true, price: 0, core: true,
   description: "Chips, jackpot, VIP rank and online games.",
   render: function (pid, ui) {
     var st = ui.state;
@@ -260,7 +260,7 @@ function authorColor(name) {
 }
 
 registerApp({
-  id: "board", name: "Board", iconColor: "#e07a30", defaultInstalled: true, price: 0, core: true,
+  id: "board", name: "Board", iconColor: "#e07a30", icon: [[0, 0, 0.62, 0.74, "#fafafa"], [0, 0.1, 0.42, 0.07, "#707070"]], defaultInstalled: true, price: 0, core: true,
   description: "Server message board.",
   render: function (pid, ui) {
     var st = ui.state;
