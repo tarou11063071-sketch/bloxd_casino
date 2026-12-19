@@ -157,13 +157,17 @@ check(ctx.pkEvaluate([C(5, 1), C(5, 0), C(5, 2), C(9, 2), C(9, 0)]) === "fh", "f
 
 // Combined build: phone shares the casino wallet
 if (ctx.PHONES) {
-  ctx.PDATA.p1.coins = 700;
+  ctx.PDATA.p1.coins = 700; const chipsBefore = ctx.PDATA.p1.chips;
   ctx.playerCommand("p1", "/phone bank");
   check(!!ctx.PHONES.p1 && ctx.PHONES.p1.app === "bank", "phone opens in combined build");
   const ph = ctx.PHONES.p1;
   const dep = ph.content.find((id) => ctx.PMESH[id].btnId === "dep:500");
   tick(300); ctx.phonePress("p1", dep);
   check(ctx.PDATA.p1.coins === 200 && ctx.PPD.p1.bank === 500, "bank deposit uses casino wallet");
+  ctx.playerCommand("p1", "/phone casino");
+  const c2h = ctx.PHONES.p1.content.find((id) => ctx.PMESH[id].btnId === "c2h:100");
+  tick(300); ctx.phonePress("p1", c2h);
+  check(ctx.PDATA.p1.coins === 100 && ctx.PDATA.p1.chips === chipsBefore + 100, "phone casino: coins -> chips");
   ctx.playerCommand("p1", "/phone");
   check(!ctx.PHONES.p1, "phone closed");
 }

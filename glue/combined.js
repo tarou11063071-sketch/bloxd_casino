@@ -15,6 +15,11 @@ PHONE_HOOKS.setCoins = function (pid, v) {
   if (PPD[pid]) PPD[pid].hudDirty = true;
 };
 PHONE_HOOKS.getChips = function (pid) { return P(pid).chips; };
+PHONE_HOOKS.setChips = function (pid, v) {
+  var d = P(pid);
+  d.chips = Math.floor(v); d.dirty = true; d.hudDirty = true;
+  if (PPD[pid]) PPD[pid].hudDirty = true;
+};
 
 var _casinoUpdateHud = updateHud;
 updateHud = function (pid) {

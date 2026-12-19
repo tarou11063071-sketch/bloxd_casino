@@ -270,12 +270,18 @@ registerApp({
       return;
     }
     var chips = PHONE_HOOKS.getChips(pid), jp = PHONE_HOOKS.getJackpot(), vip = vipRank(pid);
-    ui.block(0, 0.38, 0.54, 0.12, "#a01828", "JACKPOT " + pfmt(jp), 0.014);
-    ui.block(0, 0.38, 0.4, 0.05, PCOL.GOLD, null, 0.02);
-    ui.block(-0.14, 0.2, 0.25, 0.12, "#6a3ac0", "CHIPS " + pfmt(chips), 0.014);
-    ui.block(0.14, 0.2, 0.25, 0.12, "#303848", "VIP " + vip, 0.014);
-    ui.button(0, 0.0, 0.5, 0.11, PCOL.GOLD, "[ CASINO WARP ]", "warp");
-    ui.button(0, -0.15, 0.5, 0.11, "#d83050", "[ ONLINE CASINO (COMING SOON) ]", "online");
+    ui.block(0, 0.41, 0.54, 0.09, "#a01828", "JACKPOT " + pfmt(jp), 0.014);
+    ui.block(-0.14, 0.28, 0.25, 0.09, "#6a3ac0", "CHIPS " + pfmt(chips), 0.014);
+    ui.block(0.14, 0.28, 0.25, 0.09, "#303848", "VIP " + vip, 0.014);
+    // exchange 1 Coin = 1 Chip
+    var ex = [["c2h:100", "+100 CHIPS"], ["c2h:500", "+500 CHIPS"], ["c2h:all", "ALL CHIPS"],
+              ["h2c:100", "+100 COINS"], ["h2c:500", "+500 COINS"], ["h2c:all", "ALL COINS"]];
+    for (var e = 0; e < ex.length; e++) {
+      ui.button(((e % 3) - 1) * 0.18, 0.13 - Math.floor(e / 3) * 0.12, 0.16, 0.08,
+        e < 3 ? PCOL.GOLD : PCOL.PURPLE, ex[e][1], ex[e][0]);
+    }
+    ui.button(0, -0.16, 0.5, 0.08, "#c88a10", "[ CASINO WARP ]", "warp");
+    ui.button(0, -0.29, 0.5, 0.08, "#d83050", "[ ONLINE CASINO (COMING SOON) ]", "online");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
@@ -283,6 +289,16 @@ registerApp({
     ui.hud(["Chips: " + pfmt(PHONE_HOOKS.getChips(pid)), "JACKPOT: " + pfmt(PHONE_HOOKS.getJackpot()), "VIP: " + vipRank(pid)]);
   },
   onClick: function (pid, btn, ui) {
+    if (btn.indexOf("c2h:") === 0 || btn.indexOf("h2c:") === 0) {
+      var toChips = btn.indexOf("c2h:") === 0, d = PD(pid);
+      var have = toChips ? d.coins : PHONE_HOOKS.getChips(pid);
+      var amt = btn.slice(4) === "all" ? have : Number(btn.slice(4));
+      if (amt <= 0 || have < amt) { ui.toast(toChips ? "Not enough Coins." : "Not enough Chips.", "#ff8080"); return false; }
+      if (toChips) { d.coins = d.coins - amt; PHONE_HOOKS.setChips(pid, PHONE_HOOKS.getChips(pid) + amt); }
+      else { PHONE_HOOKS.setChips(pid, PHONE_HOOKS.getChips(pid) - amt); d.coins = d.coins + amt; }
+      ui.toast((toChips ? "Coins -> Chips: " : "Chips -> Coins: ") + pfmt(amt), "#80ff90");
+      return true;                 // redraw: the CHIPS text shows the new value
+    }
     if (btn === "online") { ui.state.view = "online"; return true; }
     if (btn === "back") { ui.state.view = "main"; return true; }
     if (btn === "warp") {
