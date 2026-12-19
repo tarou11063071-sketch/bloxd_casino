@@ -28,6 +28,12 @@ var CONFIG = {
   // ---- Meshes -------------------------------------------------------------
   MESH_HARD_LIMIT: 395,           // room limit is 400 physics-less meshes
   MESH_HIDE_DIST: 48,             // hideDist for every mesh
+  // Bloxd lights meshes only from above: sides turn black. Every mesh without
+  // its own emissive glows with (its color * MESH_SELF_LIGHT) so all faces keep their color.
+  MESH_SELF_LIGHT: 0.55,
+  // Multiplies width/height/depth sent to attemptCreateMeshEntity.
+  // Use /casino_test: if the white test cube is bigger than one block, set 0.5.
+  MESH_SIZE_SCALE: 1,
   // "center": api.setPosition puts the box center at (x,y,z)
   // "bottom": api.setPosition puts the box bottom-center at (x,y,z)
   MESH_ANCHOR: "center",

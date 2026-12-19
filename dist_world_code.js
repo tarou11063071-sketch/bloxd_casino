@@ -31,6 +31,12 @@ var CONFIG = {
   // ---- Meshes -------------------------------------------------------------
   MESH_HARD_LIMIT: 395,           // room limit is 400 physics-less meshes
   MESH_HIDE_DIST: 48,             // hideDist for every mesh
+  // Bloxd lights meshes only from above: sides turn black. Every mesh without
+  // its own emissive glows with (its color * MESH_SELF_LIGHT) so all faces keep their color.
+  MESH_SELF_LIGHT: 0.55,
+  // Multiplies width/height/depth sent to attemptCreateMeshEntity.
+  // Use /casino_test: if the white test cube is bigger than one block, set 0.5.
+  MESH_SIZE_SCALE: 1,
   // "center": api.setPosition puts the box center at (x,y,z)
   // "bottom": api.setPosition puts the box bottom-center at (x,y,z)
   MESH_ANCHOR: "center",
@@ -508,10 +514,11 @@ function meshColor(hex) {
 // Low level create. Returns mesh id or null.
 function createBoxMesh(w, h, d, color, emissive, prompt) {
   if (MESH_COUNT >= CONFIG.MESH_HARD_LIMIT) return null;
+  var sc = CONFIG.MESH_SIZE_SCALE || 1;
   var opts = {
-    width: w, height: h, depth: d,
+    width: w * sc, height: h * sc, depth: d * sc,
     diffuseColor: meshColor(color),
-    emissiveColor: meshColor(emissive || "#000000"),
+    emissiveColor: meshColor(emissive || shade(color || "#000000", CONFIG.MESH_SELF_LIGHT)),
     hideDist: CONFIG.MESH_HIDE_DIST
   };
   if (prompt) { opts.interactable = true; opts.interactionPrompt = prompt; }
@@ -2279,6 +2286,16 @@ function handleCommand(pid, command) {
         msg(pid, "[TEST] " + fmts[fi] + " (" + ["red", "green", "blue"][fi] + ") -> id " + JSON.stringify(tid) + (terr ? " ERROR: " + terr : ""), terr ? C_LOSE : C_SYS);
       }
       CONFIG.COLOR_FORMAT = keep;
+      // size check: white 1x1x1 cube centered in the block 2 blocks in front of you
+      if (tp) {
+        var f2 = playerFacing(pid);
+        var sid = createBoxMesh(1, 1, 1, "#ffffff", "#c0c0c0", null);
+        if (sid !== null) {
+          var bx = Math.floor(tp[0] + f2[0] * 2) + 0.5, bz = Math.floor(tp[2] + f2[1] * 2) + 0.5, by = Math.floor(tp[1]) + 0.5;
+          safeCall(function () { api.setPosition(sid, bx, (CONFIG.MESH_ANCHOR === "bottom") ? by - 0.5 : by, bz); }, null);
+          msg(pid, "[TEST] White cube in front of you should fill exactly ONE block on the ground. Bigger -> /casino_scale 0.5   Floating half a block / sunk half -> /casino_anchor", C_SYS);
+        }
+      }
       msg(pid, "[TEST] Look up. If only one color is visible, run /casino_color <hex|rgb01|rgb255>", C_SYS);
       return true;
     }
@@ -2286,6 +2303,13 @@ function handleCommand(pid, command) {
       if (arg !== "hex" && arg !== "rgb01" && arg !== "rgb255") { msg(pid, "/casino_color <hex|rgb01|rgb255>  now: " + CONFIG.COLOR_FORMAT, C_SYS); return true; }
       CONFIG.COLOR_FORMAT = arg;
       msg(pid, "COLOR_FORMAT = " + arg + "  (re-place machines: /remove_all then /place ...)", C_WIN);
+      return true;
+    }
+    case "casino_scale": {
+      var sv = parseFloat(arg);
+      if (!(sv > 0)) { msg(pid, "/casino_scale <number>  now: " + CONFIG.MESH_SIZE_SCALE, C_SYS); return true; }
+      CONFIG.MESH_SIZE_SCALE = sv;
+      msg(pid, "MESH_SIZE_SCALE = " + sv + "  (re-place machines: /remove_all then /place ...)", C_WIN);
       return true;
     }
     case "casino_anchor": {

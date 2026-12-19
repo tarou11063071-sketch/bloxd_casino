@@ -19,10 +19,11 @@ function meshColor(hex) {
 // Low level create. Returns mesh id or null.
 function createBoxMesh(w, h, d, color, emissive, prompt) {
   if (MESH_COUNT >= CONFIG.MESH_HARD_LIMIT) return null;
+  var sc = CONFIG.MESH_SIZE_SCALE || 1;
   var opts = {
-    width: w, height: h, depth: d,
+    width: w * sc, height: h * sc, depth: d * sc,
     diffuseColor: meshColor(color),
-    emissiveColor: meshColor(emissive || "#000000"),
+    emissiveColor: meshColor(emissive || shade(color || "#000000", CONFIG.MESH_SELF_LIGHT)),
     hideDist: CONFIG.MESH_HIDE_DIST
   };
   if (prompt) { opts.interactable = true; opts.interactionPrompt = prompt; }

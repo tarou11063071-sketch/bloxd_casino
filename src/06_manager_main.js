@@ -230,6 +230,16 @@ function handleCommand(pid, command) {
         msg(pid, "[TEST] " + fmts[fi] + " (" + ["red", "green", "blue"][fi] + ") -> id " + JSON.stringify(tid) + (terr ? " ERROR: " + terr : ""), terr ? C_LOSE : C_SYS);
       }
       CONFIG.COLOR_FORMAT = keep;
+      // size check: white 1x1x1 cube centered in the block 2 blocks in front of you
+      if (tp) {
+        var f2 = playerFacing(pid);
+        var sid = createBoxMesh(1, 1, 1, "#ffffff", "#c0c0c0", null);
+        if (sid !== null) {
+          var bx = Math.floor(tp[0] + f2[0] * 2) + 0.5, bz = Math.floor(tp[2] + f2[1] * 2) + 0.5, by = Math.floor(tp[1]) + 0.5;
+          safeCall(function () { api.setPosition(sid, bx, (CONFIG.MESH_ANCHOR === "bottom") ? by - 0.5 : by, bz); }, null);
+          msg(pid, "[TEST] White cube in front of you should fill exactly ONE block on the ground. Bigger -> /casino_scale 0.5   Floating half a block / sunk half -> /casino_anchor", C_SYS);
+        }
+      }
       msg(pid, "[TEST] Look up. If only one color is visible, run /casino_color <hex|rgb01|rgb255>", C_SYS);
       return true;
     }
@@ -237,6 +247,13 @@ function handleCommand(pid, command) {
       if (arg !== "hex" && arg !== "rgb01" && arg !== "rgb255") { msg(pid, "/casino_color <hex|rgb01|rgb255>  now: " + CONFIG.COLOR_FORMAT, C_SYS); return true; }
       CONFIG.COLOR_FORMAT = arg;
       msg(pid, "COLOR_FORMAT = " + arg + "  (re-place machines: /remove_all then /place ...)", C_WIN);
+      return true;
+    }
+    case "casino_scale": {
+      var sv = parseFloat(arg);
+      if (!(sv > 0)) { msg(pid, "/casino_scale <number>  now: " + CONFIG.MESH_SIZE_SCALE, C_SYS); return true; }
+      CONFIG.MESH_SIZE_SCALE = sv;
+      msg(pid, "MESH_SIZE_SCALE = " + sv + "  (re-place machines: /remove_all then /place ...)", C_WIN);
       return true;
     }
     case "casino_anchor": {
