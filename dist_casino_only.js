@@ -2428,6 +2428,18 @@ function handleCommand(pid, command) {
       msg(pid, "MESH_SIZE_SCALE = " + sv + "  (re-place machines: /remove_all then /place ...)", C_WIN);
       return true;
     }
+    case "mesh_limit": {
+      // test how many meshes the game really allows: raise the script limits, then /place more
+      var nl = parseInt(arg, 10);
+      if (nl >= 50 && nl <= 5000) {
+        var phoneShare = (typeof PHONE_CONFIG === "object") ? 60 : 0;
+        CONFIG.MESH_HARD_LIMIT = nl - phoneShare;
+        if (typeof PHONE_CONFIG === "object") PHONE_CONFIG.TOTAL_MESH_LIMIT = nl;
+      }
+      msg(pid, "[MESH] limit " + CONFIG.MESH_HARD_LIMIT + " (casino)  used " + MESH_COUNT +
+        "   usage: /mesh_limit 1000 then /place slot again and again; when machines stop appearing, that is the game limit", C_SYS);
+      return true;
+    }
     case "casino_anchor": {
       if (arg !== "center" && arg !== "bottom") { msg(pid, "/casino_anchor <center|bottom>  now: " + CONFIG.MESH_ANCHOR, C_SYS); return true; }
       CONFIG.MESH_ANCHOR = arg;
