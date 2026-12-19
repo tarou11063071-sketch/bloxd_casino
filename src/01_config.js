@@ -33,7 +33,7 @@ var CONFIG = {
   MESH_ANCHOR: "center",
   // Color format passed to diffuseColor / emissiveColor
   // "hex" = "#rrggbb"  /  "rgb01" = [r,g,b] 0..1  /  "rgb255" = [r,g,b] 0..255
-  COLOR_FORMAT: "hex",
+  COLOR_FORMAT: "rgb255",       // confirmed in-game: hex = invisible, rgb01 = black
   FOUR_COLOR_DECK: true,          // S black, H red, D blue, C green (easier to read)
 
   // ---- Placement ----------------------------------------------------------
