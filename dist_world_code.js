@@ -2464,8 +2464,8 @@ var PHONE_CONFIG = {
   GIVE_ITEM_TYPES: ["Stick", "Paper", "Book"],   // Book opens its own book screen, so it is last
   GIVE_ON_FIRST_JOIN: true,       // every player gets one Smartphone on their first join
   DB_ITEM_GIVEN: "phone_item_given",
-  SCALE: 0.45,                    // phone size (1 = 0.72 x 1.36 blocks)
-  DISTANCE: 0.66,                 // blocks in front of the eyes
+  SCALE: 0.32,                    // phone size (1 = 0.72 x 1.36 blocks)
+  DISTANCE: 0.5,                  // blocks in front of the eyes
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
   Y_OFFSET: -0.12,                 // phone center relative to eye height
   AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened
@@ -2488,7 +2488,7 @@ var PHONE_CONFIG = {
   TITLE_LABEL: false,              // one text line above the phone: current app name
   LABEL_MAX_CHARS: 10,
   LABEL_FONT_SIZE: "7px",
-  MAX_MESHES: 160,                 // per phone (7 OS parts + icons with pictures / app parts)
+  MAX_MESHES: 110,                 // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 16,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
