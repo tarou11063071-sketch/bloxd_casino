@@ -37,9 +37,18 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[PHONE] LABEL_OFFSET_Y = " + PHONE_CONFIG.LABEL_OFFSET_Y);
       return true;
     }
+    case "phone_max": {
+      var n = parseInt(arg, 10);
+      if (n >= 10 && n <= 200) PHONE_CONFIG.MAX_MESHES = n;
+      var ph0 = PHONES[pid];
+      pmsg(pid, "[PHONE] max meshes " + PHONE_CONFIG.MAX_MESHES + "  now used " + (ph0 ? ph0.chrome.length + ph0.content.length : 0) +
+        "  all phones " + PMESH_COUNT + "  casino " + ((typeof MESH_COUNT === "number") ? MESH_COUNT : 0));
+      if (ph0 && n) rebuildPhone(pid);
+      return true;
+    }
     case "phone_text":
-      PHONE_CONFIG.TEXT_LABELS = arg !== "off";
-      pmsg(pid, "[PHONE] text labels " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF"));
+      PHONE_CONFIG.BOX_TEXT = arg !== "off";
+      pmsg(pid, "[PHONE] text " + (PHONE_CONFIG.BOX_TEXT ? "ON" : "OFF"));
       if (PHONES[pid]) rebuildPhone(pid);
       return true;
     case "phone_private":

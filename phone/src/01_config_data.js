@@ -39,7 +39,7 @@ var PHONE_CONFIG = {
   TITLE_LABEL: false,              // one text line above the phone: current app name
   LABEL_MAX_CHARS: 10,
   LABEL_FONT_SIZE: "7px",
-  MAX_MESHES: 110,                 // per phone (7 OS parts + icons with pictures / app parts)
+  MAX_MESHES: 60,                  // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black

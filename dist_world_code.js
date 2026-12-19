@@ -2494,7 +2494,7 @@ var PHONE_CONFIG = {
   TITLE_LABEL: false,              // one text line above the phone: current app name
   LABEL_MAX_CHARS: 10,
   LABEL_FONT_SIZE: "7px",
-  MAX_MESHES: 110,                 // per phone (7 OS parts + icons with pictures / app parts)
+  MAX_MESHES: 60,                  // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
@@ -3944,9 +3944,18 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[PHONE] LABEL_OFFSET_Y = " + PHONE_CONFIG.LABEL_OFFSET_Y);
       return true;
     }
+    case "phone_max": {
+      var n = parseInt(arg, 10);
+      if (n >= 10 && n <= 200) PHONE_CONFIG.MAX_MESHES = n;
+      var ph0 = PHONES[pid];
+      pmsg(pid, "[PHONE] max meshes " + PHONE_CONFIG.MAX_MESHES + "  now used " + (ph0 ? ph0.chrome.length + ph0.content.length : 0) +
+        "  all phones " + PMESH_COUNT + "  casino " + ((typeof MESH_COUNT === "number") ? MESH_COUNT : 0));
+      if (ph0 && n) rebuildPhone(pid);
+      return true;
+    }
     case "phone_text":
-      PHONE_CONFIG.TEXT_LABELS = arg !== "off";
-      pmsg(pid, "[PHONE] text labels " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF"));
+      PHONE_CONFIG.BOX_TEXT = arg !== "off";
+      pmsg(pid, "[PHONE] text " + (PHONE_CONFIG.BOX_TEXT ? "ON" : "OFF"));
       if (PHONES[pid]) rebuildPhone(pid);
       return true;
     case "phone_private":
