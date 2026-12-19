@@ -21,6 +21,11 @@ function phoneCommand(pid, command) {
       if (PHONES[pid]) rebuildPhone(pid);
       pmsg(pid, "[PHONE] Apps and theme reset.");
       return true;
+    case "phone_held": {                // debug: show what api.getHeldItem returns
+      var it = psafe(function () { return api.getHeldItem(pid); }, "ERROR");
+      pmsg(pid, "[DEBUG] held: " + psafe(function () { return JSON.stringify(it); }, String(it)) + "  isPhone=" + heldIsPhone(pid));
+      return true;
+    }
     case "phone_errors":
       if (!PHONE_ERRORS.length) pmsg(pid, "[DEBUG] no errors");
       for (var i = 0; i < PHONE_ERRORS.length; i++) pmsg(pid, "[DEBUG] " + PHONE_ERRORS[i], "#ff8080");

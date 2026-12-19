@@ -31,7 +31,7 @@ const api = {
   getPosition(p) { return pos[p].slice(); },
   getPlayerFacingInfo(p) { const q = pos[p]; return { camPos: [q[0], q[1] + 1.6, q[2]], dir: facing[p] }; },
   getHeldItem(p) { return held[p]; },
-  giveItem(p, type, n, attr) { if (type === "Book") throw new Error("unknown item"); given.push([p, type, attr.customDisplayName]); }, setClientOption() {}
+  giveItem(p, type, n, attr) { if (type === "Stick") throw new Error("unknown item"); given.push([p, type, attr.customDisplayName]); }, setClientOption() {}
 };
 class FakeDate extends Date { static now() { return clock; } }
 const ctx = { api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) };

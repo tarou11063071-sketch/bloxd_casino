@@ -305,11 +305,9 @@ function phonePick(pid) {
 function heldIsPhone(pid) {
   var it = psafe(function () { return api.getHeldItem(pid); }, null);
   if (!it) return false;
-  var names = [it.name, it.attributes && it.attributes.customDisplayName, it.attributes && it.attributes.customAttributes && it.attributes.customAttributes.name];
-  for (var i = 0; i < names.length; i++) {
-    if (typeof names[i] !== "string") continue;
-    for (var k = 0; k < PHONE_CONFIG.ITEM_NAMES.length; k++) if (names[i].indexOf(PHONE_CONFIG.ITEM_NAMES[k]) >= 0) return true;
-  }
+  // the custom name can sit in different fields: search the whole item object
+  var text = psafe(function () { return JSON.stringify(it); }, "") || "";
+  for (var k = 0; k < PHONE_CONFIG.ITEM_NAMES.length; k++) if (text.indexOf(PHONE_CONFIG.ITEM_NAMES[k]) >= 0) return true;
   return false;
 }
 
