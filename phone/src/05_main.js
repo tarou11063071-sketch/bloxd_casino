@@ -26,6 +26,11 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[DEBUG] held: " + psafe(function () { return JSON.stringify(it); }, String(it)) + "  isPhone=" + heldIsPhone(pid));
       return true;
     }
+    case "phone_text":
+      PHONE_CONFIG.TEXT_LABELS = arg !== "off";
+      pmsg(pid, "[PHONE] text labels " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF"));
+      if (PHONES[pid]) rebuildPhone(pid);
+      return true;
     case "phone_private":
       PHONE_CONFIG.PRIVATE = arg !== "off";
       pmsg(pid, "[DEBUG] PRIVATE = " + PHONE_CONFIG.PRIVATE + "  (reopen the phone)");

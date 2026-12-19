@@ -16,15 +16,19 @@ var PHONE_CONFIG = {
   GIVE_ITEM_TYPES: ["Stick", "Paper", "Book"],   // Book opens its own book screen, so it is last
   GIVE_ON_FIRST_JOIN: true,       // every player gets one Smartphone on their first join
   DB_ITEM_GIVEN: "phone_item_given",
-  SCALE: 0.55,                    // phone size (1 = 0.72 x 1.36 blocks)
-  DISTANCE: 0.78,                 // blocks in front of the eyes
+  SCALE: 0.45,                    // phone size (1 = 0.72 x 1.36 blocks)
+  DISTANCE: 0.66,                 // blocks in front of the eyes
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
-  Y_OFFSET: -0.14,                 // phone center relative to eye height
+  Y_OFFSET: -0.12,                 // phone center relative to eye height
   AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened
 
   // ---- Meshes -------------------------------------------------------------
   PRIVATE: true,                  // false = everyone can see phones (debug: /phone_private off)
   TOTAL_MESH_LIMIT: 398,          // room limit 400 (casino + phones together)
+  // Text labels: every button / labeled block also gets a name tag (text above it),
+  // visible only to the owner. Turn off with /phone_text off if Bloxd shows none.
+  TEXT_LABELS: true,
+  LABEL_MAX_CHARS: 14,
   MAX_MESHES: 30,                 // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 16,
   MESH_ANCHOR: "center",          // "center" or "bottom" (what api.setPosition points at)
@@ -264,6 +268,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
     psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
   }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
+  if (prompt && PHONE_CONFIG.TEXT_LABELS) setPhoneLabel(pid, id, prompt, btnId ? "#ffffff" : "#d8e4ff");
   if (prompt) {
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactable", true); }, null);
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactionPrompt", prompt); }, null);
@@ -274,6 +279,21 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, h: h,
                 wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd };
   return id;
+}
+
+// Short text shown on the mesh (name tag) for the owner only.
+function phoneLabelText(prompt) {
+  var t = String(prompt).replace(/\s*\(.*?\)\s*/g, " ").replace(/\s*\[.*?\]\s*/g, " ").trim();
+  if (t.length > PHONE_CONFIG.LABEL_MAX_CHARS) t = t.slice(0, PHONE_CONFIG.LABEL_MAX_CHARS - 1) + ".";
+  return t;
+}
+function setPhoneLabel(pid, id, prompt, color) {
+  var info = {
+    backgroundColor: "#00000000",
+    content: [{ str: phoneLabelText(prompt), style: { color: color || "#ffffff", fontSize: "11px", fontWeight: "bold" } }]
+  };
+  psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", null); }, null);
+  psafe(function () { api.setOtherEntitySetting(pid, id, "nameTagInfo", info); }, null);
 }
 
 function pMove(ph, id, lx, ly, lz) {
@@ -1111,6 +1131,11 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[DEBUG] held: " + psafe(function () { return JSON.stringify(it); }, String(it)) + "  isPhone=" + heldIsPhone(pid));
       return true;
     }
+    case "phone_text":
+      PHONE_CONFIG.TEXT_LABELS = arg !== "off";
+      pmsg(pid, "[PHONE] text labels " + (PHONE_CONFIG.TEXT_LABELS ? "ON" : "OFF"));
+      if (PHONES[pid]) rebuildPhone(pid);
+      return true;
     case "phone_private":
       PHONE_CONFIG.PRIVATE = arg !== "off";
       pmsg(pid, "[DEBUG] PRIVATE = " + PHONE_CONFIG.PRIVATE + "  (reopen the phone)");

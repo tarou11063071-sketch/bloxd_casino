@@ -75,6 +75,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
     psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
   }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
+  if (prompt && PHONE_CONFIG.TEXT_LABELS) setPhoneLabel(pid, id, prompt, btnId ? "#ffffff" : "#d8e4ff");
   if (prompt) {
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactable", true); }, null);
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "interactionPrompt", prompt); }, null);
@@ -85,6 +86,21 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, h: h,
                 wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd };
   return id;
+}
+
+// Short text shown on the mesh (name tag) for the owner only.
+function phoneLabelText(prompt) {
+  var t = String(prompt).replace(/\s*\(.*?\)\s*/g, " ").replace(/\s*\[.*?\]\s*/g, " ").trim();
+  if (t.length > PHONE_CONFIG.LABEL_MAX_CHARS) t = t.slice(0, PHONE_CONFIG.LABEL_MAX_CHARS - 1) + ".";
+  return t;
+}
+function setPhoneLabel(pid, id, prompt, color) {
+  var info = {
+    backgroundColor: "#00000000",
+    content: [{ str: phoneLabelText(prompt), style: { color: color || "#ffffff", fontSize: "11px", fontWeight: "bold" } }]
+  };
+  psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", null); }, null);
+  psafe(function () { api.setOtherEntitySetting(pid, id, "nameTagInfo", info); }, null);
 }
 
 function pMove(ph, id, lx, ly, lz) {

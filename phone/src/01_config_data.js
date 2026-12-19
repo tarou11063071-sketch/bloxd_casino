@@ -13,15 +13,19 @@ var PHONE_CONFIG = {
   GIVE_ITEM_TYPES: ["Stick", "Paper", "Book"],   // Book opens its own book screen, so it is last
   GIVE_ON_FIRST_JOIN: true,       // every player gets one Smartphone on their first join
   DB_ITEM_GIVEN: "phone_item_given",
-  SCALE: 0.55,                    // phone size (1 = 0.72 x 1.36 blocks)
-  DISTANCE: 0.78,                 // blocks in front of the eyes
+  SCALE: 0.45,                    // phone size (1 = 0.72 x 1.36 blocks)
+  DISTANCE: 0.66,                 // blocks in front of the eyes
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
-  Y_OFFSET: -0.14,                 // phone center relative to eye height
+  Y_OFFSET: -0.12,                 // phone center relative to eye height
   AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened
 
   // ---- Meshes -------------------------------------------------------------
   PRIVATE: true,                  // false = everyone can see phones (debug: /phone_private off)
   TOTAL_MESH_LIMIT: 398,          // room limit 400 (casino + phones together)
+  // Text labels: every button / labeled block also gets a name tag (text above it),
+  // visible only to the owner. Turn off with /phone_text off if Bloxd shows none.
+  TEXT_LABELS: true,
+  LABEL_MAX_CHARS: 14,
   MAX_MESHES: 30,                 // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 16,
   MESH_ANCHOR: "center",          // "center" or "bottom" (what api.setPosition points at)
