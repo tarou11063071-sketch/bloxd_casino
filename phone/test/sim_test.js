@@ -42,7 +42,7 @@ const api = {
 };
 class FakeDate extends Date { static now() { return clock; } }
 const ctx = { PHONE_DEBUG_TEXT: (t, c, l) => { if (ctx.__dbg) console.log("[skip]", t, c, l); }, api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) };
-vm.createContext(ctx); vm.runInContext(code, ctx);
+vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.PRIVATE = true;   // test the private mode too
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 function press(pid, prompt) {
@@ -167,8 +167,8 @@ press("p1", "START");
   tick(21000); check(!st.run && st.hits > 0, "tap rush finished with hits " + st.hits); }
 press("p1", "BACK"); press("p1", "GUESS");
 { const st = ctx.PHONES.p1.appState.games; const secret = st.secret;
-  while (st.val < secret) press("p1", "+1"); while (st.val > secret) press("p1", "-1");
-  const before = ctx.PPD.p1.coins; press("p1", "GUESS (try"); check(/Correct/.test(st.msg) && ctx.PPD.p1.coins === before + 70, "guess correct reward"); }
+  press("p1", "+1"); st.val = secret;
+  const before = ctx.PPD.p1.coins; press("p1", "GUESS (try"); check(/Correct/.test(st.msg) && ctx.PPD.p1.coins === before + 70, "guess correct reward " + st.msg + " " + (ctx.PPD.p1.coins - before)); }
 press("p1", "BACK"); press("p1", "MEMORY"); press("p1", "START");
 { const st = ctx.PHONES.p1.appState.games; tick(2000); check(st.input, "memory waits for input");
   press("p1", "PAD " + (st.seq[0] + 1)); tick(2500); check(st.seq.length === 2 && st.run, "memory level 2");

@@ -2553,7 +2553,7 @@ var PHONE_CONFIG = {
   AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened
 
   // ---- Meshes -------------------------------------------------------------
-  PRIVATE: true,                  // false = everyone can see phones (debug: /phone_private off)
+  PRIVATE: false,                 // true = only the owner sees the phone (/phone_private on). Off: parts went missing in game
   TOTAL_MESH_LIMIT: 398,          // room limit 400 (casino + phones together)
   // Text labels: every button / labeled block also gets a name tag (text above it),
   // visible only to the owner. Turn off with /phone_text off if Bloxd shows none.
