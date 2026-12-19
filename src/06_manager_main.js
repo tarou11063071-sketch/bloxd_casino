@@ -75,6 +75,9 @@ function addCollision(m) {
     for (var bx = Math.floor(inf.wx - inf.ww / 2 + e); bx <= Math.floor(inf.wx + inf.ww / 2 - e); bx++)
       for (var bz = Math.floor(inf.wz - inf.wd / 2 + e); bz <= Math.floor(inf.wz + inf.wd / 2 - e); bz++) {
         if (done[bx + "," + bz]) continue;
+        // keep the front free: blocks there would catch the clicks meant for the buttons
+        var fr = m.frame, dx = bx + 0.5 - fr.ox, dz = bz + 0.5 - fr.oz;
+        if (dx * fr.Fx + dz * fr.Fz > CONFIG.COLLISION_FRONT) continue;
         done[bx + "," + bz] = true; cells.push([bx, bz]);
       }
   }

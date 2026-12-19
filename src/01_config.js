@@ -29,6 +29,7 @@ var CONFIG = {
   COLLISION: true,                // fill machine bodies with invisible solid blocks (meshes have no hitbox)
   COLLISION_BLOCKS: ["Barrier", "Invisible Solid", "Invisible Block"],   // first one that works is used
   COLLISION_EDGE: 0.08,           // a cell counts if the body covers more than this of it
+  COLLISION_FRONT: 0.0,           // no blocks in front of this line (local z): buttons stay clickable
   COLLISION_ABOVE: 2,             // extra invisible blocks above the top: players can not stand on machines
   MESH_HARD_LIMIT: 395,           // room limit is 400 physics-less meshes
   MESH_HIDE_DIST: 128,             // hideDist for every mesh
