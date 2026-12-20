@@ -79,7 +79,7 @@ function dtBuild(t) {
   spBox(t, 0, 0.35, 0, 1.0, 0.08, 0.7, C.COL_STAND);                        // base plate
   spBox(t, 0, 0.3, 0.08, 0.16, H - 0.6, 0.16, C.COL_STAND);                 // post
   spBox(t, 0, 0.12, H - 0.62, 1.1, 1.24, 0.06, C.COL_PANEL);                // back panel
-  spBox(t, 0, 0.1, H + 0.66, 1.1, 0.22, 0.1, C.COL_SIGN);                   // top sign
+  spBox(t, 0, 0.1, H + 0.62, 1.1, 0.22, 0.1, C.COL_SIGN);                   // top sign (on the panel)
   // board: from the back (larger) to the front (smaller), each a little nearer the player
   var d = 0.012, f0 = 0.08;
   dtDisc(t, C.R_BOARD, f0, 0.05, C.COL_BLACK);
