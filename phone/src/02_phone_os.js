@@ -120,6 +120,75 @@ function pMove(ph, id, lx, ly, lz) {
   psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
 }
 
+// Put every mesh of the phone at the (already moved) frame
+function pReposition(ph) {
+  var all = ph.chrome.concat(ph.content);
+  for (var i = 0; i < all.length; i++) {
+    var m = PMESH[all[i]];
+    if (!m) continue;
+    var p = phoneToWorld(ph.frame, m.lx, m.ly, m.lz), id = m.id;
+    m.wx = p[0]; m.wy = p[1]; m.wz = p[2];
+    var y = PHONE_CONFIG.MESH_ANCHOR === "bottom" ? p[1] - m.h / 2 : p[1];
+    psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
+  }
+}
+
+// Follow the eyes. The vector eyes -> phone is kept; when the view is more than
+// FOLLOW_DEAD_DEG away from it, the vector is pulled toward the view (smoothed).
+// Boxes cannot turn, so the body is rebuilt when the phone swings to another of the 4 directions.
+function phoneFollow(ph, now) {
+  if (!PHONE_CONFIG.FOLLOW || now - ph.followAt < PHONE_CONFIG.FOLLOW_MS) return;
+  ph.followAt = now;
+  var pid = ph.pid;
+  var info = psafe(function () { return api.getPlayerFacingInfo(pid); }, null);
+  var pos = psafe(function () { return api.getPosition(pid); }, null);
+  if (!info || !info.dir || !pos) return;
+  var eye = info.camPos || [pos[0], pos[1] + PHONE_CONFIG.EYE_HEIGHT, pos[2]];
+  var dl = Math.sqrt(info.dir[0] * info.dir[0] + info.dir[1] * info.dir[1] + info.dir[2] * info.dir[2]) || 1;
+  var dir = [info.dir[0] / dl, info.dir[1] / dl, info.dir[2] / dl];
+  var v = ph.vec, vlen = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
+  var u = [v[0] / vlen, v[1] / vlen, v[2] / vlen];
+  var dot = Math.max(-1, Math.min(1, u[0] * dir[0] + u[1] * dir[1] + u[2] * dir[2]));
+  var dead = PHONE_CONFIG.FOLLOW_DEAD_DEG * Math.PI / 180;
+  if (Math.acos(dot) > dead) {
+    // w = part of u that is not along the view; the target sits `dead` away from the view toward u
+    var w = [u[0] - dir[0] * dot, u[1] - dir[1] * dot, u[2] - dir[2] * dot];
+    var wl = Math.sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
+    if (wl < 1e-6) w = [-dir[2], 0, dir[0]], wl = Math.sqrt(w[0] * w[0] + w[2] * w[2]) || 1;
+    var c = Math.cos(dead), s = Math.sin(dead);
+    var t = [dir[0] * c + w[0] / wl * s, dir[1] * c + w[1] / wl * s, dir[2] * c + w[2] / wl * s];
+    var k = Math.max(0.05, Math.min(1, PHONE_CONFIG.FOLLOW_SMOOTH));
+    var nu = [u[0] + (t[0] - u[0]) * k, u[1] + (t[1] - u[1]) * k, u[2] + (t[2] - u[2]) * k];
+    var nl = Math.sqrt(nu[0] * nu[0] + nu[1] * nu[1] + nu[2] * nu[2]) || 1;
+    u = [nu[0] / nl, nu[1] / nl, nu[2] / nl];
+  }
+  ph.vec = [u[0] * vlen, u[1] * vlen, u[2] * vlen];
+  ph.origin = [pos[0], pos[1], pos[2]];                   // moving with the player is not "walking away"
+  // direction the phone sits in (horizontal), snapped to 4 axes with some hysteresis
+  var a = ph.axis, hx = u[0], hz = u[2], turned = false;
+  if (Math.sqrt(hx * hx + hz * hz) > 0.3) {
+    var cand = Math.abs(hx) > Math.abs(hz) ? [hx > 0 ? 1 : -1, 0] : [0, hz > 0 ? 1 : -1];
+    var along = a[0] ? Math.abs(hx) : Math.abs(hz), across = cand[0] ? Math.abs(hx) : Math.abs(hz);
+    if ((cand[0] !== a[0] || cand[1] !== a[1]) && across > along * 1.35 && now - ph.turnAt >= PHONE_CONFIG.FOLLOW_TURN_MS) {
+      ph.axis = cand; ph.turnAt = now; turned = true;
+    }
+  }
+  var cx = eye[0] + ph.vec[0], cy = eye[1] + ph.vec[1], cz = eye[2] + ph.vec[2];
+  var fr = ph.frame;
+  if (turned) {
+    ph.frame = phoneFrame(cx, cy, cz, -ph.axis[0], -ph.axis[1]);
+    pDeleteList(ph.content);
+    pDeleteList(ph.chrome);
+    buildChrome(ph);
+    phoneRenderApp(ph);                                  // timers are kept
+    return;
+  }
+  var mv = Math.abs(cx - fr.ox) + Math.abs(cy - fr.oy) + Math.abs(cz - fr.oz);
+  if (mv < 0.003) return;
+  fr.ox = cx; fr.oy = cy; fr.oz = cz;
+  pReposition(ph);
+}
+
 function pDelete(id) {
   if (id === null || id === undefined) return;
   delete PMESH[id];
@@ -197,6 +266,8 @@ function openPhone(pid, appId) {
   var cy = eye[1] + PHONE_CONFIG.Y_OFFSET;
   var ph = {
     pid: pid, frame: phoneFrame(cx, cy, cz, -fi.f[0], -fi.f[1]), origin: [pos[0], pos[1], pos[2]],
+    vec: [fi.f[0] * PHONE_CONFIG.DISTANCE, PHONE_CONFIG.Y_OFFSET, fi.f[1] * PHONE_CONFIG.DISTANCE],   // phone center - eyes
+    axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0,
     chrome: [], content: [], app: "home", appState: {}, timers: [], hud: [], screenText: []
   };
   PHONES[pid] = ph;

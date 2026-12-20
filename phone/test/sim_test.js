@@ -45,7 +45,7 @@ const api = {
 };
 class FakeDate extends Date { static now() { return clock; } }
 const ctx = { PHONE_DEBUG_TEXT: (t, c, l) => { if (ctx.__dbg) console.log("[skip]", t, c, l); }, api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) };
-vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.PRIVATE = true;   // test the private mode too
+vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.PRIVATE = true;    // test the private mode too
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 function press(pid, prompt) {
@@ -285,7 +285,8 @@ check(!!ctx.PHONES.p1, "item opens phone once (cooldown dedup)");
   ctx.onPlayerAttemptAltAction("p1", 0, 0, 0, "", undefined);
   check(ctx.PHONES.p1.app === "map", "ray pick opened Map (" + ctx.PHONES.p1.app + ")");
   facing.p1 = [0, 0, 1]; }
-// distance auto close
+// distance auto close (only without follow; with follow the phone walks with the player)
+ctx.PHONE_CONFIG.FOLLOW = false;
 pos.p1 = [pos.p1[0] + 6, 5, 0]; tick(600);
 check(!ctx.PHONES.p1 && meshes.size === 0, "auto close by distance");
 // two phones, leave cleans
@@ -328,6 +329,42 @@ ctx.playerCommand("p1", "/phone");
   console.log("bslot 40 spins: spent", spent, "won", won);
   ctx.playerCommand("p1", "/bslot_remove");
   check(ctx.BSLOTS.length === 0, "bslot removed");
+}
+// ---- follow the eyes ----
+{
+  ctx.playerCommand("p1", "/phone_follow on");
+  if (ctx.PHONES.p1) ctx.closePhone("p1", true);
+  pos.p1 = [0, 5, 0]; facing.p1 = [0, 0, 1];
+  tick(300); ctx.openPhone("p1", "home");
+  const ph = ctx.PHONES.p1, ids = () => ph.chrome.concat(ph.content);
+  const c0 = ctx.PMESH[ph.chrome[0]].wz;
+  check(Math.abs(c0 - (0 + 0.9 - 0.0)) < 0.2, "phone starts in front, z=" + c0);
+  // 1) small gaze change inside the dead zone: phone stays
+  facing.p1 = [Math.sin(0.2), 0, Math.cos(0.2)]; tick(500);
+  check(Math.abs(ctx.PMESH[ph.chrome[0]].wz - c0) < 1e-6, "phone stays inside the dead zone");
+  // 2) walking: phone moves with the body, not closed
+  pos.p1 = [0, 5, 6]; tick(1000);
+  check(ctx.PHONES.p1 === ph, "phone not auto-closed while following");
+  check(Math.abs(ctx.PMESH[ph.chrome[0]].wz - (c0 + 6)) < 0.05, "phone walks with the player");
+  // 3) look far to the side (+x, 90 deg): phone is dragged, ends within the dead zone of the view
+  facing.p1 = [1, 0, 0]; tick(1500);
+  const m = ctx.PMESH[ph.chrome[0]], eye = [pos.p1[0], pos.p1[1] + 1.6, pos.p1[2]];
+  const vx = m.wx - eye[0], vy = m.wy - eye[1], vz = m.wz - eye[2], vl = Math.hypot(vx, vy, vz);
+  const ang = Math.acos((vx * 1) / vl) * 180 / Math.PI;
+  check(ang <= ctx.PHONE_CONFIG.FOLLOW_DEAD_DEG + 1.5, "phone followed the view, angle " + ang.toFixed(1));
+  check(ph.axis[0] === 1, "phone turned to face the player along x");
+  check(ids().length <= 35 && ids().every((id) => meshes.has(id)), "all meshes still alive after turn");
+  // 4) the real position of every mesh equals what the sim stored (ray pick uses it)
+  check(ids().every((id) => { const mm = ctx.PMESH[id], g = meshes.get(id).pos; return Math.abs(g[0] - mm.wx) < 1e-6 && Math.abs(g[2] - mm.wz) < 1e-6; }), "mesh positions match stored world position");
+  // 5) look up: phone rises
+  const y0 = ctx.PMESH[ph.chrome[0]].wy;
+  facing.p1 = [0.7, 0.7, 0]; tick(1500);
+  check(ctx.PMESH[ph.chrome[0]].wy > y0 + 0.1, "phone rises when looking up");
+  // 6) off: phone stays where it is
+  ctx.playerCommand("p1", "/phone_follow off"); const keep = ctx.PMESH[ph.chrome[0]].wx;
+  facing.p1 = [0, 0, -1]; tick(800);
+  check(Math.abs(ctx.PMESH[ph.chrome[0]].wx - keep) < 1e-6, "follow off keeps the phone still");
+  ctx.playerCommand("p1", "/phone_follow on"); ctx.closePhone("p1", true);
 }
 check(maxMeshes <= 35, "max meshes per phone " + maxMeshes);
 console.log("max meshes per phone:", maxMeshes);

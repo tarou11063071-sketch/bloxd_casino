@@ -45,6 +45,15 @@ function phoneCommand(pid, command) {
         "   (/phone_dist 0.3-3  /phone_size 0.15-1.5  /phone_depth 1-10)");
       return true;
     }
+    case "phone_follow": {              // phone follows the eyes: /phone_follow on | off | 10-60 (dead zone, degrees)
+      var fv = parseFloat(arg);
+      if (arg === "off") PHONE_CONFIG.FOLLOW = false;
+      else if (arg === "on") PHONE_CONFIG.FOLLOW = true;
+      else if (fv >= 10 && fv <= 60) { PHONE_CONFIG.FOLLOW = true; PHONE_CONFIG.FOLLOW_DEAD_DEG = fv; }
+      pmsg(pid, "[PHONE] " + tl(pid, "follow ", "視線追従 ") + (PHONE_CONFIG.FOLLOW ? "ON" : "OFF") + "  " + tl(pid, "dead zone ", "遊び角 ") +
+        PHONE_CONFIG.FOLLOW_DEAD_DEG + "   (/phone_follow on|off|10-60)");
+      return true;
+    }
     case "phone_max": {
       var n = parseInt(arg, 10);
       if (n >= 12 && n <= 60) PHONE_CONFIG.MAX_MESHES = n;
@@ -224,6 +233,8 @@ PHONE_CB.tick = function (ms) {
     for (var k in PHONES) {
       var ph = PHONES[k];
       var guard = 0;
+      phoneFollow(ph, now);
+      if (PHONES[k] !== ph) continue;
       refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
       while (ph.timers.length && guard++ < 10) {
         var idx = -1, at = 1e15;

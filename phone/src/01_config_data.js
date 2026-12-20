@@ -21,7 +21,15 @@ var PHONE_CONFIG = {
   DISTANCE: 0.9,                  // blocks in front of the eyes (/phone_dist)
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
   Y_OFFSET: -0.12,                // phone center relative to eye height
-  AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened
+  AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened (only when FOLLOW is off)
+  // Follow the eyes: the phone stays at the same place relative to the eyes (moves with the body)
+  // and is dragged along when the view leaves it by more than FOLLOW_DEAD_DEG degrees.
+  // Inside the dead zone it stays, so every button can still be looked at and clicked.
+  FOLLOW: true,                   // /phone_follow on|off
+  FOLLOW_DEAD_DEG: 22,            // gaze angle from the phone center that does not move it (/phone_follow 10-60)
+  FOLLOW_SMOOTH: 0.6,             // 0-1, share of the gap closed per update (1 = no delay)
+  FOLLOW_MS: 50,                  // update interval (ms)
+  FOLLOW_TURN_MS: 500,            // shortest time between two turns of the phone body (4 directions)
 
   // ---- Meshes -------------------------------------------------------------
   PRIVATE: true,                  // only the owner sees the phone (/phone_private off to test)
