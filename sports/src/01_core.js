@@ -194,6 +194,13 @@ function spBox(t, r, f, h, wr, hh, wf, hex) {
   spSafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
   return id;
 }
+// Move a static-style mesh made by spBox (bottom at h)
+function spMoveMesh(t, id, r, f, h) {
+  if (id === null || id === undefined) return;
+  var p = spToWorld(t.fr, r, f, h);
+  spSafe(function () { api.setPosition(id, p[0], p[1], p[2]); }, null);
+}
+function spDeleteMesh(t, id) { if (id !== null && id !== undefined) spDeleteBall(t, { id: id }); }
 // Mesh style: invisible solid blocks on the cells r0..r1, f0..f1 (floor level)
 function spCollision(t, r0, r1, f0, f1) {
   if (!SP_CONFIG.COLLISION) return;

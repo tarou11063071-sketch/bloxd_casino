@@ -197,6 +197,13 @@ function spBox(t, r, f, h, wr, hh, wf, hex) {
   spSafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
   return id;
 }
+// Move a static-style mesh made by spBox (bottom at h)
+function spMoveMesh(t, id, r, f, h) {
+  if (id === null || id === undefined) return;
+  var p = spToWorld(t.fr, r, f, h);
+  spSafe(function () { api.setPosition(id, p[0], p[1], p[2]); }, null);
+}
+function spDeleteMesh(t, id) { if (id !== null && id !== undefined) spDeleteBall(t, { id: id }); }
 // Mesh style: invisible solid blocks on the cells r0..r1, f0..f1 (floor level)
 function spCollision(t, r0, r1, f0, f1) {
   if (!SP_CONFIG.COLLISION) return;
@@ -1002,10 +1009,13 @@ SP_TYPES.billiards = {
 //   /billiards         billiards table + 7 balls in front of you, cue given
 //   /remove_sport      remove your tables (blocks put back, ball meshes deleted)
 //   /billiards_reset   rack the balls of the nearest billiards table again
+//   /bowling           bowling lane (blocks) + 10 pins + ball (meshes), ball item given
+//   /darts             dart machine + board (meshes only), darts given
+//   /darts_mode [countup|301]   game mode of the nearest dart machine (new game)
 //   /sport_help  /sport_list  /sport_errors  /lang (sports only build; with the casino /lang is the casino's)
 // ============================================================================
-SP_STR.en.help1 = "[ SPORTS ] /pingpong  /billiards  /remove_sport  /billiards_reset";
-SP_STR.jp.help1 = "[ スポーツ ] /pingpong  /billiards  /remove_sport  /billiards_reset";
+SP_STR.en.help1 = "[ SPORTS ] /pingpong  /billiards  /bowling  /darts  /remove_sport  /billiards_reset  /darts_mode";
+SP_STR.jp.help1 = "[ スポーツ ] /pingpong  /billiards  /bowling  /darts  /remove_sport  /billiards_reset  /darts_mode";
 SP_STR.en.help2 = "Ping pong: hold the paddle, click to serve / hit.  Billiards: hold the cue, right click = shoot, left click / crouch = power.";
 SP_STR.jp.help2 = "卓球: ラケットを持ってクリックでサーブ / 打ち返し。ビリヤード: キューを持って右クリックで打つ、左クリック / しゃがみでパワー。";
 SP_STR.en.removed = "[ SPORTS ] Removed {0} table(s).";
@@ -1030,6 +1040,28 @@ function spCommand(pid, cmd, arg) {
       var ic = spGiveItem(pid, BL_CONFIG.ITEM_TYPES, BL_CONFIG.ITEM_NAME);
       if (ic) spMsgT(pid, SPC_SYS, "blGot", ic); else spMsgT(pid, SPC_LOSE, "blNoItem");
       return true;
+    case "bowling":
+      t = spPlace(pid, "bowling");
+      if (!t) return true;
+      spMsgT(pid, SPC_WIN, "bwPlaced", BW_CONFIG.FRAMES);
+      var ib = spGiveItem(pid, BW_CONFIG.ITEM_TYPES, BW_CONFIG.ITEM_NAME);
+      if (ib) spMsgT(pid, SPC_SYS, "bwGot", ib); else spMsgT(pid, SPC_LOSE, "bwNoItem");
+      return true;
+    case "darts":
+      t = spPlace(pid, "darts");
+      if (!t) return true;
+      spMsgT(pid, SPC_WIN, "dtPlaced", t.dt.mode);
+      var idt = spGiveItem(pid, DT_CONFIG.ITEM_TYPES, DT_CONFIG.ITEM_NAME);
+      if (idt) spMsgT(pid, SPC_SYS, "dtGot", idt); else spMsgT(pid, SPC_LOSE, "dtNoItem");
+      return true;
+    case "darts_mode": {
+      t = dtNearestBoard(pid);
+      if (!t) { spMsgT(pid, SPC_LOSE, "dtNoBoard"); return true; }
+      t.dt.mode = (arg === "301" || arg === "01") ? "301" : (arg === "countup" || arg === "count-up" || arg === "cu") ? "COUNT-UP" : (t.dt.mode === "301" ? "COUNT-UP" : "301");
+      dtNewGame(t);
+      spMsgT(pid, SPC_SYS, "dtModeSet", t.dt.mode);
+      return true;
+    }
     case "remove_sport": case "remove_sports":
       spMsgT(pid, SPC_SYS, "removed", spRemoveOwned(pid));
       return true;
@@ -1137,6 +1169,544 @@ SPORTS_CB.onClose = function () {                            // world code stops
 };
 SPORTS_CB.tick = function () { spTick(); };
 // Global callbacks are set by the glue files (glue/casino_sports.js, glue/sports_only.js).
+
+// ---------------------------------------------------------------- 05_bowling.js
+// ============================================================================
+// 05_bowling.js  -  Bowling  (/bowling)   meshes: 11 (10 pins + 1 ball)
+// ----------------------------------------------------------------------------
+// Lane of real blocks: maple lane r = -1..1, gray gutters r = -2 / 2, f = 0..17,
+// black back wall at f = 18. Surface height 1 (top of the floor-level blocks).
+// Hold the ball item:
+//   right click            = roll toward where you look (stand where you want on the lane start)
+//   left click             = power WEAK -> MID -> POWER
+//   left click looking down = curve STRAIGHT -> LEFT -> RIGHT
+// 5 frames (the 5th frame has bonus rolls like a 10th frame). STRIKE / SPARE.
+// ============================================================================
+var BW_CONFIG = {
+  LANE: ["Maple Wood Planks", "Maple Planks", "Oak Wood Planks", "Planks"],
+  GUTTER: ["Gray Concrete", "Gray Wool"],
+  BACK: ["Black Concrete", "Black Wool"],
+  FRAMES: 5,
+  POWERS: [["WEAK", 6], ["MID", 9], ["POWER", 12.5]],      // name, blocks per second
+  CURVES: [["STRAIGHT", 0], ["LEFT", -1], ["RIGHT", 1]],
+  CURVE_ACCEL: 0.9,               // sideways acceleration of a curve ball (blocks/s per s)
+  BALL_SIZE: 0.5, BALL_COLOR: "#141418",
+  PIN_W: 0.16, PIN_H: 0.42, PIN_COLOR: "#f4f4f4",
+  PIN_KICK: 0.65,                 // part of the ball speed given to a hit pin
+  CHAIN: 0.7,                     // speed kept when a moving pin knocks another pin
+  END_WAIT_MS: 1800,              // after the ball reaches the end, wait for pins
+  ITEM_TYPES: ["Coal", "Stick"],
+  ITEM_NAME: "Bowling Ball"
+};
+var BW_LEN = 18, BW_HALF = 1.5, BW_TOP = 1;
+var BW_PINS = [[0, 14.5], [-0.3, 15], [0.3, 15], [-0.6, 15.5], [0, 15.5], [0.6, 15.5],
+               [-0.9, 16], [-0.3, 16], [0.3, 16], [0.9, 16]];
+
+SP_STR.en.bwGot = "[ BOWLING ] Ball ({0}) given. Right click = roll, left click = power, left click looking down = curve.";
+SP_STR.jp.bwGot = "[ ボウリング ] ボール ({0}) を渡しました。右クリック = 投球、左クリック = パワー、下を向いて左クリック = カーブ。";
+SP_STR.en.bwNoItem = "[ BOWLING ] Could not give the ball item (see /sport_errors).";
+SP_STR.jp.bwNoItem = "[ ボウリング ] ボールを渡せませんでした (/sport_errors)。";
+SP_STR.en.bwPlaced = "[ BOWLING ] Lane placed. {0} frames.";
+SP_STR.jp.bwPlaced = "[ ボウリング ] レーンを置きました。{0} フレーム。";
+SP_STR.en.bwTitle = "[ BOWLING ]";
+SP_STR.jp.bwTitle = "[ ボウリング ]";
+SP_STR.en.bwFrame = "Frame {0}/{1}  Roll {2}";
+SP_STR.jp.bwFrame = "フレーム {0}/{1}  {2}投目";
+SP_STR.en.bwSet = "Power: {0}   Curve: {1}";
+SP_STR.jp.bwSet = "パワー: {0}   カーブ: {1}";
+SP_STR.en.bwScore = "Score: {0}";
+SP_STR.jp.bwScore = "スコア: {0}";
+SP_STR.en.bwHintRoll = "> Right click: roll";
+SP_STR.jp.bwHintRoll = "> 右クリック: 投球";
+SP_STR.en.bwHintWait = "> Rolling...";
+SP_STR.jp.bwHintWait = "> 転がっています...";
+SP_STR.en.bwHintOver = "> Game over. Right click: new game";
+SP_STR.jp.bwHintOver = "> ゲーム終了。右クリックで新しいゲーム";
+SP_STR.en.bwHint2 = "Left click: power / look down + left click: curve";
+SP_STR.jp.bwHint2 = "左クリック: パワー / 下を向いて左クリック: カーブ";
+SP_STR.en.bwStrike = "[ BOWLING ] STRIKE!";
+SP_STR.jp.bwStrike = "[ ボウリング ] ストライク!";
+SP_STR.en.bwSpare = "[ BOWLING ] SPARE!";
+SP_STR.jp.bwSpare = "[ ボウリング ] スペア!";
+SP_STR.en.bwGutter = "[ BOWLING ] Gutter...";
+SP_STR.jp.bwGutter = "[ ボウリング ] ガター...";
+SP_STR.en.bwPins = "[ BOWLING ] {0} pin(s).";
+SP_STR.jp.bwPins = "[ ボウリング ] {0} 本。";
+SP_STR.en.bwOver = "[ BOWLING ] Game over. Score {0} (best {1})";
+SP_STR.jp.bwOver = "[ ボウリング ] ゲーム終了。スコア {0} (ベスト {1})";
+SP_STR.en.bwPowerSet = "Power: {0}";
+SP_STR.jp.bwPowerSet = "パワー: {0}";
+SP_STR.en.bwCurveSet = "Curve: {0}";
+SP_STR.jp.bwCurveSet = "カーブ: {0}";
+
+function bwBuild(t) {
+  for (var f = 0; f < BW_LEN; f++)
+    for (var r = -2; r <= 2; r++) spSetBlock(t, r, f, 0, (r === -2 || r === 2) ? BW_CONFIG.GUTTER : BW_CONFIG.LANE);
+  for (var rb = -2; rb <= 2; rb++) { spSetBlock(t, rb, BW_LEN, 0, BW_CONFIG.BACK); spSetBlock(t, rb, BW_LEN, 1, BW_CONFIG.BACK); }
+  t.bw = { rolls: [], frame: 1, roll: 1, state: "aim", ball: null, pins: [], over: false, power: 1, curve: 0 };
+  bwSetPins(t, true);
+  bwNewBall(t, 0);
+  if (!t.bw.ball) throw new Error("ball mesh");
+}
+
+// all = new rack of 10; otherwise only the fallen pins are taken away
+function bwSetPins(t, all) {
+  var bw = t.bw, i;
+  for (i = 0; i < bw.pins.length; i++) {
+    var p = bw.pins[i];
+    if (all || p.down) { spDeleteMesh(t, p.id); p.id = null; }
+  }
+  if (all) {
+    bw.pins = [];
+    for (i = 0; i < BW_PINS.length; i++) {
+      var q = { r: BW_PINS[i][0], f: BW_PINS[i][1], vr: 0, vf: 0, down: false, gone: false, lying: false, at: 0 };
+      q.id = spBox(t, q.r, q.f, BW_TOP, BW_CONFIG.PIN_W, BW_CONFIG.PIN_H, BW_CONFIG.PIN_W, BW_CONFIG.PIN_COLOR);
+      bw.pins.push(q);
+    }
+  } else {
+    for (i = 0; i < bw.pins.length; i++) if (bw.pins[i].down) bw.pins[i].gone = true;
+  }
+}
+function bwNewBall(t, r) {
+  var bw = t.bw;
+  if (!bw.ball) bw.ball = spCreateBall(t, BW_CONFIG.BALL_SIZE, BW_CONFIG.BALL_COLOR);
+  bw.b = { r: r, f: 0.5, vr: 0, vf: 0, gutter: false, endAt: 0 };
+  bwShowBall(t);
+}
+function bwShowBall(t) {
+  var b = t.bw.b, h = BW_TOP + BW_CONFIG.BALL_SIZE / 2 - (b.gutter ? 0.25 : 0);
+  spMoveBall(t, t.bw.ball, b.r, b.f, h);
+}
+
+// Player at the start of the lane? (reads the position now: it sets where the ball starts)
+function bwNear(t, pid) {
+  var p = spPos(pid), L = p && Math.abs(p[1] - t.fr.oy) < 3 ? spToLocal(t.fr, p[0], p[2]) : null;
+  return L && L[1] > -5 && L[1] < 3 && Math.abs(L[0]) < 3.5 ? L : null;
+}
+
+function bwRoll(t, pid, L) {
+  var bw = t.bw;
+  if (bw.over) { bwReset(t); return; }
+  if (bw.state !== "aim") return;
+  var d = spLookDir(pid);
+  if (!d) return;
+  var D = spDirToLocal(t.fr, d[0], d[2]);
+  if (D[1] < 0.2) return;                                    // must look down the lane
+  var sp = BW_CONFIG.POWERS[bw.power][1], side = Math.max(-0.12, Math.min(0.12, D[0] / D[1]));
+  bw.b.r = Math.max(-1.2, Math.min(1.2, L[0]));
+  bw.b.vf = sp; bw.b.vr = sp * side;
+  bw.state = "roll";
+  bw.lastTick = Date.now();
+  bw.shooter = pid;
+}
+
+function bwTick(t, now) {
+  var bw = t.bw;
+  if (bw.state !== "roll") return;
+  var dt = Math.min(0.1, (now - (bw.lastTick || now)) / 1000);
+  bw.lastTick = now;
+  var C = BW_CONFIG, b = bw.b, n = 3, h = dt / n, i, j, p, q;
+  var hitR = C.BALL_SIZE / 2 + C.PIN_W / 2, pinR = C.PIN_W * 1.3;
+  for (var s = 0; s < n; s++) {
+    // ball
+    if (b.f < BW_LEN + 0.5) {
+      if (!b.gutter) b.vr += C.CURVES[bw.curve][1] * C.CURVE_ACCEL * h * (b.f > 4 ? 1 : 0.3);
+      b.r += b.vr * h; b.f += b.vf * h;
+      if (!b.gutter && Math.abs(b.r) > BW_HALF) { b.gutter = true; b.r = b.r > 0 ? 2 : -2; b.vr = 0; }
+      if (!b.gutter) {
+        for (i = 0; i < bw.pins.length; i++) {
+          p = bw.pins[i];
+          if (p.down) continue;
+          var dr = p.r - b.r, df = p.f - b.f, d2 = dr * dr + df * df;
+          if (d2 < hitR * hitR) {
+            var dd = Math.sqrt(d2) || 1, k = C.PIN_KICK * b.vf;
+            bwKnock(p, dr / dd * k + b.vr * 0.5, df / dd * k * 0.6 + b.vf * 0.5, now);
+            b.vf *= 0.93; b.vr -= dr / dd * 0.4;
+          }
+        }
+      }
+    } else if (!b.endAt) b.endAt = now;
+    // moving pins knock others (chain)
+    for (i = 0; i < bw.pins.length; i++) {
+      p = bw.pins[i];
+      if (!p.down || p.gone || (Math.abs(p.vr) + Math.abs(p.vf) < 0.05)) continue;
+      p.r += p.vr * h; p.f += p.vf * h;
+      p.vr *= (1 - 2.2 * h); p.vf *= (1 - 2.2 * h);
+      for (j = 0; j < bw.pins.length; j++) {
+        q = bw.pins[j];
+        if (q.down) continue;
+        var er = q.r - p.r, ef = q.f - p.f;
+        if (er * er + ef * ef < pinR * pinR * 4) {
+          var ed = Math.sqrt(er * er + ef * ef) || 1, sp = Math.sqrt(p.vr * p.vr + p.vf * p.vf) * C.CHAIN;
+          bwKnock(q, er / ed * sp + p.vr * 0.3, ef / ed * sp + p.vf * 0.3, now);
+        }
+      }
+    }
+  }
+  bwShowBall(t);
+  for (i = 0; i < bw.pins.length; i++) bwShowPin(t, bw.pins[i], now);
+  if (b.endAt && now - b.endAt > C.END_WAIT_MS) bwRollDone(t, now);
+}
+function bwKnock(p, vr, vf, now) { p.down = true; p.vr = vr; p.vf = Math.max(0.3, vf); p.at = now; }
+// A knocked pin slides for a moment, then lies down (its mesh is swapped for a lying one)
+function bwShowPin(t, p, now) {
+  if (p.id === null || !p.down || p.gone) return;
+  var C = BW_CONFIG;
+  if (!p.lying && now - p.at > 220) {
+    spDeleteMesh(t, p.id);
+    p.id = spBox(t, p.r, p.f, BW_TOP, C.PIN_W, C.PIN_W, C.PIN_H, C.PIN_COLOR);   // lying along the lane
+    p.lying = true;
+    return;
+  }
+  var tilt = p.lying ? 0 : Math.min(1, (now - p.at) / 220) * 0.12;
+  spMoveMesh(t, p.id, p.r, p.f, BW_TOP - tilt);
+}
+
+function bwStanding(t) { var n = 0; for (var i = 0; i < t.bw.pins.length; i++) if (!t.bw.pins[i].down) n++; return n; }
+
+function bwRollDone(t, now) {
+  var bw = t.bw, before = bw.pinsBefore === undefined ? 10 : bw.pinsBefore, left = bwStanding(t), k = before - left;
+  bw.rolls.push(k);
+  var tell = function (key, a) { bwTell(t, function (pid) { spMsgT(pid, key === "bwPins" ? SPC_INFO : SPC_WIN, key, a); }); };
+  var last = bw.frame === BW_CONFIG.FRAMES, rack = false, next = false;
+  if (bw.b.gutter && k === 0) tell("bwGutter");
+  if (k === 10 && before === 10) tell("bwStrike");
+  else if (left === 0) tell("bwSpare");
+  else if (!bw.b.gutter || k) tell("bwPins", k);
+  if (!last) {
+    if (bw.roll === 1 && left > 0) { bw.roll = 2; }
+    else { next = true; rack = true; }
+  } else {
+    // last frame: a strike or spare earns bonus rolls (3 at most)
+    var fr = bw.rolls.slice(bwFrameStart(bw.rolls, BW_CONFIG.FRAMES));
+    if (bw.roll === 1) { bw.roll = 2; rack = left === 0; }
+    else if (bw.roll === 2) {
+      if (fr[0] === 10) { bw.roll = 3; rack = left === 0; }
+      else if (fr[0] + fr[1] === 10) { bw.roll = 3; rack = true; }
+      else bw.over = true;
+    } else bw.over = true;
+  }
+  if (next) { bw.frame++; bw.roll = 1; }
+  if (bw.over) {
+    var sc = bwScore(bw.rolls), who = bw.shooter || t.owner;
+    var best = spSafe(function () { return api.getPlayerDbValue(who, "sports_bowling_best"); }, null);
+    if (!(typeof best === "number" && best >= sc)) { best = sc; spSafe(function () { api.setPlayerDbValue(who, "sports_bowling_best", sc); }, null); }
+    bwTell(t, function (pid) { spMsgT(pid, SPC_WIN, "bwOver", sc, best); });
+  }
+  bwSetPins(t, rack || bw.over);
+  bw.pinsBefore = rack || bw.over ? 10 : left;
+  bw.state = "aim";
+  bwNewBall(t, 0);
+}
+// index in rolls where frame `fn` (1-based) starts
+function bwFrameStart(rolls, fn) {
+  var i = 0;
+  for (var f = 1; f < fn && i < rolls.length; f++) i += rolls[i] === 10 ? 1 : 2;
+  return i;
+}
+// Standard scoring over BW_CONFIG.FRAMES frames (strike: +next 2 rolls, spare: +next roll)
+function bwScore(rolls) {
+  var s = 0, i = 0;
+  for (var f = 0; f < BW_CONFIG.FRAMES && i < rolls.length; f++) {
+    if (rolls[i] === 10) { s += 10 + (rolls[i + 1] || 0) + (rolls[i + 2] || 0); i += 1; }
+    else if ((rolls[i] || 0) + (rolls[i + 1] || 0) === 10) { s += 10 + (rolls[i + 2] || 0); i += 2; }
+    else { s += (rolls[i] || 0) + (rolls[i + 1] || 0); i += 2; }
+  }
+  return s;
+}
+function bwReset(t) {
+  var bw = t.bw;
+  bw.rolls = []; bw.frame = 1; bw.roll = 1; bw.over = false; bw.state = "aim"; bw.pinsBefore = 10;
+  bwSetPins(t, true);
+  bwNewBall(t, 0);
+}
+function bwTell(t, fn) {
+  var ids = spPlayerIds(), told = false;
+  for (var i = 0; i < ids.length; i++) if (bwNear(t, ids[i]) || bwOnLane(t, ids[i])) { fn(ids[i]); if (ids[i] === t.owner) told = true; }
+  if (!told) fn(t.owner);
+}
+function bwOnLane(t, pid) {
+  var L = spLocalOf(t, pid);
+  return !!L && L[1] > -6 && L[1] < BW_LEN + 2 && Math.abs(L[0]) < 5;
+}
+
+function bwClick(t, pid, alt, now) {
+  if (!spHolds(pid, BW_CONFIG.ITEM_TYPES, BW_CONFIG.ITEM_NAME)) return false;
+  var L = bwNear(t, pid);
+  if (!L) return false;
+  var bw = t.bw;
+  if (alt) { bwRoll(t, pid, L); return true; }
+  var d = spLookDir(pid);
+  if (d && d[1] < -0.7) { bw.curve = (bw.curve + 1) % BW_CONFIG.CURVES.length; spMsgT(pid, SPC_SYS, "bwCurveSet", BW_CONFIG.CURVES[bw.curve][0]); }
+  else { bw.power = (bw.power + 1) % BW_CONFIG.POWERS.length; spMsgT(pid, SPC_SYS, "bwPowerSet", BW_CONFIG.POWERS[bw.power][0]); }
+  return true;
+}
+
+function bwHud(t, pid) {
+  if (!bwOnLane(t, pid)) return null;
+  var bw = t.bw, marks = [], rolls = bw.rolls, i = 0;
+  for (var f = 1; f <= BW_CONFIG.FRAMES && i < rolls.length; f++) {
+    if (rolls[i] === 10 && f < BW_CONFIG.FRAMES) { marks.push("X"); i++; continue; }
+    var a = rolls[i], b = rolls[i + 1];
+    var m = (a === 10 ? "X" : String(a)) + (b === undefined ? "" : (a !== 10 && a + b === 10 ? "/" : (b === 10 ? "X" : String(b))));
+    if (f === BW_CONFIG.FRAMES && rolls[i + 2] !== undefined) m += rolls[i + 2] === 10 ? "X" : String(rolls[i + 2]);
+    marks.push(m); i += 2;
+  }
+  return [spT(pid, "bwTitle"),
+          spT(pid, "bwFrame", Math.min(bw.frame, BW_CONFIG.FRAMES), BW_CONFIG.FRAMES, bw.roll),
+          "[" + marks.join("|") + "]",
+          spT(pid, "bwScore", bwScore(rolls)),
+          spT(pid, "bwSet", BW_CONFIG.POWERS[bw.power][0], BW_CONFIG.CURVES[bw.curve][0]),
+          spT(pid, bw.over ? "bwHintOver" : (bw.state === "roll" ? "bwHintWait" : "bwHintRoll")),
+          spT(pid, "bwHint2")];
+}
+
+SP_TYPES.bowling = {
+  meshes: 11, build: bwBuild, tick: bwTick, onClick: bwClick, hud: bwHud,
+  owns: function (t, pid) { return !!bwNear(t, pid); }
+};
+
+// ---------------------------------------------------------------- 06_darts.js
+// ============================================================================
+// 06_darts.js  -  Darts  (/darts)   meshes: 24 (stand 4 + board 17 + 3 darts), no blocks
+// ----------------------------------------------------------------------------
+// A free-standing dart machine made only of meshes: base, post, back panel, top
+// sign, and a round board (each ring = 3 boxes forming an octagon) facing the player.
+// Board face is the plane f = 0 (local), center height 1.73 (like a real board).
+// Hold the dart item and right click: the dart flies to where your view ray meets
+// the board (with a little hand shake) and sticks there.
+// Rings (from the center): inner bull 50, outer bull 25, single, triple x3,
+// single, double x2, outside 0. Sector numbers like a real board (20 on top).
+// 3 darts per round. /darts_mode countup | 301
+// ============================================================================
+var DT_CONFIG = {
+  CENTER_H: 1.73,
+  // ring radii (gameplay sized, not real mm)
+  R_INBULL: 0.03, R_OUTBULL: 0.065, R_TRIPLE_IN: 0.19, R_TRIPLE_OUT: 0.215, R_DOUBLE_IN: 0.315, R_DOUBLE_OUT: 0.34,
+  R_BOARD: 0.44,                  // black surround (numbers ring)
+  SHAKE: 0.02,                    // hand shake (per block of distance)
+  FLY_MS: 320,
+  NEXT_ROUND_MS: 1600,            // darts are pulled out this long after the 3rd dart
+  ROUNDS_COUNTUP: 8,
+  START_01: 301,
+  REACH: 12,                      // throw from at most this far in front of the board
+  COL_STAND: "#1a1a20", COL_PANEL: "#2a1030", COL_SIGN: "#e8b923",
+  COL_BLACK: "#141414", COL_RED: "#c8202a", COL_GREEN: "#1c8a3c", COL_CREAM: "#efe3c0", COL_DART: "#f0c020",
+  ITEM_TYPES: ["Arrow", "Stick"],
+  ITEM_NAME: "Dart"
+};
+var DT_SECTORS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];   // clockwise from the top
+
+SP_STR.en.dtGot = "[ DARTS ] Darts ({0}) given. Aim at the board and right click to throw.";
+SP_STR.jp.dtGot = "[ ダーツ ] ダーツ ({0}) を渡しました。的を狙って右クリックで投げる。";
+SP_STR.en.dtNoItem = "[ DARTS ] Could not give the darts (see /sport_errors).";
+SP_STR.jp.dtNoItem = "[ ダーツ ] ダーツを渡せませんでした (/sport_errors)。";
+SP_STR.en.dtPlaced = "[ DARTS ] Dart machine placed. Mode {0}. /darts_mode countup | 301";
+SP_STR.jp.dtPlaced = "[ ダーツ ] ダーツマシンを置きました。モード {0}。/darts_mode countup | 301";
+SP_STR.en.dtTitle = "[ DARTS ]";
+SP_STR.jp.dtTitle = "[ ダーツ ]";
+SP_STR.en.dtMode = "Mode: {0}";
+SP_STR.jp.dtMode = "モード: {0}";
+SP_STR.en.dtRound = "Round {0}/{1}   Darts left: {2}";
+SP_STR.jp.dtRound = "ラウンド {0}/{1}   残り矢: {2}";
+SP_STR.en.dtRound01 = "Round {0}   Darts left: {1}";
+SP_STR.jp.dtRound01 = "ラウンド {0}   残り矢: {1}";
+SP_STR.en.dtScore = "Score: {0}";
+SP_STR.jp.dtScore = "スコア: {0}";
+SP_STR.en.dtLeft01 = "Left: {0}";
+SP_STR.jp.dtLeft01 = "残り: {0}";
+SP_STR.en.dtThis = "This round: {0}";
+SP_STR.jp.dtThis = "このラウンド: {0}";
+SP_STR.en.dtHint = "> Aim and right click";
+SP_STR.jp.dtHint = "> 狙って右クリック";
+SP_STR.en.dtHintOver = "> Game over. Right click: new game";
+SP_STR.jp.dtHintOver = "> ゲーム終了。右クリックで新しいゲーム";
+SP_STR.en.dtHit = "[ DARTS ] {0}  (+{1})";
+SP_STR.jp.dtHit = "[ ダーツ ] {0}  (+{1})";
+SP_STR.en.dtBust = "[ DARTS ] BUST! The round does not count.";
+SP_STR.jp.dtBust = "[ ダーツ ] バースト! このラウンドは無効。";
+SP_STR.en.dtWin01 = "[ DARTS ] 301 finished in {0} rounds!";
+SP_STR.jp.dtWin01 = "[ ダーツ ] 301 を {0} ラウンドで上がり!";
+SP_STR.en.dtOverCU = "[ DARTS ] COUNT-UP finished: {0} points (best {1})";
+SP_STR.jp.dtOverCU = "[ ダーツ ] カウントアップ終了: {0} 点 (ベスト {1})";
+SP_STR.en.dtModeSet = "[ DARTS ] Mode: {0} (new game)";
+SP_STR.jp.dtModeSet = "[ ダーツ ] モード: {0} (新しいゲーム)";
+SP_STR.en.dtNoBoard = "No dart machine nearby.";
+SP_STR.jp.dtNoBoard = "近くにダーツマシンがありません。";
+
+// one round disc of radius rad at depth (f) fz: octagon made of 3 boxes
+function dtDisc(t, rad, fz, depth, hex) {
+  var H = DT_CONFIG.CENTER_H, w = rad * 2, k = 0.83;          // 0.83: octagon fits a circle
+  spBox(t, 0, fz, H - rad * 0.41, w, rad * 0.82, depth, hex);     // wide
+  spBox(t, 0, fz, H - rad, rad * 0.82, w, depth, hex);            // tall
+  spBox(t, 0, fz, H - rad * k, w * k, w * k, depth, hex);         // square (fills the corners)
+}
+
+function dtBuild(t) {
+  var C = DT_CONFIG, H = C.CENTER_H;
+  // stand (behind the board, f > 0)
+  spBox(t, 0, 0.35, 0, 1.0, 0.08, 0.7, C.COL_STAND);                        // base plate
+  spBox(t, 0, 0.3, 0.08, 0.16, H - 0.6, 0.16, C.COL_STAND);                 // post
+  spBox(t, 0, 0.12, H - 0.62, 1.1, 1.24, 0.06, C.COL_PANEL);                // back panel
+  spBox(t, 0, 0.1, H + 0.66, 1.1, 0.22, 0.1, C.COL_SIGN);                   // top sign
+  // board: from the back (larger) to the front (smaller), each a little nearer the player
+  var d = 0.012, f0 = 0.08;
+  dtDisc(t, C.R_BOARD, f0, 0.05, C.COL_BLACK);
+  dtDisc(t, C.R_DOUBLE_OUT, f0 - 0.05, d, C.COL_RED);
+  dtDisc(t, C.R_DOUBLE_IN, f0 - 0.05 - d, d, C.COL_BLACK);
+  dtDisc(t, C.R_TRIPLE_OUT, f0 - 0.05 - 2 * d, d, C.COL_GREEN);
+  dtDisc(t, C.R_TRIPLE_IN, f0 - 0.05 - 3 * d, d, C.COL_CREAM);
+  spBox(t, 0, f0 - 0.05 - 4 * d, H - C.R_OUTBULL * 0.9, C.R_OUTBULL * 1.8, C.R_OUTBULL * 1.8, d, C.COL_GREEN);   // outer bull
+  spBox(t, 0, f0 - 0.05 - 5 * d, H - C.R_INBULL * 0.9, C.R_INBULL * 1.8, C.R_INBULL * 1.8, d, C.COL_RED);       // inner bull
+  t.dtFace = f0 - 0.05 - 5 * d - d / 2;                                     // front face of the board
+  t.dt = { mode: "COUNT-UP", darts: [], flying: null, round: 1, inRound: [], total: 0, left: C.START_01, over: false, nextAt: 0 };
+}
+
+function dtNewGame(t) {
+  var dt = t.dt;
+  dtPullDarts(t);
+  dt.round = 1; dt.inRound = []; dt.total = 0; dt.left = DT_CONFIG.START_01; dt.over = false; dt.nextAt = 0;
+}
+function dtPullDarts(t) {
+  var dt = t.dt;
+  for (var i = 0; i < dt.darts.length; i++) spDeleteMesh(t, dt.darts[i].id);
+  dt.darts = [];
+  if (dt.flying) { spDeleteMesh(t, dt.flying.id); dt.flying = null; }
+}
+
+// Score of a hit at (x = r, y = height above the center) on the board
+function dtScoreAt(x, y) {
+  var C = DT_CONFIG, d = Math.sqrt(x * x + y * y);
+  if (d <= C.R_INBULL) return { label: "INNER BULL", pts: 50 };
+  if (d <= C.R_OUTBULL) return { label: "OUTER BULL", pts: 25 };
+  if (d > C.R_DOUBLE_OUT) return { label: "OUT", pts: 0 };
+  var ang = Math.atan2(x, y) * 180 / Math.PI;                  // 0 = up, clockwise
+  var idx = Math.floor(((ang + 9) % 360 + 360) % 360 / 18), n = DT_SECTORS[idx];
+  if (d >= C.R_DOUBLE_IN) return { label: "DOUBLE " + n, pts: n * 2 };
+  if (d >= C.R_TRIPLE_IN && d <= C.R_TRIPLE_OUT) return { label: "TRIPLE " + n, pts: n * 3 };
+  return { label: "SINGLE " + n, pts: n };
+}
+
+function dtThrow(t, pid, now) {
+  var dt = t.dt, C = DT_CONFIG;
+  if (dt.over) { dtNewGame(t); return; }
+  if (dt.flying || dt.inRound.length >= 3) return;
+  var info = spSafe(function () { return api.getPlayerFacingInfo(pid); }, null);
+  var d = info && (info.dir || info.moveDir), pos = spPos(pid);
+  if (!d || !pos) return;
+  var cam = (info.camPos && info.camPos.length >= 3) ? info.camPos : [pos[0], pos[1] + 1.6, pos[2]];
+  var o = spToLocal(t.fr, cam[0], cam[2]), oh = cam[1] - t.fr.oy, D = spDirToLocal(t.fr, d[0], d[2]);
+  if (D[1] <= 0.05) return;                                  // not looking at the board
+  var k = (t.dtFace - o[1]) / D[1];                          // ray -> plane f = face
+  if (k <= 0) return;
+  var dist = Math.sqrt(k * k * (D[0] * D[0] + D[1] * D[1] + d[1] * d[1]));
+  var sh = C.SHAKE * dist;
+  var hx = o[0] + D[0] * k + (Math.random() + Math.random() - 1) * sh;
+  var hy = oh + d[1] * k + (Math.random() + Math.random() - 1) * sh;
+  var id = spBox(t, o[0], o[1], oh, 0.03, 0.03, 0.2, C.COL_DART);
+  if (id === null) return;
+  dt.flying = { id: id, from: [o[0], o[1] + 0.3, oh - 0.15], to: [hx, t.dtFace - 0.1, hy], start: now, pid: pid };
+}
+
+function dtTick(t, now) {
+  var dt = t.dt, C = DT_CONFIG;
+  var fl = dt.flying;
+  if (fl) {
+    var a = Math.min(1, (now - fl.start) / C.FLY_MS);
+    var r = fl.from[0] + (fl.to[0] - fl.from[0]) * a, f = fl.from[1] + (fl.to[1] - fl.from[1]) * a;
+    var h = fl.from[2] + (fl.to[2] - fl.from[2]) * a + 0.25 * 4 * a * (1 - a);
+    spMoveMesh(t, fl.id, r, f, h - 0.015);
+    if (a >= 1) dtLand(t, fl, now);
+  }
+  if (dt.nextAt && now >= dt.nextAt) { dt.nextAt = 0; dtPullDarts(t); dt.inRound = []; if (!dt.over) dt.round++; }
+}
+
+function dtLand(t, fl, now) {
+  var dt = t.dt, C = DT_CONFIG;
+  dt.flying = null;
+  var x = fl.to[0], y = fl.to[2] - C.CENTER_H, sc = dtScoreAt(x, y);
+  if (sc.pts === 0 && Math.sqrt(x * x + y * y) > C.R_BOARD) spDeleteMesh(t, fl.id);   // missed the machine: gone
+  else dt.darts.push({ id: fl.id });
+  dt.inRound.push(sc.pts);
+  dtTell(t, function (pid) { spMsgT(pid, sc.pts >= 50 || sc.label.indexOf("TRIPLE") === 0 ? SPC_WIN : SPC_INFO, "dtHit", sc.label, sc.pts); });
+  if (dt.mode === "301") {
+    var sum = 0;
+    for (var i = 0; i < dt.inRound.length; i++) sum += dt.inRound[i];
+    if (dt.left - sum < 0) {                                   // bust: round back
+      dtTell(t, function (pid) { spMsgT(pid, SPC_LOSE, "dtBust"); });
+      dt.inRound = [0, 0, 0];
+    } else if (dt.left - sum === 0) {
+      dt.left = 0; dt.over = true;
+      dtTell(t, function (pid) { spMsgT(pid, SPC_WIN, "dtWin01", dt.round); });
+    }
+  }
+  if (dt.inRound.length >= 3 || dt.over) {
+    if (!dt.over) {
+      var s = 0;
+      for (var j = 0; j < dt.inRound.length; j++) s += dt.inRound[j];
+      if (dt.mode === "301") dt.left -= s; else dt.total += s;
+      if (dt.mode === "COUNT-UP" && dt.round >= C.ROUNDS_COUNTUP) {
+        dt.over = true;
+        var who = fl.pid, best = spSafe(function () { return api.getPlayerDbValue(who, "sports_darts_best"); }, null);
+        if (!(typeof best === "number" && best >= dt.total)) { best = dt.total; spSafe(function () { api.setPlayerDbValue(who, "sports_darts_best", dt.total); }, null); }
+        var tot = dt.total;
+        dtTell(t, function (pid) { spMsgT(pid, SPC_WIN, "dtOverCU", tot, best); });
+      }
+    }
+    dt.nextAt = now + C.NEXT_ROUND_MS;
+  }
+}
+
+// In front of the board (local f < 0), within REACH
+function dtNear(t, pid, reach) {
+  var p = spPos(pid);
+  if (!p || Math.abs(p[1] - t.fr.oy) > 4) return false;
+  var L = spToLocal(t.fr, p[0], p[2]);
+  return L[1] < 0.5 && L[1] > -(reach || DT_CONFIG.REACH) && Math.abs(L[0]) < 6;
+}
+function dtTell(t, fn) {
+  var ids = spPlayerIds(), told = false;
+  for (var i = 0; i < ids.length; i++) if (dtNear(t, ids[i])) { fn(ids[i]); if (ids[i] === t.owner) told = true; }
+  if (!told) fn(t.owner);
+}
+
+function dtClick(t, pid, alt, now) {
+  if (!alt) return false;
+  if (!spHolds(pid, DT_CONFIG.ITEM_TYPES, DT_CONFIG.ITEM_NAME) || !dtNear(t, pid)) return false;
+  dtThrow(t, pid, now);
+  return true;
+}
+
+function dtHud(t, pid) {
+  var L = spLocalOf(t, pid);
+  if (!L || L[1] > 0.5 || L[1] < -DT_CONFIG.REACH || Math.abs(L[0]) > 6) return null;
+  var dt = t.dt, C = DT_CONFIG, s = 0;
+  for (var i = 0; i < dt.inRound.length; i++) s += dt.inRound[i];
+  var left = 3 - dt.inRound.length;
+  var lines = [spT(pid, "dtTitle"), spT(pid, "dtMode", dt.mode)];
+  if (dt.mode === "301") { lines.push(spT(pid, "dtRound01", dt.round, left)); lines.push(spT(pid, "dtLeft01", dt.left)); }
+  else { lines.push(spT(pid, "dtRound", Math.min(dt.round, C.ROUNDS_COUNTUP), C.ROUNDS_COUNTUP, left)); lines.push(spT(pid, "dtScore", dt.total)); }
+  lines.push(spT(pid, "dtThis", dt.inRound.join(" + ") || "-") + (dt.inRound.length ? " = " + s : ""));
+  lines.push(spT(pid, dt.over ? "dtHintOver" : "dtHint"));
+  return lines;
+}
+
+function dtNearestBoard(pid) {
+  var p = spPos(pid), best = null, bd = 400;
+  if (!p) return null;
+  for (var id in SP_TABLES) {
+    var t = SP_TABLES[id];
+    if (t.type !== "darts") continue;
+    var w = spToWorld(t.fr, 0, 0, 0), dd = (w[0] - p[0]) * (w[0] - p[0]) + (w[2] - p[2]) * (w[2] - p[2]);
+    if (dd < bd) { bd = dd; best = t; }
+  }
+  return best;
+}
+
+SP_TYPES.darts = {
+  meshes: 24, build: dtBuild, tick: dtTick, onClick: dtClick, hud: dtHud,
+  owns: function (t, pid) { return dtNear(t, pid); }
+};
 
 // ---------------------------------------------------------------- sports_only.js
 // ---- glue: sports only (testing; the casino builds always include sports) ----------

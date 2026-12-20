@@ -5,10 +5,13 @@
 //   /billiards         billiards table + 7 balls in front of you, cue given
 //   /remove_sport      remove your tables (blocks put back, ball meshes deleted)
 //   /billiards_reset   rack the balls of the nearest billiards table again
+//   /bowling           bowling lane (blocks) + 10 pins + ball (meshes), ball item given
+//   /darts             dart machine + board (meshes only), darts given
+//   /darts_mode [countup|301]   game mode of the nearest dart machine (new game)
 //   /sport_help  /sport_list  /sport_errors  /lang (sports only build; with the casino /lang is the casino's)
 // ============================================================================
-SP_STR.en.help1 = "[ SPORTS ] /pingpong  /billiards  /remove_sport  /billiards_reset";
-SP_STR.jp.help1 = "[ スポーツ ] /pingpong  /billiards  /remove_sport  /billiards_reset";
+SP_STR.en.help1 = "[ SPORTS ] /pingpong  /billiards  /bowling  /darts  /remove_sport  /billiards_reset  /darts_mode";
+SP_STR.jp.help1 = "[ スポーツ ] /pingpong  /billiards  /bowling  /darts  /remove_sport  /billiards_reset  /darts_mode";
 SP_STR.en.help2 = "Ping pong: hold the paddle, click to serve / hit.  Billiards: hold the cue, right click = shoot, left click / crouch = power.";
 SP_STR.jp.help2 = "卓球: ラケットを持ってクリックでサーブ / 打ち返し。ビリヤード: キューを持って右クリックで打つ、左クリック / しゃがみでパワー。";
 SP_STR.en.removed = "[ SPORTS ] Removed {0} table(s).";
@@ -33,6 +36,28 @@ function spCommand(pid, cmd, arg) {
       var ic = spGiveItem(pid, BL_CONFIG.ITEM_TYPES, BL_CONFIG.ITEM_NAME);
       if (ic) spMsgT(pid, SPC_SYS, "blGot", ic); else spMsgT(pid, SPC_LOSE, "blNoItem");
       return true;
+    case "bowling":
+      t = spPlace(pid, "bowling");
+      if (!t) return true;
+      spMsgT(pid, SPC_WIN, "bwPlaced", BW_CONFIG.FRAMES);
+      var ib = spGiveItem(pid, BW_CONFIG.ITEM_TYPES, BW_CONFIG.ITEM_NAME);
+      if (ib) spMsgT(pid, SPC_SYS, "bwGot", ib); else spMsgT(pid, SPC_LOSE, "bwNoItem");
+      return true;
+    case "darts":
+      t = spPlace(pid, "darts");
+      if (!t) return true;
+      spMsgT(pid, SPC_WIN, "dtPlaced", t.dt.mode);
+      var idt = spGiveItem(pid, DT_CONFIG.ITEM_TYPES, DT_CONFIG.ITEM_NAME);
+      if (idt) spMsgT(pid, SPC_SYS, "dtGot", idt); else spMsgT(pid, SPC_LOSE, "dtNoItem");
+      return true;
+    case "darts_mode": {
+      t = dtNearestBoard(pid);
+      if (!t) { spMsgT(pid, SPC_LOSE, "dtNoBoard"); return true; }
+      t.dt.mode = (arg === "301" || arg === "01") ? "301" : (arg === "countup" || arg === "count-up" || arg === "cu") ? "COUNT-UP" : (t.dt.mode === "301" ? "COUNT-UP" : "301");
+      dtNewGame(t);
+      spMsgT(pid, SPC_SYS, "dtModeSet", t.dt.mode);
+      return true;
+    }
     case "remove_sport": case "remove_sports":
       spMsgT(pid, SPC_SYS, "removed", spRemoveOwned(pid));
       return true;
