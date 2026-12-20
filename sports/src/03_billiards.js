@@ -139,6 +139,8 @@ function blRack(t) {
     blShowBall(t, b);
   }
   bl.shots = 0; bl.score = 0; bl.moving = false; bl.scratch = false; bl.clear = false;
+  bl.ps = {}; bl.potShot = 0;                                // group play: balls per player
+  if (t.lobby) t.lobby.turn = 0;
 }
 function blShowBall(t, b) {
   if (b.mesh) spMoveBall(t, b.mesh, b.r, b.f, t.blTop + BL_CONFIG.BALL_SIZE / 2);
@@ -155,6 +157,7 @@ function blShoot(t, pid, now) {
   var cue = bl.balls[0];
   cue.vr = L[0] / len * sp; cue.vf = L[1] / len * sp;
   bl.moving = true;
+  bl.potShot = 0;
   bl.shots++;
   bl.lastShooter = pid;
   bl.lastTick = now;
@@ -235,12 +238,15 @@ function blPot(t, b, pocketIdx) {
   spDeleteBall(t, b.mesh);
   b.mesh = null;
   bl.score++;
+  bl.potShot++;
+  bl.ps[bl.lastShooter] = (bl.ps[bl.lastShooter] || 0) + 1;
   blTellNear(t, function (pid) { spMsgT(pid, SPC_WIN, "blPot", b.label, bl.score); });
 }
 
 function blStopped(t) {
   var bl = t.bl;
   bl.moving = false;
+  var scratched = bl.scratch;
   if (bl.scratch) {
     bl.scratch = false;
     var cue = bl.balls[0];
@@ -260,7 +266,13 @@ function blStopped(t) {
       spSafe(function () { api.setPlayerDbValue(who, BL_CONFIG.DB_BEST, best); }, null);
     }
     blTellNear(t, function (pid) { spMsgT(pid, SPC_WIN, "blClear", bl.shots, best); });
-  }
+    if (spLobbyMulti(t)) spLobbyResult(t, blScoreList(t), true);
+  } else if (spLobbyMulti(t) && (scratched || !bl.potShot)) spLobbyNext(t);   // no ball potted: next player
+}
+function blScoreList(t) {
+  var P = spLobby(t).players, out = [];
+  for (var i = 0; i < P.length; i++) out.push([P[i], t.bl.ps[P[i]] || 0]);
+  return out;
 }
 function blBlocked(t, cue) {
   var R2 = BL_CONFIG.BALL_SIZE * BL_CONFIG.BALL_SIZE * 1.1;
@@ -299,7 +311,8 @@ function blClick(t, pid, alt, now) {
   var p = spPos(pid);
   if (!p || Math.abs(p[1] - t.fr.oy) > 3 || blEdgeDist(spToLocal(t.fr, p[0], p[2])) > BL_CONFIG.REACH) return false;
   spP(pid).pos = p;
-  if (alt) blShoot(t, pid, now); else blCyclePower(pid);
+  if (spLobbyMulti(t) && !spLobbyIn(t, pid)) return false;
+  if (alt) { if (spLobbyCanAct(t, pid, true)) blShoot(t, pid, now); } else blCyclePower(pid);
   return true;
 }
 
@@ -327,7 +340,15 @@ function blHud(t, pid) {
           spT(pid, "blPower", BL_CONFIG.POWERS[spP(pid).power % BL_CONFIG.POWERS.length][0]),
           spT(pid, "blShots", bl.shots, bl.score),
           spT(pid, "blLeft", left.join(" ")),
+          blScoreLine(t),
           spT(pid, bl.clear ? "blHintClear" : (bl.moving ? "blHintRoll" : "blHintAim"))];
+}
+
+function blScoreLine(t) {
+  if (!spLobbyMulti(t)) return "";
+  var L = blScoreList(t), parts = [];
+  for (var i = 0; i < L.length; i++) parts.push(spName(L[i][0]) + " " + L[i][1]);
+  return parts.join("  ");
 }
 
 function blNearestTable(pid) {

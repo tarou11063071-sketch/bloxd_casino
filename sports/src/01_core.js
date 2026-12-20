@@ -322,7 +322,7 @@ function spHudTick() {
     for (var id in SP_TABLES) {
       var t = SP_TABLES[id], def = SP_TYPES[t.type];
       lines = def.hud ? spSafe(function () { return def.hud(t, pid); }, null) : null;
-      if (lines) break;
+      if (lines) { lines = lines.filter(function (s) { return s !== ""; }).concat(spLobbyHud(t, pid)); break; }
     }
     if (lines) {
       if (!d.hudOn) { d.hudOn = true; d.hud = null; }

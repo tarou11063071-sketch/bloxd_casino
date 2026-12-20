@@ -197,6 +197,7 @@ function ppTell(t, fn) {
 
 // Who stands at the far end? (1v1)  Checked only between rallies.
 function ppCheckOpponent(t) {
+  if (spLobbyMulti(t)) return;                               // group play: the opponent joined with /recruit
   var pp = t.pp, ids = spPlayerIds(), found = null;
   for (var i = 0; i < ids.length; i++) {
     var pid = ids[i];

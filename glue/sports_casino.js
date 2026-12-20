@@ -14,5 +14,5 @@ updateHud = function (pid) {
   if (spHudActive(pid)) { if (PDATA[pid]) PDATA[pid].hudDirty = false; return; }
   _casinoHudBeforeSports(pid);
 };
-STR.en.help2 += "  /pingpong  /billiards  /bowling  /darts  /remove_sport";
-STR.jp.help2 += "  /pingpong  /billiards  /bowling  /darts  /remove_sport";
+STR.en.help2 += "  /pingpong  /billiards  /bowling  /darts  /remove_sport  /recruit";
+STR.jp.help2 += "  /pingpong  /billiards  /bowling  /darts  /remove_sport  /recruit";

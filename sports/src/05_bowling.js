@@ -70,7 +70,7 @@ function bwBuild(t) {
   for (var f = 0; f < BW_LEN; f++)
     for (var r = -2; r <= 2; r++) spSetBlock(t, r, f, 0, (r === -2 || r === 2) ? BW_CONFIG.GUTTER : BW_CONFIG.LANE);
   for (var rb = -2; rb <= 2; rb++) { spSetBlock(t, rb, BW_LEN, 0, BW_CONFIG.BACK); spSetBlock(t, rb, BW_LEN, 1, BW_CONFIG.BACK); }
-  t.bw = { rolls: [], frame: 1, roll: 1, state: "aim", ball: null, pins: [], over: false, power: 1, curve: 0 };
+  t.bw = { rolls: [], frame: 1, roll: 1, state: "aim", ball: null, pins: [], over: false, power: 1, curve: 0, ps: {}, allOver: false };
   bwSetPins(t, true);
   bwNewBall(t, 0);
   if (!t.bw.ball) throw new Error("ball mesh");
@@ -113,7 +113,7 @@ function bwNear(t, pid) {
 
 function bwRoll(t, pid, L) {
   var bw = t.bw;
-  if (bw.over) { bwReset(t); return; }
+  if (bw.over) { if (!spLobbyMulti(t) || bw.allOver) bwReset(t); return; }
   if (bw.state !== "aim") return;
   var d = spLookDir(pid);
   if (!d) return;
@@ -220,6 +220,7 @@ function bwRollDone(t, now) {
     if (!(typeof best === "number" && best >= sc)) { best = sc; spSafe(function () { api.setPlayerDbValue(who, "sports_bowling_best", sc); }, null); }
     bwTell(t, function (pid) { spMsgT(pid, SPC_WIN, "bwOver", sc, best); });
   }
+  if (spLobbyMulti(t) && (next || bw.over)) { bwPass(t); rack = true; }
   bwSetPins(t, rack || bw.over);
   bw.pinsBefore = rack || bw.over ? 10 : left;
   bw.state = "aim";
@@ -244,6 +245,8 @@ function bwScore(rolls) {
 function bwReset(t) {
   var bw = t.bw;
   bw.rolls = []; bw.frame = 1; bw.roll = 1; bw.over = false; bw.state = "aim"; bw.pinsBefore = 10;
+  bw.ps = {}; bw.allOver = false;
+  if (t.lobby) t.lobby.turn = 0;
   bwSetPins(t, true);
   bwNewBall(t, 0);
 }
@@ -261,7 +264,9 @@ function bwClick(t, pid, alt, now) {
   if (!spHolds(pid, BW_CONFIG.ITEM_TYPES, BW_CONFIG.ITEM_NAME)) return false;
   var L = bwNear(t, pid);
   if (!L) return false;
+  if (spLobbyMulti(t) && !spLobbyIn(t, pid)) return false;
   var bw = t.bw;
+  if (alt && !bw.allOver && !spLobbyCanAct(t, pid, true)) return true;
   if (alt) { bwRoll(t, pid, L); return true; }
   var d = spLookDir(pid);
   if (d && d[1] < -0.7) { bw.curve = (bw.curve + 1) % BW_CONFIG.CURVES.length; spMsgT(pid, SPC_SYS, "bwCurveSet", BW_CONFIG.CURVES[bw.curve][0]); }
@@ -283,9 +288,35 @@ function bwHud(t, pid) {
           spT(pid, "bwFrame", Math.min(bw.frame, BW_CONFIG.FRAMES), BW_CONFIG.FRAMES, bw.roll),
           "[" + marks.join("|") + "]",
           spT(pid, "bwScore", bwScore(rolls)),
+          bwScoreLine(t),
           spT(pid, "bwSet", BW_CONFIG.POWERS[bw.power][0], BW_CONFIG.CURVES[bw.curve][0]),
           spT(pid, bw.over ? "bwHintOver" : (bw.state === "roll" ? "bwHintWait" : "bwHintRoll")),
           spT(pid, "bwHint2")];
+}
+
+// ---- Group play: each player has own frames; the turn passes after every frame ----
+function bwSave(bw) { return { rolls: bw.rolls, frame: bw.frame, roll: bw.roll, over: bw.over }; }
+function bwPass(t) {
+  var bw = t.bw, cur = spLobbyTurnPid(t);
+  bw.ps[cur] = bwSave(bw);
+  var nx = spLobbyNext(t, function (p) { return !!(bw.ps[p] && bw.ps[p].over); });
+  if (nx === null) { bw.allOver = true; bw.over = true; spLobbyResult(t, bwScoreList(t), true); return; }
+  var s = bw.ps[nx] || { rolls: [], frame: 1, roll: 1, over: false };
+  bw.rolls = s.rolls; bw.frame = s.frame; bw.roll = s.roll; bw.over = s.over; bw.pinsBefore = 10;
+}
+function bwScoreList(t) {
+  var P = spLobby(t).players, cur = spLobbyTurnPid(t), out = [];
+  for (var i = 0; i < P.length; i++) {
+    var s = P[i] === cur ? t.bw : t.bw.ps[P[i]];
+    out.push([P[i], s ? bwScore(s.rolls) : 0]);
+  }
+  return out;
+}
+function bwScoreLine(t) {
+  if (!spLobbyMulti(t)) return "";
+  var L = bwScoreList(t), parts = [];
+  for (var i = 0; i < L.length; i++) parts.push(spName(L[i][0]) + " " + L[i][1]);
+  return parts.join("  ");
 }
 
 SP_TYPES.bowling = {

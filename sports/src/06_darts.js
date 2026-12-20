@@ -90,13 +90,15 @@ function dtBuild(t) {
   spBox(t, 0, f0 - 0.05 - 4 * d, H - C.R_OUTBULL * 0.9, C.R_OUTBULL * 1.8, C.R_OUTBULL * 1.8, d, C.COL_GREEN);   // outer bull
   spBox(t, 0, f0 - 0.05 - 5 * d, H - C.R_INBULL * 0.9, C.R_INBULL * 1.8, C.R_INBULL * 1.8, d, C.COL_RED);       // inner bull
   t.dtFace = f0 - 0.05 - 5 * d - d / 2;                                     // front face of the board
-  t.dt = { mode: "COUNT-UP", darts: [], flying: null, round: 1, inRound: [], total: 0, left: C.START_01, over: false, nextAt: 0 };
+  t.dt = { mode: "COUNT-UP", darts: [], flying: null, round: 1, inRound: [], total: 0, left: C.START_01, over: false, nextAt: 0, ps: {}, allOver: false };
 }
 
 function dtNewGame(t) {
   var dt = t.dt;
   dtPullDarts(t);
   dt.round = 1; dt.inRound = []; dt.total = 0; dt.left = DT_CONFIG.START_01; dt.over = false; dt.nextAt = 0;
+  dt.ps = {}; dt.allOver = false;
+  if (t.lobby) t.lobby.turn = 0;
 }
 function dtPullDarts(t) {
   var dt = t.dt;
@@ -120,7 +122,7 @@ function dtScoreAt(x, y) {
 
 function dtThrow(t, pid, now) {
   var dt = t.dt, C = DT_CONFIG;
-  if (dt.over) { dtNewGame(t); return; }
+  if (dt.over) { if (!spLobbyMulti(t) || dt.allOver) dtNewGame(t); return; }
   if (dt.flying || dt.inRound.length >= 3) return;
   var info = spSafe(function () { return api.getPlayerFacingInfo(pid); }, null);
   var d = info && (info.dir || info.moveDir), pos = spPos(pid);
@@ -149,7 +151,10 @@ function dtTick(t, now) {
     spMoveMesh(t, fl.id, r, f, h - 0.015);
     if (a >= 1) dtLand(t, fl, now);
   }
-  if (dt.nextAt && now >= dt.nextAt) { dt.nextAt = 0; dtPullDarts(t); dt.inRound = []; if (!dt.over) dt.round++; }
+  if (dt.nextAt && now >= dt.nextAt) {
+    dt.nextAt = 0; dtPullDarts(t); dt.inRound = []; if (!dt.over) dt.round++;
+    if (spLobbyMulti(t) && !dt.allOver) dtPass(t);
+  }
 }
 
 function dtLand(t, fl, now) {
@@ -169,6 +174,7 @@ function dtLand(t, fl, now) {
     } else if (dt.left - sum === 0) {
       dt.left = 0; dt.over = true;
       dtTell(t, function (pid) { spMsgT(pid, SPC_WIN, "dtWin01", dt.round); });
+      if (spLobbyMulti(t)) { dt.allOver = true; spLobbyResult(t, dtScoreList(t), false); }
     }
   }
   if (dt.inRound.length >= 3 || dt.over) {
@@ -204,6 +210,8 @@ function dtTell(t, fn) {
 function dtClick(t, pid, alt, now) {
   if (!alt) return false;
   if (!spHolds(pid, DT_CONFIG.ITEM_TYPES, DT_CONFIG.ITEM_NAME) || !dtNear(t, pid)) return false;
+  if (spLobbyMulti(t) && !spLobbyIn(t, pid)) return false;
+  if (!t.dt.allOver && !spLobbyCanAct(t, pid, true)) return true;
   dtThrow(t, pid, now);
   return true;
 }
@@ -218,6 +226,7 @@ function dtHud(t, pid) {
   if (dt.mode === "301") { lines.push(spT(pid, "dtRound01", dt.round, left)); lines.push(spT(pid, "dtLeft01", dt.left)); }
   else { lines.push(spT(pid, "dtRound", Math.min(dt.round, C.ROUNDS_COUNTUP), C.ROUNDS_COUNTUP, left)); lines.push(spT(pid, "dtScore", dt.total)); }
   lines.push(spT(pid, "dtThis", dt.inRound.join(" + ") || "-") + (dt.inRound.length ? " = " + s : ""));
+  if (spLobbyMulti(t)) lines.push(dtScoreLine(t));
   lines.push(spT(pid, dt.over ? "dtHintOver" : "dtHint"));
   return lines;
 }
@@ -232,6 +241,30 @@ function dtNearestBoard(pid) {
     if (dd < bd) { bd = dd; best = t; }
   }
   return best;
+}
+
+// ---- Group play: each player has own rounds; the turn passes after every round ----
+function dtPass(t) {
+  var dt = t.dt, cur = spLobbyTurnPid(t);
+  dt.ps[cur] = { round: dt.round, total: dt.total, left: dt.left, over: dt.over };
+  var nx = spLobbyNext(t, function (p) { return !!(dt.ps[p] && dt.ps[p].over); });
+  if (nx === null) { dt.allOver = true; dt.over = true; spLobbyResult(t, dtScoreList(t), true); return; }
+  var s = dt.ps[nx] || { round: 1, total: 0, left: DT_CONFIG.START_01, over: false };
+  dt.round = s.round; dt.total = s.total; dt.left = s.left; dt.over = s.over;
+}
+// COUNT-UP: total (high wins); 301: points left (low wins)
+function dtScoreList(t) {
+  var P = spLobby(t).players, cur = spLobbyTurnPid(t), out = [];
+  for (var i = 0; i < P.length; i++) {
+    var s = P[i] === cur ? t.dt : t.dt.ps[P[i]];
+    out.push([P[i], t.dt.mode === "301" ? (s ? s.left : DT_CONFIG.START_01) : (s ? s.total : 0)]);
+  }
+  return out;
+}
+function dtScoreLine(t) {
+  var L = dtScoreList(t), parts = [];
+  for (var i = 0; i < L.length; i++) parts.push(spName(L[i][0]) + " " + L[i][1]);
+  return parts.join("  ");
 }
 
 SP_TYPES.darts = {

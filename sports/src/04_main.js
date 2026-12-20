@@ -58,6 +58,15 @@ function spCommand(pid, cmd, arg) {
       spMsgT(pid, SPC_SYS, "dtModeSet", t.dt.mode);
       return true;
     }
+    case "recruit": case "sport_recruit":
+      spLobbyRecruit(pid);
+      return true;
+    case "recruit_stop": case "sport_recruit_stop":
+      spLobbyStop(pid);
+      return true;
+    case "leave_sport": case "sport_leave":
+      if (!spLobbyLeave(pid, false)) spMsgT(pid, SPC_LOSE, "lbNotIn");
+      return true;
     case "remove_sport": case "remove_sports":
       spMsgT(pid, SPC_SYS, "removed", spRemoveOwned(pid));
       return true;
@@ -68,7 +77,7 @@ function spCommand(pid, cmd, arg) {
       spMsgT(pid, SPC_SYS, "blReset");
       return true;
     case "sport_help": case "sports":
-      spMsgT(pid, SPC_SYS, "help1"); spMsgT(pid, SPC_SYS, "help2");
+      spMsgT(pid, SPC_SYS, "help1"); spMsgT(pid, SPC_SYS, "help2"); spMsgT(pid, SPC_SYS, "help3");
       return true;
     case "sport_list": {
       var n = 0;
@@ -97,6 +106,7 @@ function spCommand(pid, cmd, arg) {
 // Returns true when a table used it (then block placing is cancelled).
 function spHandleClick(pid, alt) {
   if (!spClickOk(pid, alt ? "alt" : "left")) return spP(pid).lastUsed === true;
+  if (alt && spLobbyTryJoin(pid)) { spP(pid).lastUsed = true; return true; }
   var now = Date.now(), used = false;
   for (var id in SP_TABLES) {
     var t = SP_TABLES[id], def = SP_TYPES[t.type];
@@ -133,6 +143,7 @@ function spTick() {
 var SPORTS_CB = {};
 SPORTS_CB.onPlayerJoin = function (pid) { spP(pid); };
 SPORTS_CB.onPlayerLeave = function (pid) {
+  spLobbyLeave(pid, true);
   if (SP_CONFIG.REMOVE_ON_LEAVE) spRemoveOwned(pid);
   for (var id in SP_TABLES) {                                // left the far side of a ping pong table
     var t = SP_TABLES[id];
