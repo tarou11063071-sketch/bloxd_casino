@@ -23,6 +23,8 @@ var PP_CONFIG = {
   BASE_MS: 1600,                  // one shot end to end at rally 0
   SPEEDUP: 0.07,                  // each rally hit is this much faster
   MIN_MS: 600,
+  HUD_DIST: 6,                    // HUD hides when the player is this far from the table
+  HUD_OVER_MS: 5000,              // HUD hides this long after the match ends
   HIT_FROM: 0.3,                  // hittable from this part of the flight after the bounce
   HIT_GRACE_MS: 300,              // still hittable a little after it passed the end
   CPU_MISS_BASE: 0.05, CPU_MISS_PER_RALLY: 0.025, CPU_MISS_MAX: 0.6,
@@ -174,7 +176,7 @@ function ppPoint(t, winner, now) {
   pp.shot = null;
   ppTell(t, function (pid) { spMsgT(pid, SPC_INFO, "ppPoint", ppSideName(t, winner, pid), pp.score[0], pp.score[1]); });
   if (pp.score[winner] >= PP_CONFIG.WIN_POINTS) {
-    pp.state = "over";
+    pp.state = "over"; pp.overAt = now;
     ppTell(t, function (pid) { spMsgT(pid, SPC_WIN, "ppWin", ppSideName(t, winner, pid), pp.score[0], pp.score[1]); });
   } else {
     pp.state = "pause";
@@ -270,6 +272,9 @@ function ppHud(t, pid) {
   var side = ppSideOf(t, pid);
   if (side < 0) return null;
   var pp = t.pp, now = Date.now();
+  if (pp.state === "over" && now - (pp.overAt || 0) > PP_CONFIG.HUD_OVER_MS) return null;
+  var lp = spLocalOf(t, pid), dd = PP_CONFIG.HUD_DIST;
+  if (!lp || Math.abs(lp[0]) > 2.5 + dd || lp[1] < -dd || lp[1] > PP_LEN + dd) return null;
   var L = [spT(pid, "ppTitle"),
            ppSideName(t, 0, pid) + "  " + pp.score[0] + " - " + pp.score[1] + "  " + ppSideName(t, 1, pid),
            spT(pid, "ppRally", pp.rally, (PP_CONFIG.BASE_MS / ppShotMs(t)).toFixed(2)),
