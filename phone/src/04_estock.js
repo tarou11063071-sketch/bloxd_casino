@@ -1,0 +1,126 @@
+// ============================================================================
+// 04_estock.js  -  MARKET (STOCK): stocks / crypto with moving prices
+// ----------------------------------------------------------------------------
+// Prices change every STOCK_TICK_MS (random walk, pulled back toward the base price).
+// Buy / sell with wallet Coins; holdings and cost are saved per player.
+// Prices are server memory (they start again from the base after a restart).
+// Screen: 4 rows (name, trend, BUY, SELL) + price chart of the selected one = 23 meshes
+// ============================================================================
+var STOCKS = [
+  { id: "BLX",  name: "BLOXD Inc.",      jp: "BLOXD株",       color: "#2a6ae0", base: 100, vol: 0.05 },
+  { id: "DIA",  name: "Diamond Coin",    jp: "ダイヤコイン",   color: "#30d0e0", base: 500, vol: 0.12 },
+  { id: "CAS",  name: "Casino Holdings", jp: "カジノ株",       color: "#d83050", base: 200, vol: 0.07 },
+  { id: "MOON", name: "Moon Token",      jp: "ムーントークン", color: "#a070ff", base: 50,  vol: 0.2 }
+];
+var STOCK_TICK_MS = 30000;
+var STOCK_HIST = 6;               // prices kept for the chart
+var STOCK_QTYS = [1, 10, 100];
+var STOCK_STATE = { prices: {}, hist: {}, at: 0, version: 0 };
+(function () {
+  for (var i = 0; i < STOCKS.length; i++) { var s = STOCKS[i]; STOCK_STATE.prices[s.id] = s.base; STOCK_STATE.hist[s.id] = [s.base]; }
+})();
+
+function stockTick(now) {
+  if (!STOCK_STATE.at) { STOCK_STATE.at = now; return; }
+  if (now - STOCK_STATE.at < STOCK_TICK_MS) return;
+  STOCK_STATE.at = now;
+  for (var i = 0; i < STOCKS.length; i++) {
+    var s = STOCKS[i], p = STOCK_STATE.prices[s.id];
+    p = p * (1 + (Math.random() * 2 - 1) * s.vol);
+    p += (s.base - p) * 0.03;                     // slowly back toward the base price
+    p = Math.max(1, Math.round(p));
+    STOCK_STATE.prices[s.id] = p;
+    var h = STOCK_STATE.hist[s.id];
+    h.push(p);
+    if (h.length > STOCK_HIST) h.shift();
+  }
+  STOCK_STATE.version++;
+}
+function stockPrice(id) { return STOCK_STATE.prices[id]; }
+function stockChange(id) {                        // % since the last price
+  var h = STOCK_STATE.hist[id];
+  if (h.length < 2) return 0;
+  return Math.round((h[h.length - 1] / h[h.length - 2] - 1) * 1000) / 10;
+}
+function stockName(pid, s) { return isJP(pid) ? s.jp : s.name; }
+function stockHold(pid, id) { var st = PD(pid).stocks; return st[id] || (st[id] = { q: 0, c: 0 }); }
+function stockValue(pid) {
+  var v = 0;
+  for (var i = 0; i < STOCKS.length; i++) v += stockHold(pid, STOCKS[i].id).q * stockPrice(STOCKS[i].id);
+  return v;
+}
+
+registerApp({
+  id: "stock", name: "Market", jp: "マーケット", iconColor: "#12204a", icon: [0.12, -0.04, 0.16, 0.5, "#30e070"],
+  defaultInstalled: false, price: 0,
+  description: "Stocks and crypto: buy, sell, profit and loss.", descJp: "株と仮想通貨: 買う・売る・損益の確認。",
+  render: function (pid, ui) {
+    var st = ui.state, t = ui.t;
+    if (st.sel === undefined) st.sel = 0;
+    if (st.qty === undefined) st.qty = 0;
+    var q = STOCK_QTYS[st.qty];
+    for (var i = 0; i < STOCKS.length; i++) {
+      var s = STOCKS[i], y = 0.41 - i * 0.11, p = stockPrice(s.id), ch = stockChange(s.id), hold = stockHold(pid, s.id);
+      var up = ch >= 0, sel = st.sel === i;
+      ui.button(-0.14, y, 0.26, 0.09, sel ? pShade(s.color, 1.3) : s.color,
+        t("[CHART] ", "[チャート] ") + stockName(pid, s) + " " + p + " (" + (up ? "+" : "") + ch + "%)" + t("  held ", "  保有 ") + hold.q, "sel:" + i);
+      ui.part(0.03, y, 0.04, up ? 0.06 : 0.03, up ? "#30e070" : "#ff4040", 0.004, 0.012, up ? "#30e070" : "#ff4040");
+      ui.button(0.12, y, 0.1, 0.08, "#1f8a48", t("[BUY] ", "[買う] ") + stockName(pid, s) + " x" + q + " (" + pfmt(p * q) + coinWord(pid) + ")", "buy:" + i);
+      ui.button(0.23, y, 0.1, 0.08, "#b83030", t("[SELL] ", "[売る] ") + stockName(pid, s) + " x" + q + " (" + pfmt(p * q) + coinWord(pid) + ")", "sell:" + i);
+    }
+    // chart of the selected one: 6 bars, height = price
+    var ss = STOCKS[st.sel], h = STOCK_STATE.hist[ss.id], mx = 1, mn = 1e9;
+    for (var k = 0; k < h.length; k++) { mx = Math.max(mx, h[k]); mn = Math.min(mn, h[k]); }
+    for (var b = 0; b < h.length; b++) {
+      var hh = 0.04 + (mx === mn ? 0.1 : (h[b] - mn) / (mx - mn) * 0.16), last = b === h.length - 1;
+      var col = b > 0 && h[b] < h[b - 1] ? "#ff5050" : "#40e080";
+      ui.part(-0.22 + b * 0.075, -0.24 + hh / 2, 0.055, hh, last ? "#ffe040" : col, 0.004, 0.012, last ? "#ffe040" : col,
+        stockName(pid, ss) + " " + h[b]);
+    }
+    ui.button(0.19, -0.39, 0.16, 0.07, PCOL.GOLD, t("[AMOUNT] x", "[数量] x") + q + t(" (click = change)", " (クリックで変更)"), "qty");
+    st.drawnVersion = STOCK_STATE.version;
+    this.hudLines(pid, ui);
+  },
+  hudLines: function (pid, ui) {
+    var t = ui.t, L = [], total = 0;
+    for (var i = 0; i < STOCKS.length; i++) {
+      var s = STOCKS[i], p = stockPrice(s.id), ch = stockChange(s.id), hold = stockHold(pid, s.id);
+      var pl = hold.q * p - hold.c;
+      total += pl;
+      L.push(stockName(pid, s) + ": " + p + " (" + (ch >= 0 ? "+" : "") + ch + "%)" +
+        (hold.q ? t("  held ", "  保有 ") + hold.q + t("  P/L ", "  損益 ") + (pl >= 0 ? "+" : "") + pfmt(pl) : ""));
+    }
+    L.push(t("Total P/L: ", "損益合計: ") + (total >= 0 ? "+" : "") + pfmt(total) + "   " + t("Value: ", "評価額: ") + pfmt(stockValue(pid)));
+    L.push(t("Next price update in ", "次の値動きまで ") + Math.max(0, Math.ceil((STOCK_STATE.at + STOCK_TICK_MS - Date.now()) / 1000)) + t(" s", "秒"));
+    ui.hud(L);
+  },
+  onClick: function (pid, btn, ui) {
+    var st = ui.state, t = ui.t, d = PD(pid), q = STOCK_QTYS[st.qty];
+    if (btn === "qty") { st.qty = (st.qty + 1) % STOCK_QTYS.length; return true; }
+    if (btn.indexOf("sel:") === 0) { st.sel = Number(btn.slice(4)); return true; }
+    var buy = btn.indexOf("buy:") === 0, sell = btn.indexOf("sell:") === 0;
+    if (!buy && !sell) return false;
+    var s = STOCKS[Number(btn.slice(buy ? 4 : 5))], p = stockPrice(s.id), hold = stockHold(pid, s.id);
+    if (buy) {
+      if (d.coins < p * q) { ui.toast(t("Not enough Coins (" + pfmt(p * q) + " needed).", "コインが足りません (" + pfmt(p * q) + "コイン必要)。"), "#ff8080"); return false; }
+      d.coins = d.coins - p * q;
+      hold.q += q; hold.c += p * q;
+      ui.toast(t("Bought ", "購入: ") + stockName(pid, s) + " x" + q + " (-" + pfmt(p * q) + coinWord(pid) + ")", "#80ff90");
+    } else {
+      if (hold.q < q) { ui.toast(t("You hold only " + hold.q + ".", "保有は " + hold.q + " だけです。"), "#ff8080"); return false; }
+      var avg = hold.c / hold.q, profit = Math.round((p - avg) * q);
+      hold.c -= avg * q; hold.q -= q;
+      if (hold.q === 0) hold.c = 0;
+      d.coins = d.coins + p * q;
+      statAdd(pid, "stockProfit", profit);
+      if (profit > 0) statAdd(pid, "earned", profit);
+      ui.toast(t("Sold ", "売却: ") + stockName(pid, s) + " x" + q + " (+" + pfmt(p * q) + coinWord(pid) + t(", P/L ", "、損益 ") + (profit >= 0 ? "+" : "") + pfmt(profit) + ")", profit >= 0 ? "#80ff90" : "#ffb060");
+    }
+    markDirty(pid);
+    return true;
+  },
+  onTick: function (pid, ui) {
+    if (ui.state.drawnVersion !== STOCK_STATE.version) ui.refresh();   // prices moved: redraw
+    else this.hudLines(pid, ui);
+  }
+});

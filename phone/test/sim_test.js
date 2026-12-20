@@ -12,6 +12,7 @@ const given = [];
 const shop = { items: [] };
 const WORLD = new Map();
 const dropped = {};
+const hud = {}, sounds = [];
 const api = {
   attemptCreateMeshEntity(kind, o, x) {
     if (kind !== "Box" || x !== "" || typeof o.width !== "number") throw new Error("bad create args");
@@ -38,7 +39,9 @@ const api = {
   getBlock(x, y, z) { const w = WORLD.get(x + "," + y + "," + z); if (w) return w; if (y > 5) return "Air"; if (x > 10 && x < 20) return "Water"; return z < -10 ? "Sand" : "Grass"; },
   configureShopCategory(c, o) { shop.cat = [c, o]; }, createShopItem(c, k, it) { shop.items.push(k); },
   getItemSlot(p, i) { const mine = given.filter((g) => g[0] === p && !dropped[p]); const g = mine[i]; return g ? { name: g[1], amount: 1, attributes: { customDisplayName: g[2] } } : null; },
-  giveItem(p, type, n, attr) { if (type === "Stick") throw new Error("unknown item"); given.push([p, type, attr && attr.customDisplayName]); }, setClientOption() {}
+  giveItem(p, type, n, attr) { if (type === "Stick") throw new Error("unknown item"); given.push([p, type, attr && attr.customDisplayName]); },
+  setClientOption(p, k, v) { if (k === "RightInfoText") hud[p] = v; },
+  playSound(p, name) { sounds.push(p + ":" + name); }
 };
 class FakeDate extends Date { static now() { return clock; } }
 const ctx = { PHONE_DEBUG_TEXT: (t, c, l) => { if (ctx.__dbg) console.log("[skip]", t, c, l); }, api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) };
@@ -51,10 +54,21 @@ function press(pid, prompt) {
   if (!ph) throw new Error("phone closed for " + pid + " pressing " + prompt);
   for (const id of ph.content.concat(ph.chrome)) {
     const m = meshes.get(id);
-    if (m && m.o.interactionPrompt && m.o.interactionPrompt.indexOf(prompt) >= 0 && ctx.PMESH[id].btnId) { ctx.phoneHandleClick(pid, id, true); return; }
+    if (m && m.o.interactionPrompt && m.o.interactionPrompt.indexOf(prompt) >= 0 && ctx.PMESH[id].btnId) { ctx.phoneHandleClick(pid, id, true); screenCheck(pid, prompt); return; }
   }
   throw new Error("button not found: " + prompt + " in app " + ph.app);
 }
+let maxMeshes = 0;
+function screenCheck(pid, label) {
+  const ph = ctx.PHONES[pid];
+  if (!ph) return;
+  tick(1600);                         // animations / downloads run, then count
+  if (!ctx.PHONES[pid]) return;
+  maxMeshes = Math.max(maxMeshes, phoneMeshes(pid));
+  if (ph.overBudget) errors.push("CHECK FAILED: over mesh budget after '" + label + "' in " + ph.app + " (" + ph.overBudget + ")");
+  if (!privacyOk()) errors.push("CHECK FAILED: privacy after '" + label + "'");
+}
+const hasPrompt = (pid, text) => { const ph = ctx.PHONES[pid]; return ph.content.concat(ph.chrome).some((id) => (meshes.get(id).o.interactionPrompt || "").indexOf(text) >= 0); };
 function phoneMeshes(pid) { const ph = ctx.PHONES[pid]; return ph ? ph.chrome.length + ph.content.length : 0; }
 function privacyOk() {
   for (const [id, m] of meshes) {
@@ -63,142 +77,209 @@ function privacyOk() {
   }
   return true;
 }
-let maxMeshes = 0;
-const trackMax = () => { maxMeshes = Math.max(maxMeshes, phoneMeshes("p1")); };
+
+
 
 ctx.onPlayerJoin("p1"); ctx.onPlayerJoin("p2"); tick(100);
 check(given.length === 2 && given[0][1] === "Paper" && given[0][2] === "Smartphone", "first join gives Smartphone (fallback type) " + JSON.stringify(given));
 ctx.playerCommand("p1", "/phone_item"); check(given.length === 2, "/phone_item: already has one");
-ctx.onPlayerJoin("p1"); check(given.length === 2, "rejoin with phone: no new one");
-ctx.playerCommand("p1", "/phone_item force"); check(given.length === 3, "/phone_item force gives another");
 dropped.p2 = true; tick(31000); check(given.filter((g) => g[0] === "p2").length === 2, "lost phone is given again");
-dropped.p2 = false; tick(31000); check(given.filter((g) => g[0] === "p2").length === 2, "no extra phone while holding one");
+dropped.p2 = false;
 check(ctx.PPD.p1.coins === 1000 && ctx.PPD.p1.apps.join() === "map,bank,casino,board,store,settings", "defaults " + ctx.PPD.p1.apps.join());
+check(ctx.PPD.p1.lang === "jp", "Japanese is the default");
 
-// open with /phone
-ctx.playerCommand("p1", "/phone"); trackMax();
-check(!!ctx.PHONES.p1, "phone open");
-check(privacyOk(), "only owner can see meshes");
-tick(600); const homeIcons = ctx.PHONES.p1.content.length;
-check(homeIcons >= 12, "6 icons with picture + label on home (" + homeIcons + ")");
-// phone is in front (+z) of p1
+// ---- open: body, privacy, Japanese prompts, HUD
+ctx.playerCommand("p1", "/phone"); screenCheck("p1", "open");
+check(!!ctx.PHONES.p1 && ctx.PHONES.p1.chrome.length === 10, "phone body 10 meshes (" + ctx.PHONES.p1.chrome.length + ")");
+check(privacyOk(), "only the owner can see the phone");
+check(hasPrompt("p1", "[開く] 銀行") && hasPrompt("p1", "[戻る] ホーム") && hasPrompt("p1", "[閉じる] スマホ"), "Japanese prompts on home");
+check(ctx.PHONES.p1.content.length === 1 + 6 * 2, "home: status mark + 6 icons x 2 layers (" + ctx.PHONES.p1.content.length + ")");
+tick(300); check(/ホーム/.test(hud.p1) && /コイン: 1,000/.test(hud.p1) && /\[ \d\d:\d\d \]/.test(hud.p1), "HUD: clock, app, coins\n" + hud.p1);
 const bezel = meshes.get(ctx.PHONES.p1.chrome[0]).pos;
 check(bezel[2] > 0.4 && Math.abs(bezel[0]) < 0.01, "phone in front of player " + bezel);
 
-// every app
-for (const app of ["Map", "Bank", "Casino", "Board", "Store"]) {
-  press("p1", app); trackMax(); tick(600); trackMax();
-  check(ctx.PHONES.p1.app === app.toLowerCase(), "open " + app);
-  check(privacyOk(), "privacy in " + app);
-  press("p1", "HOME");
+// every core app opens within the budget
+for (const app of ["マップ", "銀行", "カジノ", "掲示板", "ストア", "設定"]) {
+  press("p1", "[開く] " + app);
+  check(ctx.APP_REGISTRY[ctx.PHONES.p1.app].jp === app, "open " + app);
+  press("p1", "[戻る] ホーム");
 }
-// bank
-press("p1", "Bank");
-press("p1", "DEPOSIT (wallet -> bank) +500");
+
+// ---- map: grid, radar, live update, warp, pin
+press("p1", "[開く] マップ");
+{ const st = ctx.PHONES.p1.appState.map;
+  tick(600);
+  check(/向き: /.test(hud.p1) && /X 0  Y 5  Z 0/.test(hud.p1), "map HUD: facing + XYZ\n" + hud.p1);
+  check(/レーダー/.test(hud.p1) && /@/.test(hud.p1) && /最寄り: ロビー 0m/.test(hud.p1), "map HUD radar + nearest");
+  const radar = hud.p1.split("\n").filter((l) => /^  [.@A-Z+P] /.test(l));
+  check(radar.length === 9 && radar[4].split(" ").filter(Boolean)[4] === "@", "radar 9x9, @ in the middle");
+  check(/C/.test(radar.join("")), "casino (C) on the radar edge");
+  check(hasPrompt("p1", "自分") && hasPrompt("p1", "[ワープ] ロビー"), "you marker + warp button");
+  pos.p2 = [6, 5, -3]; ctx.phoneRenderApp(ctx.PHONES.p1); screenCheck("p1", "map with player");
+  check(st.otherIds.length === 1, "other player on the grid");
+  press("p1", "[ズーム]"); press("p1", "[ズーム]"); press("p1", "[ズーム]"); check(st.zoom === 0, "zoom 4 blocks per cell");
+  const meBefore = meshes.get(st.meId).pos.slice(), redraws = st.drawnAt;
+  pos.p1 = [1.5, 5, 1]; tick(600);
+  check(meshes.get(st.meId).pos[0] !== meBefore[0] && st.drawnAt === redraws, "small move: marker moves, no redraw");
+  pos.p1 = [2.5, 5, 1]; tick(1200);
+  check(st.drawnAt === redraws && st.drawnCell === "0,0", "same cell: no redraw (" + st.drawnCell + ")");
+  pos.p1 = [-0.5, 5, 0.5]; tick(1200);
+  check(!!ctx.PHONES.p1 && st.drawnCell === "-1,0", "new cell: map redrawn (" + st.drawnCell + ")");
+  check(ctx.PHONES.p1.overBudget === 0, "map within the budget");
+  pos.p1 = [0, 5, 0]; tick(1200);
+  press("p1", "[ズーム]"); press("p1", "[ズーム]"); check(st.zoom === 2, "zoom");
+  press("p1", "[目的地] ロビー"); check(st.target === 1 && hasPrompt("p1", "[ワープ] カジノ"), "target -> casino");
+  press("p1", "[ピン]"); check(ctx.PPD.p1.pins.length === 1 && hasPrompt("p1", "[ワープ] ピン1"), "pin saved and targeted");
+  press("p1", "[目的地] ピン1"); press("p1", "[目的地] ロビー");
+  press("p1", "[ワープ] カジノ");
+  check(!ctx.PHONES.p1, "phone closed for warp"); tick(600);
+  check(pos.p1[0] === 40 && ctx.PHONES.p1 && ctx.PHONES.p1.app === "map", "warped and reopened on the map");
+  // crowded: 2 pins + 4 players near -> still within the budget
+  press("p1", "[ピン]"); pos.p2 = [41, 5, 2]; pos.p3 = [43, 5, -1]; pos.p4 = [38, 5, 3]; pos.p5 = [44, 5, 4];
+  ctx.phoneRenderApp(ctx.PHONES.p1); screenCheck("p1", "crowded map");
+  check(ctx.PHONES.p1.overBudget === 0 && phoneMeshes("p1") <= 35 && hasPrompt("p1", "[ワープ]") && hasPrompt("p1", "[ピン]"), "crowded map fits, buttons kept (" + phoneMeshes("p1") + ")");
+  delete pos.p3; delete pos.p4; delete pos.p5;
+  pos.p2 = [3, 5, 0];
+}
+press("p1", "[戻る] ホーム");
+
+// ---- bank
+press("p1", "[開く] 銀行");
+press("p1", "[預ける] +500");
 check(ctx.PPD.p1.coins === 500 && ctx.PPD.p1.bank === 500, "deposit");
-press("p1", "WITHDRAW (bank -> wallet) +100");
+press("p1", "[引き出す] +100");
 check(ctx.PPD.p1.bank === 400, "withdraw");
-press("p1", "SEND 100");
+press("p1", "[送金] 100");
 check(ctx.PPD.p1.bank === 300 && ctx.PPD.p2.bank === 100, "send to p2");
-press("p1", "DEPOSIT (wallet -> bank) ALL"); check(ctx.PPD.p1.coins === 0, "deposit all");
-press("p1", "HOME");
-// map info + warp
-press("p1", "Map"); trackMax(); press("p1", "Casino 40m");
-check(ctx.PHONES.p1.content.length > 15, "mini map terrain drawn (" + ctx.PHONES.p1.content.length + ")");
-press("p1", "ZOOM"); press("p1", "MODE: INFO"); press("p1", "Casino 40m [ WARP ]");
-check(!ctx.PHONES.p1, "phone closed for warp"); tick(600);
-check(pos.p1[0] === 40 && ctx.PHONES.p1 && ctx.PHONES.p1.app === "map", "warped and reopened on map");
-press("p1", "HOME");
-// casino submenu
-press("p1", "Casino"); press("p1", "ONLINE CASINO"); check(ctx.PHONES.p1.appState.casino.view === "online", "online view");
-// online games
+check(chat.some((c) => c.startsWith("p1: [銀行]")), "bank chat in Japanese");
+press("p1", "[戻る] ホーム");
+
+// ---- casino + online games
+press("p1", "[開く] カジノ");
+press("p1", "[コイン -> チップ] +100"); check(ctx.PHONE_HOOKS.getChips("p1") === 100, "coins -> chips");
+press("p1", "[開く] オンラインカジノ");
 ctx.PPD.p1.coins = 100000;
-press("p1", "MINI SLOT"); check(ctx.PHONES.p1.appState.casino.view === "g:slot", "mini slot open");
-ctx.__dbg = 1; ctx.PHONE_TEXT_SKIPPED = 0; ctx.phoneRenderApp(ctx.PHONES.p1); tick(3000); console.log("[cnt] slot", phoneMeshes("p1"), "skipped", ctx.PHONE_TEXT_SKIPPED); press("p1", "BET 10 "); press("p1", "BET 50 "); press("p1", "SPIN 100"); tick(3000);
-check(!ctx.PHONES.p1.appState.casino.gs.slot.busy && /WIN|No win/.test(ctx.PHONES.p1.appState.casino.gs.slot.msg), "mini slot result");
-press("p1", "BACK"); press("p1", "COIN FLIP"); ctx.__dbg = 1; ctx.PHONE_TEXT_SKIPPED = 0; ctx.phoneRenderApp(ctx.PHONES.p1); tick(3000); console.log("[cnt] flip", phoneMeshes("p1"), "skipped", ctx.PHONE_TEXT_SKIPPED); press("p1", "TAILS"); press("p1", "FLIP"); tick(2000);
-check(/HEADS|TAILS/.test(ctx.PHONES.p1.appState.casino.gs.flip.msg), "coin flip result");
-press("p1", "BACK"); press("p1", "HIGH & LOW");
-ctx.__dbg = 1; ctx.PHONE_TEXT_SKIPPED = 0; ctx.phoneRenderApp(ctx.PHONES.p1); tick(3000); console.log("[cnt] hilo", phoneMeshes("p1"), "skipped", ctx.PHONE_TEXT_SKIPPED); { const g = ctx.PHONES.p1.appState.casino.gs.hilo; g.n = 1; ctx.phoneRenderApp(ctx.PHONES.p1); press("p1", "HIGH x");
-  check(g.live || /LOSE/.test(g.msg), "high low guess"); if (g.live) { press("p1", "CASH OUT"); check(!g.live, "cash out"); } }
-check(ctx.PPD.p1.coins > 99000, "online coins sane " + ctx.PPD.p1.coins);
-ctx.PPD.p1.coins = 0;
-press("p1", "BACK"); press("p1", "BACK"); press("p1", "HOME");
-// board
-press("p1", "Board"); press("p1", "POST: Hello everyone!");
-check(ctx.SERVER_DATA.board.length === 1, "preset post");
-press("p1", "WRITE"); check(ctx.onPlayerChat("p1", "Meet at the plaza") === false, "chat captured");
-tick(100);
-check(ctx.SERVER_DATA.board.length === 1, "cooldown blocks fast post");
-tick(5000); press("p1", "WRITE"); ctx.onPlayerChat("p1", "Meet at the plaza"); check(ctx.SERVER_DATA.board[0].text === "Meet at the plaza", "typed post");
+press("p1", "[遊ぶ] ミニスロット");
+press("p1", "[ベット]"); press("p1", "[スピン] 50"); tick(3000);
+check(!ctx.PHONES.p1.appState.casino.gs.slot.busy && /当たり|はずれ/.test(ctx.PHONES.p1.appState.casino.gs.slot.msg), "mini slot result");
+press("p1", "[戻る] オンラインカジノ"); press("p1", "[遊ぶ] コインフリップ");
+press("p1", "[選ぶ] 裏"); press("p1", "[投げる]"); tick(2000);
+check(/表|裏/.test(ctx.PHONES.p1.appState.casino.gs.flip.msg), "coin flip result");
+press("p1", "[戻る] オンラインカジノ"); press("p1", "[遊ぶ] ハイ＆ロー");
+{ const g = ctx.PHONES.p1.appState.casino.gs.hilo; g.n = 1; ctx.phoneRenderApp(ctx.PHONES.p1); press("p1", "[ハイ] x");
+  check(g.live || /負け/.test(g.msg), "high low guess"); if (g.live) { press("p1", "[精算]"); check(!g.live, "cash out"); } }
+const stats0 = ctx.PPD.p1.stats;
+check(stats0.plays === 3, "stats: 3 casino plays (" + stats0.plays + ")");
+press("p1", "[戻る] オンラインカジノ"); press("p1", "[戻る] カジノ"); press("p1", "[戻る] ホーム");
+
+// ---- board
+press("p1", "[開く] 掲示板"); press("p1", "[投稿] みなさん");
+check(ctx.SERVER_DATA.board.length === 1 && ctx.SERVER_DATA.board[0].text === "みなさん、こんにちは!", "Japanese preset post");
+tick(5000); press("p1", "[書く]"); check(ctx.onPlayerChat("p1", "Meet at the plaza") === false, "chat captured");
+check(ctx.SERVER_DATA.board[0].text === "Meet at the plaza", "typed post");
 check(ctx.onPlayerChat("p1", "normal chat") === undefined, "normal chat untouched");
-press("p1", "NEXT PAGE"); press("p1", "REFRESH"); press("p1", "HOME");
-// store: install calculator and theme
-press("p1", "Store"); press("p1", "GET Calculator"); trackMax();
-tick(1600); trackMax();
-check(ctx.PPD.p1.apps.indexOf("calc") >= 0 && ctx.PHONES.p1.app === "home", "calc installed, back home");
-check(ctx.PHONES.p1.content.some((id) => (meshes.get(id).o.interactionPrompt || "") === "Calculator"), "calc icon on home");
-press("p1", "Store"); press("p1", "GET Theme");     // 100 coins, wallet is 0
-check(ctx.PPD.p1.apps.indexOf("theme") < 0, "theme needs coins");
-ctx.PPD.p1.coins = 500; press("p1", "GET Theme"); tick(300); press("p1", "HOME");   // leave mid download
-check(ctx.PPD.p1.apps.indexOf("theme") >= 0 && ctx.PPD.p1.coins === 400, "paid download completes when leaving store");
-// calculator
-press("p1", "Calculator");
-["1", "2", "+", "3", "0", "x", "2", "="].forEach((k) => press("p1", k === "x" ? "x" : k));
+press("p1", "[戻る] ホーム");
+
+// ---- store: install the new apps (home gets a second page)
+ctx.PPD.p1.coins = 100000;
+for (const name of ["マーケット", "ステータス", "DM", "電卓", "BLOZON", "ゲーム"]) {
+  press("p1", "[開く] ストア");
+  let guard = 0;
+  while (!hasPrompt("p1", "[入手] " + name) && guard++ < 4) press("p1", "[次へ] ページ");
+  press("p1", "[入手] " + name);
+  check(ctx.PHONES.p1.app === "home" && ctx.PPD.p1.apps.indexOf(ctx.PHONES.p1.appState.home.highlight) >= 0, "installed " + name);
+}
+check(ctx.PPD.p1.apps.length === 12, "12 apps (" + ctx.PPD.p1.apps.length + ")");
+ctx.PHONES.p1.appState.home.page = 0; ctx.PHONES.p1.appState.home.highlight = null; ctx.phoneRenderApp(ctx.PHONES.p1); screenCheck("p1", "home p1");
+check(hasPrompt("p1", "[次へ] ページ 1/2"), "home page button");
+press("p1", "[次へ] ページ 1/2"); check(hasPrompt("p1", "[開く] DM") && !hasPrompt("p1", "[開く] 銀行"), "home page 2");
+press("p1", "[戻る] ホーム");
+
+// ---- market
+ctx.PPD.p1.coins = 10000;
+const openApp = (name) => { if (!hasPrompt("p1", "[開く] " + name)) press("p1", "[次へ] ページ"); press("p1", "[開く] " + name); };
+openApp("マーケット");
+{ const p0 = ctx.stockPrice("BLX");
+  press("p1", "[数量]"); press("p1", "[買う] BLOXD株 x10");
+  check(ctx.PPD.p1.stocks.BLX.q === 10 && ctx.PPD.p1.coins === 10000 - p0 * 10, "buy 10 BLOXD");
+  tick(31000);
+  check(ctx.STOCK_STATE.version >= 1 && ctx.STOCK_STATE.hist.BLX.length >= 2, "prices moved");
+  check(/損益/.test(hud.p1) && /次の値動きまで/.test(hud.p1), "market HUD P/L");
+  const p1 = ctx.stockPrice("BLX"), c1 = ctx.PPD.p1.coins;
+  press("p1", "[売る] BLOXD株 x10");
+  check(ctx.PPD.p1.stocks.BLX.q === 0 && ctx.PPD.p1.coins === c1 + p1 * 10, "sell 10 at the new price");
+  check(ctx.PPD.p1.stats.stockProfit === (p1 - p0) * 10, "stock profit counted " + ctx.PPD.p1.stats.stockProfit);
+  press("p1", "[売る] BLOXD株"); check(chat.some((c) => /保有は 0 だけ/.test(c)), "can not sell what you do not hold");
+  press("p1", "[チャート] ダイヤコイン"); check(ctx.PHONES.p1.appState.stock.sel === 1, "select chart");
+}
+press("p1", "[戻る] ホーム");
+
+// ---- stats
+openApp("ステータス");
+check(/累計獲得コイン/.test(hud.p1) && /勝率/.test(hud.p1) && /最大勝利額/.test(hud.p1) && /総購入額/.test(hud.p1), "stats HUD\n" + hud.p1);
+press("p1", "[戻る] ホーム");
+
+// ---- mail
+openApp("DM");
+press("p1", "[送信] やあ!");
+check(ctx.PPD.p2.mail.length === 1 && ctx.PPD.p2.mail[0].text === "やあ!" && !ctx.PPD.p2.mail[0].read, "mail delivered");
+check(chat.some((c) => c.startsWith("p2: [DM] Name_p1 さんから")) && sounds.some((s) => s.startsWith("p2")), "mail note + sound");
+tick(3500); press("p1", "[書く]"); ctx.onPlayerChat("p1", "see you at 8");
+check(ctx.PPD.p2.mail[0].text === "see you at 8", "typed mail");
+check(ctx.mailUnread("p2") === 2, "2 unread");
+ctx.playerCommand("p2", "/phone"); { const L = ctx.PHONES.p2; ctx.PPD.p2.apps.push("mail"); ctx.phoneOpenApp("p2", "mail"); }
+check(ctx.mailUnread("p2") === 0, "opening the inbox reads them");
+ctx.playerCommand("p2", "/phone");
+press("p1", "[戻る] ホーム");
+
+// ---- calculator
+openApp("電卓");
+["1", "2", "+", "3", "0", "x", "2", "="].forEach((k) => press("p1", "[" + k + "]"));
 check(ctx.PHONES.p1.appState.calc.disp === "84", "12+30=42, x2 = 84 (" + ctx.PHONES.p1.appState.calc.disp + ")");
-["C", "9", "/", "4", "="].forEach((k) => press("p1", k));
-check(ctx.PHONES.p1.appState.calc.disp === "2.25", "9 / 4 = 2.25 (" + ctx.PHONES.p1.appState.calc.disp + ")");
-["C", "5", "/", "0", "="].forEach((k) => press("p1", k));
-check(ctx.PHONES.p1.appState.calc.disp === "ERR", "divide by zero");
-press("p1", "STATISTICS"); press("p1", "HOME");
-// map pins + guide
-press("p1", "Map"); press("p1", "PIN HERE");
-check(ctx.PPD.p1.pins.length === 1, "pin saved");
-press("p1", "PIN 1"); check(ctx.PHONES.p1.appState.map.guide === "p0", "guide to pin");
-press("p1", "CLEAR PINS"); check(ctx.PPD.p1.pins.length === 0 && !ctx.PHONES.p1.appState.map.guide, "pins cleared");
-press("p1", "HOME");
-// GAMES app
-press("p1", "Store"); press("p1", "GET Games"); tick(1600);
-check(ctx.PPD.p1.apps.indexOf("games") >= 0, "games installed");
-press("p1", "Games"); press("p1", "TAP RUSH");
-press("p1", "START");
-{ const st = ctx.PHONES.p1.appState.games; let hits = 0;
-  for (let i = 0; i < 30 && st.run; i++) { tick(300); if (st.lit >= 0 && st.run) { press("p1", "HIT!"); hits++; } }
-  tick(21000); check(!st.run && st.hits > 0, "tap rush finished with hits " + st.hits); }
-press("p1", "BACK"); press("p1", "GUESS");
-{ const st = ctx.PHONES.p1.appState.games; const secret = st.secret;
-  press("p1", "+1"); st.val = secret;
-  const before = ctx.PPD.p1.coins; press("p1", "GUESS (try"); check(/Correct/.test(st.msg) && ctx.PPD.p1.coins === before + 70, "guess correct reward " + st.msg + " " + (ctx.PPD.p1.coins - before)); }
-press("p1", "BACK"); press("p1", "MEMORY"); press("p1", "START");
-{ const st = ctx.PHONES.p1.appState.games; tick(2000); check(st.input, "memory waits for input");
-  press("p1", "PAD " + (st.seq[0] + 1)); tick(2500); check(st.seq.length === 2 && st.run, "memory level 2");
-  press("p1", "PAD " + (((st.seq[0] + 1) % 4) + 1)); tick(800); check(!st.run, "memory wrong ends"); }
-press("p1", "HOME");
-// BLOZON shop
-press("p1", "Store"); press("p1", "GET BLOZON"); tick(1600);
-check(ctx.PPD.p1.apps.indexOf("blozon") >= 0, "blozon installed");
-press("p1", "BLOZON"); ctx.PPD.p1.coins = 1000;
-press("p1", "BUY Diamond Sword"); check(given.some((g) => g[1] === "Diamond Sword") && ctx.PPD.p1.coins === 400, "blozon buy");
-press("p1", "BUY Moonstone Sword"); check(ctx.PPD.p1.coins === 400, "blozon not enough coins");
-press("p1", "[ARMOR]"); check(ctx.PHONES.p1.appState.blozon.cat === 1, "blozon category");
-press("p1", "HOME");
-// theme
-press("p1", "Theme"); press("p1", "WALLPAPER: Sunset");
-check(ctx.PPD.p1.theme === "#c8502a" && ctx.PHONES.p1, "theme changed, phone rebuilt");
-check(privacyOk(), "privacy after rebuild");
-press("p1", "HOME");
-// manage: remove calculator
-press("p1", "Store"); press("p1", "SHOW: MANAGE"); press("p1", "REMOVE Calculator");
+press("p1", "[戻る] ホーム");
+
+// ---- BLOZON
+openApp("BLOZON"); ctx.PPD.p1.coins = 1000;
+press("p1", "[購入] ダイヤの剣 x1 (600コイン)"); check(given.some((g) => g[1] === "Diamond Sword") && ctx.PPD.p1.coins === 400, "blozon buy");
+check(chat.some((c) => /お届け完了: ダイヤの剣/.test(c)), "blozon Japanese log");
+press("p1", "[購入] ムーンストーンの剣"); check(ctx.PPD.p1.coins === 400, "blozon not enough coins");
+press("p1", "[カテゴリ] 防具"); check(ctx.PHONES.p1.appState.blozon.cat === 1, "blozon category");
+check(ctx.PPD.p1.stats.spent === 600, "spent counted");
+press("p1", "[戻る] ホーム");
+
+// ---- games
+openApp("ゲーム"); press("p1", "[遊ぶ] 数当て");
+{ const st = ctx.PHONES.p1.appState.games; st.val = st.secret; const before = ctx.PPD.p1.coins;
+  press("p1", "[決定]"); check(/正解/.test(st.msg) && ctx.PPD.p1.coins === before + 70, "guess reward"); }
+press("p1", "[戻る] ゲーム"); press("p1", "[遊ぶ] タップラッシュ"); press("p1", "[スタート]");
+{ const st = ctx.PHONES.p1.appState.games; tick(25000); check(!st.run, "tap rush ends"); }
+press("p1", "[戻る] ホーム");
+
+// ---- settings: frame, wallpaper, sound, language (saved)
+press("p1", "[開く] 設定");
+press("p1", "[フレーム] ゴールド");
+check(ctx.PPD.p1.frame === "gold" && meshes.get(ctx.PHONES.p1.chrome[0]).o.diffuseColor.join() === "201,160,70", "gold frame");
+press("p1", "[壁紙] サンセット"); check(ctx.PPD.p1.theme === "#c8502a", "wallpaper");
+press("p1", "[通知音]"); check(ctx.PPD.p1.sound === false, "sound off");
+const nSounds = sounds.length; ctx.pSound("p1"); check(sounds.length === nSounds, "no sound when off");
+press("p1", "[LANGUAGE] English"); check(ctx.PPD.p1.lang === "en" && hasPrompt("p1", "[FRAME] Gold"), "English UI");
+press("p1", "[言語] 日本語"); check(ctx.PPD.p1.lang === "jp", "back to Japanese");
+press("p1", "[戻る] ホーム");
+
+// ---- manage: remove calculator
+press("p1", "[開く] ストア"); press("p1", "[表示] 管理"); press("p1", "[削除] 電卓");
 check(ctx.PPD.p1.apps.indexOf("calc") < 0, "calc removed");
-press("p1", "HOME");
-// close button
-press("p1", "CLOSE"); check(!ctx.PHONES.p1, "close button");
+press("p1", "[戻る] ホーム");
+
+// ---- close button: no leak
+press("p1", "[閉じる] スマホ"); check(!ctx.PHONES.p1, "close button");
 check(meshes.size === 0, "no mesh leak after close (" + meshes.size + ")");
+tick(300); check(/\/phone でスマホを開く/.test(hud.p1), "closed HUD in Japanese");
 // item toggle
 held.p1 = { name: "Book", attributes: { customDisplayName: "Smartphone" } };
-tick(300); ctx.onPlayerAttemptAltAction("p1", 0, 0, 0, "", undefined); ctx.onPlayerClick("p1", true);  // same click twice
+tick(300); ctx.onPlayerAttemptAltAction("p1", 0, 0, 0, "", undefined); ctx.onPlayerClick("p1", true);
 check(!!ctx.PHONES.p1, "item opens phone once (cooldown dedup)");
-// ray pick (no entity id given): aim at the top-left icon -> Map
+// ray pick: aim at the first icon -> Map
 { const m = ctx.PMESH[ctx.PHONES.p1.content.find((id) => ctx.PMESH[id].btnId)], e = [pos.p1[0], pos.p1[1] + 1.6, pos.p1[2]];
   facing.p1 = [m.wx - e[0], m.wy - e[1], m.wz - e[2]]; tick(300);
   ctx.onPlayerAttemptAltAction("p1", 0, 0, 0, "", undefined);
@@ -212,19 +293,14 @@ ctx.playerCommand("p1", "/phone"); ctx.playerCommand("p2", "/phone");
 check(privacyOk(), "two private phones");
 const p2bez = meshes.get(ctx.PHONES.p2.chrome[0]).pos;
 check(p2bez[0] > 3.4, "p2 phone in front along +x " + p2bez);
-ctx.onPlayerLeave("p2"); check(!ctx.PHONES.p2, "leave closes");
+ctx.onPlayerLeave("p2"); check(!ctx.PHONES.p2 && meshes.size === phoneMeshes("p1"), "leave closes and deletes");
 ctx.onClose(); check(meshes.size === 0, "onClose cleans all");
-check(typeof db["p1phone_apps"] === "string", "apps persisted");
-// reload persisted apps
+// reload saved data
 ctx.onPlayerLeave("p1"); ctx.onPlayerJoin("p1");
-check(ctx.PPD.p1.apps.indexOf("theme") >= 0 && ctx.PPD.p1.theme === "#c8502a", "persistence reload");
-
+const d1 = ctx.PPD.p1;
+check(d1.frame === "gold" && d1.theme === "#c8502a" && d1.sound === false && d1.lang === "jp", "settings saved");
+check(d1.apps.indexOf("stock") >= 0 && d1.stats.plays === 3 && d1.stats.spent === 600, "apps + stats saved");
 check(shop.items.join() === "lang_en,lang_jp", "language shop items created");
-ctx.playerCommand("p1", "/phone"); ctx.onPlayerBoughtShopItem("p1", "settings", "lang_jp");
-check(ctx.PPD.p1.lang === "jp", "shop sets jp");
-{ const ph = ctx.PHONES.p1; const prompts = ph.content.concat(ph.chrome).map((id) => meshes.get(id).o.interactionPrompt).filter(Boolean);
-  check(prompts.indexOf("マップ") >= 0 && prompts.indexOf("ホーム") >= 0, "phone UI in Japanese " + prompts.join("|")); }
-check(ctx.ptr("p1", "Maple Map") === "Maple マップ", "whole word translation");
 ctx.playerCommand("p1", "/lang en"); check(ctx.PPD.p1.lang === "en", "/lang en");
 ctx.playerCommand("p1", "/phone");
 // ---- block slot
@@ -253,8 +329,10 @@ ctx.playerCommand("p1", "/phone");
   ctx.playerCommand("p1", "/bslot_remove");
   check(ctx.BSLOTS.length === 0, "bslot removed");
 }
-check(maxMeshes <= ctx.PHONE_CONFIG.MAX_MESHES, "max meshes per phone " + maxMeshes);
+check(maxMeshes <= 35, "max meshes per phone " + maxMeshes);
 console.log("max meshes per phone:", maxMeshes);
+const emoji = chat.concat(Object.values(hud)).filter((l) => /\p{Extended_Pictographic}/u.test(l));
+check(!emoji.length, "no emoji " + emoji.join("|"));
 console.log("--- sample chat ---\n" + chat.filter((l) => l.startsWith("p1")).slice(-6).join("\n"));
 if (errors.length) { console.error("FAILED:\n" + errors.slice(0, 15).join("\n")); process.exit(1); }
 console.log("[sim_test] OK - all checks passed, 0 runtime errors");

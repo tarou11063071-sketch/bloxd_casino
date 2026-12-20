@@ -110,7 +110,7 @@ function bsFind(x, y, z) {
 
 function bsInfo(sl, pid, extra) {
   var d = PD(pid);
-  var lines = ["CLASSIC SLOT #" + sl.id, "Bet: " + BSLOT_CONFIG.BETS[sl.bet] + "   Coins: " + Math.floor(d.coins)];
+  var lines = [tl(pid, "CLASSIC SLOT #", "ブロックスロット #") + sl.id, tl(pid, "Bet: ", "ベット: ") + BSLOT_CONFIG.BETS[sl.bet] + "   " + tl(pid, "Coins: ", "コイン: ") + Math.floor(d.coins)];
   if (extra) lines.push(extra);
   psafe(function () { api.setClientOption(pid, "RightInfoText", lines.join("\n")); }, null);
 }
@@ -124,23 +124,24 @@ function bsPress(pid, sl, role) {
     return;
   }
   if (role === "info") {
-    pmsg(pid, "[SLOT] 3 on the middle line: CHERRY(red) x4  LEMON(yellow) x10  BELL(orange) x20  BAR(gray) x40  SEVEN(purple) x100  DIAMOND(cyan) x200  /  2 CHERRY x2");
+    pmsg(pid, tl(pid, "[SLOT] 3 on the middle line: CHERRY(red) x4  LEMON(yellow) x10  BELL(orange) x20  BAR(gray) x40  SEVEN(purple) x100  DIAMOND(cyan) x200  /  2 CHERRY x2",
+      "[スロット] 真ん中の列に3つ: チェリー(赤) x4  レモン(黄) x10  ベル(橙) x20  BAR(灰) x40  セブン(紫) x100  ダイヤ(水色) x200  /  チェリー2つ x2"));
     return;
   }
   if (role === "spin" || role === "reel") bsSpin(pid, sl);
 }
 
 function bsSpin(pid, sl) {
-  if (sl.busy) { if (sl.owner !== pid) pmsg(pid, "[SLOT] someone is playing this slot"); return; }
+  if (sl.busy) { if (sl.owner !== pid) pmsg(pid, tl(pid, "[SLOT] Someone is playing this slot.", "[スロット] ほかの人がプレイ中です。")); return; }
   var d = PD(pid), bet = BSLOT_CONFIG.BETS[sl.bet];
-  if (d.coins < bet) { pmsg(pid, "[SLOT] not enough Coins (" + Math.floor(d.coins) + " / " + bet + ")"); return; }
+  if (d.coins < bet) { pmsg(pid, tl(pid, "[SLOT] Not enough Coins (", "[スロット] コインが足りません (") + Math.floor(d.coins) + " / " + bet + ")"); return; }
   d.coins -= bet;
   sl.busy = true; sl.owner = pid; sl.start = Date.now(); sl.lastStep = 0; sl.spinBet = bet;
   for (var r = 0; r < 3; r++) {
     sl.reels[r].target = Math.floor(Math.random() * BSLOT_STRIPS[r].length);   // uniform stop -> weighted symbol
     sl.reels[r].stopped = false;
   }
-  bsInfo(sl, pid, "Spinning...");
+  bsInfo(sl, pid, tl(pid, "Spinning...", "回転中..."));
 }
 
 function bsTick(now) {
@@ -167,12 +168,13 @@ function bsFinish(sl) {
   var mult = bsPayMult(res), win = sl.spinBet * mult;
   var line = BSLOT_NAMES[res[0]] + " | " + BSLOT_NAMES[res[1]] + " | " + BSLOT_NAMES[res[2]];
   if (!PPD[pid]) return;                         // player left: bet is lost like a real machine
+  statGame(pid, sl.spinBet, win);
   if (win > 0) {
     PD(pid).coins += win;
-    pmsg(pid, "[SLOT] " + line + "  WIN " + win + " Coins (x" + mult + ")");
+    pmsg(pid, "[" + tl(pid, "SLOT", "スロット") + "] " + line + tl(pid, "  WIN " + win + " Coins (x" + mult + ")", "  当たり! " + win + "コイン (x" + mult + ")"));
     if (mult >= 100) psafe(function () { api.broadcastMessage("[SLOT] " + pname(pid) + " hit " + BSLOT_NAMES[res[0]] + " x3 and won " + win + " Coins!"); }, null);
-  } else pmsg(pid, "[SLOT] " + line + "  no win");
-  bsInfo(sl, pid, win > 0 ? "WIN " + win : "no win");
+  } else pmsg(pid, "[" + tl(pid, "SLOT", "スロット") + "] " + line + tl(pid, "  no win", "  はずれ"));
+  bsInfo(sl, pid, win > 0 ? tl(pid, "WIN ", "当たり ") + win : tl(pid, "no win", "はずれ"));
 }
 
 // ---- saving: the list lives in the placer's player data ----------------------

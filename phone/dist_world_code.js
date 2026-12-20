@@ -2,10 +2,12 @@
 
 // ---------------------------------------------------------------- 01_config_data.js
 // ============================================================================
-// 01_config_data.js  -  Settings, colors, map spots, player / server data
+// 01_config_data.js  -  Settings, colors, map spots, language, player / server data
 // ----------------------------------------------------------------------------
 // Bloxd.io World Code : Private 3D Smartphone (only the owner can see it)
 // No emoji anywhere (UI / chat / comments). Plain symbols only.
+// Text is shown in the right HUD and in the button prompts (no box text:
+// one phone uses at most MAX_MESHES = 35 meshes).
 // ============================================================================
 
 var CASINO_PRESENT = false;      // the phone is built on its own (not with the casino)
@@ -13,64 +15,47 @@ var PHONE_CONFIG = {
   // ---- Open / close -------------------------------------------------------
   ITEM_NAMES: ["Smartphone"],     // held item whose name or custom name matches opens the phone
   // Item types tried in order by /phone_item (first one the server accepts is used).
-  // The item gets the custom name "Smartphone".
   GIVE_ITEM_TYPES: ["Stick", "Paper", "Book"],   // Book opens its own book screen, so it is last
   GIVE_ON_FIRST_JOIN: true,       // give a Smartphone on join, only if none is in the inventory
   INVENTORY_SLOTS: 46,            // slots looked at for the Smartphone
   REGIVE_CHECK_MS: 30000,         // every 30 s: a player without a Smartphone gets one (0 = off)
   DB_ITEM_GIVEN: "phone_item_given",
   SCALE: 0.45,                    // phone size (1 = 0.72 x 1.36 blocks)
-  DISTANCE: 0.9,                  // blocks in front of the eyes (/phone_dist). Too close: parts not drawn from the front
+  DISTANCE: 0.9,                  // blocks in front of the eyes (/phone_dist)
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
-  Y_OFFSET: -0.12,                 // phone center relative to eye height
+  Y_OFFSET: -0.12,                // phone center relative to eye height
   AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened
 
   // ---- Meshes -------------------------------------------------------------
-  PRIVATE: false,                 // true = only the owner sees the phone (/phone_private on). Off: parts went missing in game
-  TOTAL_MESH_LIMIT: 398,          // room limit 400 (casino + phones together)
-  // Text labels: every button / labeled block also gets a name tag (text above it),
-  // visible only to the owner. Turn off with /phone_text off if Bloxd shows none.
-  BOX_TEXT: true,                 // text made of small boxes (3x5 pixel font)
-  HUD_SCREEN_TEXT: true,          // all screen text (buttons "> ", info) also in the right HUD (no meshes)
-  HUD_SCREEN_LINES: 16,           // most lines of screen text in the HUD
-  // Old size (pixel 0.014, depth 0.004, 0.003 in front) was not shown in game at all:
-  // bigger, thicker and farther in front of the button. Test sizes with /phone_texttest.
-  TEXT_PIXEL: 0.022,              // one text pixel (local units)
-  TEXT_PIXEL_MIN: 0.014,          // smaller than this: the text is cut short instead
-  TEXT_DEPTH: 0.014,              // text box thickness (local units, /phone_textsize)
-  TEXT_LIFT: 0.01,                // gap between the button front and the text
-  TEXT_PER_TICK: 2,               // labels drawn per tick (spreads mesh creation)
-  VIS_REFRESH_PER_TICK: 8,        // meshes per tick that get 'visible for the owner' sent again
-  TEXT_RESERVE: 3,                // keep this many meshes free when drawing text
-  TEXT_LABELS: false,              // text on buttons / info blocks (Settings app can turn off)
-  // Bloxd draws a name tag this far ABOVE its mesh. Each label gets a tiny hidden
-  // anchor mesh placed this much lower, so the text lands on the button itself.
-  // Adjust in the Settings app (Label height) or with /phone_label <value>.
-  LABEL_OFFSET_Y: 0.45,
-  ICON_PICTURE_PARTS: 1,          // picture parts drawn on each home icon (labels need the room)
-  TITLE_LABEL: false,              // one text line above the phone: current app name
-  LABEL_MAX_CHARS: 10,
-  LABEL_FONT_SIZE: "7px",
+  PRIVATE: true,                  // only the owner sees the phone (/phone_private off to test)
+  TOTAL_MESH_LIMIT: 398,          // room limit 400
+  MAX_MESHES: 35,                 // per phone, frame + screen together (/phone_max)
+  VIS_REFRESH_PER_TICK: 4,        // meshes per tick that get 'visible for the owner' sent again
   BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
-  MAX_MESHES: 100,                 // 70 = no text room. 100 tested in game: parts shown (/phone_max 70 if parts go missing)
-  // per phone (7 OS parts + icons with pictures / app parts)
   MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
   SELF_LIGHT: 0.55,               // emissive = color * this (sides are dark otherwise)
-  SCREEN_LIGHT: 0.9,              // wallpaper glows brighter
+  SCREEN_LIGHT: 0.9,              // wallpaper glows
+  HUD_SCREEN_LINES: 14,           // most lines of button text in the HUD
 
   // ---- Interaction --------------------------------------------------------
   CLICK_COOLDOWN_MS: 280,
   RAY_MAX_DIST: 4,
 
-  // ---- Data (shared keys with the casino code so both can be combined) ----
+  // ---- Data -----------------------------------------------------------------
   DB_COINS: "casino_coins",
   DB_CHIPS: "casino_chips",
   DB_BANK: "phone_bank",
   DB_APPS: "phone_apps",
-  DB_THEME: "phone_theme",
-  DB_LANG: "casino_lang",         // shared with the casino
+  DB_THEME: "phone_theme",        // wallpaper color
+  DB_FRAME: "phone_frame",        // frame color id
+  DB_SOUND: "phone_sound",
+  DB_STATS: "phone_stats",
+  DB_STOCKS: "phone_stocks",
+  DB_MAIL: "phone_mail",
+  DB_LANG: "casino_lang",
+  DEFAULT_LANG: "jp",             // new players see Japanese (/lang en)
   START_COINS: 1000,
   DB_FLUSH_MS: 1000,
 
@@ -84,28 +69,43 @@ var PHONE_CONFIG = {
   ],
   BOARD_MAX_POSTS: 50,
   BOARD_POST_COOLDOWN_MS: 5000,
-  BOARD_PRESETS: ["Hello everyone!", "Anyone up for the casino?", "Looking for a team", "GG - thanks!"],
+  BOARD_PRESETS: [["Hello everyone!", "みなさん、こんにちは!"], ["Anyone up for the casino?", "誰かカジノ行かない?"],
+                  ["Looking for a team", "チームメンバー募集中"], ["GG - thanks!", "GG! ありがとう!"]],
+  SOUND_NOTIFY: "pop",            // api.playSound name for notifications (wrong name: nothing plays)
   SHOW_HUD_WHEN_CLOSED: true
 };
 
-// Map spots: world positions. Map app shows them on a 3D mini map and can warp there.
+// Map spots: world positions. letter = mark on the HUD radar.
 var MAP_SPOTS = [
-  { id: "lobby",  name: "Lobby",  pos: [0, 6, 0],     color: "#f0f0f0" },
-  { id: "casino", name: "Casino", pos: [40, 6, 0],    color: "#e8b923" },
-  { id: "bank",   name: "Bank",   pos: [0, 6, 40],    color: "#30c060" },
-  { id: "plaza",  name: "Plaza",  pos: [-40, 6, -30], color: "#3a8af0" }
+  { id: "lobby",  name: "Lobby",  jp: "ロビー", letter: "L", pos: [0, 6, 0],     color: "#f0f0f0" },
+  { id: "casino", name: "Casino", jp: "カジノ", letter: "C", pos: [40, 6, 0],    color: "#e8b923" },
+  { id: "bank",   name: "Bank",   jp: "銀行",   letter: "B", pos: [0, 6, 40],    color: "#30c060" },
+  { id: "shop",   name: "Shop",   jp: "ショップ", letter: "S", pos: [-40, 6, 30], color: "#f07a20" },
+  { id: "plaza",  name: "Plaza",  jp: "広場",   letter: "Q", pos: [-40, 6, -30], color: "#3a8af0" }
 ];
 
 var PCOL = {
-  BEZEL: "#101012", NOTCH: "#050505", HOME_BAR: "#d8d8d8", CLOSE: "#d83030",
+  NOTCH: "#050506", HOME_BAR: "#e8e8ec", CLOSE: "#e03838",
   PANEL: "#1c2230", GREEN: "#26b45a", ORANGE: "#f08a24", BLUE: "#2a6ae0", RED: "#d83a3a",
-  GOLD: "#e8b923", GREY: "#8a8f98", WHITE: "#f0f0f0", PURPLE: "#8a44d8", CYAN: "#22c4d8"
+  GOLD: "#e8b923", GREY: "#6a707c", WHITE: "#f0f0f0", PURPLE: "#8a44d8", CYAN: "#22c4d8", DARK: "#161a22"
 };
+// Wallpapers (Settings app)
 var THEMES = [
-  { name: "Ocean",  color: "#1e5fb4" }, { name: "Night",  color: "#202850" },
-  { name: "Forest", color: "#1f7a46" }, { name: "Sunset", color: "#c8502a" },
-  { name: "Berry",  color: "#7a2a8a" }, { name: "Gold",   color: "#a8801a" }
+  { name: "Ocean", jp: "オーシャン", color: "#1e5fb4" }, { name: "Night", jp: "ナイト", color: "#202850" },
+  { name: "Forest", jp: "フォレスト", color: "#1f7a46" }, { name: "Sunset", jp: "サンセット", color: "#c8502a" },
+  { name: "Berry", jp: "ベリー", color: "#7a2a8a" }, { name: "Gold", jp: "ゴールド", color: "#a8801a" }
 ];
+// Frame colors (Settings app): metal = frame, edge = side buttons, glow = emissive strength
+var FRAMES = [
+  { id: "black", name: "Black", jp: "ブラック", metal: "#2a2b30", edge: "#5a5c66", glow: 0.35 },
+  { id: "white", name: "White", jp: "ホワイト", metal: "#e6e6ea", edge: "#b8bac2", glow: 0.45 },
+  { id: "gold", name: "Gold", jp: "ゴールド", metal: "#c9a046", edge: "#f0d890", glow: 0.55 },
+  { id: "silver", name: "Silver", jp: "シルバー", metal: "#a8acb4", edge: "#e0e2e8", glow: 0.5 },
+  { id: "neon", name: "Neon Blue", jp: "ネオンブルー", metal: "#1aa0ff", edge: "#90e0ff", glow: 1.0 },
+  { id: "pink", name: "Neon Pink", jp: "ネオンピンク", metal: "#ff3ca8", edge: "#ffb0dc", glow: 1.0 }
+];
+function frameDef(id) { for (var i = 0; i < FRAMES.length; i++) if (FRAMES[i].id === id) return FRAMES[i]; return FRAMES[0]; }
+function themeDef(color) { for (var i = 0; i < THEMES.length; i++) if (THEMES[i].color === color) return THEMES[i]; return THEMES[0]; }
 
 // ---- Safe call (errors are kept for /phone_errors) ---------------------------
 var PHONE_ERRORS = [];
@@ -124,58 +124,35 @@ function pfmt(n) {
   while (s.length > 3) { out = "," + s.slice(-3) + out; s = s.slice(0, -3); }
   return (n < 0 ? "-" : "") + s + out;
 }
-function pmsg(pid, text, color) { text = ptr(pid, text); psafe(function () { api.sendMessage(pid, text, { color: color || "#9fd8ff" }); }, null); }
 
-// ---- Japanese translation (phrase table, English is the source) --------------
-var PHONE_JP = {
-  "Type /phone (or hold a Smartphone and right click) to open your phone.": "/phone (またはスマホを持って右クリック) で開きます。",
-  "Type your post in chat now (it will not be sent to chat).": "今チャットに入力した内容が投稿されます (チャットには流れません)。",
-  "installed. It is now on your home screen.": "をインストールしました。ホーム画面に追加されました。",
-  "[ ONLINE CASINO (COMING SOON) ]": "[ オンラインカジノ (準備中) ]", "[ CASINO WARP ]": "[ カジノへワープ ]",
-  "DEPOSIT (wallet -> bank)": "預ける", "WITHDRAW (bank -> wallet)": "引き出す", "SEND (bank -> player's bank)": "送金 (銀行 -> 相手の銀行)",
-  "WRITE (type your post in chat)": "書く (チャット入力)", "SHOW: MANAGE (remove apps)": "表示: 管理", "SHOW: STORE": "表示: ストア",
-  "Not enough Coins in your wallet.": "財布のコインが足りません。", "Not enough money in the bank.": "銀行の残高が足りません。",
-  "Red dot = you. Top = North": "赤い点 = 自分 / 上 = 北", "[ Type your post in chat ]": "[ チャットに入力してください ]",
-  "Installed apps (removable)": "インストール済み (削除可)", "Please wait a few seconds.": "数秒待ってください。",
-  "Write cancelled.": "書き込みを取り消しました。", "Nobody else is online.": "他に誰もオンラインではありません。",
-  "click = next player": "クリックで次の人", "click = change": "クリックで変更", "click to switch": "クリックで切替",
-  "All apps installed": "全てインストール済み", "Available apps": "入手できるアプリ", "No posts yet.": "まだ投稿はありません。",
-  "Choose a wallpaper": "壁紙を選択", "ONLINE CASINO": "オンラインカジノ", "COMING SOON": "準備中", "nobody online": "オンラインの人なし",
-  "Download in progress...": "ダウンロード中...", "/phone to open": "/phone で開く", "Language": "言語",
-  "PREV PAGE": "前へ", "NEXT PAGE": "次へ", "REFRESH": "更新", "STATISTICS": "統計", "Statistics": "統計",
-  "CLOSE [X]": "閉じる", "WALLPAPER: ": "壁紙: ", "Downloading ": "ダウンロード中 ", "Deposited ": "預けました ",
-  "Withdrew ": "引き出しました ", "Warping to ": "ワープ中: ", "Posted.": "投稿しました。", "closed": "閉じました",
-  "AMOUNT: ": "金額: ", "MODE: ": "モード: ", "POST: ": "投稿: ", "TO: ": "送り先: ", "SEND ": "送金 ", "GET ": "入手 ",
-  "REMOVE ": "削除 ", "(empty)": "(空き)", "Page ": "ページ ", "Calculator": "電卓", "Wallet": "財布", "Coins": "コイン",
-  "Chips": "チップ", "JACKPOT": "ジャックポット", "Casino": "カジノ", "Board": "掲示板", "Store": "ストア", "Theme": "テーマ",
-  "Total": "合計", "Current": "現在", "BACK": "戻る", "HOME": "ホーム", "Home": "ホーム", "Screen": "画面", "Apps": "アプリ", "Bank": "銀行",
-  "Map": "マップ", "CHIPS": "チップ", "COINS": "コイン", "Not enough Chips.": "チップが足りません。", "Not enough Coins.": "コインが足りません。", "Coins -> Chips: ": "コイン -> チップ: ", "Chips -> Coins: ": "チップ -> コイン: ", "ZOOM ": "ズーム ", "Zoom": "ズーム", "Settings": "設定", "Text labels": "文字ラベル", "Text labels: ": "文字ラベル: ", "Label height": "文字の高さ", "Label UP": "文字を上へ", "Label DOWN": "文字を下へ", "Mode": "モード", "FREE": "無料", "blocks": "ブロック", "You": "自分"
-};
-var PHONE_JP_KEYS = Object.keys(PHONE_JP).sort(function (a, b) { return b.length - a.length; });
-function isLetter(c) { return !!c && /[A-Za-z]/.test(c); }
-function ptr(pid, text) {
-  if (typeof text !== "string" || PHONE_HOOKS.getLang(pid) !== "jp") return text;
-  var s = text;
-  for (var i = 0; i < PHONE_JP_KEYS.length; i++) {
-    var k = PHONE_JP_KEYS[i], from = 0, at;
-    while ((at = s.indexOf(k, from)) >= 0) {
-      // whole words only (so "Map" does not change "Maple")
-      if ((isLetter(k[0]) && isLetter(s[at - 1])) || (isLetter(k[k.length - 1]) && isLetter(s[at + k.length]))) { from = at + 1; continue; }
-      s = s.slice(0, at) + PHONE_JP[k] + s.slice(at + k.length);
-      from = at + PHONE_JP[k].length;
-    }
-  }
-  return s;
-}
+// ---- Language -----------------------------------------------------------------
+// tl(pid, english, japanese): the text in the player's language.
+function isJP(pid) { return PHONE_HOOKS.getLang(pid) === "jp"; }
+function tl(pid, en, jp) { return isJP(pid) ? jp : en; }
+function coinWord(pid) { return tl(pid, " Coins", "コイン"); }
+function spotName(pid, s) { return isJP(pid) ? (s.jp || s.name) : s.name; }
+function pmsg(pid, text, color) { psafe(function () { api.sendMessage(pid, text, { color: color || "#9fd8ff" }); }, null); }
 function pname(pid) { return psafe(function () { return api.getEntityName(pid); }, "Player") || "Player"; }
 function onlineIds() { return psafe(function () { return api.getPlayerIds(); }, []) || []; }
+// notification sound (Settings: sound ON / OFF)
+function pSound(pid, kind) {
+  if (!PD(pid).sound) return;
+  psafe(function () { api.playSound(pid, PHONE_CONFIG.SOUND_NOTIFY, kind === "big" ? 0.8 : 0.5, kind === "big" ? 1.3 : 1); }, null);
+}
 
 // ---- Player data -----------------------------------------------------------
-// PPD[pid] = { coins, chips, bank, apps: [...], theme, dirty, lastClick, hudDirty }
 var PPD = {};
 
 function dbGetP(pid, k) { return psafe(function () { return api.getPlayerDbValue(pid, k); }, null); }
 function dbSetP(pid, k, v) { psafe(function () { api.setPlayerDbValue(pid, k, v); }, null); }
+function dbGetJSON(pid, k, def) {
+  var raw = dbGetP(pid, k);
+  if (raw && typeof raw === "object") return raw;
+  if (typeof raw !== "string") return def;
+  var v = null;
+  try { v = JSON.parse(raw); } catch (e) { v = null; }
+  return v === null || v === undefined ? def : v;
+}
 
 function defaultApps() {
   var out = [];
@@ -187,15 +164,12 @@ function loadPhoneData(pid) {
   var coins = dbGetP(pid, PHONE_CONFIG.DB_COINS);
   var chips = dbGetP(pid, PHONE_CONFIG.DB_CHIPS);
   var bank = dbGetP(pid, PHONE_CONFIG.DB_BANK);
-  var appsRaw = dbGetP(pid, PHONE_CONFIG.DB_APPS);
+  var apps = dbGetJSON(pid, PHONE_CONFIG.DB_APPS, null);
   var theme = dbGetP(pid, PHONE_CONFIG.DB_THEME);
   var lang = dbGetP(pid, PHONE_CONFIG.DB_LANG);
-  var apps = null;
-  if (typeof appsRaw === "string") apps = psafe(function () { return JSON.parse(appsRaw); }, null);
-  else if (appsRaw && appsRaw.length !== undefined) apps = appsRaw;
-  if (!apps) apps = defaultApps();
-  // core apps can never be missing
-  for (var i = 0; i < APP_ORDER.length; i++) {
+  var sound = dbGetP(pid, PHONE_CONFIG.DB_SOUND);
+  if (!apps || apps.length === undefined) apps = defaultApps();
+  for (var i = 0; i < APP_ORDER.length; i++) {            // core apps can never be missing
     var a = APP_REGISTRY[APP_ORDER[i]];
     if (a.core && apps.indexOf(a.id) < 0) apps.push(a.id);
   }
@@ -206,10 +180,15 @@ function loadPhoneData(pid) {
     bank: typeof bank === "number" ? bank : 0,
     apps: apps,
     theme: typeof theme === "string" ? theme : THEMES[0].color,
-    lang: lang === "jp" ? "jp" : "en",
+    frame: frameDef(dbGetP(pid, PHONE_CONFIG.DB_FRAME)).id,
+    sound: sound !== false,
+    lang: (lang === "en" || lang === "jp") ? lang : PHONE_CONFIG.DEFAULT_LANG,
+    stats: dbGetJSON(pid, PHONE_CONFIG.DB_STATS, {}),
+    stocks: dbGetJSON(pid, PHONE_CONFIG.DB_STOCKS, {}),
+    mail: dbGetJSON(pid, PHONE_CONFIG.DB_MAIL, []),
     pid: pid, dirty: isNew, hudDirty: true, lastClick: 0
   };
-  // d.coins always goes through PHONE_HOOKS (the casino can own the wallet)
+  // d.coins always goes through PHONE_HOOKS (another script can own the wallet)
   Object.defineProperty(PPD[pid], "coins", {
     get: function () { return PHONE_HOOKS.getCoins(pid); },
     set: function (v) { PHONE_HOOKS.setCoins(pid, v); }
@@ -225,6 +204,11 @@ function savePhoneData(pid) {
   dbSetP(pid, PHONE_CONFIG.DB_BANK, Math.floor(d.bank));
   dbSetP(pid, PHONE_CONFIG.DB_APPS, JSON.stringify(d.apps));
   dbSetP(pid, PHONE_CONFIG.DB_THEME, d.theme);
+  dbSetP(pid, PHONE_CONFIG.DB_FRAME, d.frame);
+  dbSetP(pid, PHONE_CONFIG.DB_SOUND, !!d.sound);
+  dbSetP(pid, PHONE_CONFIG.DB_STATS, JSON.stringify(d.stats));
+  dbSetP(pid, PHONE_CONFIG.DB_STOCKS, JSON.stringify(d.stocks));
+  dbSetP(pid, PHONE_CONFIG.DB_MAIL, JSON.stringify(d.mail));
   if (PHONE_HOOKS.ownsCoins) dbSetP(pid, PHONE_CONFIG.DB_LANG, d.lang);
   d.dirty = false;
 }
@@ -237,17 +221,29 @@ function flushPhoneData(now) {
   for (var k in PPD) if (PPD[k].dirty) savePhoneData(PPD[k].pid);
 }
 
+// ---- Statistics (STATS app) -------------------------------------------------------
+// earned: Coins won / gained   plays / wins: casino games   maxWin   spent: purchases
+function statAdd(pid, key, v) { var s = PD(pid).stats; s[key] = (s[key] || 0) + v; markDirty(pid); }
+function statMax(pid, key, v) { var s = PD(pid).stats; if (!(s[key] >= v)) { s[key] = v; markDirty(pid); } }
+// one casino game ended: bet taken, payout given (0 = lost)
+function statGame(pid, bet, payout) {
+  statAdd(pid, "plays", 1);
+  if (payout > bet) { statAdd(pid, "wins", 1); statMax(pid, "maxWin", payout - bet); }
+  if (payout > 0) statAdd(pid, "earned", payout);
+  statAdd(pid, "bet", bet);
+}
+
 // ---- Server-wide data (memory; resets when the world code restarts) ---------
 var SERVER_DATA = {
   jackpot: PHONE_CONFIG.JACKPOT_START,
   board: []            // [{ author, text, time }]  newest first
 };
 
-// Hooks so other scripts (casino, RPG) can plug in their own values
+// Hooks so other scripts can plug in their own values
 var PHONE_HOOKS = {
   ownsCoins: true,
-  getLang: function (pid) { return PPD[pid] ? PPD[pid].lang : "en"; },
-  setLang: function (pid, l) { PD(pid).lang = l; markDirty(pid); },       // false when another script (casino) saves the wallet
+  getLang: function (pid) { return PPD[pid] ? PPD[pid].lang : PHONE_CONFIG.DEFAULT_LANG; },
+  setLang: function (pid, l) { PD(pid).lang = l; markDirty(pid); },
   getCoins: function (pid) { return PPD[pid] ? PPD[pid]._coins : 0; },
   setCoins: function (pid, v) { if (PPD[pid]) { PPD[pid]._coins = v; markDirty(pid); } },
   getJackpot: function () { return SERVER_DATA.jackpot; },
@@ -265,17 +261,20 @@ function vipRank(pid) {
 
 // ---------------------------------------------------------------- 02_phone_os.js
 // ============================================================================
-// 02_phone_os.js  -  App registry, private meshes, phone open / close / render,
-//                    UI object for apps, click handling, HUD
+// 02_phone_os.js  -  App registry, private meshes, phone body (frame / screen /
+//                    status bar), home screen, UI object for apps, clicks, HUD
+// ----------------------------------------------------------------------------
+// Mesh budget per phone (MAX_MESHES 35): body 10 + status bar app mark 1 = 11,
+// an app screen may use up to 24 (ui.meshesLeft()).
 // ============================================================================
 
 // ---- App registry (plugin style) -------------------------------------------
 // registerApp({
-//   id, name, iconColor, defaultInstalled, price (Coins, 0 = free), core (cannot be removed),
-//   description,
-//   render(playerId, ui)              draw the app (ui.button / ui.block / ui.hud)
+//   id, name, jp (Japanese name), iconColor, icon: [dx, dy, w, h, color] (accent part),
+//   defaultInstalled, price (Coins, 0 = free), core (cannot be removed), description, descJp,
+//   render(playerId, ui)              draw the app (ui.button / ui.block / ui.part / ui.hud)
 //   onClick(playerId, btnId, ui)      return true to redraw the app meshes
-//   onTick(playerId, ui, now)         optional, called about twice per second while open
+//   onTick(playerId, ui, now)         optional, called twice per second while open
 // })
 var APP_REGISTRY = {};
 var APP_ORDER = [];
@@ -284,6 +283,8 @@ function registerApp(def) {
   APP_REGISTRY[def.id] = def;
   APP_ORDER.push(def.id);
 }
+function appName(pid, a) { return a ? (isJP(pid) ? (a.jp || a.name) : a.name) : ""; }
+function appDesc(pid, a) { return isJP(pid) ? (a.descJp || a.description || "") : (a.description || ""); }
 
 // ---- Colors ----------------------------------------------------------------
 function pColor(hex) {
@@ -301,9 +302,9 @@ function pShade(hex, f) {
 
 // ---- Phone state ---------------------------------------------------------------
 // PHONES[pid] = { pid, frame, origin, chrome: [ids], content: [ids], app, appState: {},
-//                 timers: [{at, fn}], hud: [lines] }
+//                 timers: [{at, fn}], hud: [lines], screenText: [lines] }
 var PHONES = {};
-// PMESH[id] = { id, pid, btnId, wx, wy, wz, ww, wh, wd }
+// PMESH[id] = { id, pid, btnId, lx, ly, lz, h, wx, wy, wz, ww, wh, wd }
 var PMESH = {};
 var PMESH_COUNT = 0;
 var PMESH_FAILED = 0;            // meshes the game did not create (see /phone_max)
@@ -316,143 +317,11 @@ function phoneToWorld(fr, lx, ly, lz) {
   return [fr.ox + lx * fr.Rx + lz * fr.Fx, fr.oy + ly, fr.oz + lx * fr.Rz + lz * fr.Fz];
 }
 
-// ---- Box text: 3x5 pixel font built from small boxes ------------------------
-// Each glyph: 5 rows of 3 pixels ("1" = on). Adjacent pixels merge into one box.
-var BOX_FONT_SRC = {
-  "0":"111101101101111","1":"010010010010010","2":"111001111100111","3":"111001111001111",
-  "4":"101101111001001","5":"111100111001111","6":"111100111101111","7":"111001010010010",
-  "8":"111101111101111","9":"111101111001111","A":"010101111101101","B":"110101110101110",
-  "C":"011100100100011","D":"110101101101110","E":"111100110100111","F":"111100110100100",
-  "G":"011100101101011","H":"101101111101101","I":"111010010010111","J":"001001001101010",
-  "K":"101101110101101","L":"100100100100111","M":"101111111101101","N":"110101101101101",
-  "O":"010101101101010","P":"110101110100100","Q":"010101101110011","R":"110101110101101",
-  "S":"011100010001110","T":"111010010010010","U":"101101101101111","V":"101101101101010",
-  "W":"101101111111101","X":"101101010101101","Y":"101101010010010","Z":"111001010100111",
-  "+":"000010111010000","-":"000000111000000","=":"000111000111000",".":"000000000000010",
-  ",":"000000000010100",":":"000010000010000","/":"001001010100100","%":"101001010100101",
-  ">":"100010001010100","<":"001010100010001","?":"111001010000010","!":"010010010000010",
-  "[":"110100100100110","]":"011001001001011","(":"010100100100010",")":"010001001001010",
-  "$":"011110010011110","*":"000101010101000","#":"101111101111101","'":"010010000000000"
-};
-var BOX_FONT = {};   // char -> list of [x, y, w, h] in pixels (y = row from top)
-// Fewest boxes per glyph: boxes may overlap (same color), picked greedily.
-(function () {
-  for (var ch in BOX_FONT_SRC) {
-    var s = BOX_FONT_SRC[ch], all = [], need = {}, left = 0, out = [], r0, c0, r1, c1, r, c;
-    for (r0 = 0; r0 < 5; r0++) for (c0 = 0; c0 < 3; c0++) for (r1 = r0; r1 < 5; r1++) for (c1 = c0; c1 < 3; c1++) {
-      var ok = true;
-      for (r = r0; r <= r1 && ok; r++) for (c = c0; c <= c1; c++) if (s.charAt(r * 3 + c) !== "1") { ok = false; break; }
-      if (ok) all.push([c0, r0, c1 - c0 + 1, r1 - r0 + 1]);
-    }
-    for (var i = 0; i < 15; i++) if (s.charAt(i) === "1") { need[i] = true; left++; }
-    while (left > 0) {
-      var best = null, bn = -1;
-      for (var k = 0; k < all.length; k++) {
-        var R = all[k], n = 0;
-        for (r = R[1]; r < R[1] + R[3]; r++) for (c = R[0]; c < R[0] + R[2]; c++) if (need[r * 3 + c]) n++;
-        if (n > bn) { bn = n; best = R; }
-      }
-      out.push(best);
-      for (r = best[1]; r < best[1] + best[3]; r++) for (c = best[0]; c < best[0] + best[2]; c++) if (need[r * 3 + c]) { need[r * 3 + c] = false; left--; }
-    }
-    BOX_FONT[ch] = out;
-  }
-})();
-
-// [pixel, depth] for /phone_texttest rows 1-4 (local units, x SCALE in the world)
-var PHONE_TEXT_SIZES = [[0.014, 0.006], [0.022, 0.014], [0.032, 0.022], [0.045, 0.03]];
-function boxTextClean(t) {
-  t = String(t).toUpperCase();
-  var o = "";
-  for (var i = 0; i < t.length; i++) { var ch = t.charAt(i); if (ch === " " || BOX_FONT[ch]) o += ch; }
-  return o.replace(/\s+/g, " ").trim();
-}
-// Auto short label: "+500" / "ALL" style amount if present, else the first word.
-function boxShortLabel(p) {
-  var words = String(p).replace(/\(.*?\)|\[.*?\]/g, " ").split(/\s+/), first = "";
-  for (var i = 0; i < words.length; i++) {
-    var w = words[i];
-    if (!w) continue;
-    if (!first) first = w;
-    if (/^[+\-]\d/.test(w) || w === "ALL") return w;
-  }
-  return first;
-}
-function boxTextCost(t) {
-  t = boxTextClean(t);
-  var n = 0;
-  for (var i = 0; i < t.length; i++) if (BOX_FONT[t.charAt(i)]) n += BOX_FONT[t.charAt(i)].length;
-  return n;
-}
-function pLum(color) {
-  var c = String(color).replace("#", "");
-  if (c.length < 6) return 0;
-  return (parseInt(c.substr(0, 2), 16) * 0.3 + parseInt(c.substr(2, 2), 16) * 0.59 + parseInt(c.substr(4, 2), 16) * 0.11) / 255;
-}
-// Draw text centered at (x, y) on the plane z, fitting inside maxW x maxH.
-// Clicks on the text go to btnId. Returns the number of boxes made.
-// Text is queued and drawn a few labels per tick: making 100+ meshes in one tick
-// can make the game drop some of them (parts of the phone not shown).
-function drawBoxText(ph, text, x, y, z, maxW, maxH, bg, btnId, prompt) {
-  if (!ph.inChrome) noteScreenText(ph, prompt || text, btnId);
-  if (!PHONE_CONFIG.BOX_TEXT) return 0;
-  (ph.textQ || (ph.textQ = [])).push([text, x, y, z, maxW, maxH, bg, btnId, prompt, !!ph.inChrome]);
-  return 0;
-}
-function flushBoxText(ph, n) {
-  while (ph.textQ && ph.textQ.length && n-- > 0) {
-    var a = ph.textQ.shift(), keep = ph.inChrome;
-    ph.inChrome = a[9];
-    drawBoxTextNow(ph, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]);
-    ph.inChrome = keep;
-  }
-}
-var PHONE_TEXT_SKIPPED = 0;
-function drawBoxTextNow(ph, text, x, y, z, maxW, maxH, bg, btnId, prompt) {
-  if (!PHONE_CONFIG.BOX_TEXT) return 0;
-  var t = boxTextClean(text);
-  if (!t) return 0;
-  var px = PHONE_CONFIG.TEXT_PIXEL;
-  var maxPx = Math.min(maxW / (t.length * 4 - 1), (maxH || 1) / 5);
-  if (px > maxPx) px = Math.max(PHONE_CONFIG.TEXT_PIXEL_MIN, maxPx);
-  if (px > maxPx && maxPx >= PHONE_CONFIG.TEXT_PIXEL_MIN * 0.8) px = maxPx;   // a little smaller beats a cut word ("ALL" -> "AL")
-  var full = t;
-  while (t.length > 1 && (t.length * 4 - 1) * px > maxW) {
-    var sp = t.lastIndexOf(" ");
-    t = sp > 0 ? t.slice(0, sp) : t.slice(0, -1);        // drop whole words first
-  }
-  t = t.trim();
-  // A cut number would read as another number ("+500" -> "+5"): leave it to the HUD.
-  var tw = t.split(" "), fw = full.split(" ")[tw.length - 1] || "";
-  if (tw[tw.length - 1] !== fw && /\d/.test(fw)) { PHONE_TEXT_SKIPPED++; return 0; }
-  var cost = boxTextCost(t);
-  var left = Math.min(PHONE_CONFIG.MAX_MESHES - ph.chrome.length - ph.content.length,
-    PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT - ((typeof MESH_COUNT === "number") ? MESH_COUNT : 0));
-  if (cost > left - PHONE_CONFIG.TEXT_RESERVE) { PHONE_TEXT_SKIPPED++; if (typeof PHONE_DEBUG_TEXT === "function") PHONE_DEBUG_TEXT(t, cost, left); return 0; }
-  var color = pLum(bg || "#000000") > 0.55 ? "#101014" : "#ffffff";
-  var x0 = x - (t.length * 4 - 1) * px / 2, yTop = y + 2.5 * px, n = 0;
-  z += PHONE_CONFIG.TEXT_DEPTH / 2;                        // z = front face of what is behind
-  var list = ph.inChrome ? ph.chrome : ph.content;
-  ph.noLabel = true;
-  for (var i = 0; i < t.length; i++) {
-    var g = BOX_FONT[t.charAt(i)];
-    if (!g) continue;
-    for (var k = 0; k < g.length; k++) {
-      var r = g[k];
-      var id = privateBox(ph, x0 + (i * 4 + r[0] + r[2] / 2) * px, yTop - (r[1] + r[3] / 2) * px, z,
-        r[2] * px, r[3] * px, PHONE_CONFIG.TEXT_DEPTH, color, prompt || null, btnId || null, color);
-      if (id !== null) { list.push(id); n++; }
-    }
-  }
-  ph.noLabel = false;
-  return n;
-}
-
 // Create one private mesh: hidden for everyone, visible only for the owner.
+// prompt (optional) = text shown when the owner looks at it; btnId = clickable.
 function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
-  if (ph.chrome.length + ph.content.length >= PHONE_CONFIG.MAX_MESHES) return null;
-  var others = (typeof MESH_COUNT === "number") ? MESH_COUNT : 0;        // casino meshes (combined build)
-  if (PMESH_COUNT + others >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  if (ph.chrome.length + ph.content.length >= PHONE_CONFIG.MAX_MESHES) { ph.overBudget = (ph.overBudget || 0) + 1; return null; }
+  if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
   var S = PHONE_CONFIG.SCALE;
   lx *= S; ly *= S; lz *= S; w *= S; h *= S; d *= S;
   var fr = ph.frame;
@@ -464,9 +333,6 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
     emissiveColor: pColor(emissive || pShade(color, PHONE_CONFIG.SELF_LIGHT)),
     hideDist: PHONE_CONFIG.MESH_HIDE_DIST
   };
-  var rawPrompt = prompt;
-  if (prompt && prompt.indexOf("||") >= 0) prompt = prompt.split("||")[0];
-  if (prompt) prompt = ptr(ph.pid, prompt);
   if (prompt) { opts.interactable = true; opts.interactionPrompt = prompt; }
   var id = psafe(function () { return api.attemptCreateMeshEntity("Box", opts, ""); }, null);
   if (id === null || id === undefined) { PMESH_FAILED++; return null; }     // the game refused this mesh
@@ -477,67 +343,24 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
     psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
   }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
-  if (prompt && PHONE_CONFIG.TEXT_LABELS && !ph.noLabel && (btnId || ph.labelNext)) addLabelAnchor(ph, lx / S, ly / S, prompt);
-  if (prompt && !ph.noLabel && !ph.inChrome && (btnId || ph.labelNext)) noteScreenText(ph, prompt, btnId);
-  var wantText = rawPrompt && PHONE_CONFIG.BOX_TEXT && !ph.noLabel && (btnId || ph.labelNext);
-  // interactable / interactionPrompt are already in the create options: fewer setting calls per mesh
   var p = phoneToWorld(fr, lx, ly, lz);
   var y = PHONE_CONFIG.MESH_ANCHOR === "bottom" ? p[1] - h / 2 : p[1];
   psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
   PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, h: h,
                 wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd };
-  if (wantText) {
-    var short = rawPrompt.indexOf("||") >= 0 ? rawPrompt.split("||")[1] : boxShortLabel(rawPrompt);
-    (ph.inChrome ? ph.chrome : ph.content).push(id);           // keep order: base first
-    drawBoxText(ph, short, lx / S, ly / S, lz / S + d / S / 2 + PHONE_CONFIG.TEXT_LIFT, w / S * 0.95, h / S * 0.9, color, btnId, prompt);
-    var L = ph.inChrome ? ph.chrome : ph.content;
-    var at = L.indexOf(id); if (at >= 0) L.splice(at, 1);       // caller pushes it again
-  }
+  if (prompt && btnId && !ph.inChrome) noteScreenText(ph, prompt);
   return id;
 }
 
-// Screen text for the HUD (RightInfoText): no meshes, so it always shows.
-// Buttons get "> " in front. Same text twice is kept once.
-function noteScreenText(ph, text, btnId) {
-  if (!PHONE_CONFIG.HUD_SCREEN_TEXT || !text) return;
-  var t = String(text).replace(/\s+/g, " ").trim();
-  if (!t) return;
+// Button text for the HUD (RightInfoText): "> [OPEN] Bank". Same text twice is kept once.
+function noteScreenText(ph, text) {
   var L = ph.screenText || (ph.screenText = []);
-  if (L.length >= PHONE_CONFIG.HUD_SCREEN_LINES) return;
-  var line = (btnId ? "> " : "") + t;
-  if (L.indexOf(line) < 0) L.push(line);
+  var line = "> " + String(text).replace(/\s+/g, " ").trim();
+  if (L.length < PHONE_CONFIG.HUD_SCREEN_LINES && L.indexOf(line) < 0) L.push(line);
 }
 
-// Short text shown on the mesh (name tag) for the owner only.
-function phoneLabelText(prompt) {
-  var t = String(prompt).split(" - ")[0].replace(/\s*\(.*?\)\s*/g, " ").replace(/\s*\[.*?\]\s*/g, " ").trim();
-  if (t.length > PHONE_CONFIG.LABEL_MAX_CHARS) t = t.slice(0, PHONE_CONFIG.LABEL_MAX_CHARS - 1) + ".";
-  return t;
-}
-function setPhoneLabel(pid, id, prompt, color) {
-  var info = {
-    backgroundColor: "#00000000",
-    content: [{ str: phoneLabelText(prompt), style: { color: color || "#ffffff", fontSize: PHONE_CONFIG.LABEL_FONT_SIZE, fontWeight: "bold" } }]
-  };
-  psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "nameTagInfo", null); }, null);
-  psafe(function () { api.setOtherEntitySetting(pid, id, "nameTagInfo", info); }, null);
-}
-
-// A tiny mesh hidden behind the screen, lowered by LABEL_OFFSET_Y, that carries the
-// name tag: the text then appears right on the button at (x, y).
-function addLabelAnchor(ph, x, y, text) {
-  var S = PHONE_CONFIG.SCALE;
-  ph.noLabel = true;
-  var aid = privateBox(ph, x, y - PHONE_CONFIG.LABEL_OFFSET_Y / S, Z_SCREEN - 0.03, 0.01, 0.01, 0.01, "#101012", null, null, "#000000");
-  ph.noLabel = false;
-  if (aid === null) return;
-  (ph.inChrome ? ph.chrome : ph.content).push(aid);
-  setPhoneLabel(ph.pid, aid, text, "#ffffff");
-}
-
-// Some per-player settings can get lost when many meshes are made in one tick
-// (parts of the phone not shown). While a phone is open, its meshes get
-// "visible for the owner" sent again, a few per tick, round and round.
+// Per-player settings can get lost when many meshes are made in one tick.
+// While a phone is open, its meshes get "visible for the owner" sent again, a few per tick.
 function refreshPhoneVisibility(ph, n) {
   if (!PHONE_CONFIG.PRIVATE) return;
   var all = ph.chrome.concat(ph.content);
@@ -554,7 +377,7 @@ function pMove(ph, id, lx, ly, lz) {
   if (!m) return;
   var S = PHONE_CONFIG.SCALE;
   var p = phoneToWorld(ph.frame, lx * S, ly * S, lz * S);
-  m.lx = lx; m.ly = ly; m.lz = lz; m.wx = p[0]; m.wy = p[1]; m.wz = p[2];
+  m.lx = lx * S; m.ly = ly * S; m.lz = lz * S; m.wx = p[0]; m.wy = p[1]; m.wz = p[2];
   var y = PHONE_CONFIG.MESH_ANCHOR === "bottom" ? p[1] - m.h / 2 : p[1];
   psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
 }
@@ -574,7 +397,8 @@ function pDeleteList(list) {
 var PH_W = 0.72, PH_H = 1.36, PH_D = 0.06;          // body
 var SC_W = 0.62, SC_H = 1.18;                        // screen
 var Z_SCREEN = 0.035, Z_UI = 0.052;                  // front planes
-// App content area: x -0.28..0.28, y -0.48..0.48
+var STATUS_Y = 0.555;                                // status bar (top of the screen)
+// App content area: x -0.28..0.28, y -0.48..0.50
 
 // ---- UI object handed to apps -----------------------------------------------
 function makeUI(ph) {
@@ -582,26 +406,22 @@ function makeUI(ph) {
   return {
     pid: pid,
     state: ph.appState[ph.app] || (ph.appState[ph.app] = {}),
-    // clickable box. btnId is passed to app.onClick
+    t: function (en, jp) { return tl(pid, en, jp); },
+    // clickable box: base + lighter top edge is drawn by the caller when wanted
     button: function (x, y, w, h, color, prompt, btnId) {
       var id = privateBox(ph, x, y, Z_UI, w, h, 0.025, color, prompt, btnId, pShade(color, 0.75));
       if (id !== null) ph.content.push(id);
       return id;
     },
-    // decoration. prompt (optional) shows text on hover
-    // labeled = true: also show the prompt as text (e.g. board posts)
-    block: function (x, y, w, h, color, prompt, depth, labeled) {
-      ph.labelNext = (labeled !== false);       // blocks with a prompt show it as text
+    // decoration; prompt (optional) shows text when looked at
+    block: function (x, y, w, h, color, prompt, depth) {
       var id = privateBox(ph, x, y, Z_UI - 0.004, w, h, depth || 0.018, color, prompt || null, null);
-      ph.labelNext = false;
       if (id !== null) ph.content.push(id);
       return id;
     },
-    // picture part without text or click: dz = layer offset in front of the UI plane
-    part: function (x, y, w, h, color, dz, depth, emissive) {
-      ph.noLabel = true;
-      var id = privateBox(ph, x, y, Z_UI + (dz || 0), w, h, depth || 0.006, color, null, null, emissive);
-      ph.noLabel = false;
+    // picture part: dz = layer offset in front of the UI plane, btnId = click goes there too
+    part: function (x, y, w, h, color, dz, depth, emissive, prompt, btnId) {
+      var id = privateBox(ph, x, y, Z_UI + (dz || 0), w, h, depth || 0.006, color, prompt || null, btnId || null, emissive);
       if (id !== null) ph.content.push(id);
       return id;
     },
@@ -615,7 +435,7 @@ function makeUI(ph) {
     after: function (ms, fn) { ph.timers.push({ at: Date.now() + ms, fn: fn }); },
     refresh: function () { phoneRenderApp(ph); },
     open: function (appId) { phoneOpenApp(pid, appId); },
-    toast: function (text, color) { pmsg(pid, "[PHONE] " + text, color); },
+    toast: function (text, color) { pmsg(pid, "[" + tl(pid, "PHONE", "スマホ") + "] " + text, color); },
     meshesLeft: function () { return PHONE_CONFIG.MAX_MESHES - ph.chrome.length - ph.content.length; }
   };
 }
@@ -639,7 +459,7 @@ function openPhone(pid, appId) {
   var cy = eye[1] + PHONE_CONFIG.Y_OFFSET;
   var ph = {
     pid: pid, frame: phoneFrame(cx, cy, cz, -fi.f[0], -fi.f[1]), origin: [pos[0], pos[1], pos[2]],
-    chrome: [], content: [], app: "home", appState: {}, timers: [], hud: [], screenId: null
+    chrome: [], content: [], app: "home", appState: {}, timers: [], hud: [], screenText: []
   };
   PHONES[pid] = ph;
   buildChrome(ph);
@@ -647,18 +467,24 @@ function openPhone(pid, appId) {
   return ph;
 }
 
+// Phone body: 10 meshes
+//   metal frame (back + sides), black glass front, glowing wallpaper, status bar,
+//   dynamic island, speaker slit, battery, side button, home bar, close button
 function buildChrome(ph) {
-  var theme = PD(ph.pid).theme;
+  var d = PD(ph.pid), theme = d.theme, fr = frameDef(d.frame), pid = ph.pid;
   var add = function (id) { if (id !== null) ph.chrome.push(id); return id; };
   ph.inChrome = true;
-  var bd = PH_D * PHONE_CONFIG.BODY_DEPTH;                                  // thicker body grows backward
-  add(privateBox(ph, 0, 0, PH_D / 2 - bd / 2, PH_W, PH_H, bd, PCOL.BEZEL, null, null, "#1a1a1e"));    // body / bezel
-  ph.screenId = add(privateBox(ph, 0, 0, Z_SCREEN, SC_W, SC_H, 0.012, theme, null, null, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT))); // wallpaper
-  add(privateBox(ph, 0, 0.555, Z_UI, 0.2, 0.05, 0.02, PCOL.NOTCH, "Camera", null, "#000000"));     // dynamic island (camera)
-  add(privateBox(ph, 0.21, 0.555, Z_UI, 0.07, 0.03, 0.015, "#40d060", "Battery 100%", null));      // battery
-  add(privateBox(ph, PH_W / 2 + 0.012, 0.25, 0, 0.025, 0.16, 0.04, "#2a2a30", null, null, "#101014")); // side button
-  add(privateBox(ph, 0, -0.545, Z_UI, 0.24, 0.03, 0.02, PCOL.HOME_BAR, "HOME", "__home"));         // home bar
-  add(privateBox(ph, -0.22, 0.555, Z_UI, 0.07, 0.05, 0.025, PCOL.CLOSE, "CLOSE [X]", "__close"));  // close X
+  var bd = PH_D * PHONE_CONFIG.BODY_DEPTH;
+  add(privateBox(ph, 0, 0, PH_D / 2 - bd / 2, PH_W, PH_H, bd, fr.metal, null, null, pShade(fr.metal, fr.glow)));                // metal frame
+  add(privateBox(ph, 0, 0, PH_D / 2 + 0.002, PH_W - 0.035, PH_H - 0.035, 0.008, "#07080a", null, null, "#020203"));             // glass front
+  add(privateBox(ph, 0, 0, Z_SCREEN, SC_W, SC_H, 0.012, theme, null, null, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT)));        // wallpaper
+  add(privateBox(ph, 0, STATUS_Y, Z_SCREEN + 0.008, SC_W, 0.07, 0.006, pShade(theme, 0.35), null, null, pShade(theme, 0.3)));  // status bar
+  add(privateBox(ph, 0, STATUS_Y, Z_UI, 0.17, 0.045, 0.016, PCOL.NOTCH, tl(pid, "Camera", "カメラ"), null, "#000000"));      // dynamic island
+  add(privateBox(ph, 0, 0.632, Z_SCREEN + 0.004, 0.12, 0.012, 0.006, "#303238", null, null, "#101012"));                       // speaker slit
+  add(privateBox(ph, 0.235, STATUS_Y, Z_UI, 0.07, 0.03, 0.012, "#40e070", tl(pid, "Battery 100%", "バッテリー 100%"), null, "#30c060"));
+  add(privateBox(ph, PH_W / 2 + 0.01, 0.22, 0, 0.022, 0.16, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));           // side button
+  add(privateBox(ph, 0, -0.55, Z_UI, 0.24, 0.026, 0.018, PCOL.HOME_BAR, tl(pid, "[BACK] Home", "[戻る] ホーム"), "__home", "#c8c8cc"));
+  add(privateBox(ph, -0.235, STATUS_Y, Z_UI, 0.065, 0.045, 0.02, PCOL.CLOSE, tl(pid, "[CLOSE] Phone", "[閉じる] スマホ"), "__close", "#a02020"));
   ph.inChrome = false;
 }
 
@@ -672,7 +498,7 @@ function closePhone(pid, silent) {
   delete PHONES[pid];
   var d = PPD[pid];
   if (d) d.hudDirty = true;
-  if (!silent) pmsg(pid, "[PHONE] closed");
+  if (!silent) pmsg(pid, tl(pid, "[PHONE] Closed.", "[スマホ] 閉じました。"));
 }
 
 function togglePhone(pid) {
@@ -680,15 +506,14 @@ function togglePhone(pid) {
   else openPhone(pid, "home");
 }
 
-// Rebuild everything at the same spot (theme change)
+// Rebuild everything at the same spot (frame / wallpaper / language change)
 function rebuildPhone(pid) {
   var ph = PHONES[pid];
   if (!ph) return;
-  var app = ph.app, states = ph.appState;
+  var app = ph.app;
   pDeleteList(ph.content);
   pDeleteList(ph.chrome);
   buildChrome(ph);
-  ph.appState = states;
   phoneOpenApp(pid, app);
 }
 
@@ -704,54 +529,46 @@ function phoneOpenApp(pid, appId) {
 }
 
 function phoneRenderApp(ph) {
-  ph.textQ = [];
   ph.screenText = [];
-  pDeleteList(ph.content);                 // app switch: old app meshes are always removed
+  ph.overBudget = 0;
+  pDeleteList(ph.content);                 // screen change: old meshes are always removed
   var ui = makeUI(ph);
-  var ttl = ph.app === "home" ? "" : (APP_REGISTRY[ph.app] ? (APP_REGISTRY[ph.app].short || APP_REGISTRY[ph.app].name) : "");
-  var appDef = APP_REGISTRY[ph.app];
-  if (appDef && appDef.title) ttl = appDef.title(ph.appState[ph.app] || {});      // app can change / hide its title
-  if (ttl) drawBoxText(ph, ttl, 0, 0.5, Z_UI + PHONE_CONFIG.TEXT_LIFT, 0.4, 0.06, "#000000");
+  var app = APP_REGISTRY[ph.app];
+  // status bar: current app color mark
+  ui.part(-0.15, STATUS_Y, 0.05, 0.03, app ? app.iconColor : "#f0f0f0", 0.0, 0.006, app ? app.iconColor : "#f0f0f0");
   if (ph.app === "home") renderHome(ph, ui);
-  else {
-    var app = APP_REGISTRY[ph.app];
-    psafe(function () { app.render(ph.pid, ui); }, null);
-  }
-  if (PHONE_CONFIG.TITLE_LABEL && ph.chrome.length) {
-    var title = ph.app === "home" ? "Home" : (APP_REGISTRY[ph.app] ? APP_REGISTRY[ph.app].name : ph.app);
-    setPhoneLabel(ph.pid, ph.chrome[0], ptr(ph.pid, title), "#ffffff");
-  }
+  else psafe(function () { app.render(ph.pid, ui); }, null);
   PD(ph.pid).hudDirty = true;
 }
 
-// Home screen: installed apps only, 3 column grid
-function renderHome(ph, ui) {
-  var apps = PD(ph.pid).apps;
-  var list = [];
+// ---- Home screen: 3 x 3 icons per page (base + accent = 2 layers) --------------
+var HOME_PER_PAGE = 9;
+function homeApps(pid) {
+  var apps = PD(pid).apps, list = [];
   for (var i = 0; i < APP_ORDER.length; i++) if (apps.indexOf(APP_ORDER[i]) >= 0) list.push(APP_REGISTRY[APP_ORDER[i]]);
-  var cols = 3, size = 0.15, gapX = 0.19, gapY = 0.22, top = 0.4;
-  var newest = ph.appState.home && ph.appState.home.highlight;
-  for (var k = 0; k < list.length && k < 15; k++) {
-    var a = list[k];
-    var x = ((k % cols) - 1) * gapX, y = top - Math.floor(k / cols) * gapY;
-    if (newest === a.id) ui.block(x, y, size + 0.04, size + 0.04, "#fff4a0", null, 0.01);   // "NEW" glow
-    ph.noLabel = true;
-    ui.button(x, y, size, size, a.iconColor, a.name, "__app:" + a.id);
-    ph.noLabel = false;
-    drawBoxText(ph, a.short || a.name, x, y - size / 2 - 0.04, Z_UI + PHONE_CONFIG.TEXT_LIFT, gapX * 0.98, 0.06, "#000000", "__app:" + a.id, a.name);
-    // icon picture: parts [dx, dy, w, h, color] in icon units (-0.5 .. 0.5)
-    var pic = a.icon || [];
-    ph.noLabel = true;               // the icon base already carries the app name
-    for (var q = 0; q < pic.length && q < PHONE_CONFIG.ICON_PICTURE_PARTS && ui.meshesLeft() > 0; q++) {
-      var pp = pic[q];
-      var id = privateBox(ph, x + pp[0] * size, y + pp[1] * size, Z_UI + 0.016, pp[2] * size, pp[3] * size, 0.008, pp[4], a.name, "__app:" + a.id);
-      if (id !== null) ph.content.push(id);
-    }
-    ph.noLabel = false;
+  return list;
+}
+function renderHome(ph, ui) {
+  var pid = ph.pid, list = homeApps(pid), st = ui.state;
+  var pages = Math.max(1, Math.ceil(list.length / HOME_PER_PAGE));
+  st.page = Math.min(st.page || 0, pages - 1);
+  var size = 0.15, gapX = 0.19, gapY = 0.24, top = 0.36;
+  var newest = st.highlight, names = [];
+  for (var k = 0; k < HOME_PER_PAGE; k++) {
+    var a = list[st.page * HOME_PER_PAGE + k];
+    if (!a) break;
+    var x = ((k % 3) - 1) * gapX, y = top - Math.floor(k / 3) * gapY;
+    var prompt = tl(pid, "[OPEN] ", "[開く] ") + appName(pid, a);
+    if (newest === a.id) ui.block(x, y, size + 0.04, size + 0.04, "#fff4a0", tl(pid, "NEW", "新着"), 0.01);
+    ui.button(x, y, size, size, a.iconColor, prompt, "__app:" + a.id);
+    var ic = a.icon;
+    if (ic) ui.part(x + ic[0] * size, y + ic[1] * size, ic[2] * size, ic[3] * size, ic[4], 0.016, 0.01, pShade(ic[4], 0.7), prompt, "__app:" + a.id);
+    names.push(appName(pid, a));
   }
-  var names = [];
-  for (var n = 0; n < list.length; n++) names.push(list[n].name);
-  ui.hud(["Home", "Apps: " + list.length, names.join(", ")]);
+  if (pages > 1) ui.button(0, -0.43, 0.3, 0.06, PCOL.GREY, tl(pid, "[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "__page");
+  ui.hud([tl(pid, "Home", "ホーム") + "  (" + tl(pid, "page ", "ページ ") + (st.page + 1) + "/" + pages + ")",
+          tl(pid, "Apps: ", "アプリ: ") + list.length, names.join(" / "),
+          tl(pid, "Look at an icon and click it.", "アイコンを見てクリックで開きます。")]);
 }
 
 // ---- Clicks -------------------------------------------------------------------
@@ -765,6 +582,7 @@ function phonePress(pid, id) {
   var b = m.btnId;
   if (b === "__close") { closePhone(pid); return true; }
   if (b === "__home") { if (ph.appState.home) ph.appState.home.highlight = null; phoneOpenApp(pid, "home"); return true; }
+  if (b === "__page") { var hs = ph.appState.home; hs.page = ((hs.page || 0) + 1) % Math.max(1, Math.ceil(homeApps(pid).length / HOME_PER_PAGE)); phoneRenderApp(ph); return true; }
   if (b.indexOf("__app:") === 0) { phoneOpenApp(pid, b.slice(6)); return true; }
   var app = APP_REGISTRY[ph.app];
   if (!app || !app.onClick) return true;
@@ -812,7 +630,6 @@ function phonePick(pid) {
 function heldIsPhone(pid) {
   var it = psafe(function () { return api.getHeldItem(pid); }, null);
   if (!it) return false;
-  // the custom name can sit in different fields: search the whole item object
   var text = psafe(function () { return JSON.stringify(it); }, "") || "";
   for (var k = 0; k < PHONE_CONFIG.ITEM_NAMES.length; k++) if (text.indexOf(PHONE_CONFIG.ITEM_NAMES[k]) >= 0) return true;
   return false;
@@ -838,27 +655,33 @@ function phoneHandleClick(pid, targetId, altClick) {
 }
 
 // ---- HUD ----------------------------------------------------------------------
+var PHONE_CLOCK_UTC_OFFSET = 9;           // status bar clock (hours from UTC; 9 = Japan)
+function phoneClock() {
+  var t = new Date(Date.now() + PHONE_CLOCK_UTC_OFFSET * 3600000);
+  var h = t.getUTCHours(), m = t.getUTCMinutes();
+  return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
+}
 function phoneHudText(pid) {
   var d = PD(pid), ph = PHONES[pid];
   var lines = [];
   if (ph) {
-    var name = ph.app === "home" ? "Home" : (APP_REGISTRY[ph.app] ? APP_REGISTRY[ph.app].name : ph.app);
-    lines.push("[ PHONE ] " + name);
-    lines.push("Coins: " + pfmt(d.coins) + "   Bank: " + pfmt(d.bank));
+    var name = ph.app === "home" ? tl(pid, "Home", "ホーム") : appName(pid, APP_REGISTRY[ph.app]);
+    lines.push("[ " + phoneClock() + " ]  " + name + "   " + tl(pid, "BAT", "電池") + " ||||");
+    lines.push(tl(pid, "Coins: ", "コイン: ") + pfmt(d.coins) + "   " + tl(pid, "Bank: ", "銀行: ") + pfmt(d.bank));
     lines.push("----------");
-    for (var i = 0; i < ph.hud.length; i++) lines.push(ph.hud[i]);
+    for (var i = 0; i < ph.hud.length; i++) if (ph.hud[i] !== "") lines.push(ph.hud[i]);
     var st = ph.screenText || [];
     if (st.length) {
-      lines.push("---- " + "Screen" + " ----");
+      lines.push("---- " + tl(pid, "Buttons", "ボタン") + " ----");
       for (var s2 = 0; s2 < st.length; s2++) lines.push(st[s2]);
     }
-    for (var j = 0; j < lines.length; j++) lines[j] = ptr(pid, lines[j]);
   } else {
     if (!PHONE_CONFIG.SHOW_HUD_WHEN_CLOSED) return "";
-    lines.push("Coins: " + pfmt(d.coins));
-    lines.push("Bank: " + pfmt(d.bank));
-    lines.push("/phone to open");
-    for (var j2 = 0; j2 < lines.length; j2++) lines[j2] = ptr(pid, lines[j2]);
+    lines.push(tl(pid, "Coins: ", "コイン: ") + pfmt(d.coins));
+    lines.push(tl(pid, "Bank: ", "銀行: ") + pfmt(d.bank));
+    lines.push(tl(pid, "/phone to open", "/phone でスマホを開く"));
+    var un = typeof mailUnread === "function" ? mailUnread(pid) : 0;
+    if (un) lines.push(tl(pid, "Unread mail: ", "未読DM: ") + un);
   }
   return lines.join("\n");
 }
@@ -872,46 +695,56 @@ function flushPhoneHud(now) {
     if (!d.hudDirty) continue;
     d.hudDirty = false;
     var txt = phoneHudText(d.pid);
-    if (txt === "" && !PHONE_CONFIG.SHOW_HUD_WHEN_CLOSED) continue;    // another script owns the HUD
+    if (txt === "" && !PHONE_CONFIG.SHOW_HUD_WHEN_CLOSED) continue;
     psafe(function () { api.setClientOption(d.pid, "RightInfoText", txt); }, null);
   }
 }
 
 // ---------------------------------------------------------------- 03_apps_core.js
 // ============================================================================
-// 03_apps_core.js  -  Core apps: Map / Bank / Casino / Board
+// 03_apps_core.js  -  Core apps: Map (mini map) / Bank / Casino / Board
 // ============================================================================
 
 // Re-open a phone after a teleport (the phone must move with the player)
 var PENDING_REOPEN = {};      // pid -> { at, app }
 function warpPlayer(pid, pos, appAfter) {
-  if (!PHONE_CONFIG.ALLOW_WARP) { pmsg(pid, "[PHONE] Warp is disabled on this server.", "#ff8080"); return; }
+  if (!PHONE_CONFIG.ALLOW_WARP) { pmsg(pid, tl(pid, "[PHONE] Warp is off on this server.", "[スマホ] このサーバーではワープできません。"), "#ff8080"); return; }
   closePhone(pid, true);
   psafe(function () { api.setPosition(pid, pos[0], pos[1], pos[2]); }, null);
   PENDING_REOPEN[pid] = { at: Date.now() + 400, app: appAfter || "home", pid: pid };
 }
 
-function compassDir(dx, dz) {               // N = -Z
+var COMPASS_EN = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+var COMPASS_JP = ["北", "北東", "東", "南東", "南", "南西", "西", "北西"];
+function compassIdx(dx, dz) {               // N = -Z
   var a = Math.atan2(dx, -dz) * 180 / Math.PI;
-  var names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-  return names[((Math.round(a / 45) % 8) + 8) % 8];
+  return ((Math.round(a / 45) % 8) + 8) % 8;
 }
+function compassDir(dx, dz) { return COMPASS_EN[compassIdx(dx, dz)]; }
+function compassText(pid, dx, dz) { var i = compassIdx(dx, dz); return isJP(pid) ? COMPASS_JP[i] + " (" + COMPASS_EN[i] + ")" : COMPASS_EN[i]; }
 
 // ============================================================================
-// MAP  (real mini map: top blocks around the player + main spots)
+// MAP  -  pseudo mini map: 5 x 5 grid around the player, updated while walking
+// ----------------------------------------------------------------------------
+// Center cell = you (glowing cyan, yellow tip = where you look). Terrain colors
+// come from the top block of each cell. Spots (lobby, casino, bank ...) are
+// glowing markers; the selected target outside the grid sits on its edge (smaller). Blue = players.
+// The right HUD shows a text radar (@ = you, C = casino, B = bank, P = player),
+// your facing, X Y Z and the nearest spot. Bottom buttons: target, WARP, ZOOM, PIN.
+// Meshes: board 1 + grid lines 4 + terrain rows 5..8 + you 2 + markers + buttons 4 <= 24
 // ============================================================================
-var MAP_CY = 0.08, MAP_SIZE = 0.54;          // board center y / size (screen units)
-var MAP_ZOOMS = [24, 64, 160];               // radius in blocks
-var MAP_MAX_BLOCK_READS = 1500;              // per draw (keeps the tick light)
-var MAP_CACHE = {};                          // pid -> { key, grid, at }
+var MAP_GRID = 5;                            // cells per side
+var MAP_CY = 0.17, MAP_SIZE = 0.5;           // board center y / size (screen units)
+var MAP_ZOOMS = [4, 8, 16, 32];              // blocks per cell
+var MAP_RADAR = 9;                           // HUD radar cells per side
+var MAP_MAX_PINS = 2;
+var MAP_CACHE = {};                          // pid -> { key, grid }
 
 function blockAt(x, y, z) {
   var b = psafe(function () { return api.getBlock(x, y, z); }, null);
-  if (b === null || b === undefined) b = psafe(function () { return api.getBlock([x, y, z]); }, null);
   if (b && typeof b === "object") b = b.name || b.id || "";
   return typeof b === "string" ? b : "";
 }
-
 function blockColor(name) {
   var n = String(name).toLowerCase();
   if (!n || n === "air") return null;
@@ -929,203 +762,208 @@ function blockColor(name) {
   if (n.indexOf("black") >= 0 || n.indexOf("coal") >= 0 || n.indexOf("obsidian") >= 0) return "#2a2a30";
   return "#9a9488";
 }
-
-// Sample the top block color of a g x g grid around (cx, cz).
-function sampleMap(pid, cx, cy, cz, radius, g) {
-  var key = [Math.round(cx), Math.round(cz), radius, g].join(",");
+// Top block color of each cell (center column), cached until the player changes cell.
+function sampleMap(pid, cellX, cellZ, cy, bpc) {
+  var key = [cellX, cellZ, bpc].join(",");
   var c = MAP_CACHE[pid];
-  if (c && c.key === key && Date.now() - c.at < 5000) return c.grid;
-  var grid = [], reads = 0, cell = radius * 2 / g, last = "#4c9a3c";
-  for (var r = 0; r < g; r++) {
+  if (c && c.key === key) return c.grid;
+  var grid = [], h = (MAP_GRID - 1) / 2;
+  for (var r = 0; r < MAP_GRID; r++) {
     var row = [];
-    for (var k = 0; k < g; k++) {
-      var wx = Math.floor(cx - radius + (k + 0.5) * cell), wz = Math.floor(cz - radius + (r + 0.5) * cell);
-      var col = null;
-      for (var y = Math.floor(cy) + 8; y >= Math.floor(cy) - 12 && reads < MAP_MAX_BLOCK_READS; y--) {
-        reads++;
-        col = blockColor(blockAt(wx, y, wz));
-        if (col) break;
-      }
-      if (!col) col = reads >= MAP_MAX_BLOCK_READS ? last : "#20242c";
-      last = col;
-      row.push(col);
+    for (var k = 0; k < MAP_GRID; k++) {
+      var wx = Math.floor((cellX + k - h + 0.5) * bpc), wz = Math.floor((cellZ + r - h + 0.5) * bpc), col = null;
+      for (var y = Math.floor(cy) + 8; y >= Math.floor(cy) - 12 && !col; y--) col = blockColor(blockAt(wx, y, wz));
+      row.push(col || "#20242c");
     }
     grid.push(row);
   }
-  MAP_CACHE[pid] = { key: key, grid: grid, at: Date.now() };
+  MAP_CACHE[pid] = { key: key, grid: grid };
   return grid;
 }
-
-// Merge equal neighbours in each row into one box. Returns [{r, k0, n, col}]
-function mapRuns(grid) {
-  var runs = [];
-  for (var r = 0; r < grid.length; r++) {
-    var k = 0;
-    while (k < grid[r].length) {
-      var n = 1;
-      while (k + n < grid[r].length && grid[r][k + n] === grid[r][k]) n++;
-      runs.push({ r: r, k0: k, n: n, col: grid[r][k] });
-      k += n;
+// Equal neighbours in a row merge into one box. Rare colors are folded into the most
+// common one until the runs fit the mesh budget. Returns [{r, k0, n, col}]
+function mapRuns(grid, budget) {
+  var g = grid.map(function (row) { return row.slice(); });
+  for (var guard = 0; guard < 30; guard++) {
+    var runs = [];
+    for (var r = 0; r < g.length; r++) {
+      var k = 0;
+      while (k < g[r].length) {
+        var n = 1;
+        while (k + n < g[r].length && g[r][k + n] === g[r][k]) n++;
+        runs.push({ r: r, k0: k, n: n, col: g[r][k] });
+        k += n;
+      }
     }
+    if (runs.length <= budget) return runs;
+    var cnt = {}, most = null, least = null;
+    for (var a = 0; a < g.length; a++) for (var b = 0; b < g[a].length; b++) cnt[g[a][b]] = (cnt[g[a][b]] || 0) + 1;
+    for (var col in cnt) { if (!most || cnt[col] > cnt[most]) most = col; if (!least || cnt[col] < cnt[least]) least = col; }
+    if (most === least) return runs;
+    for (var a2 = 0; a2 < g.length; a2++) for (var b2 = 0; b2 < g[a2].length; b2++) if (g[a2][b2] === least) g[a2][b2] = most;
   }
   return runs;
 }
 
-function mapToScreen(me, pos, radius) {
-  var half = MAP_SIZE / 2;
-  var x = (pos[0] - me[0]) / radius * half, y = -(pos[2] - me[2]) / radius * half;   // north (-Z) is up
-  var inside = Math.abs(x) <= half - 0.03 && Math.abs(y) <= half - 0.03;
-  x = Math.max(-half + 0.03, Math.min(half - 0.03, x));
-  y = Math.max(-half + 0.03, Math.min(half - 0.03, y));
-  return { x: x, y: MAP_CY + y, inside: inside };
-}
-
-// Pins: places a player saved (max MAP_MAX_PINS), kept in the player data.
-var MAP_MAX_PINS = 3;
-var MAP_PIN_COLORS = ["#ffd020", "#ff60c0", "#60e0ff"];
+// Pins: places a player saved, kept in the player data
 function mapPins(pid) {
   var d = PD(pid);
-  if (!d.pins) {
-    var raw = dbGetP(pid, "phone_pins"), list = [];
-    try { list = JSON.parse(raw || "[]") || []; } catch (e) { list = []; }
-    d.pins = list;
-  }
+  if (!d.pins) d.pins = dbGetJSON(pid, "phone_pins", []);
   return d.pins;
 }
 function mapSavePins(pid) { dbSetP(pid, "phone_pins", JSON.stringify(mapPins(pid))); }
 // every place the map knows: fixed spots, then this player's pins
 function mapTargets(pid) {
   var L = [];
-  for (var i = 0; i < MAP_SPOTS.length; i++) L.push({ key: "s" + i, name: MAP_SPOTS[i].name, pos: MAP_SPOTS[i].pos, color: MAP_SPOTS[i].color });
+  for (var i = 0; i < MAP_SPOTS.length; i++) {
+    var s = MAP_SPOTS[i];
+    L.push({ key: "s" + i, name: spotName(pid, s), letter: s.letter, pos: s.pos, color: s.color });
+  }
   var pins = mapPins(pid);
-  for (var k = 0; k < pins.length; k++) L.push({ key: "p" + k, name: "PIN " + (k + 1), pos: pins[k], color: MAP_PIN_COLORS[k], pin: true });
+  for (var k = 0; k < pins.length; k++) L.push({ key: "p" + k, name: tl(pid, "PIN ", "ピン") + (k + 1), letter: "+", pos: pins[k], color: "#ff60c0", pin: true });
   return L;
 }
 function mapDist(me, pos) { var dx = pos[0] - me[0], dz = pos[2] - me[2]; return Math.round(Math.sqrt(dx * dx + dz * dz)); }
+function mapMe(pid) { return psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0]; }
+function mapOthers(pid) {
+  var out = [], ids = onlineIds();
+  for (var o = 0; o < ids.length; o++) {
+    if (ids[o] === pid) continue;
+    var op = psafe(function () { return api.getPosition(ids[o]); }, null);
+    if (op) out.push({ id: ids[o], pos: op });
+  }
+  return out;
+}
+// world -> screen on the grid (center cell = the player's cell). clamp: stay on the board edge
+function mapScreen(st, pos) {
+  var bpc = MAP_ZOOMS[st.zoom], cs = MAP_SIZE / MAP_GRID, half = MAP_SIZE / 2 - cs * 0.3;
+  var x = (pos[0] / bpc - (st.cell[0] + 0.5)) * cs, y = -(pos[2] / bpc - (st.cell[1] + 0.5)) * cs;
+  var inside = Math.abs(x) <= half && Math.abs(y) <= half;
+  return { x: Math.max(-half, Math.min(half, x)), y: MAP_CY + Math.max(-half, Math.min(half, y)), inside: inside };
+}
+function mapFacing(pid) {
+  var f = psafe(function () { return api.getPlayerFacingInfo(pid); }, null);
+  if (!f || !f.dir) return [0, -1];
+  var l = Math.sqrt(f.dir[0] * f.dir[0] + f.dir[2] * f.dir[2]) || 1;
+  return [f.dir[0] / l, f.dir[2] / l];
+}
 
 registerApp({
-  id: "map", name: "Map", iconColor: "#3aa860", icon: [[0, 0.12, 0.3, 0.34, "#e03030"]], defaultInstalled: true, price: 0, core: true,
-  description: "Mini map: terrain, players, spots and your pins. Guide, distance and warp.",
+  id: "map", name: "Map", jp: "マップ", iconColor: "#2f9a58", icon: [0, 0.08, 0.34, 0.34, "#ff3838"], defaultInstalled: true, price: 0, core: true,
+  description: "Live mini map, radar, warp and pins.", descJp: "リアルタイムのミニマップ、レーダー、ワープ、ピン。",
   render: function (pid, ui) {
-    var st = ui.state;
-    if (!st.mode) st.mode = "INFO";
+    var st = ui.state, t = ui.t;
     if (st.zoom === undefined) st.zoom = 1;
-    var radius = MAP_ZOOMS[st.zoom];
-    var me = psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0];
-    st.center = [me[0], me[2]];
-    var targets = mapTargets(pid), others = [];
-    var ids = psafe(function () { return api.getPlayerIds(); }, []) || [];
-    for (var o = 0; o < ids.length; o++) {
-      if (ids[o] === pid) continue;
-      var op = psafe(function () { return api.getPosition(ids[o]); }, null);
-      if (op && mapDist(me, op) <= radius) others.push({ id: ids[o], pos: op });
+    if (st.target === undefined) st.target = 0;
+    var bpc = MAP_ZOOMS[st.zoom], me = mapMe(pid), cs = MAP_SIZE / MAP_GRID, h = (MAP_GRID - 1) / 2;
+    st.cell = [Math.floor(me[0] / bpc), Math.floor(me[2] / bpc)];
+    var targets = mapTargets(pid), others = mapOthers(pid);
+    // board + vertical grid lines (rows have gaps: horizontal lines)
+    ui.block(0, MAP_CY, MAP_SIZE + 0.03, MAP_SIZE + 0.03, "#0a0c10", t("Mini map (top = North)", "ミニマップ (上が北)"), 0.008);
+    for (var v = 1; v < MAP_GRID; v++) ui.part(-MAP_SIZE / 2 + v * cs, MAP_CY, 0.006, MAP_SIZE, "#0a0c10", 0.016, 0.004, "#000000");
+    // budget: you 2 + buttons 4 are kept; spots on the grid (and the target, also when
+    // outside) next; players if room is left; terrain rows get the rest (5 at least)
+    var free = ui.meshesLeft() - 6, shownT = [], shownOthers = [];
+    for (var s0 = 0; s0 < targets.length; s0++) if (s0 === st.target % targets.length || mapScreen(st, targets[s0].pos).inside) shownT.push(s0);
+    for (var q = 0; q < others.length && shownOthers.length < 3 && free - shownT.length - shownOthers.length > MAP_GRID; q++) {
+      if (mapScreen(st, others[q].pos).inside) shownOthers.push(others[q]);
     }
-    ui.block(0, MAP_CY, MAP_SIZE + 0.03, MAP_SIZE + 0.03, "#0c0e12", null, 0.008);     // frame
-    // terrain: as fine as the mesh budget allows (markers / buttons / text reserved)
-    var reserve = targets.length * 2 + others.length + 60;
-    var budget = ui.meshesLeft() - reserve, runs = null, g = 0;
-    var sizes = [12, 9, 6, 4];
-    for (var si = 0; si < sizes.length; si++) {
-      g = sizes[si];
-      runs = mapRuns(sampleMap(pid, me[0], me[1], me[2], radius, g));
-      if (runs.length <= budget) break;
-    }
-    var cs = MAP_SIZE / g;
-    for (var i = 0; i < runs.length && ui.meshesLeft() > reserve; i++) {
+    var runs = mapRuns(sampleMap(pid, st.cell[0], st.cell[1], me[1], bpc), Math.max(MAP_GRID, free - shownT.length - shownOthers.length));
+    for (var i = 0; i < runs.length; i++) {
       var ru = runs[i];
-      ui.block(-MAP_SIZE / 2 + (ru.k0 + ru.n / 2) * cs, MAP_CY + MAP_SIZE / 2 - (ru.r + 0.5) * cs, ru.n * cs, cs, ru.col, null, 0.012);
+      ui.part(-MAP_SIZE / 2 + (ru.k0 + ru.n / 2) * cs, MAP_CY + MAP_SIZE / 2 - (ru.r + 0.5) * cs, ru.n * cs, cs * 0.9, ru.col, 0.004, 0.01, pShade(ru.col, 0.45));
+    }
+    // spots and pins: glowing raised markers (outside the grid: smaller, on the edge)
+    for (var si = 0; si < shownT.length; si++) {
+      var s = shownT[si], tg = targets[s], p = mapScreen(st, tg.pos), sz = p.inside ? cs * 0.62 : cs * 0.36;
+      var sel = st.target === s;
+      ui.part(p.x, p.y, sz, sz, sel ? "#ffffff" : tg.color, 0.02, sel ? 0.03 : 0.02, sel ? "#ffffff" : tg.color,
+        tg.name + " " + mapDist(me, tg.pos) + "m", null);
     }
     // other players (blue)
-    for (var q = 0; q < others.length && q < 8; q++) {
-      var pp = mapToScreen(me, others[q].pos, radius);
-      ui.part(pp.x, pp.y, 0.03, 0.03, "#2060ff", 0.01, 0.006, "#2060ff");
+    st.otherIds = [];
+    for (var o = 0; o < shownOthers.length; o++) {
+      var op = mapScreen(st, shownOthers[o].pos);
+      st.otherIds.push({ pid: shownOthers[o].id, mesh: ui.part(op.x, op.y, cs * 0.3, cs * 0.3, "#3a70ff", 0.026, 0.016, "#3a70ff", pname(shownOthers[o].id)) });
     }
-    // spots and pins (the guide target gets a white ring)
-    for (var s = 0; s < targets.length; s++) {
-      var tg = targets[s], p = mapToScreen(me, tg.pos, radius), dist = mapDist(me, tg.pos);
-      if (st.guide === tg.key) ui.part(p.x, p.y, 0.075, 0.075, "#ffffff", 0.004, 0.006, "#ffffff");
-      ui.button(p.x, p.y, p.inside ? 0.055 : 0.04, p.inside ? 0.055 : 0.04, tg.color,
-        tg.name + " " + dist + "m" + (st.mode === "WARP" ? " [ WARP ]" : " [ GUIDE ]") + "||", "spot:" + tg.key);
-    }
-    // you: red dot + white tip in the facing direction
-    ui.part(0, MAP_CY, 0.035, 0.035, "#ff2020", 0.02, 0.008, "#ff2020");
-    var f = psafe(function () { return api.getPlayerFacingInfo(pid); }, null);
-    if (f && f.dir) {
-      var l = Math.sqrt(f.dir[0] * f.dir[0] + f.dir[2] * f.dir[2]) || 1;
-      ui.part(f.dir[0] / l * 0.035, MAP_CY - f.dir[2] / l * 0.035, 0.02, 0.02, "#ffffff", 0.024, 0.008, "#ffffff");
-    }
-    ui.block(0, MAP_CY + MAP_SIZE / 2 - 0.02, 0.04, 0.04, "#ffffff", "North||N", 0.02);   // north mark
-    // guide line under the map
-    var gt = null;
-    for (var t = 0; t < targets.length; t++) if (targets[t].key === st.guide) gt = targets[t];
-    var info = gt ? (gt.name + " " + mapDist(me, gt.pos) + "M " + compassDir(gt.pos[0] - me[0], gt.pos[2] - me[2]))
-                  : (Math.round(me[0]) + " " + Math.round(me[1]) + " " + Math.round(me[2]));
-    ui.block(0, -0.24, 0.54, 0.06, gt ? "#4a3a10" : "#202630", (gt ? "Guide: " : "Position: ") + info + "||" + info, 0.012);
-    ui.button(-0.19, -0.33, 0.16, 0.07, st.mode === "WARP" ? PCOL.PURPLE : PCOL.BLUE, "MODE: " + st.mode + " (click = change)||" + st.mode, "mode");
-    ui.button(0, -0.33, 0.16, 0.07, PCOL.GREY, "ZOOM " + radius + "m||" + radius + "M", "zoom");
-    ui.button(0.19, -0.33, 0.16, 0.07, "#c8a020", "PIN HERE (save this place)||PIN", "pin");
-    ui.button(-0.1, -0.415, 0.2, 0.06, "#803030", "CLEAR PINS||CLEAR", "clear");
-    ui.button(0.12, -0.415, 0.2, 0.06, "#303848", "STOP GUIDE||STOP", "noguide");
-    st.drawnAt = [me[0], me[2]]; st.drawnTime = Date.now();
+    // you: glowing cyan cell + yellow tip toward the facing direction
+    var mp = mapScreen(st, me);
+    st.meId = ui.part(mp.x, mp.y, cs * 0.55, cs * 0.55, "#40f0ff", 0.03, 0.02, "#40f0ff", t("You", "自分"));
+    var fd = mapFacing(pid);
+    st.tipId = ui.part(mp.x + fd[0] * cs * 0.42, mp.y - fd[1] * cs * 0.42, cs * 0.22, cs * 0.22, "#ffe040", 0.04, 0.012, "#ffe040");
+    // buttons
+    var tgt = targets[st.target % targets.length];
+    ui.button(-0.15, -0.17, 0.27, 0.08, tgt.color, t("[TARGET] ", "[目的地] ") + tgt.name + t(" (click = next)", " (クリックで切替)"), "target");
+    ui.button(0.15, -0.17, 0.27, 0.08, PCOL.PURPLE, t("[WARP] ", "[ワープ] ") + tgt.name, "warp");
+    ui.button(-0.15, -0.28, 0.27, 0.07, PCOL.GREY, t("[ZOOM] 1 cell = ", "[ズーム] 1マス = ") + bpc + t(" blocks", "ブロック"), "zoom");
+    ui.button(0.15, -0.28, 0.27, 0.07, "#c04890", t("[PIN] Save this place", "[ピン] 現在地を登録"), "pin");
+    st.drawnCell = st.cell.join(","); st.drawnAt = Date.now();
     this.hudLines(pid, ui);
   },
+  // HUD: facing, X Y Z, text radar, nearest spot, target
   hudLines: function (pid, ui) {
-    var st = ui.state, me = psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0];
-    var L = ["Mode: " + st.mode + "   Zoom: " + MAP_ZOOMS[st.zoom] + "m",
-             "You: " + Math.round(me[0]) + ", " + Math.round(me[1]) + ", " + Math.round(me[2])];
-    var targets = mapTargets(pid);
-    for (var i = 0; i < targets.length; i++) {
-      var tg = targets[i], dx = tg.pos[0] - me[0], dz = tg.pos[2] - me[2];
-      L.push((st.guide === tg.key ? "> " : "") + tg.name + ": " + mapDist(me, tg.pos) + "m " + compassDir(dx, dz));
-    }
+    var st = ui.state, t = ui.t, me = mapMe(pid), fd = mapFacing(pid), targets = mapTargets(pid);
+    var L = [t("Facing: ", "向き: ") + compassText(pid, fd[0], fd[1]) + "   X " + Math.round(me[0]) + "  Y " + Math.round(me[1]) + "  Z " + Math.round(me[2])];
+    // radar covers the same area as the 3D grid
+    var n = MAP_RADAR, c = (n - 1) / 2, cell = MAP_ZOOMS[st.zoom] * MAP_GRID / n, rows = [];
+    for (var r = 0; r < n; r++) { var row = []; for (var k = 0; k < n; k++) row.push("."); rows.push(row); }
+    var put = function (pos, ch, clamp) {
+      var gx = Math.round((pos[0] - me[0]) / cell) + c, gz = Math.round((pos[2] - me[2]) / cell) + c;
+      if (!clamp && (gx < 0 || gz < 0 || gx >= n || gz >= n)) return;
+      gx = Math.max(0, Math.min(n - 1, gx)); gz = Math.max(0, Math.min(n - 1, gz));
+      if (rows[gz][gx] === "." || ch !== "P") rows[gz][gx] = ch;
+    };
+    var others = mapOthers(pid);
+    for (var o = 0; o < others.length; o++) put(others[o].pos, "P", false);
+    for (var s = 0; s < targets.length; s++) put(targets[s].pos, targets[s].letter, true);
+    rows[c][c] = "@";
+    L.push(t("[ RADAR ]  top = North", "[ レーダー ]  上が北"));
+    for (var r2 = 0; r2 < n; r2++) L.push("  " + rows[r2].join(" "));
+    var leg = "@=" + t("you", "自分");
+    for (var s2 = 0; s2 < MAP_SPOTS.length; s2++) leg += " " + MAP_SPOTS[s2].letter + "=" + spotName(pid, MAP_SPOTS[s2]);
+    L.push(leg + " P=" + t("player", "プレイヤー") + " +=" + t("pin", "ピン"));
+    var near = null;
+    for (var i = 0; i < targets.length; i++) if (!targets[i].pin && (!near || mapDist(me, targets[i].pos) < mapDist(me, near.pos))) near = targets[i];
+    if (near) L.push(t("Nearest: ", "最寄り: ") + near.name + " " + mapDist(me, near.pos) + "m " + compassText(pid, near.pos[0] - me[0], near.pos[2] - me[2]));
+    var tg = targets[st.target % targets.length];
+    L.push(t("Target: ", "目的地: ") + tg.name + " " + mapDist(me, tg.pos) + "m " + compassText(pid, tg.pos[0] - me[0], tg.pos[2] - me[2]));
     ui.hud(L);
   },
   onClick: function (pid, btn, ui) {
-    var st = ui.state;
-    if (btn === "mode") { st.mode = st.mode === "INFO" ? "WARP" : "INFO"; return true; }
+    var st = ui.state, targets = mapTargets(pid);
+    if (btn === "target") { st.target = (st.target + 1) % targets.length; return true; }
     if (btn === "zoom") { st.zoom = (st.zoom + 1) % MAP_ZOOMS.length; return true; }
-    if (btn === "noguide") { st.guide = null; return true; }
-    if (btn === "pin") {
-      var me0 = psafe(function () { return api.getPosition(pid); }, null);
-      if (!me0) return false;
-      var pins = mapPins(pid);
-      if (pins.length >= MAP_MAX_PINS) pins.shift();
-      pins.push([Math.round(me0[0]), Math.round(me0[1]), Math.round(me0[2])]);
-      mapSavePins(pid);
-      ui.toast("Pin saved: " + pins[pins.length - 1].join(", "), "#ffe080");
-      return true;
+    if (btn === "warp") {
+      var tg = targets[st.target % targets.length];
+      ui.toast(ui.t("Warping to ", "ワープします: ") + tg.name, "#c0a0ff");
+      warpPlayer(pid, tg.pos, "map");
+      return false;
     }
-    if (btn === "clear") { PD(pid).pins = []; mapSavePins(pid); st.guide = null; ui.toast("Pins cleared"); return true; }
-    if (btn.indexOf("spot:") === 0) {
-      var key = btn.slice(5), tg = null, targets = mapTargets(pid);
-      for (var i = 0; i < targets.length; i++) if (targets[i].key === key) tg = targets[i];
-      if (!tg) return false;
-      if (st.mode === "WARP") {
-        ui.toast("Warping to " + tg.name + "...", "#c0a0ff");
-        warpPlayer(pid, tg.pos, "map");
-        return false;
-      }
-      st.guide = st.guide === key ? null : key;
-      var me = psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0];
-      ui.toast(tg.name + ": " + mapDist(me, tg.pos) + " blocks " + compassDir(tg.pos[0] - me[0], tg.pos[2] - me[2]) +
-        "  (" + tg.pos.join(", ") + ")" + (st.guide ? "  - guide ON" : "  - guide OFF"));
+    if (btn === "pin") {
+      var me = mapMe(pid), pins = mapPins(pid);
+      if (pins.length >= MAP_MAX_PINS) pins.shift();
+      pins.push([Math.round(me[0]), Math.round(me[1]), Math.round(me[2])]);
+      mapSavePins(pid);
+      ui.toast(ui.t("Pin saved: ", "ピンを登録しました: ") + pins[pins.length - 1].join(", "), "#ffe080");
+      st.target = mapTargets(pid).length - 1;
       return true;
     }
     return false;
   },
-  // redraw while walking (every 2 s at most, when moved far enough for this zoom)
+  // every 0.5 s: you / players move on the grid; a new cell redraws the terrain
   onTick: function (pid, ui, now) {
-    var st = ui.state, me = psafe(function () { return api.getPosition(pid); }, null);
-    this.hudLines(pid, ui);
-    if (!me || !st.drawnAt || (now || Date.now()) - st.drawnTime < 2000) return;
-    var dx = me[0] - st.drawnAt[0], dz = me[2] - st.drawnAt[1];
-    if (Math.sqrt(dx * dx + dz * dz) >= MAP_ZOOMS[st.zoom] / 8) ui.refresh();
-    else if (st.guide) {
-      var tgs = mapTargets(pid);
-      for (var i = 0; i < tgs.length; i++) if (tgs[i].key === st.guide && mapDist(me, tgs[i].pos) <= 3) {
-        ui.toast("Arrived: " + tgs[i].name, "#80ff90"); st.guide = null; ui.refresh();
-      }
+    var st = ui.state;
+    if (!st.cell) return;
+    var me = mapMe(pid), bpc = MAP_ZOOMS[st.zoom], cs = MAP_SIZE / MAP_GRID;
+    if ([Math.floor(me[0] / bpc), Math.floor(me[2] / bpc)].join(",") !== st.drawnCell && now - st.drawnAt > 600) { ui.refresh(); return; }
+    var mp = mapScreen(st, me), fd = mapFacing(pid);
+    if (st.meId) ui.move(st.meId, mp.x, mp.y);
+    if (st.tipId) ui.move(st.tipId, mp.x + fd[0] * cs * 0.42, mp.y - fd[1] * cs * 0.42);
+    for (var i = 0; st.otherIds && i < st.otherIds.length; i++) {
+      var op = psafe(function () { return api.getPosition(st.otherIds[i].pid); }, null);
+      if (op) { var sp = mapScreen(st, op); ui.move(st.otherIds[i].mesh, sp.x, sp.y); }
     }
+    this.hudLines(pid, ui);
   }
 });
 
@@ -1138,10 +976,11 @@ function bankMove(pid, dir, amt) {
   var d = PD(pid);
   var have = dir === "dep" ? d.coins : d.bank;
   var n = amt < 0 ? have : amt;
-  if (n <= 0 || have < n) { pmsg(pid, "[BANK] Not enough " + (dir === "dep" ? "Coins in your wallet." : "money in the bank."), "#ff8080"); return; }
+  if (n <= 0 || have < n) { pmsg(pid, dir === "dep" ? tl(pid, "[BANK] Not enough Coins in your wallet.", "[銀行] 財布のコインが足りません。") : tl(pid, "[BANK] Not enough money in the bank.", "[銀行] 銀行の残高が足りません。"), "#ff8080"); return; }
   if (dir === "dep") { d.coins -= n; d.bank += n; } else { d.bank -= n; d.coins += n; }
   markDirty(pid);
-  pmsg(pid, "[BANK] " + (dir === "dep" ? "Deposited " : "Withdrew ") + pfmt(n) + " Coins.", "#80ff90");
+  pmsg(pid, dir === "dep" ? tl(pid, "[BANK] Deposited " + pfmt(n) + " Coins.", "[銀行] " + pfmt(n) + "コインを預けました。")
+                          : tl(pid, "[BANK] Withdrew " + pfmt(n) + " Coins.", "[銀行] " + pfmt(n) + "コインを引き出しました。"), "#80ff90");
 }
 
 function sendTargets(pid) {
@@ -1151,63 +990,61 @@ function sendTargets(pid) {
 }
 
 registerApp({
-  id: "bank", name: "Bank", iconColor: "#2a9a50", icon: [[0, 0.27, 0.8, 0.16, "#f0f0f0"], [0, -0.1, 0.62, 0.42, "#f0f0f0"]], defaultInstalled: true, price: 0, core: true,
-  description: "Deposit, withdraw and send Coins.",
+  id: "bank", name: "Bank", jp: "銀行", iconColor: "#1f8a48", icon: [0, -0.02, 0.62, 0.3, "#f0d060"], defaultInstalled: true, price: 0, core: true,
+  description: "Deposit, withdraw and send Coins.", descJp: "コインの預け入れ・引き出し・送金。",
   render: function (pid, ui) {
-    var st = ui.state;
+    var st = ui.state, t = ui.t, d = PD(pid);
     if (st.amtIdx === undefined) st.amtIdx = 0;
     if (st.target === undefined) st.target = 0;
-    var row = function (y, label, color, dir) {
-      ui.block(0, y, 0.54, 0.06, pShade(color, 0.6), label + "||" + label.split(" ")[0], 0.012);
-      ui.button(-0.18, y - 0.1, 0.16, 0.08, color, label + " +100", dir + ":100");
-      ui.button(0, y - 0.1, 0.16, 0.08, color, label + " +500", dir + ":500");
-      ui.button(0.18, y - 0.1, 0.16, 0.08, pShade(color, 0.8), label + " ALL", dir + ":all");
+    // balance card: gold card with a dark stripe
+    ui.block(0, 0.4, 0.54, 0.13, "#c9a046", t("Wallet ", "財布 ") + pfmt(d.coins) + t("  /  Bank ", "  /  銀行 ") + pfmt(d.bank), 0.016);
+    ui.part(0, 0.43, 0.54, 0.025, "#3a2a10", 0.006, 0.004);
+    var row = function (y, en, jp, color, dir) {
+      ui.button(-0.18, y, 0.16, 0.08, color, t(en, jp) + " +100", dir + ":100");
+      ui.button(0, y, 0.16, 0.08, color, t(en, jp) + " +500", dir + ":500");
+      ui.button(0.18, y, 0.16, 0.08, pShade(color, 0.75), t(en, jp) + t(" ALL", " 全部"), dir + ":all");
     };
-    row(0.38, "DEPOSIT (wallet -> bank)", PCOL.GREEN, "dep");
-    row(0.12, "WITHDRAW (bank -> wallet)", PCOL.ORANGE, "wd");
-    ui.block(0, -0.14, 0.54, 0.06, pShade(PCOL.PURPLE, 0.6), "SEND (bank -> player's bank)||SEND TO", 0.012);
-    var tg = sendTargets(pid), tname = tg.length ? pname(tg[st.target % tg.length]) : "nobody online";
-    ui.button(-0.17, -0.25, 0.2, 0.08, PCOL.CYAN, "TO: " + tname + " (click = next player)||" + tname, "target");
-    ui.button(0.03, -0.25, 0.16, 0.08, PCOL.GOLD, "AMOUNT: " + SEND_AMOUNTS[st.amtIdx] + " (click = change)||" + SEND_AMOUNTS[st.amtIdx], "amount");
-    ui.button(0.2, -0.25, 0.14, 0.08, PCOL.PURPLE, "SEND " + SEND_AMOUNTS[st.amtIdx] + " to " + tname, "send");
+    row(0.22, "[DEPOSIT]", "[預ける]", PCOL.GREEN, "dep");
+    row(0.1, "[WITHDRAW]", "[引き出す]", PCOL.ORANGE, "wd");
+    ui.block(0, -0.02, 0.54, 0.05, pShade(PCOL.PURPLE, 0.5), t("Send (bank -> player's bank)", "送金 (銀行 -> 相手の銀行)"), 0.01);
+    var tg = sendTargets(pid), tname = tg.length ? pname(tg[st.target % tg.length]) : t("nobody online", "オンラインの人なし");
+    ui.button(-0.17, -0.12, 0.2, 0.08, PCOL.CYAN, t("[TO] ", "[送り先] ") + tname + t(" (click = next)", " (クリックで切替)"), "target");
+    ui.button(0.03, -0.12, 0.16, 0.08, PCOL.GOLD, t("[AMOUNT] ", "[金額] ") + SEND_AMOUNTS[st.amtIdx] + t(" (click = change)", " (クリックで変更)"), "amount");
+    ui.button(0.2, -0.12, 0.14, 0.08, PCOL.PURPLE, t("[SEND] ", "[送金] ") + SEND_AMOUNTS[st.amtIdx] + coinWord(pid) + " -> " + tname, "send");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
-    var d = PD(pid), tg = sendTargets(pid);
-    ui.hud(["Wallet: " + pfmt(d.coins), "Bank:   " + pfmt(d.bank),
-            "Send to: " + (tg.length ? pname(tg[ui.state.target % tg.length]) : "-"),
-            "Amount: " + SEND_AMOUNTS[ui.state.amtIdx]]);
+    var d = PD(pid), tg = sendTargets(pid), t = ui.t;
+    ui.hud([t("Wallet: ", "財布: ") + pfmt(d.coins), t("Bank: ", "銀行: ") + pfmt(d.bank),
+            t("Send to: ", "送り先: ") + (tg.length ? pname(tg[ui.state.target % tg.length]) : "-") + "   " + t("Amount: ", "金額: ") + SEND_AMOUNTS[ui.state.amtIdx]]);
   },
   onClick: function (pid, btn, ui) {
-    var st = ui.state;
+    var st = ui.state, t = ui.t;
     var parts = btn.split(":");
-    if (parts[0] === "dep" || parts[0] === "wd") {
-      bankMove(pid, parts[0], parts[1] === "all" ? -1 : Number(parts[1]));
-      this.hudLines(pid, ui);
-      return false;
-    }
+    if (parts[0] === "dep" || parts[0] === "wd") { bankMove(pid, parts[0], parts[1] === "all" ? -1 : Number(parts[1])); return true; }
     if (btn === "target") { st.target = (st.target + 1) % Math.max(1, sendTargets(pid).length); return true; }
     if (btn === "amount") { st.amtIdx = (st.amtIdx + 1) % SEND_AMOUNTS.length; return true; }
     if (btn === "send") {
       var tg = sendTargets(pid);
-      if (!tg.length) { ui.toast("Nobody else is online.", "#ff8080"); return false; }
+      if (!tg.length) { ui.toast(t("Nobody else is online.", "他にオンラインの人がいません。"), "#ff8080"); return false; }
       var to = tg[st.target % tg.length], amt = SEND_AMOUNTS[st.amtIdx], d = PD(pid);
-      if (d.bank < amt) { ui.toast("Not enough money in the bank.", "#ff8080"); return false; }
+      if (d.bank < amt) { ui.toast(t("Not enough money in the bank.", "銀行の残高が足りません。"), "#ff8080"); return false; }
       var td = PD(to);
       d.bank -= amt; td.bank += amt;
       markDirty(pid); markDirty(to);
-      ui.toast("Sent " + pfmt(amt) + " Coins to " + pname(to) + ".", "#80ff90");
-      pmsg(to, "[BANK] " + pname(pid) + " sent you " + pfmt(amt) + " Coins (bank).", "#80ff90");
-      this.hudLines(pid, ui);
+      ui.toast(t("Sent " + pfmt(amt) + " Coins to " + pname(to) + ".", pname(to) + " さんに " + pfmt(amt) + "コインを送金しました。"), "#80ff90");
+      pmsg(to, tl(to, "[BANK] " + pname(pid) + " sent you " + pfmt(amt) + " Coins.", "[銀行] " + pname(pid) + " さんから " + pfmt(amt) + "コインが届きました。"), "#80ff90");
+      pSound(to);
+      return true;
     }
     return false;
   }
 });
 
 // ============================================================================
-// CASINO  (info + sub menu, ready for future online games)
+// CASINO  (chips, jackpot, VIP, online games)
 // ============================================================================
-// registerOnlineGame({ id, name, color, comingSoon, open(pid, ui) })
+// registerOnlineGame({ id, name, jp, color, render(pid, ui, gs), onClick(pid, btn, ui, gs) })
 var ONLINE_GAMES = [];
 function registerOnlineGame(g) { ONLINE_GAMES.push(g); }
 function casinoGame(st) {
@@ -1215,49 +1052,51 @@ function casinoGame(st) {
   for (var i = 0; i < ONLINE_GAMES.length; i++) if ("g:" + ONLINE_GAMES[i].id === st.view) return ONLINE_GAMES[i];
   return null;
 }
-registerOnlineGame({ id: "slots", name: "Online Slots", color: "#d83050", comingSoon: true });
-registerOnlineGame({ id: "crash", name: "Crash", color: "#e07020", comingSoon: true });
-registerOnlineGame({ id: "hilo", name: "High & Low", color: "#2a8ae0", comingSoon: true });
 
 registerApp({
-  id: "casino", name: "Casino", iconColor: "#c8a020", icon: [[0, 0, 0.66, 0.66, "#f0c830"], [0, 0, 0.28, 0.28, "#c01828"]], defaultInstalled: true, price: 0, core: true,
-  description: "Chips, jackpot, VIP rank and online games.",
-  title: function (st) { var g = casinoGame(st); return g ? g.name : "CASINO"; },
+  id: "casino", name: "Casino", jp: "カジノ", iconColor: "#8a1424", icon: [0, 0, 0.5, 0.5, "#f0c830"], defaultInstalled: true, price: 0, core: true,
+  description: "Chips, jackpot, VIP rank and online games.", descJp: "チップ両替、ジャックポット、VIPランク、オンラインカジノ。",
   render: function (pid, ui) {
-    var st = ui.state;
+    var st = ui.state, t = ui.t;
     var og = casinoGame(st);
     if (og) { st.gs = st.gs || {}; og.render(pid, ui, st.gs[og.id] || (st.gs[og.id] = {})); return; }
     if (st.view === "online") {
-      ui.block(0, 0.4, 0.54, 0.07, PCOL.GOLD, "ONLINE CASINO", 0.012);
-      for (var i = 0; i < ONLINE_GAMES.length && i < 6; i++) {
-        var g = ONLINE_GAMES[i];
-        ui.button(0, 0.26 - i * 0.12, 0.5, 0.09, g.color, g.name + (g.comingSoon ? " (COMING SOON)" : ""), "game:" + i);
+      ui.block(0, 0.4, 0.54, 0.08, "#5a0c18", t("ONLINE CASINO", "オンラインカジノ"), 0.012);
+      ui.part(0, 0.4, 0.5, 0.012, "#f0d060", 0.008, 0.004, "#f0d060");
+      for (var i = 0; i < ONLINE_GAMES.length && i < 4; i++) {
+        var g = ONLINE_GAMES[i], gy = 0.24 - i * 0.14, gname = isJP(pid) ? g.jp : g.name;
+        ui.button(0, gy, 0.5, 0.11, g.color, t("[PLAY] ", "[遊ぶ] ") + gname, "game:" + i);
+        ui.part(-0.21, gy, 0.05, 0.05, "#ffffff", 0.016, 0.008, "#ffffff", t("[PLAY] ", "[遊ぶ] ") + gname, "game:" + i);
       }
-      ui.button(0, -0.4, 0.3, 0.07, PCOL.GREY, "BACK", "back");
-      ui.hud(["Online Casino", "Games: " + ONLINE_GAMES.length, "More games coming soon"]);
+      ui.button(0, -0.4, 0.3, 0.07, PCOL.GREY, t("[BACK] Casino", "[戻る] カジノ"), "back");
+      var names = [];
+      for (var n = 0; n < ONLINE_GAMES.length; n++) names.push(isJP(pid) ? ONLINE_GAMES[n].jp : ONLINE_GAMES[n].name);
+      ui.hud([t("Online Casino (Coins)", "オンラインカジノ (コインで遊ぶ)"), names.join(" / ")]);
       return;
     }
     var chips = PHONE_HOOKS.getChips(pid), jp = PHONE_HOOKS.getJackpot(), vip = vipRank(pid);
-    ui.block(0, 0.41, 0.54, 0.09, "#a01828", "JACKPOT " + pfmt(jp), 0.014);
-    ui.block(-0.14, 0.28, 0.25, 0.09, "#6a3ac0", "CHIPS " + pfmt(chips), 0.014);
-    ui.block(0.14, 0.28, 0.25, 0.09, "#303848", "VIP " + vip, 0.014);
-    // exchange 1 Coin = 1 Chip
-    var ex = [["c2h:100", "+100 CHIPS"], ["c2h:500", "+500 CHIPS"], ["c2h:all", "ALL CHIPS"],
-              ["h2c:100", "+100 COINS"], ["h2c:500", "+500 COINS"], ["h2c:all", "ALL COINS"]];
+    ui.block(0, 0.41, 0.54, 0.1, "#a01828", t("JACKPOT ", "ジャックポット ") + pfmt(jp), 0.014);
+    ui.part(0, 0.41, 0.46, 0.02, "#f0d060", 0.006, 0.004, "#f0d060");
+    ui.block(-0.14, 0.28, 0.25, 0.09, "#5a2ab0", t("CHIPS ", "チップ ") + pfmt(chips), 0.014);
+    ui.block(0.14, 0.28, 0.25, 0.09, "#262a34", "VIP " + vip, 0.014);
+    var ex = [["c2h:100", "+100"], ["c2h:500", "+500"], ["c2h:all", t(" ALL", " 全部")],
+              ["h2c:100", "+100"], ["h2c:500", "+500"], ["h2c:all", t(" ALL", " 全部")]];
     for (var e = 0; e < ex.length; e++) {
-      ui.button(((e % 3) - 1) * 0.18, 0.13 - Math.floor(e / 3) * 0.12, 0.16, 0.08,
-        e < 3 ? PCOL.GOLD : PCOL.PURPLE, ex[e][1], ex[e][0]);
+      var lab = e < 3 ? t("[COINS -> CHIPS] ", "[コイン -> チップ] ") : t("[CHIPS -> COINS] ", "[チップ -> コイン] ");
+      ui.button(((e % 3) - 1) * 0.18, 0.13 - Math.floor(e / 3) * 0.11, 0.16, 0.08, e < 3 ? PCOL.GOLD : PCOL.PURPLE, lab + ex[e][1], ex[e][0]);
     }
-    ui.button(0, -0.16, 0.5, 0.08, "#c88a10", "[ CASINO WARP ]", "warp");
-    ui.button(0, -0.29, 0.5, 0.08, "#d83050", "[ ONLINE CASINO ]||ONLINE CASINO", "online");
+    ui.button(0, -0.16, 0.5, 0.08, "#c88a10", t("[WARP] Casino", "[ワープ] カジノへ"), "warp");
+    ui.button(0, -0.28, 0.5, 0.08, "#d83050", t("[OPEN] Online casino", "[開く] オンラインカジノ"), "online");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
     if (ui.state.view === "online" || casinoGame(ui.state)) return;
-    ui.hud(["Chips: " + pfmt(PHONE_HOOKS.getChips(pid)), "JACKPOT: " + pfmt(PHONE_HOOKS.getJackpot()), "VIP: " + vipRank(pid)]);
+    var t = ui.t;
+    ui.hud([t("Chips: ", "チップ: ") + pfmt(PHONE_HOOKS.getChips(pid)), t("JACKPOT: ", "ジャックポット: ") + pfmt(PHONE_HOOKS.getJackpot()),
+            "VIP: " + vipRank(pid), t("1 Coin = 1 Chip", "1コイン = 1チップ")]);
   },
   onClick: function (pid, btn, ui) {
-    var og = casinoGame(ui.state);
+    var t = ui.t, og = casinoGame(ui.state);
     if (og) {
       var gs = ui.state.gs[og.id];
       if (btn === "back") { if (gs.busy) return false; ui.state.view = "online"; return true; }
@@ -1267,23 +1106,22 @@ registerApp({
       var toChips = btn.indexOf("c2h:") === 0, d = PD(pid);
       var have = toChips ? d.coins : PHONE_HOOKS.getChips(pid);
       var amt = btn.slice(4) === "all" ? have : Number(btn.slice(4));
-      if (amt <= 0 || have < amt) { ui.toast(toChips ? "Not enough Coins." : "Not enough Chips.", "#ff8080"); return false; }
+      if (amt <= 0 || have < amt) { ui.toast(toChips ? t("Not enough Coins.", "コインが足りません。") : t("Not enough Chips.", "チップが足りません。"), "#ff8080"); return false; }
       if (toChips) { d.coins = d.coins - amt; PHONE_HOOKS.setChips(pid, PHONE_HOOKS.getChips(pid) + amt); }
       else { PHONE_HOOKS.setChips(pid, PHONE_HOOKS.getChips(pid) - amt); d.coins = d.coins + amt; }
-      ui.toast((toChips ? "Coins -> Chips: " : "Chips -> Coins: ") + pfmt(amt), "#80ff90");
-      return true;                 // redraw: the CHIPS text shows the new value
+      ui.toast((toChips ? t("Coins -> Chips: ", "コイン -> チップ: ") : t("Chips -> Coins: ", "チップ -> コイン: ")) + pfmt(amt), "#80ff90");
+      return true;
     }
     if (btn === "online") { ui.state.view = "online"; return true; }
     if (btn === "back") { ui.state.view = "main"; return true; }
     if (btn === "warp") {
       for (var i = 0; i < MAP_SPOTS.length; i++) if (MAP_SPOTS[i].id === "casino") { warpPlayer(pid, MAP_SPOTS[i].pos, "casino"); return false; }
-      ui.toast("No casino spot set in MAP_SPOTS.", "#ff8080");
+      ui.toast(t("No casino spot in MAP_SPOTS.", "MAP_SPOTS にカジノがありません。"), "#ff8080");
       return false;
     }
     if (btn.indexOf("game:") === 0) {
       var g = ONLINE_GAMES[Number(btn.slice(5))];
       if (!g) return false;
-      if (g.comingSoon || !g.render) { ui.toast(g.name + " - COMING SOON", "#ffd060"); return false; }
       ui.state.view = "g:" + g.id;
       return true;
     }
@@ -1296,7 +1134,7 @@ registerApp({
 // BOARD  (shared message board)
 // ============================================================================
 var BOARD_LAST_POST = {};     // pid -> time
-var PENDING_CHAT = {};        // pid -> true while waiting for a typed post
+var PENDING_CHAT = {};        // pid -> "board" | { mailTo } while waiting for typed text
 
 function cleanText(t) {
   t = String(t || "");
@@ -1308,14 +1146,13 @@ function cleanText(t) {
 function boardPost(pid, text) {
   var now = Date.now();
   text = cleanText(text);
-  if (!text) { pmsg(pid, "[BOARD] Empty message.", "#ff8080"); return false; }
-  if (now - (BOARD_LAST_POST[pid] || 0) < PHONE_CONFIG.BOARD_POST_COOLDOWN_MS) { pmsg(pid, "[BOARD] Please wait a few seconds.", "#ff8080"); return false; }
+  if (!text) { pmsg(pid, tl(pid, "[BOARD] Empty message.", "[掲示板] 内容が空です。"), "#ff8080"); return false; }
+  if (now - (BOARD_LAST_POST[pid] || 0) < PHONE_CONFIG.BOARD_POST_COOLDOWN_MS) { pmsg(pid, tl(pid, "[BOARD] Please wait a few seconds.", "[掲示板] 数秒待ってください。"), "#ff8080"); return false; }
   BOARD_LAST_POST[pid] = now;
   SERVER_DATA.board.unshift({ author: pname(pid), text: text, time: now });
   if (SERVER_DATA.board.length > PHONE_CONFIG.BOARD_MAX_POSTS) SERVER_DATA.board.length = PHONE_CONFIG.BOARD_MAX_POSTS;
-  pmsg(pid, "[BOARD] Posted.", "#80ff90");
-  // refresh everyone who is reading the first page
-  for (var k in PHONES) {
+  pmsg(pid, tl(pid, "[BOARD] Posted.", "[掲示板] 投稿しました。"), "#80ff90");
+  for (var k in PHONES) {                    // refresh everyone reading the first page
     var ph = PHONES[k];
     if (ph.app === "board" && !(ph.appState.board && ph.appState.board.page)) phoneRenderApp(ph);
   }
@@ -1330,46 +1167,45 @@ function authorColor(name) {
 }
 
 registerApp({
-  id: "board", name: "Board", iconColor: "#e07a30", icon: [[0, 0, 0.62, 0.74, "#fafafa"], [0, 0.1, 0.42, 0.07, "#707070"]], defaultInstalled: true, price: 0, core: true,
-  description: "Server message board.",
+  id: "board", name: "Board", jp: "掲示板", iconColor: "#d86a20", icon: [0, 0, 0.56, 0.66, "#fafafa"], defaultInstalled: true, price: 0, core: true,
+  description: "Server message board.", descJp: "サーバーの掲示板。",
   render: function (pid, ui) {
-    var st = ui.state;
+    var st = ui.state, t = ui.t;
     if (!st.page) st.page = 0;
     var posts = SERVER_DATA.board, start = st.page * 5;
     for (var i = 0; i < 5; i++) {
-      var p = posts[start + i];
-      if (p) ui.block(0, 0.4 - i * 0.1, 0.54, 0.08, authorColor(p.author), p.author + ": " + p.text, 0.014, true);
-      else ui.block(0, 0.4 - i * 0.1, 0.54, 0.08, "#2a3040", "(empty)", 0.008);
+      var p = posts[start + i], y = 0.4 - i * 0.1;
+      if (p) { ui.block(0.02, y, 0.5, 0.08, "#f4f0e6", p.author + ": " + p.text, 0.012); ui.part(-0.25, y, 0.03, 0.08, authorColor(p.author), 0.0, 0.016); }
+      else ui.block(0, y, 0.54, 0.08, "#2a3040", t("(empty)", "(なし)"), 0.008);
     }
     var pr = PHONE_CONFIG.BOARD_PRESETS;
     for (var k = 0; k < pr.length && k < 4; k++) {
-      ui.button((k % 2 ? 0.135 : -0.135), -0.13 - Math.floor(k / 2) * 0.1, 0.25, 0.08, PCOL.BLUE, "POST: " + pr[k], "preset:" + k);
+      ui.button((k % 2 ? 0.135 : -0.135), -0.13 - Math.floor(k / 2) * 0.1, 0.25, 0.08, PCOL.BLUE, t("[POST] ", "[投稿] ") + t(pr[k][0], pr[k][1]), "preset:" + k);
     }
-    ui.button(-0.21, -0.36, 0.12, 0.08, PCOL.GREY, "PREV PAGE", "prev");
-    ui.button(-0.07, -0.36, 0.12, 0.08, PCOL.GREY, "NEXT PAGE", "next");
-    ui.button(0.07, -0.36, 0.12, 0.08, PCOL.CYAN, "REFRESH", "refresh");
-    ui.button(0.21, -0.36, 0.12, 0.08, PENDING_CHAT[pid] ? PCOL.RED : PCOL.GREEN, "WRITE (type your post in chat)", "write");
+    ui.button(-0.21, -0.36, 0.12, 0.08, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev");
+    ui.button(-0.07, -0.36, 0.12, 0.08, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next");
+    ui.button(0.07, -0.36, 0.12, 0.08, PCOL.CYAN, t("[REFRESH]", "[更新]"), "refresh");
+    ui.button(0.21, -0.36, 0.12, 0.08, PENDING_CHAT[pid] ? PCOL.RED : PCOL.GREEN,
+      PENDING_CHAT[pid] ? t("[CANCEL] Writing", "[取消] 書き込み") : t("[WRITE] Type your post in chat", "[書く] チャットに入力して投稿"), "write");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
-    var posts = SERVER_DATA.board, st = ui.state, L = ["Page " + (st.page + 1) + "/" + Math.max(1, Math.ceil(posts.length / 5))];
-    for (var i = 0; i < 5; i++) {
-      var p = posts[st.page * 5 + i];
-      if (p) L.push("> " + p.author + ": " + p.text);
-    }
-    if (!posts.length) L.push("No posts yet.");
-    if (PENDING_CHAT[pid]) L.push("[ Type your post in chat ]");
+    var posts = SERVER_DATA.board, st = ui.state, t = ui.t;
+    var L = [t("Page ", "ページ ") + (st.page + 1) + "/" + Math.max(1, Math.ceil(posts.length / 5))];
+    for (var i = 0; i < 5; i++) { var p = posts[st.page * 5 + i]; if (p) L.push(p.author + ": " + p.text); }
+    if (!posts.length) L.push(t("No posts yet.", "まだ投稿はありません。"));
+    if (PENDING_CHAT[pid]) L.push(t("[ Type your post in chat ]", "[ チャットに投稿内容を入力してください ]"));
     ui.hud(L);
   },
   onClick: function (pid, btn, ui) {
-    var st = ui.state, maxPage = Math.max(0, Math.ceil(SERVER_DATA.board.length / 5) - 1);
-    if (btn.indexOf("preset:") === 0) { boardPost(pid, PHONE_CONFIG.BOARD_PRESETS[Number(btn.slice(7))]); st.page = 0; return true; }
+    var st = ui.state, t = ui.t, maxPage = Math.max(0, Math.ceil(SERVER_DATA.board.length / 5) - 1);
+    if (btn.indexOf("preset:") === 0) { var pr = PHONE_CONFIG.BOARD_PRESETS[Number(btn.slice(7))]; boardPost(pid, t(pr[0], pr[1])); st.page = 0; return true; }
     if (btn === "prev") { st.page = Math.max(0, st.page - 1); return true; }
     if (btn === "next") { st.page = Math.min(maxPage, st.page + 1); return true; }
     if (btn === "refresh") return true;
     if (btn === "write") {
-      if (PENDING_CHAT[pid]) { delete PENDING_CHAT[pid]; ui.toast("Write cancelled."); }
-      else { PENDING_CHAT[pid] = true; ui.toast("Type your post in chat now (it will not be sent to chat).", "#ffd060"); }
+      if (PENDING_CHAT[pid]) { delete PENDING_CHAT[pid]; ui.toast(t("Write cancelled.", "書き込みを取り消しました。")); }
+      else { PENDING_CHAT[pid] = "board"; ui.toast(t("Type your post in chat now (it is not sent to chat).", "チャットに入力した内容が投稿されます (チャットには流れません)。"), "#ffd060"); }
       return true;
     }
     return false;
@@ -1378,7 +1214,7 @@ registerApp({
 
 // ---------------------------------------------------------------- 04_apps_store_extra.js
 // ============================================================================
-// 04_apps_store_extra.js  -  App Store + downloadable sample apps
+// 04_apps_store_extra.js  -  App Store, Calculator, Settings
 //   To add a new downloadable app: registerApp({ ..., defaultInstalled: false })
 //   It appears in the Store automatically.
 // ============================================================================
@@ -1408,15 +1244,16 @@ function uninstallApp(pid, appId) {
   markDirty(pid);
   return true;
 }
+function priceText(pid, a) { return a.price ? a.price + coinWord(pid) : tl(pid, "FREE", "無料"); }
 
 // ============================================================================
 // STORE
 // ============================================================================
-var STORE_ROWS = 5;
+var STORE_ROWS = 4;
 
 registerApp({
-  id: "store", name: "Store", iconColor: "#2a7ae8", icon: [[0, -0.08, 0.6, 0.5, "#ffffff"], [0, 0.26, 0.3, 0.12, "#ffffff"]], defaultInstalled: true, price: 0, core: true,
-  description: "Download new apps.",
+  id: "store", name: "App Store", jp: "ストア", iconColor: "#1f6ad8", icon: [0, -0.06, 0.5, 0.42, "#ffffff"], defaultInstalled: true, price: 0, core: true,
+  description: "Download new apps.", descJp: "新しいアプリをダウンロード。",
   listFor: function (pid, view) {
     var d = PD(pid), out = [];
     for (var i = 0; i < APP_ORDER.length; i++) {
@@ -1427,69 +1264,71 @@ registerApp({
     return out;
   },
   render: function (pid, ui) {
-    var st = ui.state;
+    var st = ui.state, t = ui.t;
     if (!st.view) st.view = "get";
     if (!st.page) st.page = 0;
     var list = this.listFor(pid, st.view);
-    var start = st.page * STORE_ROWS;
+    var pages = Math.max(1, Math.ceil(list.length / STORE_ROWS));
+    st.page = Math.min(st.page, pages - 1);
     for (var i = 0; i < STORE_ROWS; i++) {
-      var a = list[start + i];
+      var a = list[st.page * STORE_ROWS + i];
       if (!a) break;
-      var y = 0.4 - i * 0.12;
-      ui.block(-0.1, y, 0.3, 0.09, a.iconColor, a.name + (a.price ? " (" + a.price + " Coins)" : " (FREE)") + " - " + (a.description || ""), 0.02, false);
-      if (st.view === "manage") ui.button(0.18, y, 0.16, 0.08, PCOL.RED, "REMOVE " + a.name, "remove:" + a.id);
-      else ui.button(0.18, y, 0.16, 0.08, PCOL.BLUE, "GET " + a.name + (a.price ? " (" + a.price + " Coins)" : " (FREE)"), "get:" + a.id);
+      var y = 0.38 - i * 0.14, info = appName(pid, a) + " (" + priceText(pid, a) + ") - " + appDesc(pid, a);
+      ui.block(-0.19, y, 0.1, 0.1, a.iconColor, info, 0.022);                                              // icon
+      if (a.icon) ui.part(-0.19 + a.icon[0] * 0.1, y + a.icon[1] * 0.1, a.icon[2] * 0.1, a.icon[3] * 0.1, a.icon[4], 0.012, 0.008, pShade(a.icon[4], 0.7));
+      if (st.view === "manage") ui.button(0.09, y, 0.34, 0.09, PCOL.RED, t("[REMOVE] ", "[削除] ") + appName(pid, a), "remove:" + a.id);
+      else ui.button(0.09, y, 0.34, 0.09, PCOL.BLUE, t("[GET] ", "[入手] ") + appName(pid, a) + " (" + priceText(pid, a) + ")", "get:" + a.id);
     }
-    if (!list.length) ui.block(0, 0.3, 0.5, 0.08, "#2a3040", st.view === "manage" ? "No removable apps" : "All apps installed", 0.01);
-    ui.button(-0.15, -0.38, 0.22, 0.07, PCOL.GREY, st.view === "manage" ? "SHOW: STORE" : "SHOW: MANAGE (remove apps)", "view");
-    if (list.length > STORE_ROWS) ui.button(0.15, -0.38, 0.22, 0.07, PCOL.GREY, "NEXT PAGE", "page");
-    var L = [st.view === "manage" ? "Installed apps (removable)" : "Available apps"];
-    for (var k = 0; k < list.length; k++) L.push("> " + list[k].name + (list[k].price ? " (" + list[k].price + " Coins)" : " (FREE)"));
+    if (!list.length) ui.block(0, 0.3, 0.5, 0.08, "#2a3040", st.view === "manage" ? t("No removable apps", "削除できるアプリはありません") : t("All apps installed", "すべてインストール済み"), 0.01);
+    ui.button(-0.15, -0.4, 0.26, 0.07, PCOL.GREY, st.view === "manage" ? t("[SHOW] Store", "[表示] ストア") : t("[SHOW] Manage (remove apps)", "[表示] 管理 (アプリ削除)"), "view");
+    if (pages > 1) ui.button(0.15, -0.4, 0.26, 0.07, PCOL.GREY, t("[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "page");
+    var L = [st.view === "manage" ? t("Installed apps (removable)", "インストール済み (削除できる)") : t("Apps you can get", "入手できるアプリ")];
+    for (var k = 0; k < list.length; k++) L.push(appName(pid, list[k]) + " (" + priceText(pid, list[k]) + ") " + appDesc(pid, list[k]));
     if (!list.length) L.push("-");
     ui.hud(L);
   },
   onClick: function (pid, btn, ui) {
-    var st = ui.state;
-    if (st.downloading) { ui.toast("Download in progress..."); return false; }
+    var st = ui.state, t = ui.t;
+    if (st.downloading) { ui.toast(t("Download in progress...", "ダウンロード中です...")); return false; }
     if (btn === "view") { st.view = st.view === "manage" ? "get" : "manage"; st.page = 0; return true; }
-    if (btn === "page") {
-      var n = this.listFor(pid, st.view).length;
-      st.page = (st.page + 1) % Math.max(1, Math.ceil(n / STORE_ROWS));
-      return true;
-    }
+    if (btn === "page") { st.page = (st.page + 1) % Math.max(1, Math.ceil(this.listFor(pid, st.view).length / STORE_ROWS)); return true; }
     if (btn.indexOf("remove:") === 0) {
       var rid = btn.slice(7);
-      if (uninstallApp(pid, rid)) ui.toast(APP_REGISTRY[rid].name + " removed.");
+      if (uninstallApp(pid, rid)) ui.toast(appName(pid, APP_REGISTRY[rid]) + t(" removed.", " を削除しました。"));
       return true;
     }
     if (btn.indexOf("get:") === 0) {
       var id = btn.slice(4), a = APP_REGISTRY[id], d = PD(pid);
       if (!a || d.apps.indexOf(id) >= 0) return true;
       if (a.price > 0) {
-        if (d.coins < a.price) { ui.toast("Not enough Coins (" + a.price + " needed).", "#ff8080"); return false; }
+        if (d.coins < a.price) { ui.toast(t("Not enough Coins (" + a.price + " needed).", "コインが足りません (" + a.price + "コイン必要)。"), "#ff8080"); return false; }
         d.coins -= a.price;
+        statAdd(pid, "spent", a.price);
         markDirty(pid);
       }
       // download animation: progress bar fills in 5 steps, then install
       st.downloading = id;
-      ui.block(0, -0.27, 0.52, 0.06, "#20242c", "Downloading " + a.name, 0.01);
+      ui.block(0, -0.29, 0.52, 0.06, "#20242c", t("Downloading ", "ダウンロード中: ") + appName(pid, a), 0.01);
       for (var s = 0; s < 5; s++) {
         (function (step) {
-          ui.after(220 * (step + 1), function () { ui.block(-0.2 + step * 0.1, -0.27, 0.09, 0.04, PCOL.GREEN, null, 0.02); });
+          ui.after(220 * (step + 1), function () { ui.part(-0.2 + step * 0.1, -0.29, 0.09, 0.035, PCOL.GREEN, 0.012, 0.01, PCOL.GREEN); });
         })(s);
       }
       ui.after(1400, function () {
         st.downloading = null;
         installApp(pid, id);
-        pmsg(pid, "[STORE] " + a.name + " installed. It is now on your home screen.", "#80ff90");
+        pmsg(pid, tl(pid, "[STORE] " + a.name + " installed. It is on your home screen.", "[ストア] " + appName(pid, a) + " をインストールしました。ホーム画面に追加されました。"), "#80ff90");
+        pSound(pid);
         var ph = PHONES[pid];
         if (ph) {
           ph.appState.home = ph.appState.home || {};
           ph.appState.home.highlight = id;
+          var idx = homeApps(pid).indexOf(a);
+          ph.appState.home.page = idx >= 0 ? Math.floor(idx / HOME_PER_PAGE) : 0;
           phoneOpenApp(pid, "home");
         }
       });
-      ui.hud(["Downloading " + a.name + "..."]);
+      ui.hud([t("Downloading ", "ダウンロード中: ") + appName(pid, a) + "..."]);
       return false;
     }
     return false;
@@ -1497,7 +1336,7 @@ registerApp({
 });
 
 // ============================================================================
-// CALCULATOR (sample downloadable app) - calculator + statistics view
+// CALCULATOR (downloadable)
 // ============================================================================
 var CALC_KEYS = [["7", "8", "9", "/"], ["4", "5", "6", "x"], ["1", "2", "3", "-"], ["C", "0", "=", "+"]];
 
@@ -1510,36 +1349,23 @@ function calcApply(a, b, op) {
 }
 
 registerApp({
-  id: "calc", name: "Calculator", short: "CALC", iconColor: "#5a5f6a", icon: [[0, 0.24, 0.72, 0.2, "#1c3a24"], [0, -0.14, 0.72, 0.42, "#f08a24"]], defaultInstalled: false, price: 0,
-  description: "Calculator with player statistics.",
+  id: "calc", name: "Calculator", jp: "電卓", iconColor: "#3a3f48", icon: [0, -0.1, 0.56, 0.36, "#f08a24"], defaultInstalled: false, price: 0,
+  description: "Calculator.", descJp: "電卓。",
   render: function (pid, ui) {
-    var st = ui.state;
-    if (st.disp === undefined) { st.disp = "0"; st.acc = null; st.op = null; st.fresh = true; st.stat = false; }
-    st.dispId = ui.block(0, 0.34, 0.54, 0.14, "#0c1810", (st.stat ? "STAT" : st.disp), 0.014);
+    var st = ui.state, t = ui.t;
+    if (st.disp === undefined) { st.disp = "0"; st.acc = null; st.op = null; st.fresh = true; }
+    ui.block(0, 0.34, 0.54, 0.14, "#0c1810", t("Display: ", "表示: ") + st.disp, 0.014);
+    ui.part(0, 0.3, 0.5, 0.02, "#40e070", 0.006, 0.004, "#40e070");
     for (var r = 0; r < 4; r++) for (var c = 0; c < 4; c++) {
       var k = CALC_KEYS[r][c];
       var isOp = c === 3 || k === "=" || k === "C";
-      var col = k === "C" ? PCOL.RED : k === "=" ? PCOL.GREEN : k === "STAT" ? PCOL.PURPLE : isOp ? PCOL.ORANGE : "#3a3f48";
-      ui.button(-0.2 + c * 0.133, 0.14 - r * 0.135, 0.11, 0.11, col, k, "k:" + k);
-    }
-    ui.button(0, -0.42, 0.5, 0.06, PCOL.PURPLE, "STATISTICS||STAT", "k:STAT");
-    this.hudLines(pid, ui);
-  },
-  hudLines: function (pid, ui) {
-    var st = ui.state;
-    if (st.stat) {
-      var d = PD(pid);
-      ui.hud(["Statistics", "Wallet: " + pfmt(d.coins), "Bank: " + pfmt(d.bank), "Chips: " + pfmt(PHONE_HOOKS.getChips(pid)),
-              "Total: " + pfmt(d.coins + d.bank + PHONE_HOOKS.getChips(pid)), "VIP: " + vipRank(pid),
-              "Apps: " + d.apps.length + "  Posts: " + SERVER_DATA.board.length]);
-      return;
+      var col = k === "C" ? PCOL.RED : k === "=" ? PCOL.GREEN : isOp ? PCOL.ORANGE : "#3a3f48";
+      ui.button(-0.2 + c * 0.133, 0.14 - r * 0.135, 0.11, 0.11, col, "[" + k + "]", "k:" + k);
     }
     ui.hud(["= " + st.disp, st.acc !== null ? (st.acc + " " + (st.op || "")) : ""]);
   },
   onClick: function (pid, btn, ui) {
     var st = ui.state, k = btn.slice(2);
-    if (k === "STAT") { st.stat = !st.stat; this.hudLines(pid, ui); return false; }
-    st.stat = false;
     if (/^[0-9]$/.test(k)) {
       st.disp = (st.fresh || st.disp === "0") ? k : (st.disp.length < 12 ? st.disp + k : st.disp);
       st.fresh = false;
@@ -1552,67 +1378,63 @@ registerApp({
       st.disp = String(st.acc);
       st.op = k; st.fresh = true;
     }
-    this.hudLines(pid, ui);
-    return true;                   // redraw so the display text shows the new number
-  }
-});
-
-// ============================================================================
-// THEME (sample downloadable app) - wallpaper color
-// ============================================================================
-registerApp({
-  id: "theme", name: "Theme", iconColor: "#b03ab8", icon: [[-0.17, 0, 0.3, 0.62, "#ffd84a"], [0.17, 0, 0.3, 0.62, "#3ad0e0"]], defaultInstalled: false, price: 100,
-  description: "Change the wallpaper color.",
-  render: function (pid, ui) {
-    var cur = PD(pid).theme;
-    for (var i = 0; i < THEMES.length; i++) {
-      var x = ((i % 3) - 1) * 0.18, y = 0.3 - Math.floor(i / 3) * 0.22;
-      if (THEMES[i].color === cur) ui.block(x, y, 0.19, 0.19, "#ffffff", null, 0.01);
-      ui.button(x, y, 0.15, 0.15, THEMES[i].color, "WALLPAPER: " + THEMES[i].name, "t:" + i);
-    }
-    ui.hud(["Choose a wallpaper", "Current: " + (function () { for (var j = 0; j < THEMES.length; j++) if (THEMES[j].color === cur) return THEMES[j].name; return "-"; })()]);
-  },
-  onClick: function (pid, btn) {
-    var t = THEMES[Number(btn.slice(2))];
-    if (!t) return false;
-    PD(pid).theme = t.color;
-    markDirty(pid);
-    pmsg(pid, "[THEME] Wallpaper: " + t.name, "#80ff90");
-    rebuildPhone(pid);            // wallpaper mesh must be recreated with the new color
+    ui.hud(["= " + st.disp, st.acc !== null ? (st.acc + " " + (st.op || "")) : ""]);
     return false;
   }
 });
 
 // ============================================================================
-// SETTINGS (core) - language and text labels
+// SETTINGS (core) - frame color, wallpaper, language, notification sound
 // ============================================================================
 registerApp({
-  id: "settings", name: "Settings", short: "SET", iconColor: "#6a707c", icon: [[0, 0, 0.56, 0.56, "#d0d4dc"], [0, 0, 0.22, 0.22, "#6a707c"]],
+  id: "settings", name: "Settings", jp: "設定", iconColor: "#5a606c", icon: [0, 0, 0.46, 0.46, "#d0d4dc"],
   defaultInstalled: true, price: 0, core: true,
-  description: "Language and display settings.",
+  description: "Frame color, wallpaper, language, sound.", descJp: "フレーム色・壁紙・言語・通知音。",
   render: function (pid, ui) {
-    var jp = PHONE_HOOKS.getLang(pid) === "jp";
-    ui.block(0, 0.4, 0.54, 0.07, "#3a4050", "Language", 0.012);
-    if (!jp) ui.block(-0.135, 0.27, 0.27, 0.12, "#ffffff", null, 0.01);
-    ui.button(-0.135, 0.27, 0.23, 0.09, PCOL.BLUE, "English", "lang:en");
-    if (jp) ui.block(0.135, 0.27, 0.27, 0.12, "#ffffff", null, 0.01);
-    ui.button(0.135, 0.27, 0.23, 0.09, PCOL.RED, "日本語||JP", "lang:jp");
-    var on = PHONE_CONFIG.BOX_TEXT, px = PHONE_CONFIG.TEXT_PIXEL;
-    ui.block(0, 0.08, 0.54, 0.07, "#3a4050", "Text||TEXT", 0.012);
-    ui.button(0, -0.05, 0.4, 0.09, on ? PCOL.GREEN : PCOL.GREY, "Text: " + (on ? "ON" : "OFF") + "||" + (on ? "ON" : "OFF"), "labels");
-    ui.block(0, -0.19, 0.54, 0.07, "#3a4050", "Text size||SIZE", 0.012);
-    ui.button(-0.135, -0.31, 0.23, 0.09, PCOL.GREY, "Text smaller||-", "lab:down");
-    ui.button(0.135, -0.31, 0.23, 0.09, PCOL.GREY, "Text bigger||+", "lab:up");
-    ui.hud(["Language: " + (jp ? "日本語" : "English"), "Text: " + (on ? "ON" : "OFF"), "Text size: " + px.toFixed(3)]);
+    var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme);
+    var cell = function (i) { return [((i % 3) - 1) * 0.18, Math.floor(i / 3) * 0.1]; };
+    ui.block(0, 0.45, 0.54, 0.04, "#262a34", t("Frame color", "フレームの色"), 0.008);
+    for (var i = 0; i < FRAMES.length; i++) {
+      var c = cell(i), y = 0.37 - c[1];
+      if (FRAMES[i].id === fr.id) ui.block(c[0], y, 0.17, 0.09, "#ffffff", null, 0.01);
+      ui.button(c[0], y, 0.14, 0.065, FRAMES[i].metal, t("[FRAME] ", "[フレーム] ") + (jp ? FRAMES[i].jp : FRAMES[i].name), "frame:" + i);
+    }
+    ui.block(0, 0.2, 0.54, 0.04, "#262a34", t("Wallpaper", "壁紙"), 0.008);
+    for (var k = 0; k < THEMES.length; k++) {
+      var c2 = cell(k), y2 = 0.12 - c2[1];
+      if (THEMES[k].color === d.theme) ui.block(c2[0], y2, 0.17, 0.09, "#ffffff", null, 0.01);
+      ui.button(c2[0], y2, 0.14, 0.065, THEMES[k].color, t("[WALLPAPER] ", "[壁紙] ") + (jp ? THEMES[k].jp : THEMES[k].name), "theme:" + k);
+    }
+    ui.block(0, -0.05, 0.54, 0.04, "#262a34", t("Language / Sound", "言語 / 通知音"), 0.008);
+    ui.block(jp ? 0.0 : -0.18, -0.13, 0.17, 0.09, "#ffffff", null, 0.01);
+    ui.button(-0.18, -0.13, 0.14, 0.065, PCOL.BLUE, "[LANGUAGE] English", "lang:en");
+    ui.button(0.0, -0.13, 0.14, 0.065, PCOL.RED, "[言語] 日本語", "lang:jp");
+    ui.button(0.18, -0.13, 0.14, 0.065, d.sound ? PCOL.GREEN : PCOL.GREY,
+      t("[SOUND] Notification sound: ", "[通知音] ") + (d.sound ? "ON" : "OFF") + t(" (click = switch)", " (クリックで切替)"), "sound");
+    ui.hud([t("Frame: ", "フレーム: ") + (jp ? fr.jp : fr.name), t("Wallpaper: ", "壁紙: ") + (jp ? th.jp : th.name),
+            t("Language: English", "言語: 日本語"), t("Notification sound: ", "通知音: ") + (d.sound ? "ON" : "OFF"),
+            t("Saved automatically.", "設定は自動で保存されます。")]);
   },
-  onClick: function (pid, btn) {
+  onClick: function (pid, btn, ui) {
+    var d = PD(pid), t = ui.t;
     if (btn === "lang:en" || btn === "lang:jp") { setPlayerLang(pid, btn.slice(5)); return false; }
-    if (btn === "lab:up" || btn === "lab:down") {
-      PHONE_CONFIG.TEXT_PIXEL = Math.max(0.012, Math.min(0.045, PHONE_CONFIG.TEXT_PIXEL + (btn === "lab:up" ? 0.002 : -0.002)));
+    if (btn === "sound") { d.sound = !d.sound; markDirty(pid); pSound(pid); return true; }
+    if (btn.indexOf("frame:") === 0) {
+      var f = FRAMES[Number(btn.slice(6))];
+      if (!f) return false;
+      d.frame = f.id; markDirty(pid);
+      ui.toast(t("Frame: ", "フレーム: ") + (isJP(pid) ? f.jp : f.name), "#80ff90");
+      rebuildPhone(pid);                 // body meshes are made again with the new color
+      return false;
+    }
+    if (btn.indexOf("theme:") === 0) {
+      var th = THEMES[Number(btn.slice(6))];
+      if (!th) return false;
+      d.theme = th.color; markDirty(pid);
+      ui.toast(t("Wallpaper: ", "壁紙: ") + (isJP(pid) ? th.jp : th.name), "#80ff90");
       rebuildPhone(pid);
       return false;
     }
-    if (btn === "labels") { PHONE_CONFIG.BOX_TEXT = !PHONE_CONFIG.BOX_TEXT; rebuildPhone(pid); return false; }
     return false;
   }
 });
@@ -1624,102 +1446,89 @@ registerApp({
 //   COIN FLIP  : HEADS / TAILS, win chance 47%, pays x2      RTP 94.0%
 //   HIGH & LOW : 1..13, tie loses, step multiplier = k * 13 / winning cards,
 //                k = 0.96 for the first guess, 0.995 after   RTP 96.0% .. 87% (20 guesses max)
-// Graphics: picture parts (ui.part) on layers in front of the screen.
+// Each screen uses at most 20 meshes (pay tables are in the HUD).
 // ============================================================================
 var OG_BETS = [10, 50, 100, 500];
-var OG_SYMS = [                 // name, color, weight, pay 3 of a kind, pay 2 of a kind
-  ["CHERRY", "#e02828", 6, 5, 0.4], ["LEMON", "#f0d820", 5, 10, 0.5], ["BELL", "#f09020", 4, 20, 0.7],
-  ["BAR", "#202024", 3, 40, 1], ["SEVEN", "#a030e0", 2, 80, 1.5]
+var OG_SYMS = [                 // name, jp, color, weight, pay 3 of a kind, pay 2 of a kind
+  ["CHERRY", "チェリー", "#e02828", 6, 5, 0.4], ["LEMON", "レモン", "#f0d820", 5, 10, 0.5], ["BELL", "ベル", "#f09020", 4, 20, 0.7],
+  ["BAR", "BAR", "#202024", 3, 40, 1], ["SEVEN", "セブン", "#a030e0", 2, 80, 1.5]
 ];
-// symbol pictures: [dx, dy, w, h, color] in cell units (-0.5 .. 0.5)
+// symbol pictures: 2 parts [dx, dy, w, h, color] in cell units (-0.5 .. 0.5)
 var OG_PICS = [
-  [[-0.17, -0.12, 0.3, 0.3, "#e02828"], [0.17, -0.16, 0.3, 0.3, "#c81818"], [0.02, 0.18, 0.08, 0.32, "#28a028"], [0.12, 0.3, 0.22, 0.08, "#28a028"]],
-  [[0, 0, 0.62, 0.38, "#f0d820"], [0, 0, 0.36, 0.56, "#f0d820"], [0.3, 0.02, 0.1, 0.1, "#b8a010"]],
-  [[0, 0.16, 0.26, 0.22, "#f0a020"], [0, -0.06, 0.46, 0.28, "#f09020"], [0, -0.26, 0.6, 0.08, "#c87010"], [0, -0.34, 0.1, 0.08, "#c87010"]],
-  [[0, 0.16, 0.7, 0.18, "#202024"], [0, -0.12, 0.7, 0.18, "#202024"], [0, 0.16, 0.44, 0.05, "#f0f0f0"], [0, -0.12, 0.44, 0.05, "#f0f0f0"]],
-  [[0, 0.26, 0.56, 0.14, "#a030e0"], [0.12, -0.02, 0.14, 0.32, "#a030e0"], [0.02, -0.26, 0.14, 0.26, "#a030e0"]]
+  [[0, -0.1, 0.56, 0.42, "#e02828"], [0.06, 0.26, 0.1, 0.3, "#28a028"]],
+  [[0, 0, 0.66, 0.4, "#f0d820"], [0, 0, 0.36, 0.6, "#f0d820"]],
+  [[0, 0.02, 0.5, 0.48, "#f0a020"], [0, -0.3, 0.66, 0.1, "#c87010"]],
+  [[0, 0.14, 0.72, 0.2, "#202024"], [0, -0.14, 0.72, 0.2, "#202024"]],
+  [[0, 0.26, 0.6, 0.14, "#a030e0"], [0.06, -0.08, 0.16, 0.5, "#a030e0"]]
 ];
 var OG_FLIP_WIN = 0.47;
 var OG_HL_MAX = 20;
 var OG_SUITS = ["#d02020", "#18181c", "#d02020", "#18181c"];
 
-ONLINE_GAMES.length = 0;        // replace the "coming soon" placeholders
-
 // ---- shared helpers ---------------------------------------------------------
 function ogGroupDel(ui, ids) { for (var i = 0; ids && i < ids.length; i++) ui.remove(ids[i]); }
-function ogPanel(ui, color, trim) {                       // background + gold trim lines
-  ui.part(0, -0.02, 0.6, 0.86, color, -0.014, 0.004);
-  if (trim) { ui.part(0, 0.41, 0.6, 0.012, trim, -0.01, 0.004); ui.part(0, -0.45, 0.6, 0.012, trim, -0.01, 0.004); }
+function ogPanel(ui, color, title, accent) {               // background + title strip with a gold line
+  ui.part(0, -0.02, 0.6, 0.92, color, -0.014, 0.004);
+  ui.part(0, 0.44, 0.56, 0.05, accent, -0.004, 0.008, null, title);
 }
-function ogHeader(ui, title, color) {       // the name is the small title at the top of the screen
-  ui.part(0, 0.4, 0.54, 0.05, color, -0.004, 0.008);
-  ui.part(0, 0.4, 0.5, 0.012, "#f0d060", 0.004, 0.004, "#f0d060");
-}
-function ogBetBtn(ui, gs, x, y, locked) {               // one button: click = next bet
+function ogBetBtn(ui, gs, x, y, locked) {                // one button: click = next bet
   if (gs.bet === undefined) gs.bet = 0;
   ui.button(x, y, 0.2, 0.075, locked ? PCOL.GREY : "#c8a020",
-    "BET " + OG_BETS[gs.bet] + " Coins (click = change)||BET " + OG_BETS[gs.bet], "bet");
+    ui.t("[BET] ", "[ベット] ") + OG_BETS[gs.bet] + coinWord(ui.pid) + ui.t(" (click = change)", " (クリックで変更)"), "bet");
 }
 function ogBetClick(btn, gs, busy) {
   if (btn !== "bet") return false;
   if (!busy) gs.bet = (gs.bet + 1) % OG_BETS.length;
   return true;
 }
-function ogFooter(ui, gs, def, defShort, y) {
-  ui.block(0, y, 0.54, 0.065, gs.win ? "#2a7a3a" : "#262a34", (gs.msg || def) + "||" + (gs.short || defShort), 0.012);
-  ui.button(0, -0.415, 0.24, 0.06, PCOL.GREY, "BACK||<", "back");
+function ogFooter(ui, gs, def, y) {
+  ui.block(0, y, 0.54, 0.065, gs.win ? "#2a7a3a" : "#262a34", gs.msg || def, 0.012);
+  ui.button(0, -0.42, 0.26, 0.06, PCOL.GREY, ui.t("[BACK] Online casino", "[戻る] オンラインカジノ"), "back");
 }
 function ogTake(pid, ui, amt) {
   var d = PD(pid);
-  if (d.coins < amt) { ui.toast("Not enough Coins (" + pfmt(d.coins) + ")", "#ff6060"); return false; }
+  if (d.coins < amt) { ui.toast(ui.t("Not enough Coins (", "コインが足りません (") + pfmt(d.coins) + ")", "#ff6060"); return false; }
   d.coins = d.coins - amt;
   return true;
 }
 function ogPay(pid, amt) { if (amt > 0) PD(pid).coins = PD(pid).coins + Math.floor(amt); }
 function ogPick() {
   var t = 0, i;
-  for (i = 0; i < OG_SYMS.length; i++) t += OG_SYMS[i][2];
+  for (i = 0; i < OG_SYMS.length; i++) t += OG_SYMS[i][3];
   var r = Math.random() * t;
-  for (i = 0; i < OG_SYMS.length; i++) { r -= OG_SYMS[i][2]; if (r < 0) return i; }
+  for (i = 0; i < OG_SYMS.length; i++) { r -= OG_SYMS[i][3]; if (r < 0) return i; }
   return 0;
 }
+function ogSymName(pid, i) { return isJP(pid) ? OG_SYMS[i][1] : OG_SYMS[i][0]; }
 
 // ---- MINI SLOT --------------------------------------------------------------
 var OG_CELL_X = [-0.165, 0, 0.165], OG_CELL_Y = 0.2, OG_CELL = 0.15;
 registerOnlineGame({
-  id: "slot", name: "MINI SLOT", color: "#d83050",
+  id: "slot", name: "MINI SLOT", jp: "ミニスロット", color: "#d83050",
   render: function (pid, ui, gs) {
+    var t = ui.t;
     if (!gs.cells) gs.cells = [ogPick(), ogPick(), ogPick()];
-    ogPanel(ui, "#5a0c18", "#e0b030");
-    ogHeader(ui, "MINI SLOT", "#b01830");
-    // lamps: gold on a win, red / white while idle
-    for (var l = 0; l < 7; l++) {
-      var lc = gs.win ? (l % 2 ? "#fff080" : "#f0c020") : (l % 2 ? "#ffffff" : "#ff3030");
-      ui.part(-0.24 + l * 0.08, 0.335, 0.035, 0.035, lc, 0.004, 0.006, lc);
+    ogPanel(ui, "#5a0c18", t("MINI SLOT", "ミニスロット"), "#b01830");
+    for (var l = 0; l < 3; l++) {                         // lamps: gold on a win
+      var lc = gs.win ? "#fff080" : (l === 1 ? "#ffffff" : "#ff3030");
+      ui.part(-0.16 + l * 0.16, 0.355, 0.04, 0.04, lc, 0.004, 0.008, lc);
     }
-    // cabinet window: gold frame + dark glass
-    ui.part(0, OG_CELL_Y, 0.53, 0.23, "#e0b030", -0.008, 0.006);
-    ui.part(0, OG_CELL_Y, 0.5, 0.2, "#101014", -0.004, 0.006);
-    ui.part(-0.272, OG_CELL_Y, 0.02, 0.04, "#ff2020", 0.006, 0.006, "#ff2020");   // payline marks
-    ui.part(0.272, OG_CELL_Y, 0.02, 0.04, "#ff2020", 0.006, 0.006, "#ff2020");
+    ui.part(0, OG_CELL_Y, 0.53, 0.23, "#e0b030", -0.008, 0.006, "#a07810");   // gold frame
+    ui.part(0, OG_CELL_Y, 0.5, 0.2, "#101014", -0.004, 0.006);                // glass
     gs.ids = [];
     for (var i = 0; i < 3; i++) gs.ids.push(this.cell(ui, gs, i));
     ogBetBtn(ui, gs, -0.15, 0.03, gs.busy);
-    ui.button(0.13, 0.03, 0.24, 0.09, gs.busy ? PCOL.GREY : "#e02828", "SPIN " + OG_BETS[gs.bet] + " Coins||SPIN", "spin");
-    // pay table strip: small symbol + payout
-    for (var p = 0; p < 5; p++) {
-      var x = -0.22 + p * 0.11;
-      ui.part(x, -0.11, 0.1, 0.09, "#f4f0e4", -0.002, 0.006);
-      ui.part(x, -0.11, 0.055, 0.05, OG_SYMS[p][1], 0.004, 0.004);
-    }
-    ogFooter(ui, gs, "3 SAME = BIG WIN", "SPIN!", -0.25);
-    ui.hud(["MINI SLOT", "Bet: " + OG_BETS[gs.bet] + "  Coins: " + pfmt(PD(pid).coins),
-            "3x: CHERRY 5 LEMON 10 BELL 20 BAR 40 SEVEN 80", "2x: 0.4 / 0.5 / 0.7 / 1 / 1.5", gs.msg || ""]);
+    ui.button(0.13, 0.03, 0.24, 0.09, gs.busy ? PCOL.GREY : "#e02828", t("[SPIN] ", "[スピン] ") + OG_BETS[gs.bet] + coinWord(pid), "spin");
+    ogFooter(ui, gs, t("3 of a kind = BIG WIN", "3つそろうと大当たり"), -0.1);
+    var pay3 = [], pay2 = [];
+    for (var p = 0; p < OG_SYMS.length; p++) { pay3.push(ogSymName(pid, p) + " x" + OG_SYMS[p][4]); pay2.push(OG_SYMS[p][5]); }
+    ui.hud([t("MINI SLOT", "ミニスロット"), t("Bet: ", "ベット: ") + OG_BETS[gs.bet] + "   " + t("Coins: ", "コイン: ") + pfmt(PD(pid).coins),
+            t("3 same: ", "3つ: ") + pay3.join(" "), t("2 same: x", "2つ: x") + pay2.join(" / x"), gs.msg || ""]);
   },
-  // one reel cell = cream background + picture parts (deleted together while spinning)
+  // one reel cell = cream background + 2 picture parts (deleted together while spinning)
   cell: function (ui, gs, i) {
     var x = OG_CELL_X[i], pic = OG_PICS[gs.cells[i]], ids = [];
-    ids.push(ui.part(x, OG_CELL_Y, OG_CELL, OG_CELL * 1.15, "#f8f4e8", 0.002, 0.006));
+    ids.push(ui.part(x, OG_CELL_Y, OG_CELL, OG_CELL * 1.15, "#f8f4e8", 0.002, 0.006, null, ogSymName(ui.pid, gs.cells[i])));
     for (var k = 0; k < pic.length; k++) {
       var q = pic[k];
       ids.push(ui.part(x + q[0] * OG_CELL, OG_CELL_Y + q[1] * OG_CELL, q[2] * OG_CELL, q[3] * OG_CELL, q[4], 0.008, 0.004));
@@ -1727,11 +1536,12 @@ registerOnlineGame({
     return ids;
   },
   onClick: function (pid, btn, ui, gs) {
+    var t = ui.t;
     if (ogBetClick(btn, gs, gs.busy)) return true;
     if (btn !== "spin" || gs.busy) return false;
     var bet = OG_BETS[gs.bet];
     if (!ogTake(pid, ui, bet)) return false;
-    gs.busy = true; gs.win = false; gs.msg = "Spinning..."; gs.short = "...";
+    gs.busy = true; gs.win = false; gs.msg = t("Spinning...", "回転中...");
     gs.result = [ogPick(), ogPick(), ogPick()];
     var self = this, frames = 0;
     var step = function () {
@@ -1743,15 +1553,16 @@ registerOnlineGame({
       }
       if (frames < 12) { ui.after(130, step); return; }
       var r = gs.result, mult = 0;
-      if (r[0] === r[1] && r[1] === r[2]) mult = OG_SYMS[r[0]][3];
-      else if (r[0] === r[1] || r[0] === r[2]) mult = OG_SYMS[r[0]][4];
-      else if (r[1] === r[2]) mult = OG_SYMS[r[1]][4];
+      if (r[0] === r[1] && r[1] === r[2]) mult = OG_SYMS[r[0]][4];
+      else if (r[0] === r[1] || r[0] === r[2]) mult = OG_SYMS[r[0]][5];
+      else if (r[1] === r[2]) mult = OG_SYMS[r[1]][5];
       var win = Math.floor(bet * mult);
       ogPay(pid, win);
+      statGame(pid, bet, win);
       gs.busy = false; gs.win = win > 0;
-      gs.msg = win > 0 ? "WIN " + win + " Coins (x" + mult + ")" : "No win";
-      gs.short = win > 0 ? "WIN " + win : "NO WIN";
-      ui.toast("[MINI SLOT] " + gs.msg, win > 0 ? "#80ff90" : "#ffffff");
+      gs.msg = win > 0 ? t("WIN " + win + " Coins (x" + mult + ")", "当たり! " + win + "コイン (x" + mult + ")") : t("No win", "はずれ");
+      ui.toast("[" + t("MINI SLOT", "ミニスロット") + "] " + gs.msg, win > 0 ? "#80ff90" : "#ffffff");
+      if (win >= bet * 10) pSound(pid, "big");
       ui.refresh();
     };
     ui.after(130, step);
@@ -1762,42 +1573,35 @@ registerOnlineGame({
 // ---- COIN FLIP --------------------------------------------------------------
 var OG_COIN_Y = 0.2;
 registerOnlineGame({
-  id: "flip", name: "COIN FLIP", color: "#e0a020",
+  id: "flip", name: "COIN FLIP", jp: "コインフリップ", color: "#e0a020",
   render: function (pid, ui, gs) {
+    var t = ui.t;
     if (!gs.side) gs.side = "H";
-    ogPanel(ui, "#0c4a2a", "#e0b030");
-    ogHeader(ui, "COIN FLIP", "#b88010");
+    ogPanel(ui, "#0c4a2a", t("COIN FLIP", "コインフリップ"), "#b88010");
     ui.part(0, OG_COIN_Y - 0.13, 0.2, 0.025, "#062a18", -0.006, 0.006);           // shadow on the felt
     gs.coin = this.coin(ui, gs.face || gs.side, 1);
     ogBetBtn(ui, gs, -0.15, 0.0, gs.busy);
-    ui.button(0.13, 0.0, 0.24, 0.085, gs.busy ? PCOL.GREY : "#e02828", "FLIP " + OG_BETS[gs.bet] + " Coins||FLIP", "flip");
-    ui.button(-0.13, -0.11, 0.24, 0.085, gs.side === "H" ? "#f0c030" : "#3a3f48", "HEADS x2||HEADS", "pick:H");
-    ui.button(0.13, -0.11, 0.24, 0.085, gs.side === "T" ? "#c8ccd8" : "#3a3f48", "TAILS x2||TAILS", "pick:T");
-    ogFooter(ui, gs, "Pick a side and FLIP", "FLIP", -0.25);
-    ui.hud(["COIN FLIP", "Bet: " + OG_BETS[gs.bet] + "  Side: " + (gs.side === "H" ? "HEADS" : "TAILS"),
-            "Coins: " + pfmt(PD(pid).coins), "Win = x2", gs.msg || ""]);
+    ui.button(0.13, 0.0, 0.24, 0.085, gs.busy ? PCOL.GREY : "#e02828", t("[FLIP] ", "[投げる] ") + OG_BETS[gs.bet] + coinWord(pid), "flip");
+    ui.button(-0.13, -0.11, 0.24, 0.085, gs.side === "H" ? "#f0c030" : "#3a3f48", t("[PICK] HEADS (x2)", "[選ぶ] 表 (x2)"), "pick:H");
+    ui.button(0.13, -0.11, 0.24, 0.085, gs.side === "T" ? "#c8ccd8" : "#3a3f48", t("[PICK] TAILS (x2)", "[選ぶ] 裏 (x2)"), "pick:T");
+    ogFooter(ui, gs, t("Pick a side and FLIP", "表か裏を選んで投げる"), -0.22);
+    ui.hud([t("COIN FLIP", "コインフリップ"), t("Bet: ", "ベット: ") + OG_BETS[gs.bet] + "   " + t("Side: ", "選択: ") + (gs.side === "H" ? t("HEADS", "表") : t("TAILS", "裏")),
+            t("Coins: ", "コイン: ") + pfmt(PD(pid).coins), t("Win = x2", "当たり = 2倍"), gs.msg || ""]);
   },
-  // coin = rim + face + emblem. squeeze (0..1) makes it look like it is turning
+  // coin = rim + face + emblem (4 parts). squeeze (0..1) makes it look like it is turning
   coin: function (ui, face, squeeze) {
     var gold = face === "H", s = Math.max(0.12, squeeze), ids = [];
     var rim = gold ? "#b88a10" : "#80848c", fc = gold ? "#f0c830" : "#d0d4dc", em = gold ? "#c89818" : "#9a9ea8";
-    ids.push(ui.part(0, OG_COIN_Y, 0.2 * s, 0.2, rim, 0.0, 0.01));
-    ids.push(ui.part(0, OG_COIN_Y, 0.14 * s, 0.22, rim, 0.0, 0.01));
-    ids.push(ui.part(0, OG_COIN_Y, 0.16 * s, 0.16, fc, 0.006, 0.006));
+    ids.push(ui.part(0, OG_COIN_Y, 0.2 * s, 0.2, rim, 0.0, 0.01, pShade(rim, 0.7)));
+    ids.push(ui.part(0, OG_COIN_Y, 0.16 * s, 0.16, fc, 0.006, 0.006, pShade(fc, 0.8)));
     if (s > 0.5) {
-      if (gold) {                                   // crown for HEADS
-        ids.push(ui.part(0, OG_COIN_Y - 0.02, 0.09 * s, 0.035, em, 0.01, 0.004));
-        ids.push(ui.part(-0.03 * s, OG_COIN_Y + 0.025, 0.02 * s, 0.04, em, 0.01, 0.004));
-        ids.push(ui.part(0, OG_COIN_Y + 0.03, 0.02 * s, 0.05, em, 0.01, 0.004));
-        ids.push(ui.part(0.03 * s, OG_COIN_Y + 0.025, 0.02 * s, 0.04, em, 0.01, 0.004));
-      } else {                                      // ring for TAILS
-        ids.push(ui.part(0, OG_COIN_Y, 0.09 * s, 0.09, em, 0.01, 0.004));
-        ids.push(ui.part(0, OG_COIN_Y, 0.05 * s, 0.05, fc, 0.013, 0.004));
-      }
+      ids.push(ui.part(0, OG_COIN_Y - 0.012, 0.09 * s, 0.04, em, 0.01, 0.004));
+      ids.push(ui.part(0, OG_COIN_Y + 0.03, gold ? 0.03 * s : 0.08 * s, gold ? 0.05 : 0.02, em, 0.01, 0.004));
     }
     return ids;
   },
   onClick: function (pid, btn, ui, gs) {
+    var t = ui.t;
     if (ogBetClick(btn, gs, gs.busy)) return true;
     if (btn.indexOf("pick:") === 0) { if (!gs.busy) gs.side = btn.slice(5); return true; }
     if (btn !== "flip" || gs.busy) return false;
@@ -1805,7 +1609,7 @@ registerOnlineGame({
     if (!ogTake(pid, ui, bet)) return false;
     var won = Math.random() < OG_FLIP_WIN;
     var result = won ? gs.side : (gs.side === "H" ? "T" : "H");
-    gs.busy = true; gs.win = false; gs.msg = "Flipping..."; gs.short = "...";
+    gs.busy = true; gs.win = false; gs.msg = t("Flipping...", "回転中...");
     var self = this, frames = 0, SQ = [1, 0.6, 0.15, 0.6];
     var step = function () {
       frames++;
@@ -1816,9 +1620,9 @@ registerOnlineGame({
       if (!last) { ui.after(90, step); return; }
       gs.busy = false; gs.win = won;
       if (won) ogPay(pid, bet * 2);
-      gs.msg = (result === "H" ? "HEADS" : "TAILS") + (won ? " - WIN " + bet * 2 + " Coins" : " - LOSE");
-      gs.short = won ? "WIN " + bet * 2 : "LOSE";
-      ui.toast("[COIN FLIP] " + gs.msg, won ? "#80ff90" : "#ffffff");
+      statGame(pid, bet, won ? bet * 2 : 0);
+      gs.msg = (result === "H" ? t("HEADS", "表") : t("TAILS", "裏")) + (won ? t(" - WIN " + bet * 2 + " Coins", " - 当たり! " + bet * 2 + "コイン") : t(" - LOSE", " - はずれ"));
+      ui.toast("[" + t("COIN FLIP", "コインフリップ") + "] " + gs.msg, won ? "#80ff90" : "#ffffff");
       ui.refresh();
     };
     ui.after(90, step);
@@ -1826,42 +1630,43 @@ registerOnlineGame({
   }
 });
 
-// ---- MINI HIGH & LOW --------------------------------------------------------
+// ---- HIGH & LOW --------------------------------------------------------------
 function ogHlWins(n, dir) { return dir === "H" ? 13 - n : n - 1; }
 function ogCardName(n) { return n === 1 ? "A" : n === 11 ? "J" : n === 12 ? "Q" : n === 13 ? "K" : String(n); }
 registerOnlineGame({
-  id: "hilo", name: "HIGH & LOW", color: "#2a8ae0",
+  id: "hilo", name: "HIGH & LOW", jp: "ハイ＆ロー", color: "#2a8ae0",
   render: function (pid, ui, gs) {
+    var t = ui.t;
     if (!gs.n) { gs.n = 1 + Math.floor(Math.random() * 13); gs.suit = Math.floor(Math.random() * 4); }
     var live = !!gs.live;
-    ogPanel(ui, "#0c3a5a", "#e0b030");
-    ogHeader(ui, "HIGH & LOW", "#1a6ab8");
-    if (gs.prev) this.card(ui, -0.17, 0.23, 0.6, gs.prev, gs.prevSuit, false);   // last card (small)
-    this.card(ui, 0.05, 0.22, 1, gs.n, gs.suit, true);
-    // streak lamps
-    for (var l = 0; l < 8; l++) {
+    ogPanel(ui, "#0c3a5a", t("HIGH & LOW", "ハイ＆ロー"), "#1a6ab8");
+    if (gs.prev) {                                         // last card (small)
+      ui.part(-0.17, 0.23, 0.1, 0.14, "#e8e8e8", -0.002, 0.006, null, t("Last card: ", "前のカード: ") + ogCardName(gs.prev));
+      ui.part(-0.17, 0.23, 0.04, 0.05, OG_SUITS[gs.prevSuit || 0], 0.004, 0.004);
+    }
+    this.card(ui, 0.05, 0.22, gs.n, gs.suit);
+    for (var l = 0; l < 5; l++) {                         // streak lamps (5 = 5 or more)
       var on = live && l < gs.streak;
-      ui.part(-0.175 + l * 0.05, 0.075, 0.03, 0.03, on ? "#ffe040" : "#203040", 0.004, 0.006, on ? "#ffe040" : null);
+      ui.part(-0.1 + l * 0.05, 0.065, 0.03, 0.03, on ? "#ffe040" : "#203040", 0.004, 0.006, on ? "#ffe040" : null);
     }
     var mh = this.mult(gs, "H"), ml = this.mult(gs, "L");
-    ui.button(-0.13, -0.02, 0.24, 0.085, mh ? "#28a048" : PCOL.GREY, "HIGH x" + mh + "||HIGH X" + mh, "hl:H");
-    ui.button(0.13, -0.02, 0.24, 0.085, ml ? "#d03030" : PCOL.GREY, "LOW x" + ml + "||LOW X" + ml, "hl:L");
-    if (live) ui.button(0, -0.12, 0.42, 0.075, "#e0b030", "CASH OUT " + Math.floor(gs.pot) + " Coins||CASH OUT " + Math.floor(gs.pot), "cash");
+    ui.button(-0.13, -0.02, 0.24, 0.085, mh ? "#28a048" : PCOL.GREY, t("[HIGH] x", "[ハイ] x") + mh, "hl:H");
+    ui.button(0.13, -0.02, 0.24, 0.085, ml ? "#d03030" : PCOL.GREY, t("[LOW] x", "[ロー] x") + ml, "hl:L");
+    if (live) ui.button(0, -0.12, 0.42, 0.075, "#e0b030", t("[CASH OUT] ", "[精算] ") + Math.floor(gs.pot) + coinWord(pid), "cash");
     else ogBetBtn(ui, gs, 0, -0.12, false);
-    ogFooter(ui, gs, "Next card higher or lower?", live ? "X" + gs.streak : "?", -0.25);
-    ui.hud(["HIGH & LOW", "Now: " + ogCardName(gs.n) + "   Bet: " + OG_BETS[gs.bet],
-            live ? "Pot: " + Math.floor(gs.pot) + "  Streak: " + gs.streak : "Same number = lose",
-            "Coins: " + pfmt(PD(pid).coins), gs.msg || ""]);
+    ogFooter(ui, gs, t("Next card higher or lower?", "次のカードは上か下か?"), -0.23);
+    ui.hud([t("HIGH & LOW", "ハイ＆ロー"), t("Now: ", "今のカード: ") + ogCardName(gs.n) + "   " + t("Bet: ", "ベット: ") + OG_BETS[gs.bet],
+            live ? t("Pot: ", "獲得予定: ") + Math.floor(gs.pot) + "   " + t("Streak: ", "連続: ") + gs.streak : t("Same number = lose", "同じ数字は負け"),
+            t("Coins: ", "コイン: ") + pfmt(PD(pid).coins), gs.msg || ""]);
   },
-  // playing card: shadow, white face, colored corner pips, big rank text
-  card: function (ui, x, y, s, n, suit, big) {
-    var col = OG_SUITS[suit || 0], w = 0.17 * s, h = 0.24 * s;
+  // playing card: shadow, white face, 2 corner pips, rank plate (prompt shows the rank)
+  card: function (ui, x, y, n, suit) {
+    var col = OG_SUITS[suit || 0], w = 0.17, h = 0.24;
     ui.part(x + 0.008, y - 0.008, w, h, "#06121c", -0.006, 0.004);
-    ui.part(x, y, w, h, "#fafafa", -0.002, 0.006);
+    ui.part(x, y, w, h, "#fafafa", -0.002, 0.006, "#d8d8d8");
     ui.part(x - w * 0.32, y + h * 0.36, w * 0.16, h * 0.1, col, 0.004, 0.004);
     ui.part(x + w * 0.32, y - h * 0.36, w * 0.16, h * 0.1, col, 0.004, 0.004);
-    if (big) ui.block(x, y, w * 0.7, h * 0.42, "#fafafa", "CARD " + ogCardName(n) + "||" + ogCardName(n), 0.012);
-    else ui.part(x, y, w * 0.4, h * 0.3, col, 0.004, 0.004);
+    ui.block(x, y, w * 0.6, h * 0.4, col, ui.t("CARD ", "カード ") + ogCardName(n), 0.012);
   },
   mult: function (gs, dir) {
     var w = ogHlWins(gs.n, dir);
@@ -1870,20 +1675,22 @@ registerOnlineGame({
     return Math.floor(k * 13 / w * 100) / 100;
   },
   onClick: function (pid, btn, ui, gs) {
+    var t = ui.t;
     if (ogBetClick(btn, gs, gs.live)) return true;
     if (btn === "cash" && gs.live) {
       var got = Math.floor(gs.pot);
       ogPay(pid, got);
-      gs.live = false; gs.win = true; gs.msg = "Cashed out " + got + " Coins"; gs.short = "+" + got;
-      ui.toast("[HIGH & LOW] +" + got + " Coins", "#80ff90");
+      statGame(pid, gs.bet0, got);
+      gs.live = false; gs.win = true; gs.msg = t("Cashed out " + got + " Coins", got + "コインを精算しました");
+      ui.toast("[" + t("HIGH & LOW", "ハイ＆ロー") + "] +" + got + coinWord(pid), "#80ff90");
       return true;
     }
     if (btn.indexOf("hl:") !== 0) return false;
     var dir = btn.slice(3), m = this.mult(gs, dir);
-    if (!m) { ui.toast("Can not win with that guess", "#ff6060"); return false; }
+    if (!m) { ui.toast(t("That guess can not win.", "その予想では勝てません。"), "#ff6060"); return false; }
     if (!gs.live) {
       if (!ogTake(pid, ui, OG_BETS[gs.bet])) return false;
-      gs.live = true; gs.pot = OG_BETS[gs.bet]; gs.streak = 0;
+      gs.live = true; gs.pot = OG_BETS[gs.bet]; gs.bet0 = OG_BETS[gs.bet]; gs.streak = 0;
     }
     var next = 1 + Math.floor(Math.random() * 13);
     var ok = dir === "H" ? next > gs.n : next < gs.n;
@@ -1892,12 +1699,13 @@ registerOnlineGame({
     gs.n = next; gs.suit = Math.floor(Math.random() * 4);
     if (ok) {
       gs.pot = gs.pot * m; gs.streak++; gs.win = true;
-      gs.msg = ogCardName(was) + " -> " + ogCardName(next) + " CORRECT. Pot " + Math.floor(gs.pot); gs.short = "OK " + Math.floor(gs.pot);
+      gs.msg = ogCardName(was) + " -> " + ogCardName(next) + t(" CORRECT. Pot ", " 正解! 獲得予定 ") + Math.floor(gs.pot);
       if (gs.streak >= OG_HL_MAX) return this.onClick(pid, "cash", ui, gs);
     } else {
+      statGame(pid, gs.bet0, 0);
       gs.live = false; gs.win = false;
-      gs.msg = ogCardName(was) + " -> " + ogCardName(next) + " LOSE"; gs.short = "LOSE";
-      ui.toast("[HIGH & LOW] " + gs.msg, "#ffffff");
+      gs.msg = ogCardName(was) + " -> " + ogCardName(next) + t(" LOSE", " 負け");
+      ui.toast("[" + t("HIGH & LOW", "ハイ＆ロー") + "] " + gs.msg, "#ffffff");
     }
     return true;
   }
@@ -1909,66 +1717,69 @@ registerOnlineGame({
 //   Download it from the Store. Buying calls api.giveItem(pid, name, amount).
 //   If the game refuses an item (wrong name, full inventory), the Coins are refunded.
 // ============================================================================
-var BLOZON_CATS = [
-  { id: "WEAPONS", color: "#c83030", items: [
-    ["Iron Sword", 1, 150], ["Gold Sword", 1, 250], ["Diamond Sword", 1, 600], ["Moonstone Sword", 1, 1200], ["Bow", 1, 300]] },
-  { id: "ARMOR", color: "#3a6ad0", items: [
-    ["Diamond Helmet", 1, 500], ["Diamond Chestplate", 1, 800], ["Diamond Gauntlets", 1, 450], ["Diamond Leggings", 1, 700], ["Diamond Boots", 1, 450]] },
-  { id: "ORES", color: "#8a8a96", items: [
-    ["Iron Bar", 10, 100], ["Gold Bar", 10, 200], ["Diamond", 5, 400], ["Moonstone", 5, 800], ["Coal", 32, 60]] },
-  { id: "TOOLS", color: "#2a9a50", items: [
-    ["Iron Pickaxe", 1, 150], ["Diamond Pickaxe", 1, 600], ["Moonstone Pickaxe", 1, 1200], ["Diamond Axe", 1, 500]] },
-  { id: "ITEMS", color: "#a040d0", items: [
-    ["Arrow", 32, 100], ["Apple", 10, 50], ["Bread", 10, 60], ["Torch", 16, 40]] }
+var BLOZON_CATS = [   // item: [Bloxd item name, amount, price, Japanese name, icon color]
+  { id: "WEAPONS", jp: "武器", color: "#c83030", items: [
+    ["Iron Sword", 1, 150, "鉄の剣", "#c8ccd4"], ["Gold Sword", 1, 250, "金の剣", "#f0c830"], ["Diamond Sword", 1, 600, "ダイヤの剣", "#40e0e8"],
+    ["Moonstone Sword", 1, 1200, "ムーンストーンの剣", "#b080ff"], ["Bow", 1, 300, "弓", "#a8743c"]] },
+  { id: "ARMOR", jp: "防具", color: "#3a6ad0", items: [
+    ["Diamond Helmet", 1, 500, "ダイヤのヘルメット", "#40e0e8"], ["Diamond Chestplate", 1, 800, "ダイヤのチェストプレート", "#40e0e8"],
+    ["Diamond Gauntlets", 1, 450, "ダイヤの小手", "#40e0e8"], ["Diamond Leggings", 1, 700, "ダイヤのレギンス", "#40e0e8"], ["Diamond Boots", 1, 450, "ダイヤのブーツ", "#40e0e8"]] },
+  { id: "ORES", jp: "鉱石", color: "#8a8a96", items: [
+    ["Iron Bar", 10, 100, "鉄インゴット", "#c8ccd4"], ["Gold Bar", 10, 200, "金インゴット", "#f0c830"], ["Diamond", 5, 400, "ダイヤモンド", "#40e0e8"],
+    ["Moonstone", 5, 800, "ムーンストーン", "#b080ff"], ["Coal", 32, 60, "石炭", "#2a2a30"]] },
+  { id: "TOOLS", jp: "道具", color: "#2a9a50", items: [
+    ["Iron Pickaxe", 1, 150, "鉄のツルハシ", "#c8ccd4"], ["Diamond Pickaxe", 1, 600, "ダイヤのツルハシ", "#40e0e8"],
+    ["Moonstone Pickaxe", 1, 1200, "ムーンストーンのツルハシ", "#b080ff"], ["Diamond Axe", 1, 500, "ダイヤの斧", "#40e0e8"]] },
+  { id: "ITEMS", jp: "アイテム", color: "#a040d0", items: [
+    ["Arrow", 32, 100, "矢", "#d0d0d0"], ["Apple", 10, 50, "リンゴ", "#e03030"], ["Bread", 10, 60, "パン", "#d0a060"], ["Torch", 16, 40, "たいまつ", "#f0a020"]] }
 ];
-
-function blozonShort(name) {       // short text for the 3x5 box font
-  var w = name.split(" ");
-  return w.length > 1 ? (w[0].slice(0, 3) + " " + w[w.length - 1].slice(0, 5)) : name.slice(0, 8);
-}
+function blozonItemName(pid, it) { return isJP(pid) ? it[3] : it[0]; }
 
 registerApp({
-  id: "blozon", name: "BLOZON", short: "BLOZON", iconColor: "#f08a10",
-  icon: [[0, 0.05, 0.7, 0.42, "#18181c"], [0, -0.22, 0.5, 0.08, "#f08a10"]],
+  id: "blozon", name: "BLOZON", jp: "BLOZON", iconColor: "#18181c",
+  icon: [0, -0.12, 0.6, 0.12, "#f08a10"],
   defaultInstalled: false, price: 0,
-  description: "Online shop: real items delivered to your inventory.",
+  description: "Online shop: real items delivered to your inventory.", descJp: "通販: 本物のアイテムが持ち物に届きます。",
   render: function (pid, ui) {
-    var st = ui.state;
+    var st = ui.state, t = ui.t, jp = isJP(pid);
     if (st.cat === undefined) st.cat = 0;
-    var cat = BLOZON_CATS[st.cat];
+    var cat = BLOZON_CATS[st.cat], coins = PD(pid).coins;
     for (var c = 0; c < BLOZON_CATS.length; c++) {        // category tabs
       var on = c === st.cat;
-      ui.button(-0.232 + c * 0.116, 0.42, 0.105, 0.07, on ? BLOZON_CATS[c].color : "#2a2a30",
-        "[" + BLOZON_CATS[c].id + "]||" + BLOZON_CATS[c].id.slice(0, 3), "cat:" + c);
+      ui.button(-0.232 + c * 0.116, 0.43, 0.105, 0.065, on ? BLOZON_CATS[c].color : "#2a2a30",
+        t("[TAB] ", "[カテゴリ] ") + (jp ? BLOZON_CATS[c].jp : BLOZON_CATS[c].id), "cat:" + c);
     }
-    ui.block(0, 0.32, 0.54, 0.07, "#18181c", cat.id + "||" + cat.id, 0.012);
+    ui.block(0, 0.34, 0.54, 0.06, "#f08a10", "BLOZON - " + (jp ? cat.jp : cat.id), 0.012);
     for (var i = 0; i < cat.items.length; i++) {
-      var it = cat.items[i], y = 0.2 - i * 0.12, can = PD(pid).coins >= it[2];
-      ui.block(-0.1, y, 0.34, 0.1, "#26262c", it[0] + " x" + it[1] + "||" + blozonShort(it[0]) + " " + it[1], 0.012);
-      ui.button(0.18, y, 0.17, 0.1, can ? "#f08a10" : "#6a3030",
-        "BUY " + it[0] + " x" + it[1] + " - " + it[2] + " Coins||" + it[2], "buy:" + i);
+      var it = cat.items[i], y = 0.22 - i * 0.12, can = coins >= it[2], nm = blozonItemName(pid, it);
+      ui.block(-0.08, y, 0.38, 0.1, "#26262c", nm + " x" + it[1], 0.012);
+      ui.part(-0.23, y, 0.06, 0.06, it[4], 0.006, 0.01, pShade(it[4], 0.6));
+      ui.button(0.19, y, 0.15, 0.1, can ? "#f08a10" : "#6a3030",
+        t("[BUY] ", "[購入] ") + nm + " x" + it[1] + " (" + it[2] + coinWord(pid) + ")", "buy:" + i);
     }
-    var L = ["BLOZON - " + cat.id, "Coins: " + pfmt(PD(pid).coins)];
-    for (var k = 0; k < cat.items.length; k++) L.push(cat.items[k][0] + " x" + cat.items[k][1] + " : " + cat.items[k][2] + " Coins");
+    var L = ["BLOZON - " + (jp ? cat.jp : cat.id), t("Coins: ", "コイン: ") + pfmt(coins)];
+    for (var k = 0; k < cat.items.length; k++) L.push(blozonItemName(pid, cat.items[k]) + " x" + cat.items[k][1] + " : " + cat.items[k][2] + coinWord(pid));
     ui.hud(L);
   },
   onClick: function (pid, btn, ui) {
-    var st = ui.state;
+    var st = ui.state, t = ui.t;
     if (btn.indexOf("cat:") === 0) { st.cat = Number(btn.slice(4)); return true; }
     if (btn.indexOf("buy:") !== 0) return false;
     var it = BLOZON_CATS[st.cat].items[Number(btn.slice(4))];
     if (!it) return false;
-    var d = PD(pid);
-    if (d.coins < it[2]) { ui.toast("Not enough Coins: " + it[0] + " costs " + it[2] + " (you have " + pfmt(d.coins) + ")", "#ff4040"); return false; }
+    var d = PD(pid), nm = blozonItemName(pid, it);
+    if (d.coins < it[2]) { ui.toast(t("Not enough Coins: " + nm + " costs " + it[2] + " (you have " + pfmt(d.coins) + ")", "コインが足りません: " + nm + " は " + it[2] + "コイン (所持 " + pfmt(d.coins) + ")"), "#ff4040"); return false; }
     d.coins = d.coins - it[2];
     var ok = true;
     try { api.giveItem(pid, it[0], it[1]); } catch (e) { ok = false; }
     if (!ok) {
       d.coins = d.coins + it[2];
-      ui.toast("Delivery failed for " + it[0] + " - Coins refunded", "#ff4040");
+      ui.toast(t("Delivery failed for " + nm + " - Coins refunded", nm + " を届けられませんでした - コインを返しました"), "#ff4040");
       return false;
     }
-    ui.toast("[BLOZON] Delivered: " + it[0] + " x" + it[1] + " (-" + it[2] + " Coins)", "#80ff90");
+    statAdd(pid, "spent", it[2]);
+    ui.toast("[BLOZON] " + t("Delivered: ", "お届け完了: ") + nm + " x" + it[1] + " (-" + it[2] + coinWord(pid) + ")", "#80ff90");
+    pSound(pid);
     return true;
   }
 });
@@ -1991,32 +1802,35 @@ function gamesReward(pid, ui, amt) {
   var give = Math.max(0, Math.min(amt, GAMES_DAILY_CAP - d.gameEarned));
   d.gameEarned += give;
   dbSetP(pid, "phone_game_day", day); dbSetP(pid, "phone_game_earned", d.gameEarned);
-  if (give > 0) d.coins = d.coins + give;
-  ui.toast(give > 0 ? "Reward: +" + give + " Coins (today " + d.gameEarned + " / " + GAMES_DAILY_CAP + ")"
-                    : "Daily reward limit reached (" + GAMES_DAILY_CAP + " Coins). Play for fun!", give > 0 ? "#80ff90" : "#ffd060");
+  if (give > 0) { d.coins = d.coins + give; statAdd(pid, "earned", give); }
+  ui.toast(give > 0 ? ui.t("Reward: +" + give + " Coins (today " + d.gameEarned + " / " + GAMES_DAILY_CAP + ")", "報酬: +" + give + "コイン (今日 " + d.gameEarned + " / " + GAMES_DAILY_CAP + ")")
+                    : ui.t("Daily reward limit reached (" + GAMES_DAILY_CAP + " Coins). Play for fun!", "今日の報酬は上限です (" + GAMES_DAILY_CAP + "コイン)。遊ぶのは自由です!"), give > 0 ? "#80ff90" : "#ffd060");
   return give;
 }
 
 registerApp({
-  id: "games", name: "Games", short: "GAMES", iconColor: "#20a0a0",
-  icon: [[0, 0, 0.7, 0.4, "#18181c"], [-0.18, 0, 0.08, 0.22, "#f0f0f0"], [-0.18, 0, 0.22, 0.08, "#f0f0f0"], [0.18, 0.05, 0.1, 0.1, "#ff4040"]],
+  id: "games", name: "Games", jp: "ゲーム", iconColor: "#178a8a",
+  icon: [0, 0, 0.66, 0.34, "#18181c"],
   defaultInstalled: false, price: 0,
-  description: "Mini games: TAP RUSH, MEMORY, GUESS. Small Coin rewards.",
-  title: function (st) { return st.game ? st.game : "GAMES"; },
+  description: "Mini games: TAP RUSH, MEMORY, GUESS. Small Coin rewards.", descJp: "ミニゲーム: タップラッシュ・メモリー・数当て。少しコインがもらえる。",
   render: function (pid, ui) {
     var st = ui.state;
     if (st.game === "TAP RUSH") return this.tapRender(pid, ui, st);
     if (st.game === "MEMORY") return this.memRender(pid, ui, st);
     if (st.game === "GUESS") return this.guessRender(pid, ui, st);
-    var list = [["TAP RUSH", "#d83050", "Hit the lit square"], ["MEMORY", "#2a6ae0", "Repeat the colors"], ["GUESS", "#20a060", "Find the number"]];
+    var t = ui.t;
+    var list = [["TAP RUSH", "#d83050", t("TAP RUSH - hit the lit square", "タップラッシュ - 光ったマスを押す")],
+                ["MEMORY", "#2a6ae0", t("MEMORY - repeat the colors", "メモリー - 色の順番を覚える")],
+                ["GUESS", "#20a060", t("GUESS - find the number", "数当て - 1から100の数を当てる")]];
     for (var i = 0; i < list.length; i++) {
       ui.part(0, 0.3 - i * 0.2, 0.52, 0.17, "#20242c", -0.006, 0.004);
-      ui.button(0, 0.32 - i * 0.2, 0.46, 0.1, list[i][1], list[i][0] + " - " + list[i][2] + "||" + list[i][0], "play:" + list[i][0]);
+      ui.button(0, 0.32 - i * 0.2, 0.46, 0.1, list[i][1], t("[PLAY] ", "[遊ぶ] ") + list[i][2], "play:" + list[i][0]);
     }
     var d = PD(pid);
-    ui.hud(["GAMES", "Rewards today: " + (d.gameEarned || 0) + " / " + GAMES_DAILY_CAP + " Coins", "TAP RUSH: 2 / hit", "MEMORY: 10 / level", "GUESS: 70 - 10 per try"]);
+    ui.hud([t("GAMES", "ゲーム"), t("Rewards today: ", "今日の報酬: ") + (d.gameEarned || 0) + " / " + GAMES_DAILY_CAP + coinWord(pid),
+            t("TAP RUSH: 2 per hit", "タップラッシュ: 1回 2コイン"), t("MEMORY: 10 per level", "メモリー: 1レベル 10コイン"), t("GUESS: 70 - 10 per try", "数当て: 70 - 1回ごとに10")]);
   },
-  back: function (ui) { ui.button(0, -0.415, 0.24, 0.06, PCOL.GREY, "BACK||<", "back"); },
+  back: function (ui) { ui.button(0, -0.415, 0.24, 0.06, PCOL.GREY, ui.t("[BACK] Games", "[戻る] ゲーム"), "back"); },
   onClick: function (pid, btn, ui) {
     var st = ui.state;
     if (btn === "back") { st.game = null; st.run = false; return true; }
@@ -2031,16 +1845,20 @@ registerApp({
   tapCell: function (ui, st, i) {
     var lit = st.run && st.lit === i;
     return ui.button(-0.16 + (i % 3) * 0.16, 0.25 - Math.floor(i / 3) * 0.16, 0.14, 0.14,
-      lit ? "#ffe040" : "#2a303c", (lit ? "HIT!" : "miss") + "||", "tap:" + i);
+      lit ? "#ffe040" : "#2a303c", lit ? ui.t("[HIT!]", "[押す!]") : ui.t("[ ]", "[ ]"), "tap:" + i);
   },
   tapRender: function (pid, ui, st) {
     ui.part(0, 0.09, 0.52, 0.52, "#101420", -0.008, 0.004);
     st.cells = [];
     for (var i = 0; i < 9; i++) st.cells.push(this.tapCell(ui, st, i));
-    if (!st.run) ui.button(0, -0.24, 0.4, 0.08, "#d83050", "START (20 seconds)||START", "start");
-    ui.block(0, -0.33, 0.54, 0.06, "#262a34", (st.msg || "Hit the yellow square") + "||" + (st.short || "TAP RUSH"), 0.012);
+    var t = ui.t;
+    if (!st.run) ui.button(0, -0.24, 0.4, 0.08, "#d83050", t("[START] 20 seconds", "[スタート] 20秒"), "start");
+    ui.block(0, -0.33, 0.54, 0.06, "#262a34", st.msg || t("Hit the yellow square", "黄色のマスを押そう"), 0.012);
     this.back(ui);
-    ui.hud(["TAP RUSH", st.run ? "Hits: " + st.hits + "   Time: " + Math.max(0, Math.ceil((st.end - Date.now()) / 1000)) + " s" : "20 seconds. 2 Coins per hit.", st.msg || ""]);
+    ui.hud([t("TAP RUSH", "タップラッシュ"), st.run ? this.tapHud(ui, st) : t("20 seconds. 2 Coins per hit.", "20秒間。1回 2コイン。"), st.msg || ""]);
+  },
+  tapHud: function (ui, st) {
+    return ui.t("Hits: ", "ヒット: ") + st.hits + "   " + ui.t("Time: ", "残り: ") + Math.max(0, Math.ceil((st.end - Date.now()) / 1000)) + ui.t(" s", "秒");
   },
   tapMove: function (ui, st) {
     var old = st.lit, n = Math.floor(Math.random() * 8);
@@ -2051,19 +1869,19 @@ registerApp({
   tapClick: function (pid, btn, ui, st) {
     var self = this;
     if (btn === "start" && !st.run) {
-      st.run = true; st.hits = 0; st.lit = -1; st.end = Date.now() + 20000; st.msg = null; st.short = null;
+      st.run = true; st.hits = 0; st.lit = -1; st.end = Date.now() + 20000; st.msg = null;
       var token = st.token = Math.random();
       var loop = function () {
         if (st.token !== token || !st.run) return;
         if (Date.now() >= st.end) {
           st.run = false;
-          st.msg = "Time up! " + st.hits + " hits"; st.short = st.hits + " HITS";
+          st.msg = ui.t("Time up! " + st.hits + " hits", "終了! " + st.hits + "ヒット");
           gamesReward(pid, ui, st.hits * 2);
           ui.refresh();
           return;
         }
         self.tapMove(ui, st);
-        ui.hud(["TAP RUSH", "Hits: " + st.hits + "   Time: " + Math.ceil((st.end - Date.now()) / 1000) + " s"]);
+        ui.hud([ui.t("TAP RUSH", "タップラッシュ"), self.tapHud(ui, st)]);
         ui.after(650, loop);
       };
       ui.refresh();
@@ -2072,7 +1890,7 @@ registerApp({
     }
     if (btn.indexOf("tap:") === 0 && st.run) {
       if (Number(btn.slice(4)) === st.lit) { st.hits++; this.tapMove(ui, st); }
-      ui.hud(["TAP RUSH", "Hits: " + st.hits + "   Time: " + Math.ceil((st.end - Date.now()) / 1000) + " s"]);
+      ui.hud([ui.t("TAP RUSH", "タップラッシュ"), this.tapHud(ui, st)]);
     }
     return false;
   },
@@ -2080,16 +1898,17 @@ registerApp({
   // ---- MEMORY: 4 pads flash an order, repeat it -------------------------------
   memPad: function (ui, i, lit) {
     var c = GAMES_PADS[i];
-    return ui.button(-0.1 + (i % 2) * 0.2, 0.27 - Math.floor(i / 2) * 0.2, 0.18, 0.18, lit ? c[1] : c[0], "PAD " + (i + 1) + "||", "pad:" + i);
+    return ui.button(-0.1 + (i % 2) * 0.2, 0.27 - Math.floor(i / 2) * 0.2, 0.18, 0.18, lit ? c[1] : c[0], ui.t("[PAD] ", "[パッド] ") + (i + 1), "pad:" + i);
   },
   memRender: function (pid, ui, st) {
     ui.part(0, 0.17, 0.44, 0.44, "#101420", -0.008, 0.004);
     st.pads = [];
     for (var i = 0; i < 4; i++) st.pads.push(this.memPad(ui, i, false));
-    if (!st.run) ui.button(0, -0.13, 0.4, 0.08, "#2a6ae0", "START||START", "start");
-    ui.block(0, -0.26, 0.54, 0.06, "#262a34", (st.msg || "Watch, then repeat") + "||" + (st.short || "MEMORY"), 0.012);
+    var t = ui.t;
+    if (!st.run) ui.button(0, -0.13, 0.4, 0.08, "#2a6ae0", t("[START]", "[スタート]"), "start");
+    ui.block(0, -0.26, 0.54, 0.06, "#262a34", st.msg || t("Watch, then repeat", "光る順番を覚えて同じように押す"), 0.012);
     this.back(ui);
-    ui.hud(["MEMORY", st.run ? "Level " + st.seq.length : "10 Coins per level", st.msg || ""]);
+    ui.hud([t("MEMORY", "メモリー"), st.run ? t("Level ", "レベル ") + st.seq.length : t("10 Coins per level", "1レベル 10コイン"), st.msg || ""]);
   },
   memFlash: function (ui, st, i, ms) {
     var self = this;
@@ -2101,16 +1920,16 @@ registerApp({
     st.input = false; st.pos = 0;
     var next = function () {
       if (!st.run) return;
-      if (k >= st.seq.length) { st.input = true; ui.hud(["MEMORY", "Level " + st.seq.length, "Your turn!"]); return; }
+      if (k >= st.seq.length) { st.input = true; ui.hud([ui.t("MEMORY", "メモリー"), ui.t("Level ", "レベル ") + st.seq.length, ui.t("Your turn!", "あなたの番!")]); return; }
       self.memFlash(ui, st, st.seq[k++], 380);
       ui.after(600, next);
     };
-    ui.hud(["MEMORY", "Level " + st.seq.length, "Watch..."]);
+    ui.hud([ui.t("MEMORY", "メモリー"), ui.t("Level ", "レベル ") + st.seq.length, ui.t("Watch...", "よく見て...")]);
     ui.after(500, next);
   },
   memClick: function (pid, btn, ui, st) {
     if (btn === "start" && !st.run) {
-      st.run = true; st.seq = [Math.floor(Math.random() * 4)]; st.msg = null; st.short = null;
+      st.run = true; st.seq = [Math.floor(Math.random() * 4)]; st.msg = null;
       ui.refresh();
       this.memShow(ui, st);
       return false;
@@ -2121,7 +1940,7 @@ registerApp({
     if (i !== st.seq[st.pos]) {
       var lv = st.seq.length - 1;
       st.run = false; st.input = false;
-      st.msg = "Wrong! Cleared " + lv + " levels"; st.short = "LEVEL " + lv;
+      st.msg = ui.t("Wrong! Cleared " + lv + " levels", "ちがいます! " + lv + "レベルまでクリア");
       gamesReward(pid, ui, lv * 10);
       ui.after(400, function () { ui.refresh(); });
       return false;
@@ -2134,16 +1953,17 @@ registerApp({
   // ---- GUESS: number 1..100, HIGHER / LOWER hints, 7 tries ---------------------
   guessRender: function (pid, ui, st) {
     if (!st.run) { st.run = true; st.secret = 1 + Math.floor(Math.random() * 100); st.val = 50; st.tries = 0; st.lo = 1; st.hi = 100; }
-    ui.block(0, 0.3, 0.3, 0.14, "#0c1810", "GUESS " + st.val + "||" + st.val, 0.014);
-    ui.block(0, 0.17, 0.54, 0.06, "#202630", "Between " + st.lo + " and " + st.hi + "||" + st.lo + " - " + st.hi, 0.012);
+    var t = ui.t;
+    ui.block(0, 0.3, 0.3, 0.14, "#0c1810", t("Your guess: ", "予想: ") + st.val, 0.014);
+    ui.block(0, 0.17, 0.54, 0.06, "#202630", t("Between " + st.lo + " and " + st.hi, st.lo + " から " + st.hi + " の間"), 0.012);
     var steps = [-10, -1, 1, 10];
-    for (var i = 0; i < 4; i++) ui.button(-0.195 + i * 0.13, 0.05, 0.115, 0.08, "#3a3f48", (steps[i] > 0 ? "+" : "") + steps[i], "step:" + steps[i]);
-    ui.button(0, -0.07, 0.4, 0.09, "#20a060", "GUESS (try " + (st.tries + 1) + " of 7)||GUESS", "guess");
+    for (var i = 0; i < 4; i++) ui.button(-0.195 + i * 0.13, 0.05, 0.115, 0.08, "#3a3f48", "[" + (steps[i] > 0 ? "+" : "") + steps[i] + "]", "step:" + steps[i]);
+    ui.button(0, -0.07, 0.4, 0.09, "#20a060", t("[GUESS] try " + (st.tries + 1) + " of 7", "[決定] " + (st.tries + 1) + "回目 / 7回"), "guess");
     // tries left as lamps
-    for (var t = 0; t < 7; t++) ui.part(-0.15 + t * 0.05, -0.17, 0.03, 0.03, t < 7 - st.tries ? "#40e060" : "#303640", 0.004, 0.006);
-    ui.block(0, -0.27, 0.54, 0.06, "#262a34", (st.msg || "Find the number") + "||" + (st.short || "?"), 0.012);
+    for (var lp = 0; lp < 7; lp++) ui.part(-0.15 + lp * 0.05, -0.17, 0.03, 0.03, lp < 7 - st.tries ? "#40e060" : "#303640", 0.004, 0.006);
+    ui.block(0, -0.27, 0.54, 0.06, "#262a34", st.msg || t("Find the number", "数を当てよう"), 0.012);
     this.back(ui);
-    ui.hud(["GUESS", "Range: " + st.lo + " - " + st.hi, "Tries left: " + (7 - st.tries), st.msg || ""]);
+    ui.hud([t("GUESS", "数当て"), t("Range: ", "範囲: ") + st.lo + " - " + st.hi, t("Tries left: ", "残り回数: ") + (7 - st.tries), st.msg || ""]);
   },
   guessClick: function (pid, btn, ui, st) {
     if (btn.indexOf("step:") === 0) { st.val = Math.max(1, Math.min(100, st.val + Number(btn.slice(5)))); return true; }
@@ -2151,15 +1971,270 @@ registerApp({
     st.tries++;
     if (st.val === st.secret) {
       var r = Math.max(0, 70 - (st.tries - 1) * 10);
-      st.msg = "Correct! " + st.secret + " in " + st.tries + " tries"; st.short = "OK " + st.secret;
+      st.msg = ui.t("Correct! " + st.secret + " in " + st.tries + " tries", "正解! " + st.secret + " (" + st.tries + "回目)");
       gamesReward(pid, ui, r);
       st.run = false;
       return true;
     }
-    if (st.val < st.secret) { st.lo = Math.max(st.lo, st.val + 1); st.msg = st.val + " is too LOW"; st.short = "HIGHER"; }
-    else { st.hi = Math.min(st.hi, st.val - 1); st.msg = st.val + " is too HIGH"; st.short = "LOWER"; }
-    if (st.tries >= 7) { st.msg = "Out of tries. It was " + st.secret; st.short = "IT WAS " + st.secret; st.run = false; ui.toast(st.msg); }
+    if (st.val < st.secret) { st.lo = Math.max(st.lo, st.val + 1); st.msg = ui.t(st.val + " is too LOW", st.val + " より大きい"); }
+    else { st.hi = Math.min(st.hi, st.val - 1); st.msg = ui.t(st.val + " is too HIGH", st.val + " より小さい"); }
+    if (st.tries >= 7) { st.msg = ui.t("Out of tries. It was " + st.secret, "残念! 答えは " + st.secret); st.run = false; ui.toast(st.msg); }
     return true;
+  }
+});
+
+// ---------------------------------------------------------------- 04_estock.js
+// ============================================================================
+// 04_estock.js  -  MARKET (STOCK): stocks / crypto with moving prices
+// ----------------------------------------------------------------------------
+// Prices change every STOCK_TICK_MS (random walk, pulled back toward the base price).
+// Buy / sell with wallet Coins; holdings and cost are saved per player.
+// Prices are server memory (they start again from the base after a restart).
+// Screen: 4 rows (name, trend, BUY, SELL) + price chart of the selected one = 23 meshes
+// ============================================================================
+var STOCKS = [
+  { id: "BLX",  name: "BLOXD Inc.",      jp: "BLOXD株",       color: "#2a6ae0", base: 100, vol: 0.05 },
+  { id: "DIA",  name: "Diamond Coin",    jp: "ダイヤコイン",   color: "#30d0e0", base: 500, vol: 0.12 },
+  { id: "CAS",  name: "Casino Holdings", jp: "カジノ株",       color: "#d83050", base: 200, vol: 0.07 },
+  { id: "MOON", name: "Moon Token",      jp: "ムーントークン", color: "#a070ff", base: 50,  vol: 0.2 }
+];
+var STOCK_TICK_MS = 30000;
+var STOCK_HIST = 6;               // prices kept for the chart
+var STOCK_QTYS = [1, 10, 100];
+var STOCK_STATE = { prices: {}, hist: {}, at: 0, version: 0 };
+(function () {
+  for (var i = 0; i < STOCKS.length; i++) { var s = STOCKS[i]; STOCK_STATE.prices[s.id] = s.base; STOCK_STATE.hist[s.id] = [s.base]; }
+})();
+
+function stockTick(now) {
+  if (!STOCK_STATE.at) { STOCK_STATE.at = now; return; }
+  if (now - STOCK_STATE.at < STOCK_TICK_MS) return;
+  STOCK_STATE.at = now;
+  for (var i = 0; i < STOCKS.length; i++) {
+    var s = STOCKS[i], p = STOCK_STATE.prices[s.id];
+    p = p * (1 + (Math.random() * 2 - 1) * s.vol);
+    p += (s.base - p) * 0.03;                     // slowly back toward the base price
+    p = Math.max(1, Math.round(p));
+    STOCK_STATE.prices[s.id] = p;
+    var h = STOCK_STATE.hist[s.id];
+    h.push(p);
+    if (h.length > STOCK_HIST) h.shift();
+  }
+  STOCK_STATE.version++;
+}
+function stockPrice(id) { return STOCK_STATE.prices[id]; }
+function stockChange(id) {                        // % since the last price
+  var h = STOCK_STATE.hist[id];
+  if (h.length < 2) return 0;
+  return Math.round((h[h.length - 1] / h[h.length - 2] - 1) * 1000) / 10;
+}
+function stockName(pid, s) { return isJP(pid) ? s.jp : s.name; }
+function stockHold(pid, id) { var st = PD(pid).stocks; return st[id] || (st[id] = { q: 0, c: 0 }); }
+function stockValue(pid) {
+  var v = 0;
+  for (var i = 0; i < STOCKS.length; i++) v += stockHold(pid, STOCKS[i].id).q * stockPrice(STOCKS[i].id);
+  return v;
+}
+
+registerApp({
+  id: "stock", name: "Market", jp: "マーケット", iconColor: "#12204a", icon: [0.12, -0.04, 0.16, 0.5, "#30e070"],
+  defaultInstalled: false, price: 0,
+  description: "Stocks and crypto: buy, sell, profit and loss.", descJp: "株と仮想通貨: 買う・売る・損益の確認。",
+  render: function (pid, ui) {
+    var st = ui.state, t = ui.t;
+    if (st.sel === undefined) st.sel = 0;
+    if (st.qty === undefined) st.qty = 0;
+    var q = STOCK_QTYS[st.qty];
+    for (var i = 0; i < STOCKS.length; i++) {
+      var s = STOCKS[i], y = 0.41 - i * 0.11, p = stockPrice(s.id), ch = stockChange(s.id), hold = stockHold(pid, s.id);
+      var up = ch >= 0, sel = st.sel === i;
+      ui.button(-0.14, y, 0.26, 0.09, sel ? pShade(s.color, 1.3) : s.color,
+        t("[CHART] ", "[チャート] ") + stockName(pid, s) + " " + p + " (" + (up ? "+" : "") + ch + "%)" + t("  held ", "  保有 ") + hold.q, "sel:" + i);
+      ui.part(0.03, y, 0.04, up ? 0.06 : 0.03, up ? "#30e070" : "#ff4040", 0.004, 0.012, up ? "#30e070" : "#ff4040");
+      ui.button(0.12, y, 0.1, 0.08, "#1f8a48", t("[BUY] ", "[買う] ") + stockName(pid, s) + " x" + q + " (" + pfmt(p * q) + coinWord(pid) + ")", "buy:" + i);
+      ui.button(0.23, y, 0.1, 0.08, "#b83030", t("[SELL] ", "[売る] ") + stockName(pid, s) + " x" + q + " (" + pfmt(p * q) + coinWord(pid) + ")", "sell:" + i);
+    }
+    // chart of the selected one: 6 bars, height = price
+    var ss = STOCKS[st.sel], h = STOCK_STATE.hist[ss.id], mx = 1, mn = 1e9;
+    for (var k = 0; k < h.length; k++) { mx = Math.max(mx, h[k]); mn = Math.min(mn, h[k]); }
+    for (var b = 0; b < h.length; b++) {
+      var hh = 0.04 + (mx === mn ? 0.1 : (h[b] - mn) / (mx - mn) * 0.16), last = b === h.length - 1;
+      var col = b > 0 && h[b] < h[b - 1] ? "#ff5050" : "#40e080";
+      ui.part(-0.22 + b * 0.075, -0.24 + hh / 2, 0.055, hh, last ? "#ffe040" : col, 0.004, 0.012, last ? "#ffe040" : col,
+        stockName(pid, ss) + " " + h[b]);
+    }
+    ui.button(0.19, -0.39, 0.16, 0.07, PCOL.GOLD, t("[AMOUNT] x", "[数量] x") + q + t(" (click = change)", " (クリックで変更)"), "qty");
+    st.drawnVersion = STOCK_STATE.version;
+    this.hudLines(pid, ui);
+  },
+  hudLines: function (pid, ui) {
+    var t = ui.t, L = [], total = 0;
+    for (var i = 0; i < STOCKS.length; i++) {
+      var s = STOCKS[i], p = stockPrice(s.id), ch = stockChange(s.id), hold = stockHold(pid, s.id);
+      var pl = hold.q * p - hold.c;
+      total += pl;
+      L.push(stockName(pid, s) + ": " + p + " (" + (ch >= 0 ? "+" : "") + ch + "%)" +
+        (hold.q ? t("  held ", "  保有 ") + hold.q + t("  P/L ", "  損益 ") + (pl >= 0 ? "+" : "") + pfmt(pl) : ""));
+    }
+    L.push(t("Total P/L: ", "損益合計: ") + (total >= 0 ? "+" : "") + pfmt(total) + "   " + t("Value: ", "評価額: ") + pfmt(stockValue(pid)));
+    L.push(t("Next price update in ", "次の値動きまで ") + Math.max(0, Math.ceil((STOCK_STATE.at + STOCK_TICK_MS - Date.now()) / 1000)) + t(" s", "秒"));
+    ui.hud(L);
+  },
+  onClick: function (pid, btn, ui) {
+    var st = ui.state, t = ui.t, d = PD(pid), q = STOCK_QTYS[st.qty];
+    if (btn === "qty") { st.qty = (st.qty + 1) % STOCK_QTYS.length; return true; }
+    if (btn.indexOf("sel:") === 0) { st.sel = Number(btn.slice(4)); return true; }
+    var buy = btn.indexOf("buy:") === 0, sell = btn.indexOf("sell:") === 0;
+    if (!buy && !sell) return false;
+    var s = STOCKS[Number(btn.slice(buy ? 4 : 5))], p = stockPrice(s.id), hold = stockHold(pid, s.id);
+    if (buy) {
+      if (d.coins < p * q) { ui.toast(t("Not enough Coins (" + pfmt(p * q) + " needed).", "コインが足りません (" + pfmt(p * q) + "コイン必要)。"), "#ff8080"); return false; }
+      d.coins = d.coins - p * q;
+      hold.q += q; hold.c += p * q;
+      ui.toast(t("Bought ", "購入: ") + stockName(pid, s) + " x" + q + " (-" + pfmt(p * q) + coinWord(pid) + ")", "#80ff90");
+    } else {
+      if (hold.q < q) { ui.toast(t("You hold only " + hold.q + ".", "保有は " + hold.q + " だけです。"), "#ff8080"); return false; }
+      var avg = hold.c / hold.q, profit = Math.round((p - avg) * q);
+      hold.c -= avg * q; hold.q -= q;
+      if (hold.q === 0) hold.c = 0;
+      d.coins = d.coins + p * q;
+      statAdd(pid, "stockProfit", profit);
+      if (profit > 0) statAdd(pid, "earned", profit);
+      ui.toast(t("Sold ", "売却: ") + stockName(pid, s) + " x" + q + " (+" + pfmt(p * q) + coinWord(pid) + t(", P/L ", "、損益 ") + (profit >= 0 ? "+" : "") + pfmt(profit) + ")", profit >= 0 ? "#80ff90" : "#ffb060");
+    }
+    markDirty(pid);
+    return true;
+  },
+  onTick: function (pid, ui) {
+    if (ui.state.drawnVersion !== STOCK_STATE.version) ui.refresh();   // prices moved: redraw
+    else this.hudLines(pid, ui);
+  }
+});
+
+// ---------------------------------------------------------------- 04_fstats.js
+// ============================================================================
+// 04_fstats.js  -  STATS: your record (saved per player)
+//   Coins earned, casino plays / win rate, biggest win, total spent, stock P/L, assets.
+//   Bars: length = share of the biggest value on the screen. 14 meshes.
+// ============================================================================
+registerApp({
+  id: "stats", name: "Stats", jp: "ステータス", iconColor: "#5a2a9a", icon: [-0.06, -0.06, 0.4, 0.14, "#ffd040"],
+  defaultInstalled: false, price: 0,
+  description: "Your record: Coins earned, win rate, biggest win.", descJp: "戦績: 累計獲得コイン、勝率、最大勝利額など。",
+  rows: function (pid) {
+    var s = PD(pid).stats, d = PD(pid), t = function (en, jp) { return tl(pid, en, jp); };
+    var plays = s.plays || 0, wins = s.wins || 0, rate = plays ? Math.round(wins / plays * 1000) / 10 : 0;
+    var assets = d.coins + d.bank + PHONE_HOOKS.getChips(pid) + (typeof stockValue === "function" ? stockValue(pid) : 0);
+    return [
+      [t("Coins earned", "累計獲得コイン"), s.earned || 0, pfmt(s.earned || 0) + coinWord(pid), "#f0c830"],
+      [t("Casino plays", "カジノ総プレイ"), plays, pfmt(plays) + t(" games", "回"), "#d83050"],
+      [t("Win rate", "勝率"), rate, rate + "% (" + wins + t(" wins", "勝") + ")", "#40d070"],
+      [t("Biggest win", "最大勝利額"), s.maxWin || 0, pfmt(s.maxWin || 0) + coinWord(pid), "#ff9030"],
+      [t("Total spent", "総購入額"), s.spent || 0, pfmt(s.spent || 0) + coinWord(pid), "#3a8af0"],
+      [t("Stock P/L", "株の損益"), Math.abs(s.stockProfit || 0), ((s.stockProfit || 0) >= 0 ? "+" : "") + pfmt(s.stockProfit || 0) + coinWord(pid), (s.stockProfit || 0) >= 0 ? "#40e080" : "#ff5050"],
+      [t("Total assets", "総資産"), assets, pfmt(assets) + coinWord(pid) + "  VIP " + vipRank(pid), "#c0a0ff"]
+    ];
+  },
+  render: function (pid, ui) {
+    var rows = this.rows(pid), mx = 1;
+    for (var i = 0; i < rows.length; i++) if (i !== 2) mx = Math.max(mx, rows[i][1]);
+    for (var k = 0; k < rows.length; k++) {
+      var r = rows[k], y = 0.42 - k * 0.12, frac = k === 2 ? r[1] / 100 : r[1] / mx;
+      var w = Math.max(0.02, 0.52 * Math.min(1, frac));
+      ui.block(0, y, 0.54, 0.1, "#1c2030", r[0] + ": " + r[2], 0.012);
+      ui.part(-0.26 + w / 2, y - 0.025, w, 0.03, r[3], 0.006, 0.01, r[3], r[0] + ": " + r[2]);
+    }
+    this.hudLines(pid, ui);
+  },
+  hudLines: function (pid, ui) {
+    var rows = this.rows(pid), L = [ui.t("[ YOUR RECORD ]", "[ 戦績 ]")];
+    for (var i = 0; i < rows.length; i++) L.push(rows[i][0] + ": " + rows[i][2]);
+    ui.hud(L);
+  },
+  onTick: function (pid, ui) { this.hudLines(pid, ui); }
+});
+
+// ---------------------------------------------------------------- 04_gmail.js
+// ============================================================================
+// 04_gmail.js  -  MAIL (DM): private messages to players who are online
+//   Pick a player, send a set phrase or type in chat ([WRITE]). The inbox keeps
+//   the last MAIL_MAX messages per player (saved). New mail: chat note + sound.
+// ============================================================================
+var MAIL_MAX = 20;
+var MAIL_COOLDOWN_MS = 3000;
+var MAIL_PRESETS = [["Hi!", "やあ!"], ["Want to play together?", "一緒に遊ぼう!"], ["Thanks!", "ありがとう!"], ["Meet me at the casino.", "カジノで会おう。"]];
+var MAIL_LAST = {};
+
+function mailUnread(pid) { var m = PD(pid).mail, n = 0; for (var i = 0; i < m.length; i++) if (!m[i].read) n++; return n; }
+function mailSend(pid, to, text) {
+  var now = Date.now();
+  text = cleanText(text);
+  if (!text) { pmsg(pid, tl(pid, "[MAIL] Empty message.", "[DM] 内容が空です。"), "#ff8080"); return false; }
+  if (onlineIds().indexOf(to) < 0) { pmsg(pid, tl(pid, "[MAIL] That player is not online.", "[DM] その人はオンラインではありません。"), "#ff8080"); return false; }
+  if (now - (MAIL_LAST[pid] || 0) < MAIL_COOLDOWN_MS) { pmsg(pid, tl(pid, "[MAIL] Please wait a few seconds.", "[DM] 数秒待ってください。"), "#ff8080"); return false; }
+  MAIL_LAST[pid] = now;
+  var box = PD(to).mail;
+  box.unshift({ from: pname(pid), text: text, time: now, read: false });
+  if (box.length > MAIL_MAX) box.length = MAIL_MAX;
+  markDirty(to);
+  pmsg(pid, tl(pid, "[MAIL] Sent to " + pname(to) + ": " + text, "[DM] " + pname(to) + " さんに送信: " + text), "#80ff90");
+  pmsg(to, tl(to, "[MAIL] From " + pname(pid) + ": " + text, "[DM] " + pname(pid) + " さんから: " + text) + tl(to, "  (Mail app)", "  (DMアプリで返信)"), "#ffd0ff");
+  pSound(to);
+  var ph = PHONES[to];
+  if (ph && ph.app === "mail") phoneRenderApp(ph);
+  return true;
+}
+
+registerApp({
+  id: "mail", name: "Mail", jp: "DM", iconColor: "#2a9ae0", icon: [0, 0, 0.62, 0.4, "#ffffff"],
+  defaultInstalled: false, price: 0,
+  description: "Private messages to players online.", descJp: "オンラインの人と個人メッセージ。",
+  render: function (pid, ui) {
+    var st = ui.state, t = ui.t, box = PD(pid).mail;
+    if (!st.page) st.page = 0;
+    if (st.target === undefined) st.target = 0;
+    for (var r = 0; r < box.length; r++) box[r].read = true;
+    markDirty(pid);
+    for (var i = 0; i < 4; i++) {
+      var m = box[st.page * 4 + i], y = 0.41 - i * 0.1;
+      if (m) { ui.block(0.02, y, 0.5, 0.085, "#eef4fa", m.from + ": " + m.text, 0.012); ui.part(-0.25, y, 0.03, 0.085, authorColor(m.from), 0.0, 0.016); }
+      else ui.block(0, y, 0.54, 0.085, "#2a3040", t("(no mail)", "(メッセージなし)"), 0.008);
+    }
+    ui.button(-0.135, 0.0, 0.25, 0.07, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev");
+    ui.button(0.135, 0.0, 0.25, 0.07, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next");
+    var tg = sendTargets(pid), tname = tg.length ? pname(tg[st.target % tg.length]) : t("nobody online", "オンラインの人なし");
+    ui.button(0, -0.1, 0.52, 0.07, PCOL.CYAN, t("[TO] ", "[宛先] ") + tname + t(" (click = next)", " (クリックで切替)"), "target");
+    for (var k = 0; k < MAIL_PRESETS.length; k++) {
+      ui.button((k % 2 ? 0.135 : -0.135), -0.2 - Math.floor(k / 2) * 0.09, 0.25, 0.075, PCOL.BLUE,
+        t("[SEND] ", "[送信] ") + t(MAIL_PRESETS[k][0], MAIL_PRESETS[k][1]) + " -> " + tname, "preset:" + k);
+    }
+    var waiting = PENDING_CHAT[pid] && PENDING_CHAT[pid].mailTo !== undefined;
+    ui.button(0, -0.4, 0.4, 0.07, waiting ? PCOL.RED : PCOL.GREEN,
+      waiting ? t("[CANCEL] Writing", "[取消] 入力") : t("[WRITE] Type a message in chat -> ", "[書く] チャットに入力して送信 -> ") + tname, "write");
+    this.hudLines(pid, ui);
+  },
+  hudLines: function (pid, ui) {
+    var st = ui.state, t = ui.t, box = PD(pid).mail, tg = sendTargets(pid);
+    var L = [t("Inbox ", "受信箱 ") + box.length + "  " + t("page ", "ページ ") + (st.page + 1) + "/" + Math.max(1, Math.ceil(box.length / 4)),
+             t("To: ", "宛先: ") + (tg.length ? pname(tg[st.target % tg.length]) : "-")];
+    for (var i = 0; i < 4; i++) { var m = box[st.page * 4 + i]; if (m) L.push(m.from + ": " + m.text); }
+    if (PENDING_CHAT[pid] && PENDING_CHAT[pid].mailTo !== undefined) L.push(t("[ Type your message in chat ]", "[ チャットにメッセージを入力してください ]"));
+    ui.hud(L);
+  },
+  onClick: function (pid, btn, ui) {
+    var st = ui.state, t = ui.t, tg = sendTargets(pid), maxPage = Math.max(0, Math.ceil(PD(pid).mail.length / 4) - 1);
+    if (btn === "prev") { st.page = Math.max(0, st.page - 1); return true; }
+    if (btn === "next") { st.page = Math.min(maxPage, st.page + 1); return true; }
+    if (btn === "target") { st.target = (st.target + 1) % Math.max(1, tg.length); return true; }
+    if (!tg.length && (btn === "write" || btn.indexOf("preset:") === 0)) { ui.toast(t("Nobody else is online.", "他にオンラインの人がいません。"), "#ff8080"); return false; }
+    var to = tg[st.target % Math.max(1, tg.length)];
+    if (btn.indexOf("preset:") === 0) { var pr = MAIL_PRESETS[Number(btn.slice(7))]; mailSend(pid, to, tl(to, pr[0], pr[1])); return true; }
+    if (btn === "write") {
+      if (PENDING_CHAT[pid]) { delete PENDING_CHAT[pid]; ui.toast(t("Write cancelled.", "入力を取り消しました。")); }
+      else { PENDING_CHAT[pid] = { mailTo: to }; ui.toast(t("Type your message in chat now (only " + pname(to) + " gets it).", "チャットに入力した内容が " + pname(to) + " さんだけに届きます。"), "#ffd060"); }
+      return true;
+    }
+    return false;
   }
 });
 
@@ -2178,14 +2253,15 @@ function phoneCommand(pid, command) {
       else togglePhone(pid);
       return true;
     case "phone_item":
-      if (!givePhoneIfMissing(pid, arg === "force")) pmsg(pid, "[PHONE] You already have a Smartphone. (/phone_item force = give another)");
+      if (!givePhoneIfMissing(pid, arg === "force")) pmsg(pid, tl(pid, "[PHONE] You already have a Smartphone. (/phone_item force = give another)", "[スマホ] もうスマホを持っています。(/phone_item force でもう1台)"));
       return true;
-    case "phone_reset":                 // reset installed apps / theme (testing)
+    case "phone_reset":                 // reset installed apps / wallpaper / frame (testing)
       PD(pid).apps = defaultApps();
       PD(pid).theme = THEMES[0].color;
+      PD(pid).frame = FRAMES[0].id;
       markDirty(pid);
       if (PHONES[pid]) rebuildPhone(pid);
-      pmsg(pid, "[PHONE] Apps and theme reset.");
+      pmsg(pid, tl(pid, "[PHONE] Apps, wallpaper and frame reset.", "[スマホ] アプリ・壁紙・フレームを初期化しました。"));
       return true;
     case "phone_held": {                // debug: show what api.getHeldItem returns
       var it = psafe(function () { return api.getHeldItem(pid); }, "ERROR");
@@ -2195,12 +2271,6 @@ function phoneCommand(pid, command) {
     case "lang": {
       var nl = (arg === "jp" || arg === "ja") ? "jp" : (arg === "en") ? "en" : (PHONE_HOOKS.getLang(pid) === "en" ? "jp" : "en");
       setPlayerLang(pid, nl);
-      return true;
-    }
-    case "phone_label": {
-      var v = parseFloat(arg);
-      if (v >= 0) { PHONE_CONFIG.LABEL_OFFSET_Y = v; if (PHONES[pid]) rebuildPhone(pid); }
-      pmsg(pid, "[PHONE] LABEL_OFFSET_Y = " + PHONE_CONFIG.LABEL_OFFSET_Y);
       return true;
     }
     case "phone_dist":                  // distance from the eyes, size, body thickness (test in game)
@@ -2218,46 +2288,13 @@ function phoneCommand(pid, command) {
     }
     case "phone_max": {
       var n = parseInt(arg, 10);
-      if (n >= 10 && n <= 200) PHONE_CONFIG.MAX_MESHES = n;
+      if (n >= 12 && n <= 60) PHONE_CONFIG.MAX_MESHES = n;
       var ph0 = PHONES[pid];
       pmsg(pid, "[PHONE] max meshes " + PHONE_CONFIG.MAX_MESHES + "  now used " + (ph0 ? ph0.chrome.length + ph0.content.length : 0) +
-        "  all phones " + PMESH_COUNT + "  FAILED " + PMESH_FAILED + "  casino " + ((typeof MESH_COUNT === "number") ? MESH_COUNT : 0));
+        "  over budget " + (ph0 ? ph0.overBudget || 0 : 0) + "  all phones " + PMESH_COUNT + "  FAILED " + PMESH_FAILED + "   (/phone_max 12-60)");
       if (ph0 && n) rebuildPhone(pid);
       return true;
     }
-    // Text size test: rows 1-4 on the open phone, each bigger and thicker.
-    // The smallest row number you can read is the size to use (/phone_textsize <row>).
-    case "phone_texttest": {
-      var tp = PHONES[pid];
-      if (!tp) { pmsg(pid, "[PHONE] open the phone first"); return true; }
-      pDeleteList(tp.content); tp.textQ = []; tp.screenText = [];
-      var keepPx = PHONE_CONFIG.TEXT_PIXEL, keepD = PHONE_CONFIG.TEXT_DEPTH, keepOn = PHONE_CONFIG.BOX_TEXT;
-      PHONE_CONFIG.BOX_TEXT = true;
-      for (var row = 0; row < PHONE_TEXT_SIZES.length; row++) {
-        PHONE_CONFIG.TEXT_PIXEL = PHONE_TEXT_SIZES[row][0]; PHONE_CONFIG.TEXT_DEPTH = PHONE_TEXT_SIZES[row][1];
-        drawBoxTextNow(tp, (row + 1) + "AB", 0, 0.36 - row * 0.24, Z_UI + 0.02, 0.56, 0.2, "#000000");
-      }
-      PHONE_CONFIG.TEXT_PIXEL = keepPx; PHONE_CONFIG.TEXT_DEPTH = keepD; PHONE_CONFIG.BOX_TEXT = keepOn;
-      pmsg(pid, "[PHONE] text test: rows 1-4 (bigger downward). Smallest row you can read -> /phone_textsize <row>. meshes " +
-        (tp.chrome.length + tp.content.length) + "  FAILED " + PMESH_FAILED);
-      return true;
-    }
-    case "phone_textsize": {
-      var rs = parseInt(arg, 10);
-      if (rs >= 1 && rs <= PHONE_TEXT_SIZES.length) {
-        PHONE_CONFIG.TEXT_PIXEL = PHONE_TEXT_SIZES[rs - 1][0]; PHONE_CONFIG.TEXT_DEPTH = PHONE_TEXT_SIZES[rs - 1][1];
-        PHONE_CONFIG.TEXT_PIXEL_MIN = Math.min(PHONE_CONFIG.TEXT_PIXEL_MIN, PHONE_CONFIG.TEXT_PIXEL);
-        PHONE_CONFIG.BOX_TEXT = true;
-        if (PHONES[pid]) rebuildPhone(pid);
-      }
-      pmsg(pid, "[PHONE] text pixel " + PHONE_CONFIG.TEXT_PIXEL + "  depth " + PHONE_CONFIG.TEXT_DEPTH + "   (/phone_textsize 1-4)");
-      return true;
-    }
-    case "phone_text":
-      PHONE_CONFIG.BOX_TEXT = arg !== "off";
-      pmsg(pid, "[PHONE] text " + (PHONE_CONFIG.BOX_TEXT ? "ON" : "OFF"));
-      if (PHONES[pid]) rebuildPhone(pid);
-      return true;
     case "phone_private":
       PHONE_CONFIG.PRIVATE = arg !== "off";
       pmsg(pid, "[DEBUG] PRIVATE = " + PHONE_CONFIG.PRIVATE + "  (reopen the phone)");
@@ -2305,12 +2342,12 @@ function givePhoneItem(pid) {
     try { api.giveItem(pid, type, 1, { customDisplayName: name }); }
     catch (e) { err = String(e && e.message || e); }
     if (!err) {
-      pmsg(pid, "[PHONE] You got a " + name + " (" + type + "). Hold it and right click to open.", "#80ff90");
+      pmsg(pid, tl(pid, "[PHONE] You got a " + name + " (" + type + "). Hold it and right click to open.", "[スマホ] " + name + " (" + type + ") を受け取りました。持って右クリックで開きます。"), "#80ff90");
       return true;
     }
     PHONE_ERRORS.push("giveItem " + type + ": " + err);
   }
-  pmsg(pid, "[PHONE] Could not give the item. Use /phone, and see /phone_errors.", "#ff8080");
+  pmsg(pid, tl(pid, "[PHONE] Could not give the item. Use /phone, and see /phone_errors.", "[スマホ] アイテムを渡せませんでした。/phone で開けます (/phone_errors で原因)。"), "#ff8080");
   return false;
 }
 
@@ -2366,7 +2403,9 @@ PHONE_CB.onPlayerJoin = function (playerId) {
   loadPhoneData(playerId);
   cleanOldPhoneMeshes(playerId);
   if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN) givePhoneIfMissing(playerId);
-  pmsg(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone.");
+  pmsg(playerId, tl(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone. /lang en | jp", "[スマホ] /phone (またはスマホを持って右クリック) で開きます。/lang en で英語表示。"));
+  var un = mailUnread(playerId);
+  if (un) pmsg(playerId, tl(playerId, "[MAIL] " + un + " unread message(s).", "[DM] 未読メッセージが " + un + " 件あります。"), "#ffd0ff");
 };
 
 PHONE_CB.onPlayerLeave = function (playerId) {
@@ -2381,13 +2420,15 @@ PHONE_CB.playerCommand = function (playerId, command) {
   return phoneCommand(playerId, command);
 };
 
-// Board "WRITE": the next chat line becomes a post and is not sent to chat
+// Board / Mail "WRITE": the next chat line becomes a post / message and is not sent to chat
 PHONE_CB.onPlayerChat = function (playerId, message) {
-  if (PENDING_CHAT[playerId]) {
+  var w = PENDING_CHAT[playerId];
+  if (w) {
     delete PENDING_CHAT[playerId];
-    boardPost(playerId, message);
+    if (w === "board") boardPost(playerId, message);
+    else if (w.mailTo !== undefined) mailSend(playerId, w.mailTo, message);
     var ph = PHONES[playerId];
-    if (ph && ph.app === "board") phoneRenderApp(ph);
+    if (ph && (ph.app === "board" || ph.app === "mail")) phoneRenderApp(ph);
     return false;
   }
 };
@@ -2424,7 +2465,6 @@ PHONE_CB.tick = function (ms) {
     for (var k in PHONES) {
       var ph = PHONES[k];
       var guard = 0;
-      flushBoxText(ph, PHONE_CONFIG.TEXT_PER_TICK);
       refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
       while (ph.timers.length && guard++ < 10) {
         var idx = -1, at = 1e15;
@@ -2462,6 +2502,11 @@ PHONE_CB.tick = function (ms) {
         }
         var app = APP_REGISTRY[p2.app];
         if (app && app.onTick) { var ui = makeUI(p2); psafe(function () { app.onTick(p2.pid, ui, now); }, null); }
+      }
+      stockTick(now);
+      if (now - (PHONE_CB.lastClockAt || 0) >= 10000) {      // status bar clock in the HUD
+        PHONE_CB.lastClockAt = now;
+        for (var k3 in PHONES) PD(PHONES[k3].pid).hudDirty = true;
       }
       if (now - _phoneJackpotAt >= 60000) {
         _phoneJackpotAt = now;
@@ -2591,7 +2636,7 @@ function bsFind(x, y, z) {
 
 function bsInfo(sl, pid, extra) {
   var d = PD(pid);
-  var lines = ["CLASSIC SLOT #" + sl.id, "Bet: " + BSLOT_CONFIG.BETS[sl.bet] + "   Coins: " + Math.floor(d.coins)];
+  var lines = [tl(pid, "CLASSIC SLOT #", "ブロックスロット #") + sl.id, tl(pid, "Bet: ", "ベット: ") + BSLOT_CONFIG.BETS[sl.bet] + "   " + tl(pid, "Coins: ", "コイン: ") + Math.floor(d.coins)];
   if (extra) lines.push(extra);
   psafe(function () { api.setClientOption(pid, "RightInfoText", lines.join("\n")); }, null);
 }
@@ -2605,23 +2650,24 @@ function bsPress(pid, sl, role) {
     return;
   }
   if (role === "info") {
-    pmsg(pid, "[SLOT] 3 on the middle line: CHERRY(red) x4  LEMON(yellow) x10  BELL(orange) x20  BAR(gray) x40  SEVEN(purple) x100  DIAMOND(cyan) x200  /  2 CHERRY x2");
+    pmsg(pid, tl(pid, "[SLOT] 3 on the middle line: CHERRY(red) x4  LEMON(yellow) x10  BELL(orange) x20  BAR(gray) x40  SEVEN(purple) x100  DIAMOND(cyan) x200  /  2 CHERRY x2",
+      "[スロット] 真ん中の列に3つ: チェリー(赤) x4  レモン(黄) x10  ベル(橙) x20  BAR(灰) x40  セブン(紫) x100  ダイヤ(水色) x200  /  チェリー2つ x2"));
     return;
   }
   if (role === "spin" || role === "reel") bsSpin(pid, sl);
 }
 
 function bsSpin(pid, sl) {
-  if (sl.busy) { if (sl.owner !== pid) pmsg(pid, "[SLOT] someone is playing this slot"); return; }
+  if (sl.busy) { if (sl.owner !== pid) pmsg(pid, tl(pid, "[SLOT] Someone is playing this slot.", "[スロット] ほかの人がプレイ中です。")); return; }
   var d = PD(pid), bet = BSLOT_CONFIG.BETS[sl.bet];
-  if (d.coins < bet) { pmsg(pid, "[SLOT] not enough Coins (" + Math.floor(d.coins) + " / " + bet + ")"); return; }
+  if (d.coins < bet) { pmsg(pid, tl(pid, "[SLOT] Not enough Coins (", "[スロット] コインが足りません (") + Math.floor(d.coins) + " / " + bet + ")"); return; }
   d.coins -= bet;
   sl.busy = true; sl.owner = pid; sl.start = Date.now(); sl.lastStep = 0; sl.spinBet = bet;
   for (var r = 0; r < 3; r++) {
     sl.reels[r].target = Math.floor(Math.random() * BSLOT_STRIPS[r].length);   // uniform stop -> weighted symbol
     sl.reels[r].stopped = false;
   }
-  bsInfo(sl, pid, "Spinning...");
+  bsInfo(sl, pid, tl(pid, "Spinning...", "回転中..."));
 }
 
 function bsTick(now) {
@@ -2648,12 +2694,13 @@ function bsFinish(sl) {
   var mult = bsPayMult(res), win = sl.spinBet * mult;
   var line = BSLOT_NAMES[res[0]] + " | " + BSLOT_NAMES[res[1]] + " | " + BSLOT_NAMES[res[2]];
   if (!PPD[pid]) return;                         // player left: bet is lost like a real machine
+  statGame(pid, sl.spinBet, win);
   if (win > 0) {
     PD(pid).coins += win;
-    pmsg(pid, "[SLOT] " + line + "  WIN " + win + " Coins (x" + mult + ")");
+    pmsg(pid, "[" + tl(pid, "SLOT", "スロット") + "] " + line + tl(pid, "  WIN " + win + " Coins (x" + mult + ")", "  当たり! " + win + "コイン (x" + mult + ")"));
     if (mult >= 100) psafe(function () { api.broadcastMessage("[SLOT] " + pname(pid) + " hit " + BSLOT_NAMES[res[0]] + " x3 and won " + win + " Coins!"); }, null);
-  } else pmsg(pid, "[SLOT] " + line + "  no win");
-  bsInfo(sl, pid, win > 0 ? "WIN " + win : "no win");
+  } else pmsg(pid, "[" + tl(pid, "SLOT", "スロット") + "] " + line + tl(pid, "  no win", "  はずれ"));
+  bsInfo(sl, pid, win > 0 ? tl(pid, "WIN ", "当たり ") + win : tl(pid, "no win", "はずれ"));
 }
 
 // ---- saving: the list lives in the placer's player data ----------------------

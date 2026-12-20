@@ -1,0 +1,82 @@
+// ============================================================================
+// 04_gmail.js  -  MAIL (DM): private messages to players who are online
+//   Pick a player, send a set phrase or type in chat ([WRITE]). The inbox keeps
+//   the last MAIL_MAX messages per player (saved). New mail: chat note + sound.
+// ============================================================================
+var MAIL_MAX = 20;
+var MAIL_COOLDOWN_MS = 3000;
+var MAIL_PRESETS = [["Hi!", "やあ!"], ["Want to play together?", "一緒に遊ぼう!"], ["Thanks!", "ありがとう!"], ["Meet me at the casino.", "カジノで会おう。"]];
+var MAIL_LAST = {};
+
+function mailUnread(pid) { var m = PD(pid).mail, n = 0; for (var i = 0; i < m.length; i++) if (!m[i].read) n++; return n; }
+function mailSend(pid, to, text) {
+  var now = Date.now();
+  text = cleanText(text);
+  if (!text) { pmsg(pid, tl(pid, "[MAIL] Empty message.", "[DM] 内容が空です。"), "#ff8080"); return false; }
+  if (onlineIds().indexOf(to) < 0) { pmsg(pid, tl(pid, "[MAIL] That player is not online.", "[DM] その人はオンラインではありません。"), "#ff8080"); return false; }
+  if (now - (MAIL_LAST[pid] || 0) < MAIL_COOLDOWN_MS) { pmsg(pid, tl(pid, "[MAIL] Please wait a few seconds.", "[DM] 数秒待ってください。"), "#ff8080"); return false; }
+  MAIL_LAST[pid] = now;
+  var box = PD(to).mail;
+  box.unshift({ from: pname(pid), text: text, time: now, read: false });
+  if (box.length > MAIL_MAX) box.length = MAIL_MAX;
+  markDirty(to);
+  pmsg(pid, tl(pid, "[MAIL] Sent to " + pname(to) + ": " + text, "[DM] " + pname(to) + " さんに送信: " + text), "#80ff90");
+  pmsg(to, tl(to, "[MAIL] From " + pname(pid) + ": " + text, "[DM] " + pname(pid) + " さんから: " + text) + tl(to, "  (Mail app)", "  (DMアプリで返信)"), "#ffd0ff");
+  pSound(to);
+  var ph = PHONES[to];
+  if (ph && ph.app === "mail") phoneRenderApp(ph);
+  return true;
+}
+
+registerApp({
+  id: "mail", name: "Mail", jp: "DM", iconColor: "#2a9ae0", icon: [0, 0, 0.62, 0.4, "#ffffff"],
+  defaultInstalled: false, price: 0,
+  description: "Private messages to players online.", descJp: "オンラインの人と個人メッセージ。",
+  render: function (pid, ui) {
+    var st = ui.state, t = ui.t, box = PD(pid).mail;
+    if (!st.page) st.page = 0;
+    if (st.target === undefined) st.target = 0;
+    for (var r = 0; r < box.length; r++) box[r].read = true;
+    markDirty(pid);
+    for (var i = 0; i < 4; i++) {
+      var m = box[st.page * 4 + i], y = 0.41 - i * 0.1;
+      if (m) { ui.block(0.02, y, 0.5, 0.085, "#eef4fa", m.from + ": " + m.text, 0.012); ui.part(-0.25, y, 0.03, 0.085, authorColor(m.from), 0.0, 0.016); }
+      else ui.block(0, y, 0.54, 0.085, "#2a3040", t("(no mail)", "(メッセージなし)"), 0.008);
+    }
+    ui.button(-0.135, 0.0, 0.25, 0.07, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev");
+    ui.button(0.135, 0.0, 0.25, 0.07, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next");
+    var tg = sendTargets(pid), tname = tg.length ? pname(tg[st.target % tg.length]) : t("nobody online", "オンラインの人なし");
+    ui.button(0, -0.1, 0.52, 0.07, PCOL.CYAN, t("[TO] ", "[宛先] ") + tname + t(" (click = next)", " (クリックで切替)"), "target");
+    for (var k = 0; k < MAIL_PRESETS.length; k++) {
+      ui.button((k % 2 ? 0.135 : -0.135), -0.2 - Math.floor(k / 2) * 0.09, 0.25, 0.075, PCOL.BLUE,
+        t("[SEND] ", "[送信] ") + t(MAIL_PRESETS[k][0], MAIL_PRESETS[k][1]) + " -> " + tname, "preset:" + k);
+    }
+    var waiting = PENDING_CHAT[pid] && PENDING_CHAT[pid].mailTo !== undefined;
+    ui.button(0, -0.4, 0.4, 0.07, waiting ? PCOL.RED : PCOL.GREEN,
+      waiting ? t("[CANCEL] Writing", "[取消] 入力") : t("[WRITE] Type a message in chat -> ", "[書く] チャットに入力して送信 -> ") + tname, "write");
+    this.hudLines(pid, ui);
+  },
+  hudLines: function (pid, ui) {
+    var st = ui.state, t = ui.t, box = PD(pid).mail, tg = sendTargets(pid);
+    var L = [t("Inbox ", "受信箱 ") + box.length + "  " + t("page ", "ページ ") + (st.page + 1) + "/" + Math.max(1, Math.ceil(box.length / 4)),
+             t("To: ", "宛先: ") + (tg.length ? pname(tg[st.target % tg.length]) : "-")];
+    for (var i = 0; i < 4; i++) { var m = box[st.page * 4 + i]; if (m) L.push(m.from + ": " + m.text); }
+    if (PENDING_CHAT[pid] && PENDING_CHAT[pid].mailTo !== undefined) L.push(t("[ Type your message in chat ]", "[ チャットにメッセージを入力してください ]"));
+    ui.hud(L);
+  },
+  onClick: function (pid, btn, ui) {
+    var st = ui.state, t = ui.t, tg = sendTargets(pid), maxPage = Math.max(0, Math.ceil(PD(pid).mail.length / 4) - 1);
+    if (btn === "prev") { st.page = Math.max(0, st.page - 1); return true; }
+    if (btn === "next") { st.page = Math.min(maxPage, st.page + 1); return true; }
+    if (btn === "target") { st.target = (st.target + 1) % Math.max(1, tg.length); return true; }
+    if (!tg.length && (btn === "write" || btn.indexOf("preset:") === 0)) { ui.toast(t("Nobody else is online.", "他にオンラインの人がいません。"), "#ff8080"); return false; }
+    var to = tg[st.target % Math.max(1, tg.length)];
+    if (btn.indexOf("preset:") === 0) { var pr = MAIL_PRESETS[Number(btn.slice(7))]; mailSend(pid, to, tl(to, pr[0], pr[1])); return true; }
+    if (btn === "write") {
+      if (PENDING_CHAT[pid]) { delete PENDING_CHAT[pid]; ui.toast(t("Write cancelled.", "入力を取り消しました。")); }
+      else { PENDING_CHAT[pid] = { mailTo: to }; ui.toast(t("Type your message in chat now (only " + pname(to) + " gets it).", "チャットに入力した内容が " + pname(to) + " さんだけに届きます。"), "#ffd060"); }
+      return true;
+    }
+    return false;
+  }
+});

@@ -12,14 +12,15 @@ function phoneCommand(pid, command) {
       else togglePhone(pid);
       return true;
     case "phone_item":
-      if (!givePhoneIfMissing(pid, arg === "force")) pmsg(pid, "[PHONE] You already have a Smartphone. (/phone_item force = give another)");
+      if (!givePhoneIfMissing(pid, arg === "force")) pmsg(pid, tl(pid, "[PHONE] You already have a Smartphone. (/phone_item force = give another)", "[スマホ] もうスマホを持っています。(/phone_item force でもう1台)"));
       return true;
-    case "phone_reset":                 // reset installed apps / theme (testing)
+    case "phone_reset":                 // reset installed apps / wallpaper / frame (testing)
       PD(pid).apps = defaultApps();
       PD(pid).theme = THEMES[0].color;
+      PD(pid).frame = FRAMES[0].id;
       markDirty(pid);
       if (PHONES[pid]) rebuildPhone(pid);
-      pmsg(pid, "[PHONE] Apps and theme reset.");
+      pmsg(pid, tl(pid, "[PHONE] Apps, wallpaper and frame reset.", "[スマホ] アプリ・壁紙・フレームを初期化しました。"));
       return true;
     case "phone_held": {                // debug: show what api.getHeldItem returns
       var it = psafe(function () { return api.getHeldItem(pid); }, "ERROR");
@@ -29,12 +30,6 @@ function phoneCommand(pid, command) {
     case "lang": {
       var nl = (arg === "jp" || arg === "ja") ? "jp" : (arg === "en") ? "en" : (PHONE_HOOKS.getLang(pid) === "en" ? "jp" : "en");
       setPlayerLang(pid, nl);
-      return true;
-    }
-    case "phone_label": {
-      var v = parseFloat(arg);
-      if (v >= 0) { PHONE_CONFIG.LABEL_OFFSET_Y = v; if (PHONES[pid]) rebuildPhone(pid); }
-      pmsg(pid, "[PHONE] LABEL_OFFSET_Y = " + PHONE_CONFIG.LABEL_OFFSET_Y);
       return true;
     }
     case "phone_dist":                  // distance from the eyes, size, body thickness (test in game)
@@ -52,46 +47,13 @@ function phoneCommand(pid, command) {
     }
     case "phone_max": {
       var n = parseInt(arg, 10);
-      if (n >= 10 && n <= 200) PHONE_CONFIG.MAX_MESHES = n;
+      if (n >= 12 && n <= 60) PHONE_CONFIG.MAX_MESHES = n;
       var ph0 = PHONES[pid];
       pmsg(pid, "[PHONE] max meshes " + PHONE_CONFIG.MAX_MESHES + "  now used " + (ph0 ? ph0.chrome.length + ph0.content.length : 0) +
-        "  all phones " + PMESH_COUNT + "  FAILED " + PMESH_FAILED + "  casino " + ((typeof MESH_COUNT === "number") ? MESH_COUNT : 0));
+        "  over budget " + (ph0 ? ph0.overBudget || 0 : 0) + "  all phones " + PMESH_COUNT + "  FAILED " + PMESH_FAILED + "   (/phone_max 12-60)");
       if (ph0 && n) rebuildPhone(pid);
       return true;
     }
-    // Text size test: rows 1-4 on the open phone, each bigger and thicker.
-    // The smallest row number you can read is the size to use (/phone_textsize <row>).
-    case "phone_texttest": {
-      var tp = PHONES[pid];
-      if (!tp) { pmsg(pid, "[PHONE] open the phone first"); return true; }
-      pDeleteList(tp.content); tp.textQ = []; tp.screenText = [];
-      var keepPx = PHONE_CONFIG.TEXT_PIXEL, keepD = PHONE_CONFIG.TEXT_DEPTH, keepOn = PHONE_CONFIG.BOX_TEXT;
-      PHONE_CONFIG.BOX_TEXT = true;
-      for (var row = 0; row < PHONE_TEXT_SIZES.length; row++) {
-        PHONE_CONFIG.TEXT_PIXEL = PHONE_TEXT_SIZES[row][0]; PHONE_CONFIG.TEXT_DEPTH = PHONE_TEXT_SIZES[row][1];
-        drawBoxTextNow(tp, (row + 1) + "AB", 0, 0.36 - row * 0.24, Z_UI + 0.02, 0.56, 0.2, "#000000");
-      }
-      PHONE_CONFIG.TEXT_PIXEL = keepPx; PHONE_CONFIG.TEXT_DEPTH = keepD; PHONE_CONFIG.BOX_TEXT = keepOn;
-      pmsg(pid, "[PHONE] text test: rows 1-4 (bigger downward). Smallest row you can read -> /phone_textsize <row>. meshes " +
-        (tp.chrome.length + tp.content.length) + "  FAILED " + PMESH_FAILED);
-      return true;
-    }
-    case "phone_textsize": {
-      var rs = parseInt(arg, 10);
-      if (rs >= 1 && rs <= PHONE_TEXT_SIZES.length) {
-        PHONE_CONFIG.TEXT_PIXEL = PHONE_TEXT_SIZES[rs - 1][0]; PHONE_CONFIG.TEXT_DEPTH = PHONE_TEXT_SIZES[rs - 1][1];
-        PHONE_CONFIG.TEXT_PIXEL_MIN = Math.min(PHONE_CONFIG.TEXT_PIXEL_MIN, PHONE_CONFIG.TEXT_PIXEL);
-        PHONE_CONFIG.BOX_TEXT = true;
-        if (PHONES[pid]) rebuildPhone(pid);
-      }
-      pmsg(pid, "[PHONE] text pixel " + PHONE_CONFIG.TEXT_PIXEL + "  depth " + PHONE_CONFIG.TEXT_DEPTH + "   (/phone_textsize 1-4)");
-      return true;
-    }
-    case "phone_text":
-      PHONE_CONFIG.BOX_TEXT = arg !== "off";
-      pmsg(pid, "[PHONE] text " + (PHONE_CONFIG.BOX_TEXT ? "ON" : "OFF"));
-      if (PHONES[pid]) rebuildPhone(pid);
-      return true;
     case "phone_private":
       PHONE_CONFIG.PRIVATE = arg !== "off";
       pmsg(pid, "[DEBUG] PRIVATE = " + PHONE_CONFIG.PRIVATE + "  (reopen the phone)");
@@ -139,12 +101,12 @@ function givePhoneItem(pid) {
     try { api.giveItem(pid, type, 1, { customDisplayName: name }); }
     catch (e) { err = String(e && e.message || e); }
     if (!err) {
-      pmsg(pid, "[PHONE] You got a " + name + " (" + type + "). Hold it and right click to open.", "#80ff90");
+      pmsg(pid, tl(pid, "[PHONE] You got a " + name + " (" + type + "). Hold it and right click to open.", "[スマホ] " + name + " (" + type + ") を受け取りました。持って右クリックで開きます。"), "#80ff90");
       return true;
     }
     PHONE_ERRORS.push("giveItem " + type + ": " + err);
   }
-  pmsg(pid, "[PHONE] Could not give the item. Use /phone, and see /phone_errors.", "#ff8080");
+  pmsg(pid, tl(pid, "[PHONE] Could not give the item. Use /phone, and see /phone_errors.", "[スマホ] アイテムを渡せませんでした。/phone で開けます (/phone_errors で原因)。"), "#ff8080");
   return false;
 }
 
@@ -200,7 +162,9 @@ PHONE_CB.onPlayerJoin = function (playerId) {
   loadPhoneData(playerId);
   cleanOldPhoneMeshes(playerId);
   if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN) givePhoneIfMissing(playerId);
-  pmsg(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone.");
+  pmsg(playerId, tl(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone. /lang en | jp", "[スマホ] /phone (またはスマホを持って右クリック) で開きます。/lang en で英語表示。"));
+  var un = mailUnread(playerId);
+  if (un) pmsg(playerId, tl(playerId, "[MAIL] " + un + " unread message(s).", "[DM] 未読メッセージが " + un + " 件あります。"), "#ffd0ff");
 };
 
 PHONE_CB.onPlayerLeave = function (playerId) {
@@ -215,13 +179,15 @@ PHONE_CB.playerCommand = function (playerId, command) {
   return phoneCommand(playerId, command);
 };
 
-// Board "WRITE": the next chat line becomes a post and is not sent to chat
+// Board / Mail "WRITE": the next chat line becomes a post / message and is not sent to chat
 PHONE_CB.onPlayerChat = function (playerId, message) {
-  if (PENDING_CHAT[playerId]) {
+  var w = PENDING_CHAT[playerId];
+  if (w) {
     delete PENDING_CHAT[playerId];
-    boardPost(playerId, message);
+    if (w === "board") boardPost(playerId, message);
+    else if (w.mailTo !== undefined) mailSend(playerId, w.mailTo, message);
     var ph = PHONES[playerId];
-    if (ph && ph.app === "board") phoneRenderApp(ph);
+    if (ph && (ph.app === "board" || ph.app === "mail")) phoneRenderApp(ph);
     return false;
   }
 };
@@ -258,7 +224,6 @@ PHONE_CB.tick = function (ms) {
     for (var k in PHONES) {
       var ph = PHONES[k];
       var guard = 0;
-      flushBoxText(ph, PHONE_CONFIG.TEXT_PER_TICK);
       refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
       while (ph.timers.length && guard++ < 10) {
         var idx = -1, at = 1e15;
@@ -296,6 +261,11 @@ PHONE_CB.tick = function (ms) {
         }
         var app = APP_REGISTRY[p2.app];
         if (app && app.onTick) { var ui = makeUI(p2); psafe(function () { app.onTick(p2.pid, ui, now); }, null); }
+      }
+      stockTick(now);
+      if (now - (PHONE_CB.lastClockAt || 0) >= 10000) {      // status bar clock in the HUD
+        PHONE_CB.lastClockAt = now;
+        for (var k3 in PHONES) PD(PHONES[k3].pid).hudDirty = true;
       }
       if (now - _phoneJackpotAt >= 60000) {
         _phoneJackpotAt = now;
