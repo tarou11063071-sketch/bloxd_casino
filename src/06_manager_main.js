@@ -8,15 +8,15 @@ var PERSIST_HOOKS = { changed: null };    // glue/persist.js: called when a mach
 var MACHINE_COUNTERS = {};     // type -> last number used
 
 // est = reserved mesh budget per machine (static meshes + worst-case cards)
-// Static mesh counts: slot 71, roulette 64, bj 32, highlow 39, poker 21, cashier 19.
+// Static mesh counts: slot 71, roulette 64, bj 37, highlow 66, poker 26, cashier 19 (card tables also: 9 per card, the recruiting sign about 65).
 // Card tables reserve room for typical card counts (about 9 meshes per card).
 var MACHINE_TYPES = {
   slot:     { build: buildSlot,      est: 71, name: "Slot Machine" },
   bslot:    { build: buildBlockSlot, est: 8,  name: "Block Slot" },          // real-block reels, 6 meshes
   roulette: { build: buildRoulette,  est: 69, name: "Roulette" },          // + 5 chip markers
-  bj:       { build: buildBlackjack, est: 32 + 5 * CARD_MESH_EST, name: "Blackjack" },
-  highlow:  { build: buildHighLow,   est: 39 + 2 * CARD_MESH_EST, name: "High & Low" },
-  poker:    { build: buildPoker,     est: 21 + 5 * CARD_MESH_EST + 5, name: "Video Poker" },
+  bj:       { build: buildBlackjack, est: 40 + 3 * CARD_MESH_EST, name: "Blackjack" },        // + the recruiting sign (about 65) while it is up
+  highlow:  { build: buildHighLow,   est: 70 + 2 * CARD_MESH_EST, name: "High & Low" },
+  poker:    { build: buildPoker,     est: 30 + 5 * CARD_MESH_EST, name: "Video Poker" },
   cashier:  { build: buildCashier,   est: 19, name: "Cashier" }
 };
 var TYPE_ALIAS = {
@@ -70,6 +70,7 @@ function machineIdle(m) {
   if (m.roundActive || m.queue.length) return false;
   if (m.phase && m.phase !== "open") return false;          // roulette countdown / spin / result
   if (m.bets) for (var k in m.bets) return false;
+  if (m.seats && m.seats.length) return false;              // card tables with seated players
   return true;
 }
 function sleepMachine(m) {

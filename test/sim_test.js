@@ -109,16 +109,17 @@ for (let h = 0; h < 25; h++) {
   press("p1", "bj_1", "DEAL"); tick(1600);
   const m = ctx.ACTIVE_MACHINES.bj_1;
   let guard = 0;
+  const me = () => ctx.ACTIVE_MACHINES.bj_1.seats[0];
   while (m.roundActive && m.phaseBJ === "player" && guard++ < 10) {
-    if (h % 5 === 0 && m.pHand.length === 2) press("p1", "bj_1", "DOUBLE");
-    else if (ctx.bjValue(m.pHand).total < 17) press("p1", "bj_1", "HIT");
+    if (h % 5 === 0 && me().hand.length === 2) press("p1", "bj_1", "DOUBLE");
+    else if (ctx.bjValue(me().hand).total < 17) press("p1", "bj_1", "HIT");
     else press("p1", "bj_1", "STAND");
     tick(800);
   }
   tick(6000);
   check(!m.roundActive, "bj hand ended " + h);
 }
-// other player blocked while p1 plays
+// another player cannot start (or take a seat) while p1 plays
 press("p1", "bj_1", "DEAL"); tick(1600);
 if (ctx.ACTIVE_MACHINES.bj_1.roundActive) {
   const before = chips("p2"); press("p2", "bj_1", "DEAL"); check(chips("p2") === before, "bj lock");
@@ -132,9 +133,9 @@ for (let g = 0; g < 20; g++) {
   const m = ctx.ACTIVE_MACHINES.highlow_1;
   let guard = 0;
   while (m.roundActive && guard++ < 6) {
-    const v = ctx.hlVal(m.base);
-    press("p1", "highlow_1", v >= 8 ? "LOW" : "HIGH"); tick(1500);
-    if (m.roundActive && m.streak >= 2) { press("p1", "highlow_1", "CASH OUT"); }
+    const v = ctx.hlVal(m.seats[0].base);
+    press("p1", "highlow_1", v >= 8 ? "LOW" : "HIGH"); tick(2200);
+    if (m.roundActive && m.seats[0].streak >= 2) { press("p1", "highlow_1", "CASH OUT"); }
   }
   if (m.roundActive) { press("p1", "highlow_1", "CASH OUT"); }
   tick(300);
@@ -145,8 +146,9 @@ check(!ctx.ACTIVE_MACHINES.highlow_1.roundActive, "highlow ended");
 for (let g = 0; g < 20; g++) {
   press("p1", "poker_1", "DEAL"); tick(1000);
   const m = ctx.ACTIVE_MACHINES.poker_1;
-  const cnt = {}; m.hand.forEach((c) => (cnt[c.r] = (cnt[c.r] || 0) + 1));
-  m.hand.forEach((c, i) => { if (cnt[c.r] >= 2) { tick(300); ctx.pressMesh("p1", m.objs[i].parts[0].id); } });
+  const sp = m.seats[0];
+  const cnt = {}; sp.hand.forEach((c) => (cnt[c.r] = (cnt[c.r] || 0) + 1));
+  sp.hand.forEach((c, i) => { if (cnt[c.r] >= 2) { tick(300); ctx.pressMesh("p1", sp.objs[i].parts[0].id); } });
   press("p1", "poker_1", "DRAW"); tick(1500);
   check(!m.roundActive, "poker ended " + g);
 }

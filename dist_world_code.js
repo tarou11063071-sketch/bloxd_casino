@@ -2394,17 +2394,14 @@ function bslotFinish(m) {
 
 // ---------------------------------------------------------------- 05_games_cards.js
 // ============================================================================
-// 05_games_cards.js  -  Blackjack / High & Low / Video Poker
+// 05_games_cards.js  -  Blackjack / High & Low / Video Poker (1 to 4 players each)
+// ----------------------------------------------------------------------------
+// Seats, recruiting and the sign: 05_table_seats.js.
+//   Blackjack   : everybody plays against the dealer; players act one after the other.
+//   High & Low  : every seat has its own lane and plays at its own speed.
+//   Video Poker : every seat has its own hand; all play at the same time.
+// Alone at a table it plays like a single-player machine (press DEAL / START).
 // ============================================================================
-
-// Common: abort a single-player round (owner left / machine removed)
-function abortCardRound(m) {
-  m.queue = [];
-  m.roundActive = false;
-  m.release();
-  if (m.clearAll) m.clearAll();
-  touchMachineHud(m);
-}
 
 // Clear table meshes some seconds after a round when nobody starts a new one
 function scheduleTableClear(m, ms) {
@@ -2415,19 +2412,46 @@ function scheduleTableClear(m, ms) {
   });
 }
 
-// Owner check for in-round buttons
-function ownerOnly(m, pid) {
-  if (!m.roundActive) return false;
-  if (m.owner !== pid) { msgT(pid, C_LOSE, "busy", playerName(m.owner)); return false; }
-  if (m.busy()) return false;
-  m.lastAct = Date.now();
-  return true;
-}
-
-// Row layout: x positions for n upright cards
+// Row layout: x offsets for n upright cards
 function rowX(i, n, maxW) {
   var sp = Math.min(CARD_W + 0.06, (maxW - CARD_W) / Math.max(1, n - 1));
   return (i - (n - 1) / 2) * sp;
+}
+function turnMs(m) { return m.seats.length > 1 ? SEAT_CONFIG.TURN_MS : CONFIG.IDLE_TIMEOUT_MS; }
+function seatNote(m, s, result, net) {
+  s.result = result;
+  s.note = (net > 0 ? "+" : net < 0 ? "-" : "=") + fmtNum(Math.abs(net));
+}
+// Start of a round for a table with seats: auto sit, host check, collect the bets.
+// Returns the seats that play, or null.
+function tblStartRound(m, pid) {
+  if (m.roundActive) { msgT(pid, C_LOSE, "tblInRound"); return null; }
+  var me = tblSit(m, pid, true);
+  if (!me) return null;
+  if (m.seats.length > 1 && m.seats[0].pid !== pid) { msgT(pid, C_LOSE, "tblHostOnly", playerName(m.seats[0].pid)); return null; }
+  var round = [], all = m.seats.slice(), i;
+  for (i = 0; i < all.length; i++) {
+    var s = all[i], bet = tblBet(m, s.pid);
+    if (takeChips(s.pid, bet)) { s.curBet = bet; s.result = null; s.note = ""; s.at = Date.now(); round.push(s); }
+    else { msgT(s.pid, C_LOSE, "noChips"); tblRelease(m, s, true); }
+  }
+  if (!round.length) return null;
+  tblRecruitStop(m);
+  m.queue = [];
+  m.clearAll();
+  m.roundActive = true;
+  m.round = round;
+  m.owner = round[0].pid;
+  m.lastAct = Date.now();
+  return round;
+}
+function tblEndRound(m) {
+  m.roundActive = false;
+  m.round = [];
+  m.release();
+  for (var i = 0; i < m.seats.length; i++) m.seats[i].at = Date.now();
+  tblRefresh(m);
+  touchMachineHud(m);
 }
 
 // ============================================================================
@@ -2437,6 +2461,7 @@ function rowX(i, n, maxW) {
 // Blackjack pays 3:2, double on any first two cards, no split,
 // dealer peeks for Blackjack when showing A or 10.
 // RTP with basic strategy ~ 99.0% (house edge ~0.4% + ~0.6% for no split).
+// Several players: each has own hand and bet; they play in seat order, then the dealer.
 // ============================================================================
 var BJ_DEALER_Y = 1.86, BJ_DEALER_Z = -0.56, BJ_PLAYER_Y = 1.27, BJ_PLAYER_Z = 0.22, BJ_ROW_W = 2.7;
 
@@ -2477,32 +2502,55 @@ function buildBlackjack(m) {
   m.button(-0.6, y, z, 0.32, 0.08, 0.24, COL.BTN_GREEN, "HIT", function (pid) { bjHit(m, pid); });
   m.button(-0.2, y, z, 0.32, 0.08, 0.24, COL.BTN_RED, "STAND", function (pid) { bjStand(m, pid); });
   m.button(0.2, y, z, 0.32, 0.08, 0.24, COL.BTN_GOLD, "DOUBLE", function (pid) { bjDouble(m, pid); });
-  addBetButtons(m, 0.62, y, z, 0.27, simpleBetSelect(m));
+  addBetButtons(m, 0.62, y, z, 0.27, tblBetSelect(m));
 
+  m.seatCfg = { max: 4, order: [1, 2, 0, 3], need: 36, joinInRound: false, padY: 0.975, signY: 3.3, signZ: -0.2,
+                pads: [[-1.05, 0.46], [-0.35, 0.46], [0.35, 0.46], [1.05, 0.46]], recruitBtn: [0, 0.46, 0.18] };
+  tblInit(m);
+  tblPads(m);
   m.shoe = newDeck(6);
-  m.pHand = []; m.dHand = []; m.pObjs = []; m.dObjs = [];
+  m.dHand = []; m.dObjs = []; m.round = []; m.turnIdx = -1; m.turnMark = null;
   m.holeHidden = false;
   m.phaseBJ = "idle";
+  m.seatBusy = function (s) { return m.roundActive && m.round.indexOf(s) >= 0; };
+  m.seatCleanup = function (s) { eraseCards(m, s.objs || []); };
+  m.seatSummary = function (s) {
+    if (!s.hand || !s.hand.length) return "";
+    return handStr(s.hand) + " = " + bjValue(s.hand).total + (s.curBet ? "  (" + fmtNum(s.curBet) + ")" : "") + (s.bust ? " BUST" : "") + (s.note ? "  " + s.note : "");
+  };
   m.clearAll = function () {
-    eraseCards(m, m.pObjs); eraseCards(m, m.dObjs);
-    m.pHand = []; m.dHand = [];
+    for (var i = 0; i < m.seats.length; i++) { var s = m.seats[i]; eraseCards(m, s.objs || []); s.objs = []; s.hand = []; s.bust = false; s.nat = false; s.done = false; }
+    eraseCards(m, m.dObjs);
+    m.dHand = [];
+    bjMarkTurn(m);
   };
   m.tick = function (now) {
-    if (m.roundActive && m.phaseBJ === "player" && !m.busy() && now - m.lastAct > CONFIG.IDLE_TIMEOUT_MS) {
-      bjStand(m, m.owner);
+    tblTick(m, now);
+    if (m.roundActive && m.phaseBJ === "player" && !m.busy() && now - m.lastAct > turnMs(m)) {
+      var cur = m.round[m.turnIdx];
+      if (cur) bjStand(m, cur.pid);
     }
   };
-  m.onPlayerLeave = function (pid) { if (m.owner === pid && m.roundActive) abortCardRound(m); };
+  m.onPlayerLeave = function (pid) {
+    var s = tblSeatOf(m, pid);
+    if (!s) return;
+    if (m.roundActive && m.round.indexOf(s) >= 0) {          // leaving forfeits the bet
+      s.gone = true;
+      if (!s.done) { s.done = true; s.bust = true; if (m.round[m.turnIdx] === s && m.phaseBJ === "player") { m.phaseBJ = "wait"; m.after(300, function () { bjNextTurn(m); }); } }
+    } else tblRelease(m, s, true);
+  };
   m.onDestroy = function () { m.queue = []; };
   m.hudLines = function (pid) {
-    var L = [T(pid, "game") + ": " + T(pid, "bjName") + " (" + m.id + ")",
-             T(pid, "bet") + ": " + (m.roundActive ? m.curBet : m.bet())];
+    var L = [T(pid, "game") + ": " + T(pid, "bjName") + " (" + m.id + ")", T(pid, "bet") + ": " + tblBet(m, pid)];
     if (m.dHand.length) {
       var dv = m.holeHidden ? bjValue([m.dHand[0]]).total + " + ?" : String(bjValue(m.dHand).total);
       var dh = m.holeHidden ? cardLabel(m.dHand[0]) + " ??" : handStr(m.dHand);
       L.push(T(pid, "bjDealer") + ": " + dh + " = " + dv);
     }
-    if (m.pHand.length) L.push(T(pid, "bjYou") + ": " + handStr(m.pHand) + " = " + bjValue(m.pHand).total);
+    var seatLines = tblHudLines(m, pid);
+    for (var i = 0; i < seatLines.length; i++) L.push(seatLines[i]);
+    var cur = m.roundActive && m.phaseBJ === "player" ? m.round[m.turnIdx] : null;
+    if (cur) L.push("> " + playerName(cur.pid) + (cur.pid === pid ? "  <<< " + T(pid, "tblYourTurn") : ""));
     if (!m.roundActive) L.push(T(pid, "bjPressDeal"));
     return L;
   };
@@ -2513,23 +2561,35 @@ function bjDraw(m) {
   return m.shoe.pop();
 }
 
-function bjLayout(m, who) {
-  var objs = who === "p" ? m.pObjs : m.dObjs;
-  var y = who === "p" ? BJ_PLAYER_Y : BJ_DEALER_Y;
-  var z = who === "p" ? BJ_PLAYER_Z : BJ_DEALER_Z;
-  for (var i = 0; i < objs.length; i++) moveCard(m, objs[i], rowX(i, objs.length, BJ_ROW_W), y, z);
+// hand positions: one player in the middle, several players side by side
+function bjSeatPos(m, s) {
+  var n = m.round.length, i = Math.max(0, m.round.indexOf(s));
+  if (n <= 1) return { x: 0, w: BJ_ROW_W };
+  var sp = n === 2 ? 1.3 : n === 3 ? 0.95 : 0.78, w = n === 2 ? 1.2 : n === 3 ? 0.9 : 0.7;
+  return { x: (i - (n - 1) / 2) * sp, w: w };
+}
+function bjLayoutSeat(m, s) {
+  var pos = bjSeatPos(m, s);
+  for (var i = 0; i < s.objs.length; i++) moveCard(m, s.objs[i], pos.x + rowX(i, s.objs.length, pos.w), BJ_PLAYER_Y, BJ_PLAYER_Z);
+}
+function bjLayoutDealer(m) {
+  for (var i = 0; i < m.dObjs.length; i++) moveCard(m, m.dObjs[i], rowX(i, m.dObjs.length, BJ_ROW_W), BJ_DEALER_Y, BJ_DEALER_Z);
 }
 
-function bjAddCard(m, who, faceUp) {
-  var card = bjDraw(m);
-  var hand = who === "p" ? m.pHand : m.dHand;
-  var objs = who === "p" ? m.pObjs : m.dObjs;
-  hand.push(card);
-  var n = objs.length + 1;
-  var y = who === "p" ? BJ_PLAYER_Y : BJ_DEALER_Y;
-  var z = who === "p" ? BJ_PLAYER_Z : BJ_DEALER_Z;
-  objs.push(drawCard(m, card, rowX(n - 1, n, BJ_ROW_W), y, z, faceUp));
-  bjLayout(m, who);
+function bjAddCard(m, s, faceUp) {          // s = seat, or null for the dealer
+  var card = bjDraw(m), n;
+  if (s) {
+    s.hand.push(card);
+    n = s.hand.length;
+    var pos = bjSeatPos(m, s);
+    s.objs.push(drawCard(m, card, pos.x + rowX(n - 1, n, pos.w), BJ_PLAYER_Y, BJ_PLAYER_Z, faceUp));
+    bjLayoutSeat(m, s);
+  } else {
+    m.dHand.push(card);
+    n = m.dHand.length;
+    m.dObjs.push(drawCard(m, card, rowX(n - 1, n, BJ_ROW_W), BJ_DEALER_Y, BJ_DEALER_Z, faceUp));
+    bjLayoutDealer(m);
+  }
   sfxAt(m.origin, "card", 0.6, 1.25);
   touchMachineHud(m);
   return card;
@@ -2545,116 +2605,159 @@ function bjRevealHole(m) {
   touchMachineHud(m);
 }
 
-function bjDeal(m, pid) {
-  if (m.roundActive) {
-    if (m.owner !== pid) msgT(pid, C_LOSE, "busy", playerName(m.owner));
-    return;
-  }
-  if (m.owner !== null && m.owner !== pid) { msgT(pid, C_LOSE, "busy", playerName(m.owner)); return; }
-  var bet = m.bet();
-  if (!takeChips(pid, bet)) { msgT(pid, C_LOSE, "noChips"); return; }
-  m.queue = [];
-  m.clearAll();
-  m.owner = pid; m.lastAct = Date.now();
-  m.roundActive = true;
-  m.curBet = bet;
-  m.phaseBJ = "deal";
-  m.holeHidden = true;
-  m.after(0, function () { bjAddCard(m, "p", true); });
-  m.after(350, function () { bjAddCard(m, "d", true); });
-  m.after(700, function () { bjAddCard(m, "p", true); });
-  m.after(1050, function () { bjAddCard(m, "d", false); });
-  m.after(1400, function () { bjCheckInitial(m); });
+// gold bar above the hand of the player whose turn it is
+function bjMarkTurn(m) {
+  if (m.turnMark !== null && m.turnMark !== undefined) { m.del(m.turnMark); m.turnMark = null; }
+  if (!m.roundActive || m.phaseBJ !== "player") return;
+  var s = m.round[m.turnIdx];
+  if (!s) return;
+  var pos = bjSeatPos(m, s);
+  m.turnMark = m.box(pos.x, BJ_PLAYER_Y + 0.43, BJ_PLAYER_Z, Math.min(0.6, pos.w), 0.05, 0.05, COL.LAMP_ON, { emissive: COL.LAMP_ON });
 }
 
-function bjCheckInitial(m) {
-  var up = m.dHand[0];
-  var pBJ = isBlackjack(m.pHand), dBJ = isBlackjack(m.dHand);
-  var peek = (up.r === 1 || up.r >= 10);
-  if (peek && dBJ) {
-    bjRevealHole(m);
-    msgT(m.owner, C_INFO, "bjDealerBj");
-    bjEnd(m, pBJ ? m.curBet : 0);
-    return;
+function bjDeal(m, pid) {
+  var round = tblStartRound(m, pid);
+  if (!round) return;
+  var i, t = 0, step = round.length > 1 ? 300 : 350;
+  for (i = 0; i < round.length; i++) { round[i].hand = []; round[i].objs = []; round[i].done = false; round[i].bust = false; round[i].nat = false; round[i].gone = false; }
+  m.dHand = []; m.dObjs = [];
+  m.turnIdx = -1;
+  m.phaseBJ = "deal";
+  m.holeHidden = true;
+  tblRefresh(m);
+  var order = [];
+  for (var pass = 0; pass < 2; pass++) {
+    for (i = 0; i < round.length; i++) order.push([round[i], true]);
+    order.push([null, pass === 0]);
   }
-  if (pBJ) {
-    bjRevealHole(m);
-    msgT(m.owner, C_WIN, "bjBlackjack");
-    fxBurst(m, 0, 1.5, 0.2, "#ffd040", 50);
-    bjEnd(m, Math.floor(m.curBet * 2.5));          // 3:2
-    return;
-  }
-  m.phaseBJ = "player";
-  m.lastAct = Date.now();
+  for (i = 0; i < order.length; i++) (function (o, at) { m.after(at, function () { bjAddCard(m, o[0], o[1]); }); })(order[i], t += (i === 0 ? 0 : step));
+  m.after(t + 400, function () { bjCheckInitial(m); });
   touchMachineHud(m);
 }
 
+function bjCheckInitial(m) {
+  var up = m.dHand[0], i, s;
+  var peek = (up.r === 1 || up.r >= 10), dBJ = isBlackjack(m.dHand);
+  for (i = 0; i < m.round.length; i++) { s = m.round[i]; if (isBlackjack(s.hand)) { s.nat = true; s.done = true; } }
+  if (peek && dBJ) {
+    bjRevealHole(m);
+    for (i = 0; i < m.seats.length; i++) if (PDATA[m.seats[i].pid]) msgT(m.seats[i].pid, C_INFO, "bjDealerBj");
+    bjSettle(m);
+    return;
+  }
+  for (i = 0; i < m.round.length; i++) if (m.round[i].nat && PDATA[m.round[i].pid]) { msgT(m.round[i].pid, C_WIN, "bjBlackjack"); fxBurst(m, 0, 1.5, 0.2, "#ffd040", 50); }
+  bjNextTurn(m);
+}
+
+function bjNextTurn(m) {
+  if (!m.roundActive) return;
+  for (var i = m.turnIdx + 1; i < m.round.length; i++) {
+    var s = m.round[i];
+    if (s.done) continue;
+    m.turnIdx = i;
+    m.phaseBJ = "player";
+    m.lastAct = Date.now();
+    bjMarkTurn(m);
+    if (m.round.length > 1 && PDATA[s.pid]) { msgT(s.pid, C_WIN, "tblYourTurn"); sfxTo(s.pid, "beep", 0.7, 1.6); }
+    touchMachineHud(m);
+    return;
+  }
+  m.phaseBJ = "dealer";
+  bjMarkTurn(m);
+  m.after(300, function () { bjDealerPlay(m); });
+  touchMachineHud(m);
+}
+
+// the seat of pid when it is pid's turn (messages otherwise)
+function bjTurnSeat(m, pid) {
+  var s = tblSeatOf(m, pid);
+  if (!s) { msgT(pid, C_INFO, "tblNotSeated"); return null; }
+  if (!m.roundActive || m.round.indexOf(s) < 0) { msgT(pid, C_INFO, "bjPressDeal"); return null; }
+  var cur = m.round[m.turnIdx];
+  if (m.phaseBJ !== "player" || !cur) return null;
+  if (cur !== s) { msgT(pid, C_INFO, "tblNotTurn", playerName(cur.pid)); return null; }
+  if (m.busy()) return null;
+  m.lastAct = Date.now(); s.at = Date.now();
+  return s;
+}
+
 function bjHit(m, pid) {
-  if (!ownerOnly(m, pid) || m.phaseBJ !== "player") return;
-  bjAddCard(m, "p", true);
-  var v = bjValue(m.pHand).total;
+  var s = bjTurnSeat(m, pid);
+  if (!s) return;
+  m.phaseBJ = "wait";
+  bjAddCard(m, s, true);
+  var v = bjValue(s.hand).total;
   if (v > 21) {
-    m.phaseBJ = "done";
+    s.bust = true; s.done = true;
     msgT(pid, C_LOSE, "bjBust");
-    m.after(500, function () { bjRevealHole(m); bjEnd(m, 0); });
+    m.after(500, function () { bjNextTurn(m); });
   } else if (v === 21) {
-    m.phaseBJ = "dealer";
-    m.after(400, function () { bjDealerPlay(m); });
+    s.done = true;
+    m.after(400, function () { bjNextTurn(m); });
+  } else {
+    m.after(200, function () { if (m.phaseBJ === "wait") { m.phaseBJ = "player"; m.lastAct = Date.now(); touchMachineHud(m); } });
   }
 }
 
 function bjStand(m, pid) {
-  if (!ownerOnly(m, pid) || m.phaseBJ !== "player") return;
-  m.phaseBJ = "dealer";
-  bjDealerPlay(m);
+  var s = bjTurnSeat(m, pid);
+  if (!s) return;
+  s.done = true;
+  m.phaseBJ = "wait";
+  m.after(150, function () { bjNextTurn(m); });
 }
 
 function bjDouble(m, pid) {
-  if (!ownerOnly(m, pid) || m.phaseBJ !== "player") return;
-  if (m.pHand.length !== 2) { msgT(pid, C_LOSE, "bjNoDouble"); return; }
-  if (!takeChips(pid, m.curBet)) { msgT(pid, C_LOSE, "noChips"); return; }
-  m.curBet *= 2;
-  m.phaseBJ = "dealer";
-  bjAddCard(m, "p", true);
-  if (bjValue(m.pHand).total > 21) {
-    msgT(pid, C_LOSE, "bjBust");
-    m.after(500, function () { bjRevealHole(m); bjEnd(m, 0); });
-  } else {
-    m.after(500, function () { bjDealerPlay(m); });
-  }
+  var s = bjTurnSeat(m, pid);
+  if (!s) return;
+  if (s.hand.length !== 2) { msgT(pid, C_LOSE, "bjNoDouble"); return; }
+  if (!takeChips(pid, s.curBet)) { msgT(pid, C_LOSE, "noChips"); return; }
+  s.curBet *= 2;
+  m.phaseBJ = "wait";
+  bjAddCard(m, s, true);
+  s.done = true;
+  if (bjValue(s.hand).total > 21) { s.bust = true; msgT(pid, C_LOSE, "bjBust"); }
+  m.after(500, function () { bjNextTurn(m); });
 }
 
 function bjDealerPlay(m) {
   bjRevealHole(m);
+  var live = false;
+  for (var i = 0; i < m.round.length; i++) if (!m.round[i].bust && !m.round[i].nat) live = true;
   var step = function () {
     if (!m.roundActive) return;
-    if (bjValue(m.dHand).total < 17) {
-      bjAddCard(m, "d", true);
+    if (live && bjValue(m.dHand).total < 17) {
+      bjAddCard(m, null, true);
       m.after(650, step);
-    } else {
-      var p = bjValue(m.pHand).total, d = bjValue(m.dHand).total;
-      var pay = 0;
-      if (d > 21 || p > d) pay = m.curBet * 2;
-      else if (p === d) pay = m.curBet;
-      if (d > 21) msgT(m.owner, C_WIN, "bjBust");
-      bjEnd(m, pay);
-    }
+    } else bjSettle(m);
   };
   m.after(650, step);
 }
 
-function bjEnd(m, payout) {
-  var pid = m.owner;
-  m.phaseBJ = "idle";
-  m.roundActive = false;
-  if (payout > 0) giveChips(pid, payout);
-  if (PDATA[pid]) {
-    msg(pid, T(pid, "bjYou") + " " + bjValue(m.pHand).total + "  vs  " + T(pid, "bjDealer") + " " + bjValue(m.dHand).total, C_INFO);
-    reportResult(pid, m.curBet, payout, "Blackjack " + m.id);
-    if (payout > m.curBet) { fxBurst(m, 0, 1.5, 0.3, "#60ff80", 25); sfxFanfare(m.origin, false); }
+function bjSettle(m) {
+  bjRevealHole(m);
+  var d = bjValue(m.dHand).total, dBJ = isBlackjack(m.dHand), i, big = false;
+  for (i = 0; i < m.round.length; i++) {
+    var s = m.round[i], p = bjValue(s.hand).total, pay = 0;
+    if (s.nat) pay = dBJ ? s.curBet : Math.floor(s.curBet * 2.5);        // 3:2
+    else if (dBJ || s.bust) pay = 0;
+    else if (d > 21 || p > d) pay = s.curBet * 2;
+    else if (p === d) pay = s.curBet;
+    if (s.gone) continue;                                                // left the table: bet lost
+    if (pay > 0) giveChips(s.pid, pay);
+    seatNote(m, s, pay > s.curBet ? "win" : pay === s.curBet ? "push" : "lose", pay - s.curBet);
+    if (PDATA[s.pid]) {
+      if (d > 21 && !s.bust) msgT(s.pid, C_WIN, "bjBust");
+      msg(s.pid, T(s.pid, "bjYou") + " " + p + "  vs  " + T(s.pid, "bjDealer") + " " + d, C_INFO);
+      reportResult(s.pid, s.curBet, pay, "Blackjack " + m.id);
+    }
+    if (pay > s.curBet) big = true;
   }
-  m.release();
-  touchMachineHud(m);
+  if (big) { fxBurst(m, 0, 1.5, 0.3, "#60ff80", 25); sfxFanfare(m.origin, false); }
+  m.phaseBJ = "idle";
+  for (i = m.seats.length - 1; i >= 0; i--) if (m.seats[i].gone) tblRelease(m, m.seats[i], true);
+  tblEndRound(m);
+  bjMarkTurn(m);
   scheduleTableClear(m, 15000);
 }
 
@@ -2670,122 +2773,207 @@ function bjEnd(m, payout) {
 // Since ties push, each guess has expected value exactly E, so
 // RTP of cashing out after k correct guesses = 0.96 * 0.995^(k-1)
 //   k=1: 96.0%  k=3: 95.0%  k=10 (max, auto cash out): 91.8%
+// Every seat has its own lane (own bet, pot, streak); lanes run independently.
 // ============================================================================
 var HL_MAX_STREAK = 10;
-var HL_BASE_X = -0.35, HL_NEXT_X = 0.35, HL_Y = 1.28, HL_Z = 0.05;
+var HL_Y = 1.28, HL_Z = 0.05;
+var HL_LANE_X = [-1.23, -0.41, 0.41, 1.23];
+var HL_LAMP_COL = ["#40e060", "#40e060", "#40e060", "#a8e040", "#e8e040", "#f0b030", "#f08020", "#f06020", "#f04020", "#ffd040"];
+var HL_BULBS = 12;
 
 function hlVal(c) { return c.r === 1 ? 14 : c.r; }
-function hlMult(m, dir) {
-  var v = hlVal(m.base);
+function hlMult(s, dir) {
+  var v = hlVal(s.base);
   var wins = dir === "HIGH" ? 14 - v : v - 2;
   if (wins <= 0) return 0;
-  var E = (m.streak === 0) ? 0.96 : 0.995;
+  var E = (s.streak === 0) ? 0.96 : 0.995;
   return E * 12 / wins;
+}
+function hlBaseX(s) { return HL_LANE_X[s.slot] - 0.2; }
+function hlNextX(s) { return HL_LANE_X[s.slot] + 0.2; }
+function hlBulbX(i) { return -1.5 + i * (3.0 / (HL_BULBS - 1)); }
+
+// arrow made of stacked bars: up = apex on top
+function hlArrow(m, x, y, z, up, color) {
+  var rows = [0.08, 0.2, 0.32, 0.44];
+  for (var i = 0; i < rows.length; i++) m.box(x, y + (up ? 1 : -1) * (0.15 - i * 0.1) + (up ? 0.12 : -0.12), z, rows[i], 0.09, 0.03, color, { emissive: color });
+  m.box(x, y + (up ? -0.2 : 0.2), z, 0.14, 0.16, 0.03, color, { emissive: color });
 }
 
 function buildHighLow(m) {
-  m.box(0, 0.45, 0, 3.0, 0.9, 1.6, COL.WOOD);
-  m.box(0, 0.93, 0.05, 2.8, 0.06, 1.4, COL.FELT);
-  m.box(0, 1.5, -0.6, 2.6, 1.1, 0.1, COL.WOOD_DARK);                  // backboard
-  m.box(0, 2.08, -0.6, 2.6, 0.06, 0.14, COL.GOLD);
-  tableRail(m, 2.8, 1.4, 1.0, 0.05);
-  drawGlyphs(m, "HLo", 0, 1.45, -0.54, 1.1, COL.GOLD);   // "HLo" (Hi-Lo)
+  m.box(0, 0.45, 0, 3.5, 0.9, 1.6, COL.WOOD);
+  m.box(0, 0.93, 0.05, 3.3, 0.06, 1.4, COL.FELT);
+  m.box(0, 0.965, 0.76, 3.2, 0.012, 0.03, COL.GOLD);                          // gold inlay along the front
+  m.box(0, 1.5, -0.62, 3.5, 1.2, 0.1, "#0e1a3c");                             // navy backboard
+  m.box(0, 2.12, -0.58, 3.5, 0.1, 0.14, COL.GOLD);                            // gold top / bottom bars
+  m.box(0, 0.94 + 0.02, -0.58, 3.5, 0.06, 0.14, COL.GOLD);
+  tableRail(m, 3.3, 1.4, 1.0, 0.05);
+  drawGlyphs(m, "HLo", 0, 1.62, -0.55, 1.15, COL.GOLD);                      // title
+  hlArrow(m, -1.35, 1.55, -0.55, true, "#40e070");                            // neon arrows
+  hlArrow(m, 1.35, 1.55, -0.55, false, "#ff5050");
   m.furn(-1, 0, 2, CONFIG.FURN.STOOL); m.furn(1, 0, 2, CONFIG.FURN.STOOL);
   m.furn(0, 0, 2, CONFIG.FURN.CARPET);
-  m.box(0, 0.98, HL_Z - 0.1, 1.4, 0.04, 0.24, COL.WOOD_DARK);           // card rail
-  // streak lamps (dim bases)
-  m.lamps = [];
-  for (var i = 0; i < HL_MAX_STREAK; i++) m.box(-0.9 + i * 0.2, 1.85, -0.54, 0.12, 0.12, 0.03, "#3a3020");
+  // marquee bulbs on the top bar + one bright chaser lamp
+  m.bulbs = [];
+  for (var b = 0; b < HL_BULBS; b++) m.bulbs.push(m.box(hlBulbX(b), 2.2, -0.55, 0.09, 0.09, 0.05, "#5a4a18"));
+  m.chaser = m.box(hlBulbX(0), 2.2, -0.52, 0.12, 0.12, 0.05, "#fff0a0", { emissive: "#fff0a0" });
+  m.chaseIdx = 0; m.chaseAt = 0;
+  // lane mats and streak tracks
+  m.mats = [];
+  for (var l = 0; l < 4; l++) {
+    m.mats.push(m.box(HL_LANE_X[l], 0.968, HL_Z + 0.03, 0.78, 0.014, 0.5, "#0b4f28"));
+    m.box(HL_LANE_X[l], 1.72, HL_Z - 0.02, 0.78, 0.07, 0.02, "#2a2418");
+  }
 
-  var y = 1.0, z = 0.62;
-  m.button(-1.05, y, z, 0.32, 0.08, 0.24, COL.BTN_BLUE, "START", function (pid) { hlStart(m, pid); });
-  m.button(-0.65, y, z, 0.32, 0.08, 0.24, COL.BTN_GREEN, "HIGH", function (pid) { hlGuess(m, pid, "HIGH"); });
-  m.button(-0.25, y, z, 0.32, 0.08, 0.24, COL.BTN_RED, "LOW", function (pid) { hlGuess(m, pid, "LOW"); });
-  m.button(0.17, y, z, 0.36, 0.08, 0.24, COL.BTN_GOLD, "CASH OUT", function (pid) { hlCashOut(m, pid); });
-  addBetButtons(m, 0.6, y, z, 0.26, simpleBetSelect(m));
+  var y = 1.0, z = 0.66;
+  m.button(-1.3, y, z, 0.32, 0.08, 0.24, COL.BTN_BLUE, "START", function (pid) { hlStart(m, pid); });
+  m.button(-0.88, y, z, 0.32, 0.08, 0.24, COL.BTN_GREEN, "HIGH", function (pid) { hlGuess(m, pid, "HIGH"); });
+  m.button(-0.46, y, z, 0.32, 0.08, 0.24, COL.BTN_RED, "LOW", function (pid) { hlGuess(m, pid, "LOW"); });
+  m.button(-0.02, y, z, 0.36, 0.08, 0.24, COL.BTN_GOLD, "CASH OUT", function (pid) { hlCashOut(m, pid); });
+  addBetButtons(m, 0.62, y, z, 0.26, tblBetSelect(m));
 
-  m.baseObj = null; m.nextObj = null; m.base = null;
-  m.streak = 0; m.pot = 0;
-  m.clearAll = function () {
-    eraseCard(m, m.baseObj); eraseCard(m, m.nextObj);
-    m.baseObj = null; m.nextObj = null;
-    m.delList(m.lamps);
+  m.seatCfg = { max: 4, order: [1, 2, 0, 3], need: 40, joinInRound: true, padY: 0.985, signY: 3.4, signZ: -0.3,
+                pads: [[HL_LANE_X[0], 0.42], [HL_LANE_X[1], 0.42], [HL_LANE_X[2], 0.42], [HL_LANE_X[3], 0.42]], recruitBtn: [0, 0.42, 0.28] };
+  tblInit(m);
+  tblPads(m);
+  m.flash = {};
+  m.seatBusy = function (s) { return !!s.active; };
+  m.seatCleanup = function (s) { hlClearLane(m, s); s.active = false; };
+  m.seatReleased = function () { hlUpdateRound(m); };
+  m.seatSummary = function (s) {
+    if (s.active) return fmtNum(Math.floor(s.pot)) + "  " + s.streak + "/" + HL_MAX_STREAK + "  " + (s.base ? cardLabel(s.base) : "");
+    return s.note || "";
   };
+  m.clearAll = function () { for (var i = 0; i < m.seats.length; i++) if (!m.seats[i].active) hlClearLane(m, m.seats[i]); };
   m.tick = function (now) {
-    if (m.roundActive && !m.busy() && now - m.lastAct > CONFIG.IDLE_TIMEOUT_MS) {
-      if (m.streak > 0) hlCashOut(m, m.owner);
-      else { giveChips(m.owner, m.curBet); abortCardRound(m); }
+    tblTick(m, now);
+    if (m.roundActive && now >= m.chaseAt) {                           // chaser lamp runs along the bulbs
+      m.chaseAt = now + 120;
+      m.chaseIdx = (m.chaseIdx + 1) % HL_BULBS;
+      if (m.chaser !== null) m.move(m.chaser, hlBulbX(m.chaseIdx), 2.2, -0.52);
+    }
+    for (var i = 0; i < m.seats.length; i++) {
+      var s = m.seats[i];
+      if (s.active && !s.lock && now - s.lastAct > turnMs(m)) {
+        if (s.streak > 0) hlCashOut(m, s.pid);
+        else { giveChips(s.pid, s.curBet); hlEnd(m, s, -1); }
+      }
     }
   };
-  m.onPlayerLeave = function (pid) { if (m.owner === pid && m.roundActive) abortCardRound(m); };
+  m.onPlayerLeave = function (pid) {
+    var s = tblSeatOf(m, pid);
+    if (!s) return;
+    s.active = false;                                                  // leaving forfeits the lane
+    tblRelease(m, s, true);
+  };
   m.hudLines = function (pid) {
-    var L = [T(pid, "game") + ": " + T(pid, "hlName") + " (" + m.id + ")",
-             T(pid, "bet") + ": " + (m.roundActive ? m.curBet : m.bet())];
-    if (m.roundActive && m.base) {
-      L.push(T(pid, "hlPot") + ": " + fmtNum(Math.floor(m.pot)) + "   " + T(pid, "hlStreak") + ": " + m.streak + "/" + HL_MAX_STREAK);
-      L.push("Card: " + cardLabel(m.base));
-      var hm = hlMult(m, "HIGH"), lm = hlMult(m, "LOW");
+    var L = [T(pid, "game") + ": " + T(pid, "hlName") + " (" + m.id + ")", T(pid, "bet") + ": " + tblBet(m, pid)];
+    var me = tblSeatOf(m, pid);
+    if (me && me.active && me.base) {
+      L.push(T(pid, "hlPot") + ": " + fmtNum(Math.floor(me.pot)) + "   " + T(pid, "hlStreak") + ": " + me.streak + "/" + HL_MAX_STREAK);
+      L.push("Card: " + cardLabel(me.base));
+      var hm = hlMult(me, "HIGH"), lm = hlMult(me, "LOW");
       L.push("HIGH " + (hm ? "x" + hm.toFixed(2) : "-") + "  /  LOW " + (lm ? "x" + lm.toFixed(2) : "-"));
     } else L.push(T(pid, "hlPressStart"));
+    var sl = tblHudLines(m, pid);
+    for (var i = 0; i < sl.length; i++) L.push(sl[i]);
     return L;
   };
 }
 
+function hlClearLane(m, s) {
+  eraseCard(m, s.baseObj); eraseCard(m, s.nextObj);
+  s.baseObj = null; s.nextObj = null; s.base = null;
+  m.delList(s.lamps || []); s.lamps = [];
+}
+function hlUpdateRound(m) {
+  var any = false;
+  for (var i = 0; i < m.seats.length; i++) if (m.seats[i].active) any = true;
+  if (any) { m.roundActive = true; return; }
+  if (m.roundActive) { m.roundActive = false; m.release(); scheduleTableClear(m, 12000); }
+}
+// card slides from the shoe side to its place
+function hlSlide(m, obj, x0, y0, x1, y1, z) {
+  var steps = 4;
+  for (var k = 1; k <= steps; k++) (function (k) {
+    m.after(k * 55, function () { moveCard(m, obj, x0 + (x1 - x0) * k / steps, y0 + (y1 - y0) * k / steps, z); });
+  })(k);
+}
+// colored glow on the lane mat for a moment
+function hlFlash(m, slot, color) {
+  if (m.flash[slot] !== undefined && m.flash[slot] !== null) m.del(m.flash[slot]);
+  m.flash[slot] = m.box(HL_LANE_X[slot], 0.978, HL_Z + 0.03, 0.8, 0.012, 0.52, color, { emissive: color });
+  m.after(1800, function () { if (m.flash[slot] !== undefined && m.flash[slot] !== null) { m.del(m.flash[slot]); m.flash[slot] = null; } });
+}
+
 function hlStart(m, pid) {
-  if (m.roundActive) {
-    if (m.owner !== pid) msgT(pid, C_LOSE, "busy", playerName(m.owner));
-    return;
-  }
-  var bet = m.bet();
+  var s = tblSit(m, pid, true);
+  if (!s) return;
+  if (s.active) { msgT(pid, C_INFO, "hlPressStart"); return; }
+  var bet = tblBet(m, pid);
   if (!takeChips(pid, bet)) { msgT(pid, C_LOSE, "noChips"); return; }
-  m.queue = [];
-  m.clearAll();
-  m.owner = pid; m.lastAct = Date.now();
+  hlClearLane(m, s);
+  s.active = true; s.lock = false; s.lastAct = Date.now(); s.at = Date.now();
+  s.curBet = bet; s.pot = bet; s.streak = 0; s.result = null; s.note = "";
+  s.base = randomCard();
+  s.baseObj = drawCard(m, s.base, hlBaseX(s) + 0.3, HL_Y, HL_Z, true);
+  hlSlide(m, s.baseObj, hlBaseX(s) + 0.3, HL_Y + 0.15, hlBaseX(s), HL_Y, HL_Z);
+  s.nextObj = drawCard(m, null, hlNextX(s), HL_Y, HL_Z + 0.03, false);
+  sfxAt(m.origin, "card", 0.6, 1.1);
   m.roundActive = true;
-  m.curBet = bet; m.pot = bet; m.streak = 0;
-  m.base = randomCard();
-  m.baseObj = drawCard(m, m.base, HL_BASE_X, HL_Y, HL_Z, true);
-  m.nextObj = drawCard(m, null, HL_NEXT_X, HL_Y, HL_Z, false);
+  if (m.owner === null) m.owner = pid;
+  tblRefresh(m);
   touchMachineHud(m);
 }
 
 function hlGuess(m, pid, dir) {
-  if (!ownerOnly(m, pid)) return;
-  var mult = hlMult(m, dir);
+  var s = tblSeatOf(m, pid);
+  if (!s) { msgT(pid, C_INFO, "tblNotSeated"); return; }
+  if (!s.active) { msgT(pid, C_INFO, "hlPressStart"); return; }
+  if (s.lock) return;
+  var mult = hlMult(s, dir);
   if (mult <= 0) { msgT(pid, C_LOSE, dir === "HIGH" ? "hlCantHigh" : "hlCantLow"); return; }
+  s.lock = true; s.lastAct = Date.now(); s.at = Date.now();
   var next = randomCard();
-  eraseCard(m, m.nextObj);
-  m.nextObj = drawCard(m, next, HL_NEXT_X, HL_Y, HL_Z, true);
-  sfxTo(pid, "card", 0.6, 1.25);
-  m.after(700, function () {
-    var a = hlVal(m.base), b = hlVal(next);
+  eraseCard(m, s.nextObj);
+  s.nextObj = drawCard(m, next, hlNextX(s), HL_Y + 0.1, HL_Z + 0.03, true);       // turned card pops up
+  sfxAt(m.origin, "card", 0.6, 1.25);
+  m.after(250, function () { if (s.active) moveCard(m, s.nextObj, hlNextX(s), HL_Y, HL_Z + 0.03); });
+  m.after(850, function () {
+    if (!s.active) return;
+    var a = hlVal(s.base), b = hlVal(next);
     if (a === b) {
       msgT(pid, C_INFO, "hlTie");
     } else if ((dir === "HIGH" && b > a) || (dir === "LOW" && b < a)) {
-      m.pot = m.pot * mult;
-      m.streak++;
-      var lamp = m.box(-0.9 + (m.streak - 1) * 0.2, 1.85, -0.52, 0.13, 0.13, 0.03, COL.LAMP_ON, { emissive: COL.LAMP_ON });
-      if (lamp !== null) m.lamps.push(lamp);
-      msgT(pid, C_WIN, "hlCorrect", fmtNum(Math.floor(m.pot)), mult.toFixed(2));
-      fxBurst(m, HL_NEXT_X, 1.5, HL_Z + 0.2, "#60ff80", 12);
+      s.pot = s.pot * mult;
+      s.streak++;
+      var lamp = m.box(HL_LANE_X[s.slot] - 0.36 + (s.streak - 1) * 0.08, 1.72, HL_Z, 0.06, 0.06, 0.03, HL_LAMP_COL[s.streak - 1], { emissive: HL_LAMP_COL[s.streak - 1] });
+      if (lamp !== null) s.lamps.push(lamp);
+      msgT(pid, C_WIN, "hlCorrect", fmtNum(Math.floor(s.pot)), mult.toFixed(2));
+      fxBurst(m, HL_LANE_X[s.slot] + 0.2, 1.5, HL_Z + 0.2, "#60ff80", 12);
+      hlFlash(m, s.slot, "#30c060");
+      sfxAt(m.origin, "win", 0.6, 1 + 0.07 * s.streak);
     } else {
       msgT(pid, C_LOSE, "hlWrong");
-      hlEnd(m, 0);
+      hlEnd(m, s, 0);
       return;
     }
-    if (m.streak >= HL_MAX_STREAK) {
+    if (s.streak >= HL_MAX_STREAK) {
       msgT(pid, C_INFO, "hlMax");
-      hlEnd(m, Math.floor(m.pot));
+      hlEnd(m, s, Math.floor(s.pot));
       return;
     }
-    // slide revealed card to the base slot, deal a new face-down card
+    // slide the revealed card to the base slot, deal a new face-down card from the shoe side
     m.after(450, function () {
-      eraseCard(m, m.baseObj);
-      moveCard(m, m.nextObj, HL_BASE_X, HL_Y, HL_Z);
-      m.baseObj = m.nextObj;
-      m.base = next;
-      m.nextObj = drawCard(m, null, HL_NEXT_X, HL_Y, HL_Z, false);
-      m.lastAct = Date.now();
+      if (!s.active) return;
+      eraseCard(m, s.baseObj);
+      s.baseObj = s.nextObj;
+      hlSlide(m, s.baseObj, hlNextX(s), HL_Y, hlBaseX(s), HL_Y, HL_Z);
+      s.base = next;
+      s.nextObj = drawCard(m, null, hlNextX(s) + 0.3, HL_Y + 0.15, HL_Z + 0.03, false);
+      hlSlide(m, s.nextObj, hlNextX(s) + 0.3, HL_Y + 0.15, hlNextX(s), HL_Y, HL_Z + 0.03);
+      s.lastAct = Date.now();
+      s.lock = false;
       touchMachineHud(m);
     });
     touchMachineHud(m);
@@ -2793,21 +2981,27 @@ function hlGuess(m, pid, dir) {
 }
 
 function hlCashOut(m, pid) {
-  if (!ownerOnly(m, pid)) return;
-  if (m.streak < 1) { msgT(pid, C_LOSE, "hlNeedGuess"); return; }
-  hlEnd(m, Math.floor(m.pot));
+  var s = tblSeatOf(m, pid);
+  if (!s || !s.active || s.lock) return;
+  if (s.streak < 1) { msgT(pid, C_LOSE, "hlNeedGuess"); return; }
+  hlEnd(m, s, Math.floor(s.pot));
 }
 
-function hlEnd(m, payout) {
-  var pid = m.owner;
-  m.queue = [];
-  m.roundActive = false;
+// payout -1 = bet already refunded (idle, no guess)
+function hlEnd(m, s, payout) {
+  var pid = s.pid;
+  s.active = false; s.lock = false;
   if (payout > 0) giveChips(pid, payout);
-  if (PDATA[pid]) reportResult(pid, m.curBet, payout, "High&Low " + m.id);
-  if (payout >= m.curBet * 5) { fxBurst(m, 0, 1.6, 0.2, "#ffd040", 60); sfxFanfare(m.origin, true); }
-  m.release();
+  if (payout >= 0) {
+    seatNote(m, s, payout > s.curBet ? "win" : payout === s.curBet ? "push" : "lose", payout - s.curBet);
+    if (PDATA[pid]) reportResult(pid, s.curBet, payout, "High&Low " + m.id);
+    hlFlash(m, s.slot, payout > 0 ? "#40ff80" : "#ff3030");
+  }
+  if (payout >= s.curBet * 5) { fxBurst(m, HL_LANE_X[s.slot], 1.6, 0.2, "#ffd040", 60); sfxFanfare(m.origin, true); }
+  s.at = Date.now();
+  hlUpdateRound(m);
+  tblRefresh(m);
   touchMachineHud(m);
-  scheduleTableClear(m, 12000);
 }
 
 // ============================================================================
@@ -2818,6 +3012,8 @@ function hlEnd(m, payout) {
 //   Flush 6 / Straight 4 / Three of a Kind 3 / Two Pair 2 / Jacks or Better 1
 // This is the "9/6" table with a 250x royal. RTP with optimal strategy
 // ~ 98.2% (9/6 full-pay with 800x royal is 99.54%; the lower royal costs ~1.3%).
+// Several players: one shuffled deck for the round, every player holds and draws
+// on their own hand at the same time.
 // ============================================================================
 var PK_PAY = { royal: 250, sf: 50, "4k": 25, fh: 9, fl: 6, st: 4, "3k": 3, "2p": 2, jb: 1 };
 var PK_X = [-1.0, -0.5, 0, 0.5, 1.0], PK_Y = 1.3, PK_Z = 0.05, PK_HOLD_UP = 0.18;
@@ -2869,134 +3065,476 @@ function buildPoker(m) {
   for (var bi = 0; bi < bars.length; bi++) m.box(0, 2.12 - bi * 0.17, -0.55, bars[bi][1], 0.08, 0.02, bars[bi][0], { emissive: bars[bi][0] });
   m.box(0, 0.98, PK_Z - 0.1, 2.8, 0.04, 0.24, COL.WOOD_DARK);           // card rail
 
-  var y = 1.0, z = 0.6;
+  var y = 1.0, z = 0.66;
   m.button(-1.1, y, z, 0.34, 0.08, 0.24, COL.BTN_BLUE, "DEAL", function (pid) { pkDeal(m, pid); });
   m.button(-0.68, y, z, 0.34, 0.08, 0.24, COL.BTN_GREEN, "DRAW", function (pid) { pkDraw(m, pid); });
-  addBetButtons(m, 0.55, y, z, 0.28, simpleBetSelect(m));
+  addBetButtons(m, 0.55, y, z, 0.28, tblBetSelect(m));
 
-  m.hand = []; m.objs = [null, null, null, null, null]; m.holds = [false, false, false, false, false];
-  m.frames = [null, null, null, null, null];
+  m.seatCfg = { max: 4, order: [0, 1, 2, 3], need: 55, joinInRound: false, padY: 0.975, signY: 3.5, signZ: -0.3,
+                pads: [[-0.78, 0.36], [0.78, 0.36], [-0.78, 0.13], [0.78, 0.13]], recruitBtn: [0, 0.25, 0.4] };
+  tblInit(m);
+  tblPads(m);
+  m.round = []; m.pkSolo = true; m.deck = [];
   m.phasePK = "idle";
-  m.lastHand = null;
-  m.clearAll = function () {
-    for (var i = 0; i < 5; i++) {
-      eraseCard(m, m.objs[i]); m.objs[i] = null;
-      if (m.frames[i] !== null) { m.del(m.frames[i]); m.frames[i] = null; }
-      m.holds[i] = false;
-    }
-    m.hand = [];
+  m.seatBusy = function (s) { return m.roundActive && m.round.indexOf(s) >= 0 && s.phase !== "done"; };
+  m.seatCleanup = function (s) { pkClearSeat(m, s); };
+  m.seatReleased = function (s) { var i = m.round.indexOf(s); if (i >= 0) m.round.splice(i, 1); pkCheckEnd(m); };
+  m.seatSummary = function (s) {
+    if (!s.hand || s.hand.length !== 5) return "";
+    return (s.phase === "done" ? (s.res ? T(s.pid, "hand_" + s.res) : T(s.pid, "pkNoHand")) : s.phase === "hold" ? "HOLD..." : "") + (s.note ? "  " + s.note : "");
   };
+  m.clearAll = function () { for (var i = 0; i < m.seats.length; i++) pkClearSeat(m, m.seats[i]); };
   m.tick = function (now) {
-    if (m.roundActive && m.phasePK === "hold" && !m.busy() && now - m.lastAct > CONFIG.IDLE_TIMEOUT_MS) pkDraw(m, m.owner);
-  };
-  m.onPlayerLeave = function (pid) { if (m.owner === pid && m.roundActive) abortCardRound(m); };
-  m.hudLines = function (pid) {
-    var L = [T(pid, "game") + ": " + T(pid, "pkName") + " (" + m.id + ")",
-             T(pid, "bet") + ": " + (m.roundActive ? m.curBet : m.bet())];
-    if (m.hand.length === 5) {
-      var s = [];
-      for (var i = 0; i < 5; i++) s.push(cardLabel(m.hand[i]) + (m.holds[i] ? "*" : ""));
-      L.push(s.join(" "));
+    tblTick(m, now);
+    for (var i = 0; i < m.round.length; i++) {
+      var s = m.round[i];
+      if (m.roundActive && s.phase === "hold" && !s.lock && now - s.lastAct > turnMs(m)) pkDraw(m, s.pid);
     }
-    if (m.phasePK === "hold") L.push(T(pid, "pkHoldHint"));
-    if (m.lastHand !== null && !m.roundActive) L.push(T(pid, "pkHand") + ": " + (m.lastHand ? T(pid, "hand_" + m.lastHand) : T(pid, "pkNoHand")));
+  };
+  m.onPlayerLeave = function (pid) {
+    var s = tblSeatOf(m, pid);
+    if (!s) return;
+    s.phase = "done";                                                   // leaving forfeits the hand
+    tblRelease(m, s, true);
+  };
+  m.hudLines = function (pid) {
+    var L = [T(pid, "game") + ": " + T(pid, "pkName") + " (" + m.id + ")", T(pid, "bet") + ": " + tblBet(m, pid)];
+    var me = tblSeatOf(m, pid);
+    if (me && me.hand && me.hand.length === 5) {
+      var s = [];
+      for (var i = 0; i < 5; i++) s.push(cardLabel(me.hand[i]) + (me.holds[i] ? "*" : ""));
+      L.push(s.join(" "));
+      if (me.phase === "hold") L.push(T(pid, "pkHoldHint"));
+      if (me.phase === "done") L.push(T(pid, "pkHand") + ": " + (me.res ? T(pid, "hand_" + me.res) : T(pid, "pkNoHand")));
+    }
+    var sl = tblHudLines(m, pid);
+    for (var k = 0; k < sl.length; k++) L.push(sl[k]);
     L.push("RF 250 SF 50 4K 25 FH 9 FL 6");
     L.push("ST 4 3K 3 2P 2 JJ+ 1");
     return L;
   };
 }
 
-function pkCardY(m, i) { return PK_Y + (m.holds[i] ? PK_HOLD_UP : 0); }
+// hand position: alone = big centered row, several players = 2 x 2 small rows
+function pkPos(m, s, i) {
+  if (m.pkSolo) return [PK_X[i], PK_Y];
+  return [(s.slot % 2 ? 0.78 : -0.78) + (i - 2) * 0.25, s.slot < 2 ? 1.3 : 2.0];
+}
+function pkHoldUp(m) { return m.pkSolo ? PK_HOLD_UP : 0.1; }
+function pkCardY(m, s, i) { return pkPos(m, s, i)[1] + (s.holds[i] ? pkHoldUp(m) : 0); }
 
-function pkDrawCardObj(m, i) {
-  m.objs[i] = drawCard(m, m.hand[i], PK_X[i], pkCardY(m, i), PK_Z, true,
-    cardLongLabel(m.hand[i]) + "  [ HOLD ]", function (pid) { pkToggle(m, pid, i); });
+function pkClearSeat(m, s) {
+  if (!s.objs) return;
+  for (var i = 0; i < 5; i++) {
+    eraseCard(m, s.objs[i]); s.objs[i] = null;
+    if (s.frames[i] !== null) { m.del(s.frames[i]); s.frames[i] = null; }
+    s.holds[i] = false;
+  }
+  s.hand = [];
+}
+function pkInitSeat(m, s) {
+  pkClearSeat(m, s);
+  s.hand = []; s.objs = [null, null, null, null, null]; s.holds = [false, false, false, false, false]; s.frames = [null, null, null, null, null];
+  s.phase = "idle"; s.res = null; s.lock = false;
+}
+
+function pkDrawCardObj(m, s, i) {
+  var p = pkPos(m, s, i);
+  s.objs[i] = drawCard(m, s.hand[i], p[0], pkCardY(m, s, i), PK_Z, true,
+    cardLongLabel(s.hand[i]) + "  [ HOLD ]", function (pid) { pkToggle(m, pid, s, i); });
 }
 
 function pkDeal(m, pid) {
-  if (m.roundActive) {
-    if (m.owner !== pid) msgT(pid, C_LOSE, "busy", playerName(m.owner));
-    else msgT(pid, C_INFO, "pkHoldHint");
-    return;
-  }
-  var bet = m.bet();
-  if (!takeChips(pid, bet)) { msgT(pid, C_LOSE, "noChips"); return; }
-  m.queue = [];
-  m.clearAll();
-  m.owner = pid; m.lastAct = Date.now();
-  m.roundActive = true;
-  m.curBet = bet;
-  m.lastHand = null;
+  var mine = tblSeatOf(m, pid);
+  if (m.roundActive && mine && m.round.indexOf(mine) >= 0) { msgT(pid, C_INFO, "pkHoldHint"); return; }
+  var round = tblStartRound(m, pid);
+  if (!round) return;
+  m.pkSolo = round.length === 1;
   m.deck = newDeck(1);
   m.phasePK = "deal";
-  for (var i = 0; i < 5; i++) m.hand.push(m.deck.pop());
-  for (var j = 0; j < 5; j++) {
-    (function (k) { m.after(140 * k, function () { pkDrawCardObj(m, k); sfxTo(pid, "card", 0.6, 1.25); }); })(j);
+  var k, j, n = 0;
+  for (k = 0; k < round.length; k++) {
+    var s = round[k];
+    pkInitSeat(m, s);
+    s.phase = "deal";
+    for (j = 0; j < 5; j++) s.hand.push(m.deck.pop());
+    for (j = 0; j < 5; j++) (function (s, j, at) {
+      m.after(at, function () { if (s.hand.length === 5) { pkDrawCardObj(m, s, j); sfxAt(m.origin, "card", 0.6, 1.25); } });
+    })(s, j, (n++) * (round.length > 1 ? 110 : 140));
   }
-  m.after(750, function () {
-    m.phasePK = "hold";
+  tblRefresh(m);
+  m.after(n * (round.length > 1 ? 110 : 140) + 300, function () {
+    for (var q = 0; q < round.length; q++) {
+      var t = round[q];
+      if (t.phase !== "deal") continue;
+      t.phase = "hold"; t.lastAct = Date.now();
+      var pre = pkEvaluate(t.hand);
+      if (PDATA[t.pid]) msg(t.pid, T(t.pid, "pkHoldHint") + (pre ? "  (" + T(t.pid, "hand_" + pre) + ")" : ""), C_SYS);
+    }
     m.lastAct = Date.now();
-    var pre = pkEvaluate(m.hand);
-    if (PDATA[pid]) msg(pid, T(pid, "pkHoldHint") + (pre ? "  (" + T(pid, "hand_" + pre) + ")" : ""), C_SYS);
     touchMachineHud(m);
   });
   touchMachineHud(m);
 }
 
-function pkToggle(m, pid, i) {
-  if (!m.roundActive || m.phasePK !== "hold") return;
-  if (!ownerOnly(m, pid)) return;
-  m.holds[i] = !m.holds[i];
-  moveCard(m, m.objs[i], PK_X[i], pkCardY(m, i), PK_Z);
-  if (m.holds[i]) {
-    m.frames[i] = m.box(PK_X[i], pkCardY(m, i), PK_Z - CARD_D - 0.015, CARD_W + 0.09, CARD_H + 0.09, 0.02, COL.HOLD, { emissive: COL.HOLD });
-  } else if (m.frames[i] !== null) {
-    m.del(m.frames[i]); m.frames[i] = null;
+function pkToggle(m, pid, s, i) {
+  if (s.pid !== pid) { msgT(pid, C_INFO, "tblNotTurn", playerName(s.pid)); return; }
+  if (!m.roundActive || s.phase !== "hold" || s.lock) return;
+  s.lastAct = Date.now(); s.at = Date.now();
+  s.holds[i] = !s.holds[i];
+  var p = pkPos(m, s, i);
+  moveCard(m, s.objs[i], p[0], pkCardY(m, s, i), PK_Z);
+  if (s.holds[i]) {
+    s.frames[i] = m.box(p[0], pkCardY(m, s, i), PK_Z - CARD_D - 0.015, CARD_W + 0.09, CARD_H + 0.09, 0.02, COL.HOLD, { emissive: COL.HOLD });
+  } else if (s.frames[i] !== null) {
+    m.del(s.frames[i]); s.frames[i] = null;
   }
   sfxTo(pid, "card", 0.6, 1.25);
   touchMachineHud(m);
 }
 
 function pkDraw(m, pid) {
-  if (!ownerOnly(m, pid) || m.phasePK !== "hold") return;
-  m.phasePK = "draw";
+  var s = tblSeatOf(m, pid);
+  if (!s) { msgT(pid, C_INFO, "tblNotSeated"); return; }
+  if (!m.roundActive || m.round.indexOf(s) < 0 || s.phase !== "hold" || s.lock) return;
+  s.phase = "draw"; s.lock = true; s.lastAct = Date.now(); s.at = Date.now();
   var delay = 0;
   for (var i = 0; i < 5; i++) {
-    if (m.holds[i]) continue;
-    eraseCard(m, m.objs[i]); m.objs[i] = null;
-    m.hand[i] = m.deck.pop();
-    (function (k, d) { m.after(250 + d, function () { pkDrawCardObj(m, k); sfxTo(pid, "card", 0.6, 1.25); }); })(i, delay);
+    if (s.holds[i]) continue;
+    eraseCard(m, s.objs[i]); s.objs[i] = null;
+    s.hand[i] = m.deck.pop();
+    (function (k, d) { m.after(250 + d, function () { if (s.hand.length === 5) { pkDrawCardObj(m, s, k); sfxAt(m.origin, "card", 0.6, 1.25); } }); })(i, delay);
     delay += 140;
   }
-  m.after(450 + delay, function () { pkFinish(m); });
+  m.after(450 + delay, function () { if (s.phase === "draw") pkSeatFinish(m, s); });
   touchMachineHud(m);
 }
 
-function pkFinish(m) {
-  var pid = m.owner;
-  var res = pkEvaluate(m.hand);
-  var pay = res ? m.curBet * PK_PAY[res] : 0;
-  m.lastHand = res;
-  m.phasePK = "idle";
-  m.roundActive = false;
+function pkSeatFinish(m, s) {
+  var pid = s.pid;
+  var res = pkEvaluate(s.hand);
+  var pay = res ? s.curBet * PK_PAY[res] : 0;
+  s.res = res; s.phase = "done"; s.lock = false;
   // lower held cards, remove frames
   for (var i = 0; i < 5; i++) {
-    if (m.frames[i] !== null) { m.del(m.frames[i]); m.frames[i] = null; }
-    if (m.holds[i]) { m.holds[i] = false; moveCard(m, m.objs[i], PK_X[i], PK_Y, PK_Z); }
+    if (s.frames[i] !== null) { m.del(s.frames[i]); s.frames[i] = null; }
+    if (s.holds[i]) { s.holds[i] = false; var p = pkPos(m, s, i); moveCard(m, s.objs[i], p[0], p[1], PK_Z); }
   }
   if (pay > 0) giveChips(pid, pay);
+  seatNote(m, s, pay > s.curBet ? "win" : pay === s.curBet ? "push" : "lose", pay - s.curBet);
   if (PDATA[pid]) {
-    msg(pid, "[ " + handStr(m.hand) + " ]  " + (res ? T(pid, "hand_" + res) : T(pid, "pkNoHand")), C_INFO);
-    reportResult(pid, m.curBet, pay, "Video Poker " + m.id);
+    msg(pid, "[ " + handStr(s.hand) + " ]  " + (res ? T(pid, "hand_" + res) : T(pid, "pkNoHand")), C_INFO);
+    reportResult(pid, s.curBet, pay, "Video Poker " + m.id);
   }
   if (res && PK_PAY[res] >= 25) {
     fxBurst(m, 0, 1.8, 0.3, "#ffd040", 100);
     sfxFanfare(m.origin, true);
     broadcast("[ POKER ] " + playerName(pid) + " made " + STR.en["hand_" + res] + " at " + m.id + "!", "#ffd040");
   } else if (res && PK_PAY[res] >= 2) fxBurst(m, 0, 1.6, 0.3, "#60ff80", 20);
-  m.release();
-  touchMachineHud(m);
+  pkCheckEnd(m);
+}
+
+function pkCheckEnd(m) {
+  if (!m.roundActive) return;
+  for (var i = 0; i < m.round.length; i++) if (m.round[i].phase !== "done") { touchMachineHud(m); return; }
+  m.phasePK = "idle";
+  tblEndRound(m);
   scheduleTableClear(m, 20000);
+}
+
+// ---------------------------------------------------------------- 05_table_seats.js
+// ============================================================================
+// 05_table_seats.js  -  Seats, recruiting and the "RECRUITING" sign for the card tables
+//                       (Blackjack / High & Low / Video Poker)
+// ----------------------------------------------------------------------------
+// Up to 4 players sit at a table: click a seat pad on the felt (free = green,
+// taken = gold, yours = blue). Click the RECRUIT button and a big sign
+// "募集中" (recruiting) with 4 seat lamps appears above the table and everyone
+// is told in chat. Recruiting closes when the table is full, the round starts,
+// or after RECRUIT_MS. Seats are kept between rounds until the player walks
+// away (FAR_DIST) or is idle (STAY_MS). A table with seats never sleeps.
+// A game sets m.seatCfg and calls tblInit(m); it provides
+//   m.seatBusy(s)      true while seat s is inside a running round
+//   m.seatCleanup(s)   erase the meshes of seat s when it is released
+//   m.seatSummary(s)   short HUD text for seat s
+// ============================================================================
+var SEAT_CONFIG = {
+  STAY_MS: 90000,          // a seat without action is released after this (no round running)
+  FAR_DIST: 10,            // blocks from the table: the seat is released
+  RECRUIT_MS: 120000,      // recruiting closes by itself
+  TURN_MS: 30000,          // turn / decision time with more than one player (solo: IDLE_TIMEOUT_MS)
+  SIGN_PIXEL: 0.075        // size of one pixel of the sign text (blocks)
+};
+
+STR.en.tblSat = "[ TABLE ] You took seat {0}.";
+STR.jp.tblSat = "[ テーブル ] 席{0}に座りました。";
+STR.en.tblLeft = "[ TABLE ] You left your seat.";
+STR.jp.tblLeft = "[ テーブル ] 席を立ちました。";
+STR.en.tblFull = "[ TABLE ] The table is full.";
+STR.jp.tblFull = "[ テーブル ] 満席です。";
+STR.en.tblInRound = "[ TABLE ] A round is running. Please wait until it ends.";
+STR.jp.tblInRound = "[ テーブル ] ラウンド中です。終わるまでお待ちください。";
+STR.en.tblNoRoom = "[ TABLE ] No mesh room for another seat right now.";
+STR.jp.tblNoRoom = "[ テーブル ] メッシュの空きがなく、今は座れません。";
+STR.en.tblHostOnly = "[ TABLE ] Only the host ({0}, the first seat) can start the round.";
+STR.jp.tblHostOnly = "[ テーブル ] 開始できるのはホスト ({0} さん・最初に座った人) だけです。";
+STR.en.tblNotTurn = "[ TABLE ] It is not your turn ({0} is playing).";
+STR.jp.tblNotTurn = "[ テーブル ] あなたの番ではありません ({0} さんの番)。";
+STR.en.tblYourTurn = "[ TABLE ] Your turn!";
+STR.jp.tblYourTurn = "[ テーブル ] あなたの番です!";
+STR.en.tblNotSeated = "[ TABLE ] Sit down first: click a free seat pad.";
+STR.jp.tblNotSeated = "[ テーブル ] 先に着席してください (光る席のパッドをクリック)。";
+STR.en.tblMidRound = "[ TABLE ] You cannot leave your seat during your round.";
+STR.jp.tblMidRound = "[ テーブル ] ラウンド中は席を立てません。";
+STR.en.tblRecruitMsg = "[ CASINO ] {0} is recruiting players for {1} ({2}/{3}). Go to the table and click a free seat!";
+STR.jp.tblRecruitMsg = "[ カジノ ] {0} さんが {1} の参加者を募集中 ({2}/{3})。台に行って空席をクリック!";
+STR.en.tblRecruitEnd = "[ CASINO ] {0}: recruiting closed ({1} players).";
+STR.jp.tblRecruitEnd = "[ カジノ ] {0}: 募集を締め切りました ({1} 人)。";
+STR.en.tblJoin = "[ TABLE ] {0} joined ({1}/{2}).";
+STR.jp.tblJoin = "[ テーブル ] {0} さんが参加しました ({1}/{2})。";
+STR.en.tblLeave = "[ TABLE ] {0} left ({1}/{2}).";
+STR.jp.tblLeave = "[ テーブル ] {0} さんが退席しました ({1}/{2})。";
+STR.en.tblSeats = "Seats";
+STR.jp.tblSeats = "席";
+STR.en.tblRecruiting = "RECRUITING";
+STR.jp.tblRecruiting = "募集中";
+
+// 16 x 16 pixel bitmaps of the sign text (募集中)
+var SIGN_KANJI = [
+  ["0000000000000000", "0000010000100000", "0111111111111110", "0000010000100000", "0001111111111000", "0001111111111000", "0001000000001000", "0001111111111000", "0000011000000000", "0111111111111110", "0000100100011000", "0011111111111110", "0000001100010000", "0000011000010000", "0001110011110000", "0000000000000000"],
+  ["0000100010000000", "0001100010000000", "0001111111111100", "0011000110000000", "0011111111111000", "0101000110000000", "0001111111111000", "0001000110000000", "0001111111111100", "0000000110000000", "0111111111111110", "0000001111000000", "0000110110110000", "0011100110001110", "0110000110000000", "0000000000000000"],
+  ["0000000000000000", "0000000110000000", "0000000110000000", "0000000110000000", "0011111111111100", "0010000110000100", "0010000110000100", "0010000110000100", "0010000110000100", "0011111111111100", "0010000110000100", "0000000110000000", "0000000110000000", "0000000110000000", "0000000110000000", "0000000000000000"]
+];
+
+// Bitmap rows ("0"/"1") -> few rectangles: horizontal runs, merged downward when identical
+function bitmapRects(rows) {
+  var out = [], open = {}, H = rows.length, y, x, k;
+  for (y = 0; y <= H; y++) {
+    var runs = {}, r = y < H ? rows[y] : "";
+    x = 0;
+    while (x < r.length) {
+      if (r.charAt(x) === "1") { var x0 = x; while (x < r.length && r.charAt(x) === "1") x++; runs[x0 + "-" + (x - 1)] = [x0, x - 1]; }
+      else x++;
+    }
+    for (k in open) if (!runs[k]) { out.push(open[k]); delete open[k]; }
+    for (k in runs) { if (open[k]) open[k].y1 = y; else open[k] = { x0: runs[k][0], x1: runs[k][1], y0: y, y1: y }; }
+  }
+  return out;
+}
+
+// ---- Seats --------------------------------------------------------------------
+function tblSeatOf(m, pid) {
+  for (var i = 0; i < m.seats.length; i++) if (m.seats[i].pid === pid) return m.seats[i];
+  return null;
+}
+function tblSeatAt(m, slot) {
+  for (var i = 0; i < m.seats.length; i++) if (m.seats[i].slot === slot) return m.seats[i];
+  return null;
+}
+function tblInit(m) {
+  m.seats = [];
+  m.recruit = null;
+  m.padIds = [];
+  m.recruitBtn = null;
+  m.signIds = [];
+  m.lampIds = [];
+  m.pbet = m.pbet || {};
+  m.seatCheckAt = 0;
+}
+// Free mesh room: put far idle tables to sleep when the room is short
+function tblRoom(m, need) {
+  if (MESH_COUNT + need <= CONFIG.MESH_HARD_LIMIT) return true;
+  if (!CONFIG.CULL) return false;
+  var list = [];
+  for (var id in ACTIVE_MACHINES) {
+    var o = ACTIVE_MACHINES[id];
+    if (o === m || o.sleeping || !machineIdle(o)) continue;
+    var dx = o.origin[0] - m.origin[0], dy = o.origin[1] - m.origin[1], dz = o.origin[2] - m.origin[2];
+    list.push({ m: o, d: dx * dx + dy * dy + dz * dz });
+  }
+  list.sort(function (a, b) { return b.d - a.d; });
+  for (var i = 0; i < list.length && MESH_COUNT + need > CONFIG.MESH_HARD_LIMIT; i++) sleepMachine(list[i].m);
+  return MESH_COUNT + need <= CONFIG.MESH_HARD_LIMIT;
+}
+
+function tblSit(m, pid, quiet) {
+  var cfg = m.seatCfg, mine = tblSeatOf(m, pid);
+  if (mine) return mine;
+  if (m.roundActive && !cfg.joinInRound) { msgT(pid, C_LOSE, "tblInRound"); return null; }
+  if (m.seats.length >= cfg.max) { msgT(pid, C_LOSE, "tblFull"); return null; }
+  var slot = -1, i;
+  for (i = 0; i < cfg.order.length && slot < 0; i++) if (!tblSeatAt(m, cfg.order[i])) slot = cfg.order[i];
+  if (slot < 0) { msgT(pid, C_LOSE, "tblFull"); return null; }
+  if (!tblRoom(m, cfg.need)) { msgT(pid, C_LOSE, "tblNoRoom"); return null; }
+  var s = { pid: pid, slot: slot, at: Date.now(), note: "" };
+  m.seats.push(s);
+  for (i = 0; i < m.seats.length; i++) {
+    var o = m.seats[i];
+    if (o.pid !== pid && PDATA[o.pid]) msgT(o.pid, C_SYS, "tblJoin", playerName(pid), m.seats.length, cfg.max);
+  }
+  if (!quiet) msgT(pid, C_WIN, "tblSat", slot + 1);
+  sfxAt(m.origin, "chip", 0.5, 1.1);
+  tblRefresh(m);
+  if (m.recruit && m.seats.length >= cfg.max) tblRecruitStop(m);
+  touchMachineHud(m);
+  if (PDATA[pid]) { PDATA[pid].activeMachine = m.id; PDATA[pid].hudDirty = true; }
+  return s;
+}
+
+function tblStand(m, pid, silent) {
+  var s = tblSeatOf(m, pid);
+  if (!s) return false;
+  if (m.seatBusy && m.seatBusy(s)) { if (!silent) msgT(pid, C_LOSE, "tblMidRound"); return false; }
+  tblRelease(m, s, silent);
+  return true;
+}
+// Remove a seat (also when the round is over for it / the player is gone)
+function tblRelease(m, s, silent) {
+  var i = m.seats.indexOf(s);
+  if (i < 0) return;
+  if (m.seatCleanup) m.seatCleanup(s);
+  m.seats.splice(i, 1);
+  if (!silent && PDATA[s.pid]) msgT(s.pid, C_INFO, "tblLeft");
+  for (i = 0; i < m.seats.length; i++) if (PDATA[m.seats[i].pid]) msgT(m.seats[i].pid, C_SYS, "tblLeave", playerName(s.pid), m.seats.length, m.seatCfg.max);
+  if (m.recruit && (m.recruit.host === s.pid || !m.seats.length)) tblRecruitStop(m, true);
+  if (m.seatReleased) safeCall(function () { m.seatReleased(s); }, null);
+  tblRefresh(m);
+  touchMachineHud(m);
+  if (!m.seats.length && !m.roundActive) scheduleTableClear(m, 8000);
+}
+
+// ---- Seat pads (4 clickable plates on the felt) --------------------------------
+function tblRefresh(m) {
+  tblPads(m);
+  if (m.recruit) tblSignLamps(m);
+}
+function tblPads(m) {
+  var cfg = m.seatCfg;
+  m.delList(m.padIds);
+  for (var slot = 0; slot < cfg.max; slot++) {
+    (function (slot) {
+      var s = tblSeatAt(m, slot), p = cfg.pads[slot];
+      var color = !s ? "#28c060" : (s.result === "win" ? "#40e070" : s.result === "lose" ? "#d04040" : "#e0b030");
+      var prompt = !s ? "SEAT " + (slot + 1) + ": FREE - click to SIT / 席" + (slot + 1) + ": 空席 - クリックで着席"
+                      : "SEAT " + (slot + 1) + ": " + playerName(s.pid) + (s.note ? "  " + s.note : "") + "  (yours: click to leave / 本人はクリックで離席)";
+      var id = m.button(p[0], cfg.padY, p[1], 0.5, 0.05, 0.2, color, prompt, function (pid) { tblPadPress(m, pid, slot); });
+      if (id !== null) m.padIds.push(id);
+    })(slot);
+  }
+  if (!m.recruitBtn) {
+    var rb = cfg.recruitBtn;
+    m.recruitBtn = m.button(rb[0], cfg.padY, rb[1], rb[2], 0.06, 0.18, "#ff7a1a", "RECRUIT players / 参加者を募集 (募集中の看板を出す)", function (pid) { tblRecruit(m, pid); });
+  }
+}
+function tblPadPress(m, pid, slot) {
+  var s = tblSeatAt(m, slot), mine = tblSeatOf(m, pid);
+  if (s && s.pid === pid) { tblStand(m, pid); return; }
+  if (s) { msgT(pid, C_INFO, "tblNotTurn", playerName(s.pid)); return; }
+  if (mine) {                                    // move to this free seat (between rounds)
+    if (m.seatBusy && m.seatBusy(mine)) { msgT(pid, C_LOSE, "tblMidRound"); return; }
+    mine.slot = slot; mine.at = Date.now(); tblRefresh(m); return;
+  }
+  tblSit(m, pid);
+  var ns = tblSeatOf(m, pid);
+  if (ns && ns.slot !== slot && !tblSeatAt(m, slot)) { ns.slot = slot; tblRefresh(m); }    // sit where you clicked
+}
+
+// ---- Recruiting sign -----------------------------------------------------------------
+function tblRecruit(m, pid) {
+  var cfg = m.seatCfg;
+  if (m.recruit) {
+    if (tblSeatOf(m, pid) || m.recruit.host === pid) { tblRecruitStop(m); return; }
+    msgT(pid, C_INFO, "tblNotSeated");
+    return;
+  }
+  if (m.roundActive && !cfg.joinInRound) { msgT(pid, C_LOSE, "tblInRound"); return; }
+  var s = tblSit(m, pid, true);
+  if (!s) return;
+  if (m.seats.length >= cfg.max) { msgT(pid, C_LOSE, "tblFull"); return; }
+  if (!tblRoom(m, 70)) { msgT(pid, C_LOSE, "tblNoRoom"); return; }
+  m.recruit = { host: pid, until: Date.now() + SEAT_CONFIG.RECRUIT_MS };
+  tblSignBuild(m);
+  tblRefresh(m);
+  var game = MACHINE_TYPES[m.type].name;
+  for (var k in PDATA) msgT(k, C_WIN, "tblRecruitMsg", playerName(pid), game, m.seats.length, cfg.max);
+  sfxAt(m.origin, "win", 0.8, 1.2);
+  sfxAt(m.origin, "win", 0.8, 1.5, 160);
+}
+function tblRecruitStop(m, quiet) {
+  if (!m.recruit) return;
+  m.recruit = null;
+  m.delList(m.signIds); m.delList(m.lampIds);
+  if (!quiet) for (var i = 0; i < m.seats.length; i++) if (PDATA[m.seats[i].pid]) msgT(m.seats[i].pid, C_SYS, "tblRecruitEnd", m.id, m.seats.length);
+}
+// Sign: dark red board, gold frame, 募集中 in big glowing pixels, 4 seat lamps
+function tblSignBuild(m) {
+  var cfg = m.seatCfg, P = SEAT_CONFIG.SIGN_PIXEL, cx = 0, cy = cfg.signY, z = cfg.signZ;
+  var textW = 3 * 16 * P + 2 * 0.12, W = textW + 0.5, H = 16 * P + 0.95;
+  var add = function (x, y, zz, w, h, d, color, em) { var id = m.box(x, y, zz, w, h, d, color, em ? { emissive: em } : undefined); if (id !== null) m.signIds.push(id); return id; };
+  add(cx, cy, z - 0.07, W, H, 0.08, "#4a0c10", "#3a080c");                                   // board
+  add(cx, cy + H / 2, z - 0.02, W + 0.12, 0.08, 0.1, "#ffd040", "#d0a020");                  // gold frame
+  add(cx, cy - H / 2, z - 0.02, W + 0.12, 0.08, 0.1, "#ffd040", "#d0a020");
+  add(cx - W / 2, cy, z - 0.02, 0.08, H + 0.08, 0.1, "#ffd040", "#d0a020");
+  add(cx + W / 2, cy, z - 0.02, 0.08, H + 0.08, 0.1, "#ffd040", "#d0a020");
+  var ty = cy + 0.3;                                                                           // text row
+  for (var ci = 0; ci < 3; ci++) {
+    var x0 = cx - textW / 2 + ci * (16 * P + 0.12), rects = bitmapRects(SIGN_KANJI[ci]);
+    for (var r = 0; r < rects.length; r++) {
+      var q = rects[r];
+      add(x0 + (q.x0 + q.x1 + 1) / 2 * P, ty + 8 * P - (q.y0 + q.y1 + 1) / 2 * P, z, (q.x1 - q.x0 + 1) * P, (q.y1 - q.y0 + 1) * P, 0.06, "#ffe060", "#ffe060");
+    }
+  }
+  tblSignLamps(m);
+}
+function tblSignLamps(m) {
+  var cfg = m.seatCfg, cy = cfg.signY - 0.62;
+  m.delList(m.lampIds);
+  for (var i = 0; i < cfg.max; i++) {
+    var taken = !!m.seats[i] || false, x = (i - (cfg.max - 1) / 2) * 0.42;
+    var id = m.box(x, cy, cfg.signZ, 0.26, 0.2, 0.06, taken ? "#ffd040" : "#20a050", { emissive: taken ? "#ffd040" : "#20a050" });
+    if (id !== null) m.lampIds.push(id);
+  }
+}
+
+// ---- Per-tick: recruit timeout, seat expiry --------------------------------------------
+function tblTick(m, now) {
+  if (m.recruit && now >= m.recruit.until) tblRecruitStop(m);
+  if (now - m.seatCheckAt < 1000 || !m.seats.length) return;
+  m.seatCheckAt = now;
+  var list = m.seats.slice();
+  for (var i = 0; i < list.length; i++) {
+    var s = list[i];
+    if (m.seatBusy && m.seatBusy(s)) continue;
+    var p = safeCall(function () { return api.getPosition(s.pid); }, null), far = true;
+    if (p) { var dx = p[0] - m.origin[0], dy = p[1] - m.origin[1], dz = p[2] - m.origin[2]; far = Math.sqrt(dx * dx + dy * dy + dz * dz) > SEAT_CONFIG.FAR_DIST; }
+    if (far || now - s.at > SEAT_CONFIG.STAY_MS) tblRelease(m, s, !PDATA[s.pid]);
+  }
+}
+
+// ---- Bets and HUD helpers -----------------------------------------------------------------------
+function tblBet(m, pid) {
+  var i = m.pbet[pid];
+  return CONFIG.BET_STEPS[i === undefined ? CONFIG.DEFAULT_BET_INDEX : i];
+}
+function tblBetSelect(m) {
+  return function (pid, idx) {
+    var s = tblSeatOf(m, pid);
+    if (s && m.seatBusy && m.seatBusy(s)) { msgT(pid, C_LOSE, "wait"); return; }
+    m.pbet[pid] = idx;
+    m.betIdx = idx;
+    if (s) s.at = Date.now();
+    msgT(pid, C_INFO, "betSet", CONFIG.BET_STEPS[idx]);
+    touchMachineHud(m);
+  };
+}
+function tblHudLines(m, pid) {
+  var L = [], cfg = m.seatCfg;
+  L.push(T(pid, "tblSeats") + " " + m.seats.length + "/" + cfg.max + (m.recruit ? "   [ " + T(pid, "tblRecruiting") + " ]" : ""));
+  for (var i = 0; i < m.seats.length; i++) {
+    var s = m.seats[i];
+    L.push((s.pid === pid ? "> " : "  ") + (s.slot + 1) + ": " + playerName(s.pid) + (m.seatSummary ? "  " + m.seatSummary(s) : ""));
+  }
+  return L;
 }
 
 // ---------------------------------------------------------------- 06_dealer.js
@@ -3213,15 +3751,15 @@ var PERSIST_HOOKS = { changed: null };    // glue/persist.js: called when a mach
 var MACHINE_COUNTERS = {};     // type -> last number used
 
 // est = reserved mesh budget per machine (static meshes + worst-case cards)
-// Static mesh counts: slot 71, roulette 64, bj 32, highlow 39, poker 21, cashier 19.
+// Static mesh counts: slot 71, roulette 64, bj 37, highlow 66, poker 26, cashier 19 (card tables also: 9 per card, the recruiting sign about 65).
 // Card tables reserve room for typical card counts (about 9 meshes per card).
 var MACHINE_TYPES = {
   slot:     { build: buildSlot,      est: 71, name: "Slot Machine" },
   bslot:    { build: buildBlockSlot, est: 8,  name: "Block Slot" },          // real-block reels, 6 meshes
   roulette: { build: buildRoulette,  est: 69, name: "Roulette" },          // + 5 chip markers
-  bj:       { build: buildBlackjack, est: 32 + 5 * CARD_MESH_EST, name: "Blackjack" },
-  highlow:  { build: buildHighLow,   est: 39 + 2 * CARD_MESH_EST, name: "High & Low" },
-  poker:    { build: buildPoker,     est: 21 + 5 * CARD_MESH_EST + 5, name: "Video Poker" },
+  bj:       { build: buildBlackjack, est: 40 + 3 * CARD_MESH_EST, name: "Blackjack" },        // + the recruiting sign (about 65) while it is up
+  highlow:  { build: buildHighLow,   est: 70 + 2 * CARD_MESH_EST, name: "High & Low" },
+  poker:    { build: buildPoker,     est: 30 + 5 * CARD_MESH_EST, name: "Video Poker" },
   cashier:  { build: buildCashier,   est: 19, name: "Cashier" }
 };
 var TYPE_ALIAS = {
@@ -3275,6 +3813,7 @@ function machineIdle(m) {
   if (m.roundActive || m.queue.length) return false;
   if (m.phase && m.phase !== "open") return false;          // roulette countdown / spin / result
   if (m.bets) for (var k in m.bets) return false;
+  if (m.seats && m.seats.length) return false;              // card tables with seated players
   return true;
 }
 function sleepMachine(m) {
