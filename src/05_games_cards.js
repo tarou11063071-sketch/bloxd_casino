@@ -135,7 +135,7 @@ function bjAddCard(m, who, faceUp) {
   var z = who === "p" ? BJ_PLAYER_Z : BJ_DEALER_Z;
   objs.push(drawCard(m, card, rowX(n - 1, n, BJ_ROW_W), y, z, faceUp));
   bjLayout(m, who);
-  playSfx(m.owner, "click");
+  sfxAt(m.origin, "card", 0.6, 1.25);
   touchMachineHud(m);
   return card;
 }
@@ -256,7 +256,7 @@ function bjEnd(m, payout) {
   if (PDATA[pid]) {
     msg(pid, T(pid, "bjYou") + " " + bjValue(m.pHand).total + "  vs  " + T(pid, "bjDealer") + " " + bjValue(m.dHand).total, C_INFO);
     reportResult(pid, m.curBet, payout, "Blackjack " + m.id);
-    if (payout > m.curBet) fxBurst(m, 0, 1.5, 0.3, "#60ff80", 25);
+    if (payout > m.curBet) { fxBurst(m, 0, 1.5, 0.3, "#60ff80", 25); sfxFanfare(m.origin, false); }
   }
   m.release();
   touchMachineHud(m);
@@ -361,7 +361,7 @@ function hlGuess(m, pid, dir) {
   var next = randomCard();
   eraseCard(m, m.nextObj);
   m.nextObj = drawCard(m, next, HL_NEXT_X, HL_Y, HL_Z, true);
-  playSfx(pid, "click");
+  sfxTo(pid, "card", 0.6, 1.25);
   m.after(700, function () {
     var a = hlVal(m.base), b = hlVal(next);
     if (a === b) {
@@ -409,7 +409,7 @@ function hlEnd(m, payout) {
   m.roundActive = false;
   if (payout > 0) giveChips(pid, payout);
   if (PDATA[pid]) reportResult(pid, m.curBet, payout, "High&Low " + m.id);
-  if (payout >= m.curBet * 5) fxBurst(m, 0, 1.6, 0.2, "#ffd040", 60);
+  if (payout >= m.curBet * 5) { fxBurst(m, 0, 1.6, 0.2, "#ffd040", 60); sfxFanfare(m.origin, true); }
   m.release();
   touchMachineHud(m);
   scheduleTableClear(m, 12000);
@@ -536,7 +536,7 @@ function pkDeal(m, pid) {
   m.phasePK = "deal";
   for (var i = 0; i < 5; i++) m.hand.push(m.deck.pop());
   for (var j = 0; j < 5; j++) {
-    (function (k) { m.after(140 * k, function () { pkDrawCardObj(m, k); playSfx(pid, "click"); }); })(j);
+    (function (k) { m.after(140 * k, function () { pkDrawCardObj(m, k); sfxTo(pid, "card", 0.6, 1.25); }); })(j);
   }
   m.after(750, function () {
     m.phasePK = "hold";
@@ -558,7 +558,7 @@ function pkToggle(m, pid, i) {
   } else if (m.frames[i] !== null) {
     m.del(m.frames[i]); m.frames[i] = null;
   }
-  playSfx(pid, "click");
+  sfxTo(pid, "card", 0.6, 1.25);
   touchMachineHud(m);
 }
 
@@ -570,7 +570,7 @@ function pkDraw(m, pid) {
     if (m.holds[i]) continue;
     eraseCard(m, m.objs[i]); m.objs[i] = null;
     m.hand[i] = m.deck.pop();
-    (function (k, d) { m.after(250 + d, function () { pkDrawCardObj(m, k); playSfx(pid, "click"); }); })(i, delay);
+    (function (k, d) { m.after(250 + d, function () { pkDrawCardObj(m, k); sfxTo(pid, "card", 0.6, 1.25); }); })(i, delay);
     delay += 140;
   }
   m.after(450 + delay, function () { pkFinish(m); });
@@ -596,6 +596,7 @@ function pkFinish(m) {
   }
   if (res && PK_PAY[res] >= 25) {
     fxBurst(m, 0, 1.8, 0.3, "#ffd040", 100);
+    sfxFanfare(m.origin, true);
     broadcast("[ POKER ] " + playerName(pid) + " made " + STR.en["hand_" + res] + " at " + m.id + "!", "#ffd040");
   } else if (res && PK_PAY[res] >= 2) fxBurst(m, 0, 1.6, 0.3, "#60ff80", 20);
   m.release();

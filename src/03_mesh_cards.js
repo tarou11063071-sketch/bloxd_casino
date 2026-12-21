@@ -350,10 +350,62 @@ function fxBurst(m, lx, ly, lz, hex, count) {
   }, null);
 }
 
-var SFX_NAMES = { coin: "coin", click: "click", win: "levelup", lose: "hit", spin: "click" };
-function playSfx(pid, kind) {
-  var name = SFX_NAMES[kind] || kind;
-  safeCall(function () { api.playSound(pid, name, 0.6, 1); }, null);
+// kind -> api.playSound name. Wrong names play nothing: test with /casino_sound test <name>.
+var SFX_NAMES = {
+  coin: "coin", click: "click", win: "levelup", lose: "hit", spin: "click",
+  lever: "click",     // slot lever (low)
+  tick: "click",      // reels / wheel running
+  stop: "click",      // a reel or the ball stops
+  card: "click",      // card dealt / turned
+  chip: "coin",       // chip put on the table
+  beep: "click",      // roulette countdown
+  drop: "hit"         // ball drops into the pocket
+};
+var SFX_QUEUE = [];
+function playSfx(pid, kind, vol, rate) {
+  if (!CONFIG.SFX) return;
+  var name = SFX_NAMES[kind] || kind, v = Math.max(0, Math.min(2, (vol === undefined ? 0.6 : vol) * CONFIG.SFX_VOLUME));
+  if (v <= 0) return;
+  safeCall(function () { api.playSound(pid, name, v, rate || 1); }, null);
+}
+// private sound for one player, optionally later (ms)
+function sfxTo(pid, kind, vol, rate, delay) {
+  if (!CONFIG.SFX || pid === null || pid === undefined) return;
+  if (delay > 0) SFX_QUEUE.push({ at: Date.now() + delay, pid: pid, kind: kind, vol: vol, rate: rate });
+  else playSfx(pid, kind, vol, rate);
+}
+// sound at a place: every player within SFX_DIST hears it, quieter the farther away
+function sfxAt(pos, kind, vol, rate, delay) {
+  if (!CONFIG.SFX || !pos) return;
+  if (delay > 0) { SFX_QUEUE.push({ at: Date.now() + delay, pos: pos, kind: kind, vol: vol, rate: rate }); return; }
+  var ids = safeCall(function () { return api.getPlayerIds(); }, []) || [], D = CONFIG.SFX_DIST;
+  for (var i = 0; i < ids.length; i++) {
+    var pid = ids[i];
+    var p = safeCall(function () { return api.getPosition(pid); }, null);
+    if (!p) continue;
+    var dx = p[0] - pos[0], dy = p[1] - pos[1], dz = p[2] - pos[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d > D) continue;
+    playSfx(pid, kind, (vol === undefined ? 0.6 : vol) * (1 - 0.7 * d / D), rate);
+  }
+}
+function sfxTick(now) {
+  if (!SFX_QUEUE.length) return;
+  var keep = [];
+  for (var i = 0; i < SFX_QUEUE.length; i++) {
+    var e = SFX_QUEUE[i];
+    if (e.at > now) { keep.push(e); continue; }
+    if (e.pos) sfxAt(e.pos, e.kind, e.vol, e.rate); else playSfx(e.pid, e.kind, e.vol, e.rate);
+  }
+  SFX_QUEUE = keep;
+}
+// coins falling into the tray: n coin sounds with rising pitch
+function sfxCoins(pid, n) {
+  for (var i = 0; i < n; i++) sfxTo(pid, "coin", 0.6, 1 + 0.05 * i, 200 + i * 85);
+}
+// win fanfare for a place: rising notes
+function sfxFanfare(pos, big) {
+  var rates = big ? [1, 1.26, 1.5, 1.88, 1.5, 1.88, 2] : [1, 1.26, 1.5];
+  for (var i = 0; i < rates.length; i++) sfxAt(pos, "win", big ? 0.9 : 0.7, rates[i], i * (big ? 170 : 150));
 }
 
 // ============================================================================

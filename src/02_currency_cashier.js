@@ -123,9 +123,16 @@ var C_WIN = "#60ff70", C_LOSE = "#ff7070", C_INFO = "#ffe080", C_SYS = "#80d0ff"
 // Report a round result to a player and broadcast big wins.
 function reportResult(pid, bet, payout, gameName) {
   var net = payout - bet;
-  if (payout > bet) msgT(pid, C_WIN, "win", fmtNum(net));
-  else if (payout === bet && bet > 0) msgT(pid, C_INFO, "push", fmtNum(bet));
-  else msgT(pid, C_LOSE, "lose", fmtNum(bet - payout));
+  if (payout > bet) {
+    msgT(pid, C_WIN, "win", fmtNum(net));
+    sfxCoins(pid, payout >= bet * 50 ? 14 : payout >= bet * 10 ? 9 : payout >= bet * 3 ? 6 : 3);
+  } else if (payout === bet && bet > 0) {
+    msgT(pid, C_INFO, "push", fmtNum(bet));
+    sfxTo(pid, "coin", 0.5, 1, 150);
+  } else {
+    msgT(pid, C_LOSE, "lose", fmtNum(bet - payout));
+    sfxTo(pid, "lose", 0.3, 0.6, 100);
+  }
   if (bet > 0 && payout >= bet * CONFIG.BIG_WIN_BROADCAST_MULT) {
     broadcast(STR.en.bigWin.split("{0}").join(playerName(pid))
       .split("{1}").join(fmtNum(payout)).split("{2}").join(gameName), "#ffd040");
@@ -221,5 +228,5 @@ function exchange(pid, dir, amt) {
   var a = T(pid, dir === "c2h" ? "coins" : "chips");
   var b = T(pid, dir === "c2h" ? "chips" : "coins");
   msgT(pid, C_WIN, "exchanged", fmtNum(n), a, fmtNum(n), b);
-  playSfx(pid, "coin");
+  sfxCoins(pid, 3);
 }

@@ -622,6 +622,10 @@ var CONFIG = {
   // Only machines near a player have meshes. Idle machines farther than CULL_DIST + CULL_HYST
   // from every player are put to sleep (meshes deleted, hitbox blocks stay) and are built
   // again when someone comes within CULL_DIST. A machine in use is never put to sleep.
+  // Sound effects (api.playSound names: change them in game with /casino_sound set <kind> <name>)
+  SFX: true,                      // /casino_sound on | off
+  SFX_VOLUME: 1,                  // 0-2, /casino_sound vol <n>
+  SFX_DIST: 18,                   // blocks: players this near a machine hear its sounds (quieter with distance)
   CULL: true,                     // /casino_cull on | off | <distance>
   CULL_DIST: 40,                  // blocks: wake up inside this
   CULL_HYST: 8,                   // extra blocks before it sleeps again (no flicker at the border)
@@ -1004,9 +1008,16 @@ var C_WIN = "#60ff70", C_LOSE = "#ff7070", C_INFO = "#ffe080", C_SYS = "#80d0ff"
 // Report a round result to a player and broadcast big wins.
 function reportResult(pid, bet, payout, gameName) {
   var net = payout - bet;
-  if (payout > bet) msgT(pid, C_WIN, "win", fmtNum(net));
-  else if (payout === bet && bet > 0) msgT(pid, C_INFO, "push", fmtNum(bet));
-  else msgT(pid, C_LOSE, "lose", fmtNum(bet - payout));
+  if (payout > bet) {
+    msgT(pid, C_WIN, "win", fmtNum(net));
+    sfxCoins(pid, payout >= bet * 50 ? 14 : payout >= bet * 10 ? 9 : payout >= bet * 3 ? 6 : 3);
+  } else if (payout === bet && bet > 0) {
+    msgT(pid, C_INFO, "push", fmtNum(bet));
+    sfxTo(pid, "coin", 0.5, 1, 150);
+  } else {
+    msgT(pid, C_LOSE, "lose", fmtNum(bet - payout));
+    sfxTo(pid, "lose", 0.3, 0.6, 100);
+  }
   if (bet > 0 && payout >= bet * CONFIG.BIG_WIN_BROADCAST_MULT) {
     broadcast(STR.en.bigWin.split("{0}").join(playerName(pid))
       .split("{1}").join(fmtNum(payout)).split("{2}").join(gameName), "#ffd040");
@@ -1102,7 +1113,7 @@ function exchange(pid, dir, amt) {
   var a = T(pid, dir === "c2h" ? "coins" : "chips");
   var b = T(pid, dir === "c2h" ? "chips" : "coins");
   msgT(pid, C_WIN, "exchanged", fmtNum(n), a, fmtNum(n), b);
-  playSfx(pid, "coin");
+  sfxCoins(pid, 3);
 }
 
 // ---------------------------------------------------------------- 03_mesh_cards.js
@@ -1458,10 +1469,62 @@ function fxBurst(m, lx, ly, lz, hex, count) {
   }, null);
 }
 
-var SFX_NAMES = { coin: "coin", click: "click", win: "levelup", lose: "hit", spin: "click" };
-function playSfx(pid, kind) {
-  var name = SFX_NAMES[kind] || kind;
-  safeCall(function () { api.playSound(pid, name, 0.6, 1); }, null);
+// kind -> api.playSound name. Wrong names play nothing: test with /casino_sound test <name>.
+var SFX_NAMES = {
+  coin: "coin", click: "click", win: "levelup", lose: "hit", spin: "click",
+  lever: "click",     // slot lever (low)
+  tick: "click",      // reels / wheel running
+  stop: "click",      // a reel or the ball stops
+  card: "click",      // card dealt / turned
+  chip: "coin",       // chip put on the table
+  beep: "click",      // roulette countdown
+  drop: "hit"         // ball drops into the pocket
+};
+var SFX_QUEUE = [];
+function playSfx(pid, kind, vol, rate) {
+  if (!CONFIG.SFX) return;
+  var name = SFX_NAMES[kind] || kind, v = Math.max(0, Math.min(2, (vol === undefined ? 0.6 : vol) * CONFIG.SFX_VOLUME));
+  if (v <= 0) return;
+  safeCall(function () { api.playSound(pid, name, v, rate || 1); }, null);
+}
+// private sound for one player, optionally later (ms)
+function sfxTo(pid, kind, vol, rate, delay) {
+  if (!CONFIG.SFX || pid === null || pid === undefined) return;
+  if (delay > 0) SFX_QUEUE.push({ at: Date.now() + delay, pid: pid, kind: kind, vol: vol, rate: rate });
+  else playSfx(pid, kind, vol, rate);
+}
+// sound at a place: every player within SFX_DIST hears it, quieter the farther away
+function sfxAt(pos, kind, vol, rate, delay) {
+  if (!CONFIG.SFX || !pos) return;
+  if (delay > 0) { SFX_QUEUE.push({ at: Date.now() + delay, pos: pos, kind: kind, vol: vol, rate: rate }); return; }
+  var ids = safeCall(function () { return api.getPlayerIds(); }, []) || [], D = CONFIG.SFX_DIST;
+  for (var i = 0; i < ids.length; i++) {
+    var pid = ids[i];
+    var p = safeCall(function () { return api.getPosition(pid); }, null);
+    if (!p) continue;
+    var dx = p[0] - pos[0], dy = p[1] - pos[1], dz = p[2] - pos[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d > D) continue;
+    playSfx(pid, kind, (vol === undefined ? 0.6 : vol) * (1 - 0.7 * d / D), rate);
+  }
+}
+function sfxTick(now) {
+  if (!SFX_QUEUE.length) return;
+  var keep = [];
+  for (var i = 0; i < SFX_QUEUE.length; i++) {
+    var e = SFX_QUEUE[i];
+    if (e.at > now) { keep.push(e); continue; }
+    if (e.pos) sfxAt(e.pos, e.kind, e.vol, e.rate); else playSfx(e.pid, e.kind, e.vol, e.rate);
+  }
+  SFX_QUEUE = keep;
+}
+// coins falling into the tray: n coin sounds with rising pitch
+function sfxCoins(pid, n) {
+  for (var i = 0; i < n; i++) sfxTo(pid, "coin", 0.6, 1 + 0.05 * i, 200 + i * 85);
+}
+// win fanfare for a place: rising notes
+function sfxFanfare(pos, big) {
+  var rates = big ? [1, 1.26, 1.5, 1.88, 1.5, 1.88, 2] : [1, 1.26, 1.5];
+  for (var i = 0; i < rates.length; i++) sfxAt(pos, "win", big ? 0.9 : 0.7, rates[i], i * (big ? 170 : 150));
 }
 
 // ============================================================================
@@ -1807,7 +1870,9 @@ function slotSpin(m, pid) {
   }
   // Lever animation
   m.leverAnim = now;
-  playSfx(pid, "spin");
+  sfxAt(m.origin, "lever", 0.9, 0.5);
+  sfxAt(m.origin, "lever", 0.9, 0.8, 140);
+  m.sfxNext = now + 450;
   touchMachineHud(m);
 }
 
@@ -1847,7 +1912,7 @@ function slotTick(m, now) {
       if (t >= 1) {
         reel.angle = reel.decel.to;
         reel.state = "idle";
-        playSfx(m.owner, "click");
+        sfxAt(m.origin, "stop", 0.95, 0.7 + 0.12 * r);
       } else {
         var e = 1 - (1 - t) * (1 - t);
         reel.angle = reel.decel.from + (reel.decel.to - reel.decel.from) * e;
@@ -1856,6 +1921,7 @@ function slotTick(m, now) {
     }
     slotPlaceReel(m, r);
   }
+  if (!allDone && now >= (m.sfxNext || 0)) { m.sfxNext = now + 105; m.sfxCnt = (m.sfxCnt || 0) + 1; sfxAt(m.origin, "tick", 0.3, 1.15 + (m.sfxCnt % 3) * 0.15); }
   if (allDone) slotFinish(m);
 }
 
@@ -1879,10 +1945,10 @@ function slotFinish(m) {
     fxBurst(m, 0, 2.5, 0.4, "#ffd040", 120);
     fxBurst(m, 0, 1.6, 0.6, "#ff60c0", 80);
     broadcast("[ JACKPOT ] " + playerName(pid) + " hit 3x " + SLOT_SYMS[res[0]].name + " (x" + mult + ") = " + fmtNum(pay) + " Chips at " + m.id + "!", "#ffd040");
-    playSfx(pid, "win");
+    sfxFanfare(m.origin, true);
   } else if (mult > 0) {
     fxBurst(m, 0, 2.0, 0.5, "#ffe060", 25);
-    playSfx(pid, "win");
+    sfxFanfare(m.origin, false);
   }
   touchMachineHud(m);
 }
@@ -2026,7 +2092,8 @@ function rouBet(m, pid, kind) {
     m.deadline = Date.now() + ROU_COUNTDOWN_MS;
     m.lastAnnounce = 99;
   }
-  playSfx(pid, "coin");
+  sfxTo(pid, "coin", 0.6, 1);
+  sfxAt(m.origin, "chip", 0.4, 1.3, 120);
   touchMachineHud(m);
 }
 
@@ -2044,6 +2111,8 @@ function rouStartSpin(m) {
   m.ballStart = m.ballAngle;
   m.ballR = ROU_R_TRACK;
   m.blendDiff = null;
+  m.sfxNext = Date.now(); m.dropped = false;
+  sfxAt(m.origin, "lever", 0.9, 0.55);
   touchMachineHud(m);
 }
 
@@ -2053,6 +2122,8 @@ function rouTick(m, now) {
     if (left !== m.lastAnnounce) {
       m.lastAnnounce = left;
       touchMachineHud(m);
+      if (left > 0 && left <= 3) sfxAt(m.origin, "beep", 0.7, 1.5 + (3 - left) * 0.25);
+      else if (left === 10 || left === 5) sfxAt(m.origin, "beep", 0.5, 1.2);
       if (left === 10 || left === 5 || left === 3) {
         for (var pid in m.bets) msgT(pidKey(pid), C_SYS, "rouCountdown", left);
       }
@@ -2089,6 +2160,9 @@ function rouTick(m, now) {
     m.ballR = ROU_R_POCKET;
   }
   rouPlaceWheel(m);
+  // ball clicks over the pockets: fast at first, slower toward the end
+  if (t < ROU_T2 && now >= (m.sfxNext || 0)) { m.sfxNext = now + 60 + 260 * (t / ROU_T2) * (t / ROU_T2); sfxAt(m.origin, "tick", 0.3, 1.5 - 0.5 * (t / ROU_T2)); }
+  else if (t >= ROU_T2 && !m.dropped) { m.dropped = true; sfxAt(m.origin, "drop", 0.8, 0.7); sfxAt(m.origin, "stop", 0.7, 0.9, 160); sfxAt(m.origin, "stop", 0.6, 1.1, 330); }
   if (t >= ROU_SPIN_MS) rouResolve(m);
 }
 
@@ -2115,6 +2189,7 @@ function rouResolve(m) {
     reportResult(pid, bet, pay, "Roulette " + m.id);
     if (pay - bet > bigAmt) { bigAmt = pay - bet; bigWinner = pid; }
   }
+  if (bigWinner !== null) sfxFanfare(m.origin, n === 0);
   if (n === 0 && bigWinner !== null) fxBurst(m, ROU_CX, 1.4, ROU_CZ, "#20ff60", 80);
   else if (bigWinner !== null) fxBurst(m, ROU_CX, 1.4, ROU_CZ, "#ffd040", 30);
   m.phase = "result";
@@ -2263,7 +2338,8 @@ function bslotSpin(m, pid) {
     reel.next = now;
     reel.stopAt = now + BLOCK_SLOT_CONFIG.STOP_MS[r];
   }
-  playSfx(pid, "spin");
+  sfxAt(m.origin, "lever", 0.9, 0.5);
+  sfxAt(m.origin, "lever", 0.9, 0.8, 140);
   touchMachineHud(m);
 }
 
@@ -2278,13 +2354,14 @@ function bslotTick(m, now) {
     if (now >= reel.stopAt) {
       if (reel.pos === reel.result && reel.stepMs > BLOCK_SLOT_CONFIG.STEP_MS) {   // slowed down and on target
         reel.state = "idle";
-        playSfx(m.owner, "click");
+        sfxAt(m.origin, "stop", 0.95, 0.7 + 0.12 * r);
         continue;
       }
       reel.stepMs += BLOCK_SLOT_CONFIG.SLOW_ADD_MS;
     }
     reel.pos = (reel.pos + 1) % 6;
     reel.next = now + reel.stepMs;
+    if (now - (m.sfxLast || 0) > 90) { m.sfxLast = now; sfxAt(m.origin, "tick", 0.3, 1.2 + r * 0.15); }
     bslotShow(m, r);
   }
   if (allDone) bslotFinish(m);
@@ -2307,10 +2384,10 @@ function bslotFinish(m) {
   if (mult >= 100) {
     fxBurst(m, 0, 4.5, 0.6, "#ffd040", 120);
     broadcast("[ JACKPOT ] " + playerName(pid) + " hit 3x " + SLOT_SYMS[res[0]].name + " (x" + mult + ") = " + fmtNum(pay) + " Chips at " + m.id + "!", "#ffd040");
-    playSfx(pid, "win");
+    sfxFanfare(m.origin, true);
   } else if (mult > 0) {
     fxBurst(m, 0, 3.0, 0.6, "#ffe060", 25);
-    playSfx(pid, "win");
+    sfxFanfare(m.origin, false);
   }
   touchMachineHud(m);
 }
@@ -2453,7 +2530,7 @@ function bjAddCard(m, who, faceUp) {
   var z = who === "p" ? BJ_PLAYER_Z : BJ_DEALER_Z;
   objs.push(drawCard(m, card, rowX(n - 1, n, BJ_ROW_W), y, z, faceUp));
   bjLayout(m, who);
-  playSfx(m.owner, "click");
+  sfxAt(m.origin, "card", 0.6, 1.25);
   touchMachineHud(m);
   return card;
 }
@@ -2574,7 +2651,7 @@ function bjEnd(m, payout) {
   if (PDATA[pid]) {
     msg(pid, T(pid, "bjYou") + " " + bjValue(m.pHand).total + "  vs  " + T(pid, "bjDealer") + " " + bjValue(m.dHand).total, C_INFO);
     reportResult(pid, m.curBet, payout, "Blackjack " + m.id);
-    if (payout > m.curBet) fxBurst(m, 0, 1.5, 0.3, "#60ff80", 25);
+    if (payout > m.curBet) { fxBurst(m, 0, 1.5, 0.3, "#60ff80", 25); sfxFanfare(m.origin, false); }
   }
   m.release();
   touchMachineHud(m);
@@ -2679,7 +2756,7 @@ function hlGuess(m, pid, dir) {
   var next = randomCard();
   eraseCard(m, m.nextObj);
   m.nextObj = drawCard(m, next, HL_NEXT_X, HL_Y, HL_Z, true);
-  playSfx(pid, "click");
+  sfxTo(pid, "card", 0.6, 1.25);
   m.after(700, function () {
     var a = hlVal(m.base), b = hlVal(next);
     if (a === b) {
@@ -2727,7 +2804,7 @@ function hlEnd(m, payout) {
   m.roundActive = false;
   if (payout > 0) giveChips(pid, payout);
   if (PDATA[pid]) reportResult(pid, m.curBet, payout, "High&Low " + m.id);
-  if (payout >= m.curBet * 5) fxBurst(m, 0, 1.6, 0.2, "#ffd040", 60);
+  if (payout >= m.curBet * 5) { fxBurst(m, 0, 1.6, 0.2, "#ffd040", 60); sfxFanfare(m.origin, true); }
   m.release();
   touchMachineHud(m);
   scheduleTableClear(m, 12000);
@@ -2854,7 +2931,7 @@ function pkDeal(m, pid) {
   m.phasePK = "deal";
   for (var i = 0; i < 5; i++) m.hand.push(m.deck.pop());
   for (var j = 0; j < 5; j++) {
-    (function (k) { m.after(140 * k, function () { pkDrawCardObj(m, k); playSfx(pid, "click"); }); })(j);
+    (function (k) { m.after(140 * k, function () { pkDrawCardObj(m, k); sfxTo(pid, "card", 0.6, 1.25); }); })(j);
   }
   m.after(750, function () {
     m.phasePK = "hold";
@@ -2876,7 +2953,7 @@ function pkToggle(m, pid, i) {
   } else if (m.frames[i] !== null) {
     m.del(m.frames[i]); m.frames[i] = null;
   }
-  playSfx(pid, "click");
+  sfxTo(pid, "card", 0.6, 1.25);
   touchMachineHud(m);
 }
 
@@ -2888,7 +2965,7 @@ function pkDraw(m, pid) {
     if (m.holds[i]) continue;
     eraseCard(m, m.objs[i]); m.objs[i] = null;
     m.hand[i] = m.deck.pop();
-    (function (k, d) { m.after(250 + d, function () { pkDrawCardObj(m, k); playSfx(pid, "click"); }); })(i, delay);
+    (function (k, d) { m.after(250 + d, function () { pkDrawCardObj(m, k); sfxTo(pid, "card", 0.6, 1.25); }); })(i, delay);
     delay += 140;
   }
   m.after(450 + delay, function () { pkFinish(m); });
@@ -2914,6 +2991,7 @@ function pkFinish(m) {
   }
   if (res && PK_PAY[res] >= 25) {
     fxBurst(m, 0, 1.8, 0.3, "#ffd040", 100);
+    sfxFanfare(m.origin, true);
     broadcast("[ POKER ] " + playerName(pid) + " made " + STR.en["hand_" + res] + " at " + m.id + "!", "#ffd040");
   } else if (res && PK_PAY[res] >= 2) fxBurst(m, 0, 1.6, 0.3, "#60ff80", 20);
   m.release();
@@ -3468,6 +3546,24 @@ function handleCommand(pid, command) {
       msgT(pid, C_WIN, "removedAll", removeAllMachines());
       return true;
     }
+    case "casino_sound": {               // on | off | vol <0-2> | test <name> [rate] | set <kind> <name> | list
+      var sa = parts[1] || "";
+      if (sa === "on") CONFIG.SFX = true;
+      else if (sa === "off") CONFIG.SFX = false;
+      else if (sa === "vol" && parseFloat(parts[2]) >= 0 && parseFloat(parts[2]) <= 2) CONFIG.SFX_VOLUME = parseFloat(parts[2]);
+      else if (sa === "test" && parts[2]) {
+        var was = CONFIG.SFX; CONFIG.SFX = true;
+        safeCall(function () { api.playSound(pid, parts[2], 0.8 * CONFIG.SFX_VOLUME, parseFloat(parts[3]) || 1); }, null);
+        CONFIG.SFX = was;
+        msg(pid, "[SOUND] test '" + parts[2] + "'  (silence = this name does not exist)", C_SYS);
+        return true;
+      } else if (sa === "set" && parts[2] && parts[3]) SFX_NAMES[parts[2]] = parts[3];
+      var nl = [];
+      for (var sk in SFX_NAMES) nl.push(sk + "=" + SFX_NAMES[sk]);
+      msg(pid, "[SOUND] " + (CONFIG.SFX ? "ON" : "OFF") + "  vol " + CONFIG.SFX_VOLUME + "  " + nl.join(" ") +
+        "   (/casino_sound on|off|vol 0-2|test <name> [rate]|set <kind> <name>)", C_SYS);
+      return true;
+    }
     case "casino_cull": {                // only machines near a player have meshes: on | off | <distance>
       var cv = parseFloat(arg);
       if (arg === "off") CONFIG.CULL = false;
@@ -3638,6 +3734,7 @@ CASINO_CB.tick = function (ms) {
       if (!m.dead && m.dealer) dealerTick(m, now);
     }
     cullTick(now);
+    sfxTick(now);
     flushHuds(now);
     flushDirtyPlayers(now);
   }, null);

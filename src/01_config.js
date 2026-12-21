@@ -47,6 +47,10 @@ var CONFIG = {
   // Only machines near a player have meshes. Idle machines farther than CULL_DIST + CULL_HYST
   // from every player are put to sleep (meshes deleted, hitbox blocks stay) and are built
   // again when someone comes within CULL_DIST. A machine in use is never put to sleep.
+  // Sound effects (api.playSound names: change them in game with /casino_sound set <kind> <name>)
+  SFX: true,                      // /casino_sound on | off
+  SFX_VOLUME: 1,                  // 0-2, /casino_sound vol <n>
+  SFX_DIST: 18,                   // blocks: players this near a machine hear its sounds (quieter with distance)
   CULL: true,                     // /casino_cull on | off | <distance>
   CULL_DIST: 40,                  // blocks: wake up inside this
   CULL_HYST: 8,                   // extra blocks before it sleeps again (no flicker at the border)

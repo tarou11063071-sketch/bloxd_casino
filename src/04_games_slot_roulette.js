@@ -152,7 +152,9 @@ function slotSpin(m, pid) {
   }
   // Lever animation
   m.leverAnim = now;
-  playSfx(pid, "spin");
+  sfxAt(m.origin, "lever", 0.9, 0.5);
+  sfxAt(m.origin, "lever", 0.9, 0.8, 140);
+  m.sfxNext = now + 450;
   touchMachineHud(m);
 }
 
@@ -192,7 +194,7 @@ function slotTick(m, now) {
       if (t >= 1) {
         reel.angle = reel.decel.to;
         reel.state = "idle";
-        playSfx(m.owner, "click");
+        sfxAt(m.origin, "stop", 0.95, 0.7 + 0.12 * r);
       } else {
         var e = 1 - (1 - t) * (1 - t);
         reel.angle = reel.decel.from + (reel.decel.to - reel.decel.from) * e;
@@ -201,6 +203,7 @@ function slotTick(m, now) {
     }
     slotPlaceReel(m, r);
   }
+  if (!allDone && now >= (m.sfxNext || 0)) { m.sfxNext = now + 105; m.sfxCnt = (m.sfxCnt || 0) + 1; sfxAt(m.origin, "tick", 0.3, 1.15 + (m.sfxCnt % 3) * 0.15); }
   if (allDone) slotFinish(m);
 }
 
@@ -224,10 +227,10 @@ function slotFinish(m) {
     fxBurst(m, 0, 2.5, 0.4, "#ffd040", 120);
     fxBurst(m, 0, 1.6, 0.6, "#ff60c0", 80);
     broadcast("[ JACKPOT ] " + playerName(pid) + " hit 3x " + SLOT_SYMS[res[0]].name + " (x" + mult + ") = " + fmtNum(pay) + " Chips at " + m.id + "!", "#ffd040");
-    playSfx(pid, "win");
+    sfxFanfare(m.origin, true);
   } else if (mult > 0) {
     fxBurst(m, 0, 2.0, 0.5, "#ffe060", 25);
-    playSfx(pid, "win");
+    sfxFanfare(m.origin, false);
   }
   touchMachineHud(m);
 }
@@ -371,7 +374,8 @@ function rouBet(m, pid, kind) {
     m.deadline = Date.now() + ROU_COUNTDOWN_MS;
     m.lastAnnounce = 99;
   }
-  playSfx(pid, "coin");
+  sfxTo(pid, "coin", 0.6, 1);
+  sfxAt(m.origin, "chip", 0.4, 1.3, 120);
   touchMachineHud(m);
 }
 
@@ -389,6 +393,8 @@ function rouStartSpin(m) {
   m.ballStart = m.ballAngle;
   m.ballR = ROU_R_TRACK;
   m.blendDiff = null;
+  m.sfxNext = Date.now(); m.dropped = false;
+  sfxAt(m.origin, "lever", 0.9, 0.55);
   touchMachineHud(m);
 }
 
@@ -398,6 +404,8 @@ function rouTick(m, now) {
     if (left !== m.lastAnnounce) {
       m.lastAnnounce = left;
       touchMachineHud(m);
+      if (left > 0 && left <= 3) sfxAt(m.origin, "beep", 0.7, 1.5 + (3 - left) * 0.25);
+      else if (left === 10 || left === 5) sfxAt(m.origin, "beep", 0.5, 1.2);
       if (left === 10 || left === 5 || left === 3) {
         for (var pid in m.bets) msgT(pidKey(pid), C_SYS, "rouCountdown", left);
       }
@@ -434,6 +442,9 @@ function rouTick(m, now) {
     m.ballR = ROU_R_POCKET;
   }
   rouPlaceWheel(m);
+  // ball clicks over the pockets: fast at first, slower toward the end
+  if (t < ROU_T2 && now >= (m.sfxNext || 0)) { m.sfxNext = now + 60 + 260 * (t / ROU_T2) * (t / ROU_T2); sfxAt(m.origin, "tick", 0.3, 1.5 - 0.5 * (t / ROU_T2)); }
+  else if (t >= ROU_T2 && !m.dropped) { m.dropped = true; sfxAt(m.origin, "drop", 0.8, 0.7); sfxAt(m.origin, "stop", 0.7, 0.9, 160); sfxAt(m.origin, "stop", 0.6, 1.1, 330); }
   if (t >= ROU_SPIN_MS) rouResolve(m);
 }
 
@@ -460,6 +471,7 @@ function rouResolve(m) {
     reportResult(pid, bet, pay, "Roulette " + m.id);
     if (pay - bet > bigAmt) { bigAmt = pay - bet; bigWinner = pid; }
   }
+  if (bigWinner !== null) sfxFanfare(m.origin, n === 0);
   if (n === 0 && bigWinner !== null) fxBurst(m, ROU_CX, 1.4, ROU_CZ, "#20ff60", 80);
   else if (bigWinner !== null) fxBurst(m, ROU_CX, 1.4, ROU_CZ, "#ffd040", 30);
   m.phase = "result";

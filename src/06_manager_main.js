@@ -341,6 +341,24 @@ function handleCommand(pid, command) {
       msgT(pid, C_WIN, "removedAll", removeAllMachines());
       return true;
     }
+    case "casino_sound": {               // on | off | vol <0-2> | test <name> [rate] | set <kind> <name> | list
+      var sa = parts[1] || "";
+      if (sa === "on") CONFIG.SFX = true;
+      else if (sa === "off") CONFIG.SFX = false;
+      else if (sa === "vol" && parseFloat(parts[2]) >= 0 && parseFloat(parts[2]) <= 2) CONFIG.SFX_VOLUME = parseFloat(parts[2]);
+      else if (sa === "test" && parts[2]) {
+        var was = CONFIG.SFX; CONFIG.SFX = true;
+        safeCall(function () { api.playSound(pid, parts[2], 0.8 * CONFIG.SFX_VOLUME, parseFloat(parts[3]) || 1); }, null);
+        CONFIG.SFX = was;
+        msg(pid, "[SOUND] test '" + parts[2] + "'  (silence = this name does not exist)", C_SYS);
+        return true;
+      } else if (sa === "set" && parts[2] && parts[3]) SFX_NAMES[parts[2]] = parts[3];
+      var nl = [];
+      for (var sk in SFX_NAMES) nl.push(sk + "=" + SFX_NAMES[sk]);
+      msg(pid, "[SOUND] " + (CONFIG.SFX ? "ON" : "OFF") + "  vol " + CONFIG.SFX_VOLUME + "  " + nl.join(" ") +
+        "   (/casino_sound on|off|vol 0-2|test <name> [rate]|set <kind> <name>)", C_SYS);
+      return true;
+    }
     case "casino_cull": {                // only machines near a player have meshes: on | off | <distance>
       var cv = parseFloat(arg);
       if (arg === "off") CONFIG.CULL = false;
@@ -511,6 +529,7 @@ CASINO_CB.tick = function (ms) {
       if (!m.dead && m.dealer) dealerTick(m, now);
     }
     cullTick(now);
+    sfxTick(now);
     flushHuds(now);
     flushDirtyPlayers(now);
   }, null);

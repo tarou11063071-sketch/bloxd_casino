@@ -101,7 +101,8 @@ function bslotSpin(m, pid) {
     reel.next = now;
     reel.stopAt = now + BLOCK_SLOT_CONFIG.STOP_MS[r];
   }
-  playSfx(pid, "spin");
+  sfxAt(m.origin, "lever", 0.9, 0.5);
+  sfxAt(m.origin, "lever", 0.9, 0.8, 140);
   touchMachineHud(m);
 }
 
@@ -116,13 +117,14 @@ function bslotTick(m, now) {
     if (now >= reel.stopAt) {
       if (reel.pos === reel.result && reel.stepMs > BLOCK_SLOT_CONFIG.STEP_MS) {   // slowed down and on target
         reel.state = "idle";
-        playSfx(m.owner, "click");
+        sfxAt(m.origin, "stop", 0.95, 0.7 + 0.12 * r);
         continue;
       }
       reel.stepMs += BLOCK_SLOT_CONFIG.SLOW_ADD_MS;
     }
     reel.pos = (reel.pos + 1) % 6;
     reel.next = now + reel.stepMs;
+    if (now - (m.sfxLast || 0) > 90) { m.sfxLast = now; sfxAt(m.origin, "tick", 0.3, 1.2 + r * 0.15); }
     bslotShow(m, r);
   }
   if (allDone) bslotFinish(m);
@@ -145,10 +147,10 @@ function bslotFinish(m) {
   if (mult >= 100) {
     fxBurst(m, 0, 4.5, 0.6, "#ffd040", 120);
     broadcast("[ JACKPOT ] " + playerName(pid) + " hit 3x " + SLOT_SYMS[res[0]].name + " (x" + mult + ") = " + fmtNum(pay) + " Chips at " + m.id + "!", "#ffd040");
-    playSfx(pid, "win");
+    sfxFanfare(m.origin, true);
   } else if (mult > 0) {
     fxBurst(m, 0, 3.0, 0.6, "#ffe060", 25);
-    playSfx(pid, "win");
+    sfxFanfare(m.origin, false);
   }
   touchMachineHud(m);
 }
