@@ -619,6 +619,14 @@ var CONFIG = {
   COLLISION_ABOVE: 2,             // extra invisible blocks above the top: players can not stand on machines
   MESH_HARD_LIMIT: 395,           // room limit is 400 physics-less meshes
   MESH_HIDE_DIST: 128,             // hideDist for every mesh
+  // Only machines near a player have meshes. Idle machines farther than CULL_DIST + CULL_HYST
+  // from every player are put to sleep (meshes deleted, hitbox blocks stay) and are built
+  // again when someone comes within CULL_DIST. A machine in use is never put to sleep.
+  CULL: true,                     // /casino_cull on | off | <distance>
+  CULL_DIST: 40,                  // blocks: wake up inside this
+  CULL_HYST: 8,                   // extra blocks before it sleeps again (no flicker at the border)
+  CULL_CHECK_MS: 500,             // how often the distances are checked
+  CULL_WAKE_PER_CHECK: 2,         // machines built per check (spreads the load)
   // Bloxd lights meshes only from above: sides turn black. Every mesh without
   // its own emissive glows with (its color * MESH_SELF_LIGHT) so all faces keep their color.
   MESH_SELF_LIGHT: 0.55,
@@ -3145,7 +3153,10 @@ var TYPE_ALIAS = {
 
 function reservedMeshes() {
   var n = 0;
-  for (var id in ACTIVE_MACHINES) n += ACTIVE_MACHINES[id].est || MACHINE_TYPES[ACTIVE_MACHINES[id].type].est;
+  for (var id in ACTIVE_MACHINES) {
+    var am = ACTIVE_MACHINES[id];
+    if (!am.sleeping) n += am.est || MACHINE_TYPES[am.type].est;      // sleeping machines have no meshes
+  }
   return n;
 }
 
@@ -3153,6 +3164,7 @@ function reservedMeshes() {
 function placeMachine(type, ox, oy, oz, fx, fz) {
   var def = MACHINE_TYPES[type];
   if (!def) return { error: "type" };
+  if (reservedMeshes() + def.est > CONFIG.MESH_HARD_LIMIT) makeRoomForMachine(def.est, ox, oy, oz);
   if (reservedMeshes() + def.est > CONFIG.MESH_HARD_LIMIT) return { error: "limit" };
   var n = (MACHINE_COUNTERS[type] || 0) + 1;
   while (ACTIVE_MACHINES[type + "_" + n]) n++;
@@ -3172,6 +3184,92 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
   if (CONFIG.COLLISION && !m.noCollision) addCollision(m);
   if (DEALER_CONFIG.AUTO && DEALER_SPOTS[type]) addDealer(m);
   return { machine: m };
+}
+
+// ---- Distance culling: only machines near a player have meshes ---------------------
+// Sleep = delete the meshes (the hitbox blocks, furniture and the dealer stay); wake = build again.
+// Only idle machines sleep, so no game state is lost (a rebuilt machine starts a fresh round).
+function machineIdle(m) {
+  if (m.dead || m.type === "bslot") return false;           // block slot has real blocks, nothing to save
+  if (m.owner !== null && m.owner !== undefined) return false;
+  if (m.roundActive || m.queue.length) return false;
+  if (m.phase && m.phase !== "open") return false;          // roulette countdown / spin / result
+  if (m.bets) for (var k in m.bets) return false;
+  return true;
+}
+function sleepMachine(m) {
+  if (m.sleeping || !machineIdle(m)) return false;
+  for (var k in m.meshes) deleteBoxMesh(m.meshes[k]);
+  m.meshes = {};
+  m.sleeping = true;
+  return true;
+}
+function wakeMachine(m) {
+  if (!m.sleeping || m.dead) return false;
+  var def = MACHINE_TYPES[m.type];
+  if (MESH_COUNT + (m.est || def.est) > CONFIG.MESH_HARD_LIMIT) return false;
+  m.sleeping = false;
+  m.meshes = {};
+  m.queue = [];
+  m.roundActive = false;
+  m.building = true;
+  var ok = safeCall(function () { def.build(m); return true; }, false);
+  m.building = false;
+  if (!ok || m.meshCount() === 0) {                            // could not build: stay asleep, try later
+    for (var k in m.meshes) deleteBoxMesh(m.meshes[k]);
+    m.meshes = {};
+    m.sleeping = true;
+    return false;
+  }
+  return true;
+}
+function machineDistance(m, plist) {
+  var best = 1e9, o = m.origin;
+  for (var i = 0; i < plist.length; i++) {
+    var p = plist[i], dx = o[0] - p[0], dy = o[1] - p[1], dz = o[2] - p[2];
+    var d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d < best) best = d;
+  }
+  return best;
+}
+function playerPositions() {
+  var ids = safeCall(function () { return api.getPlayerIds(); }, []) || [], out = [];
+  for (var i = 0; i < ids.length; i++) {
+    var pid = ids[i];
+    var p = safeCall(function () { return api.getPosition(pid); }, null);
+    if (p) out.push(p);
+  }
+  return out;
+}
+// A new machine needs `need` meshes: put the idle machines farthest from the new spot to sleep
+function makeRoomForMachine(need, ox, oy, oz) {
+  if (!CONFIG.CULL) return;
+  var list = [];
+  for (var id in ACTIVE_MACHINES) {
+    var m = ACTIVE_MACHINES[id];
+    if (m.sleeping || !machineIdle(m)) continue;
+    var dx = m.origin[0] - ox, dy = m.origin[1] - oy, dz = m.origin[2] - oz;
+    list.push({ m: m, d: dx * dx + dy * dy + dz * dz });
+  }
+  list.sort(function (a, b) { return b.d - a.d; });
+  for (var i = 0; i < list.length && reservedMeshes() + need > CONFIG.MESH_HARD_LIMIT; i++) sleepMachine(list[i].m);
+}
+var _cullAt = 0;
+function cullTick(now) {
+  if (now - _cullAt < CONFIG.CULL_CHECK_MS) return;
+  _cullAt = now;
+  var plist = playerPositions(), wake = [], id, m;
+  for (id in ACTIVE_MACHINES) {
+    m = ACTIVE_MACHINES[id];
+    if (m.dead) continue;
+    if (!CONFIG.CULL) { if (m.sleeping) wake.push({ m: m, d: 0 }); continue; }
+    var d = machineDistance(m, plist);
+    if (m.sleeping) { if (d <= CONFIG.CULL_DIST) wake.push({ m: m, d: d }); }
+    else if (d > CONFIG.CULL_DIST + CONFIG.CULL_HYST) sleepMachine(m);
+  }
+  wake.sort(function (a, b) { return a.d - b.d; });
+  var left = CONFIG.CULL ? CONFIG.CULL_WAKE_PER_CHECK : 1e9;
+  for (var i = 0; i < wake.length && left > 0; i++) if (wakeMachine(wake[i].m)) left--;
 }
 
 // ---- Hitbox: meshes have no collision, so solid invisible blocks fill each body cell
@@ -3370,6 +3468,17 @@ function handleCommand(pid, command) {
       msgT(pid, C_WIN, "removedAll", removeAllMachines());
       return true;
     }
+    case "casino_cull": {                // only machines near a player have meshes: on | off | <distance>
+      var cv = parseFloat(arg);
+      if (arg === "off") CONFIG.CULL = false;
+      else if (arg === "on") CONFIG.CULL = true;
+      else if (cv >= 10 && cv <= 200) { CONFIG.CULL = true; CONFIG.CULL_DIST = cv; }
+      var nsl = 0, nall = 0;
+      for (var ck in ACTIVE_MACHINES) { nall++; if (ACTIVE_MACHINES[ck].sleeping) nsl++; }
+      msg(pid, "[CULL] " + (CONFIG.CULL ? "ON" : "OFF") + "  distance " + CONFIG.CULL_DIST + "  asleep " + nsl + "/" + nall +
+        "  meshes " + MESH_COUNT + "/" + CONFIG.MESH_HARD_LIMIT + "   (/casino_cull on|off|10-200)", C_SYS);
+      return true;
+    }
     case "casino_list": {
       var ids = [];
       for (var k in ACTIVE_MACHINES) ids.push(k);
@@ -3525,9 +3634,10 @@ CASINO_CB.tick = function (ms) {
     for (var id in ACTIVE_MACHINES) {
       var m = ACTIVE_MACHINES[id];
       m.runQueue(now);
-      if (!m.dead && m.tick) m.tick(now);
+      if (!m.dead && !m.sleeping && m.tick) m.tick(now);
       if (!m.dead && m.dealer) dealerTick(m, now);
     }
+    cullTick(now);
     flushHuds(now);
     flushDirtyPlayers(now);
   }, null);

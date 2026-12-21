@@ -44,6 +44,14 @@ var CONFIG = {
   COLLISION_ABOVE: 2,             // extra invisible blocks above the top: players can not stand on machines
   MESH_HARD_LIMIT: 395,           // room limit is 400 physics-less meshes
   MESH_HIDE_DIST: 128,             // hideDist for every mesh
+  // Only machines near a player have meshes. Idle machines farther than CULL_DIST + CULL_HYST
+  // from every player are put to sleep (meshes deleted, hitbox blocks stay) and are built
+  // again when someone comes within CULL_DIST. A machine in use is never put to sleep.
+  CULL: true,                     // /casino_cull on | off | <distance>
+  CULL_DIST: 40,                  // blocks: wake up inside this
+  CULL_HYST: 8,                   // extra blocks before it sleeps again (no flicker at the border)
+  CULL_CHECK_MS: 500,             // how often the distances are checked
+  CULL_WAKE_PER_CHECK: 2,         // machines built per check (spreads the load)
   // Bloxd lights meshes only from above: sides turn black. Every mesh without
   // its own emissive glows with (its color * MESH_SELF_LIGHT) so all faces keep their color.
   MESH_SELF_LIGHT: 0.55,
