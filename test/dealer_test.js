@@ -48,7 +48,7 @@ vm.createContext(ctx);
 vm.runInContext(code, ctx);
 function check(cond, label) { if (!cond) errors.push("CHECK FAILED: " + label); else console.log("ok  " + label); }
 function tick(ms) { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } }
-ctx.onPlayerJoin("p1"); tick(100);
+ctx.onPlayerJoin("p1"); tick(100); ctx.PDATA.p1.lang = "en";   // the checks below read English messages
 const blocks = () => [...WORLD.values()];
 positions.p1 = [0.5, 5, 0.5];
 ctx.playerCommand("p1", "/place bj");

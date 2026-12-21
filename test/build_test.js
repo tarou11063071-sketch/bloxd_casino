@@ -72,7 +72,7 @@ const ticks = runTicks(1000);
 console.log("    blocks " + total + "  ticks " + ticks + "  (~" + (ticks * 0.05).toFixed(1) + " s)  max setBlock per tick " + maxWrites);
 check(maxWrites <= 400, "at most 400 blocks per tick");
 check(!ctx.BUILD_QUEUE.length && ctx.CASINO_BUILT, "build finished");
-const prog = chat.filter((l) => l.startsWith("p1:") && /\[ BUILD \] (25|50|75|100)%/.test(l)).map((l) => l.match(/(\d+)%/)[1]);
+const prog = chat.filter((l) => l.startsWith("p1:") && /\[ (BUILD|建築) \] (25|50|75|100)%/.test(l)).map((l) => l.match(/(\d+)%/)[1]);
 check(prog.join(",") === "25,50,75,100", "progress 25/50/75/100 sent (" + prog.join(",") + ")");
 const B = (lx, ly, lz) => api.getBlock(lx, 20 + ly, lz);
 check(B(5, 2, 5) === "Air" && B(5, -3, 5) === "Air", "terrain inside cleared (1F and B1)");

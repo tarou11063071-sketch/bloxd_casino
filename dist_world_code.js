@@ -617,6 +617,7 @@ var CONFIG = {
   COLLISION_EDGE: 0.08,           // a cell counts if the body covers more than this of it
   COLLISION_FRONT: 0.0,           // no blocks in front of this line (local z): buttons stay clickable
   COLLISION_ABOVE: 2,             // extra invisible blocks above the top: players can not stand on machines
+  PROMPT_JP: true,                // text shown when looking at / pressing E on a button: Japanese (false = English)
   MESH_HARD_LIMIT: 395,           // room limit is 400 physics-less meshes
   MESH_HIDE_DIST: 128,             // hideDist for every mesh
   // Only machines near a player have meshes. Idle machines farther than CULL_DIST + CULL_HYST
@@ -926,7 +927,7 @@ function loadPlayer(pid) {
   PDATA[pid] = {
     coins: isNew ? CONFIG.START_COINS : c,
     chips: (typeof h === "number") ? h : CONFIG.START_CHIPS,
-    lang: (l === "jp") ? "jp" : "en",
+    lang: (l === "en") ? "en" : "jp",   // new players start in Japanese
     dirty: isNew,
     hudDirty: true,
     activeMachine: null,
@@ -1135,8 +1136,48 @@ function meshColor(hex) {
   return [r / 255, g / 255, b / 255];
 }
 
+// ---- Interaction prompt text (what is shown when a player looks at a button / presses E) ---
+// The English text stays the key (MESH[id].prompt); the text shown in the game is Japanese
+// with the English term in parentheses.  CONFIG.PROMPT_JP = false shows the English text.
+var PROMPT_JP_EXACT = {
+  "SPIN": "回す (SPIN)", "SPIN NOW": "今すぐ回す (SPIN)", "PULL LEVER (SPIN)": "レバーを引いて回す (SPIN)",
+  "DEAL": "カードを配る (DEAL)", "HIT": "もう1枚引く (HIT)", "STAND": "このまま勝負 (STAND)", "DOUBLE": "ダブルダウン (DOUBLE)",
+  "START": "ゲーム開始 (START)", "HIGH": "次は高い (HIGH)", "LOW": "次は低い (LOW)", "CASH OUT": "払い戻して終了 (CASH OUT)",
+  "DRAW": "選んだカード以外を交換 (DRAW)", "Card": "カード"
+};
+var PROMPT_JP_SUIT = { Spades: "スペード", Hearts: "ハート", Diamonds: "ダイヤ", Clubs: "クラブ" };
+function promptJp(p) {
+  if (!p || CONFIG.PROMPT_JP === false) return p;
+  var r = PROMPT_JP_EXACT[p];
+  if (r) return r;
+  var x;
+  if ((x = /^BET (\d+)$/.exec(p))) return "ベット額を " + x[1] + " にする (BET " + x[1] + ")";
+  if ((x = /^BET GREEN 0 \(pays 35:1\)$/.exec(p))) return "緑の 0 に賭ける (配当 35:1) (BET GREEN)";
+  if ((x = /^BET (RED|BLACK|ODD|EVEN) \(1:1\)$/.exec(p)))
+    return { RED: "赤", BLACK: "黒", ODD: "奇数", EVEN: "偶数" }[x[1]] + "に賭ける (配当 1:1) (BET " + x[1] + ")";
+  if ((x = /^(COINS|CHIPS) -> (COINS|CHIPS)  (\+\d+|ALL)$/.exec(p)))
+    return (x[1] === "COINS" ? "コインをチップに交換" : "チップをコインに交換") + " " + (x[3] === "ALL" ? "全部" : x[3]) + " (" + x[1] + " -> " + x[2] + ")";
+  if ((x = /^(.+) of (Spades|Hearts|Diamonds|Clubs)(  \[ HOLD \])?$/.exec(p)))
+    return PROMPT_JP_SUIT[x[2]] + "の " + x[1] + (x[3] ? "  [ キープ (HOLD) ]" : "");
+  if ((x = /^SEAT (\d+): FREE - click to SIT \/ (.*)$/.exec(p))) return x[2];
+  if ((x = /^SEAT (\d+): (.*)  \(yours: click to leave \/ (.*)\)$/.exec(p))) return "席" + x[1] + ": " + x[2] + "  (" + x[3] + ")";
+  if ((x = /^RECRUIT players \/ (.*)$/.exec(p))) return x[1];
+  return p;
+}
+
 // Low level create. Returns mesh id or null.
+// Optional decoration (e.g. the numbers on the roulette) is removed when meshes run short.
+var DECOR_BUILDING = false;
+function shedDecor() {
+  var any = false;
+  for (var id in ACTIVE_MACHINES) {
+    var am = ACTIVE_MACHINES[id];
+    if (am.shed && !am.sleeping && am.numIds && am.numIds.length) { am.shed(); any = true; }
+  }
+  return any;
+}
 function createBoxMesh(w, h, d, color, emissive, prompt) {
+  if (MESH_COUNT >= CONFIG.MESH_HARD_LIMIT && (DECOR_BUILDING || !shedDecor())) return null;
   if (MESH_COUNT >= CONFIG.MESH_HARD_LIMIT) return null;
   var sc = CONFIG.MESH_SIZE_SCALE || 1;
   var opts = {
@@ -1239,7 +1280,7 @@ Machine.prototype.box = function (lx, ly, lz, w, h, d, color, opts) {
   var fr = this.frame;
   if (this.building && !opts.onPress && !opts.mesh && CONFIG.BODY_AS_BLOCKS && bodyAsBlocks(this, lx, ly, lz, w, h, d, color)) return null;
   var dims = frameDims(fr, w, d);
-  var id = createBoxMesh(dims[0], h, dims[1], color, opts.emissive, opts.prompt);
+  var id = createBoxMesh(dims[0], h, dims[1], color, opts.emissive, promptJp(opts.prompt));
   if (id === null) return null;
   this.meshes[id] = id;
   MESH[id] = { id: id, m: this, lx: lx, ly: ly, lz: lz, w: w, h: h, d: d, ww: dims[0], wd: dims[1],
@@ -1988,6 +2029,94 @@ function wrapPi(a) {
   return a;
 }
 
+// ---- Numbers on the wheel -----------------------------------------------------------
+// 3x5 pixel digits lying flat on the pocket (read from the table front). A digit is one white
+// block plus a few small blocks (in the pocket colour) that cut its holes, so a two digit
+// number costs about 5 meshes. The layer is optional: it is built only while there is room
+// (shedDecor() removes it when another machine needs the meshes).
+var ROU_CELL = 0.014;
+var ROU_DIGIT = {
+  "0": ["111", "101", "101", "101", "111"], "1": ["1", "1", "1", "1", "1"],
+  "2": ["111", "001", "111", "100", "111"], "3": ["111", "001", "111", "001", "111"],
+  "4": ["101", "101", "111", "001", "001"], "5": ["111", "100", "111", "001", "111"],
+  "6": ["111", "100", "111", "101", "111"], "7": ["111", "001", "001", "001", "001"],
+  "8": ["111", "101", "111", "101", "111"], "9": ["111", "101", "111", "001", "111"]
+};
+var ROU_DIGIT_HOLES = {};
+(function () {
+  for (var d in ROU_DIGIT) {
+    var inv = ROU_DIGIT[d].map(function (r) { return r.replace(/0/g, "x").replace(/1/g, "0").replace(/x/g, "1"); });
+    ROU_DIGIT_HOLES[d] = bitmapRects(inv);
+  }
+})();
+function rouNumberCost() {
+  var n = 0;
+  for (var k = 0; k < 37; k++) {
+    var t = String(k);
+    for (var i = 0; i < t.length; i++) n += 1 + ROU_DIGIT_HOLES[t.charAt(i)].length;
+  }
+  return n;
+}
+var ROU_NUM_EST = rouNumberCost();
+var ROU_DISP = { x: 0.85, y: 1.33, z: -1.0 };       // big "last number" panel on the back rail
+
+// One number lying on a pocket: white digit blocks, then the hole blocks on top of them
+function rouDrawNumber(m, text, cx, cz, bg, list) {
+  var c = ROU_CELL, widths = [], total = 0, i, j;
+  for (i = 0; i < text.length; i++) { widths.push(ROU_DIGIT[text.charAt(i)][0].length); total += widths[i] + (i > 0 ? 1 : 0); }
+  var x0 = cx - total * c / 2, z0 = cz - 2.5 * c, off = 0, id;
+  for (i = 0; i < text.length; i++) {
+    var d = text.charAt(i), w = widths[i];
+    id = m.box(x0 + (off + w / 2) * c, 1.08, z0 + 2.5 * c, w * c, 0.008, 5 * c, "#ffffff", { emissive: "#ffffff" });
+    if (id !== null) list.push(id);
+    var hl = ROU_DIGIT_HOLES[d];
+    for (j = 0; j < hl.length; j++) {
+      var q = hl[j];
+      id = m.box(x0 + (off + (q.x0 + q.x1 + 1) / 2) * c, 1.0845, z0 + (q.y0 + q.y1 + 1) / 2 * c,
+                 (q.x1 - q.x0 + 1) * c, 0.003, (q.y1 - q.y0 + 1) * c, bg);
+      if (id !== null) list.push(id);
+    }
+    off += w + 1;
+  }
+}
+function rouNumbersOn(m) {
+  if (m.numIds.length) return true;
+  DECOR_BUILDING = true;
+  for (var i = 0; i < 37; i++) {
+    var n = ROU_ORDER[i];
+    var bg = n === 0 ? COL.GREEN0 : (ROU_RED[n] ? COL.RED : COL.BLACK);
+    var pa = i * ROU_STEP;
+    rouDrawNumber(m, String(n), ROU_CX + ROU_R_POCKET * Math.cos(pa), ROU_CZ + ROU_R_POCKET * Math.sin(pa), bg, m.numIds);
+  }
+  DECOR_BUILDING = false;
+  return true;
+}
+function rouNumbersOff(m) { m.delList(m.numIds); }
+
+// Big number of the last spin on a coloured panel standing on the back rail (facing the players):
+// white digit blocks with the holes cut by small blocks in the panel colour (about 7 meshes)
+function rouShowResult(m, n) {
+  m.delList(m.dispIds);
+  var col = n === null ? "#2a1608" : (n === 0 ? COL.GREEN0 : (ROU_RED[n] ? COL.RED : COL.BLACK));
+  m.dispIds.push(m.box(ROU_DISP.x, ROU_DISP.y, ROU_DISP.z, 0.84, 0.5, 0.05, col, { emissive: n === null ? "#2a1608" : shade(col, 0.5) }));
+  if (n === null) return;
+  var text = String(n), c = 0.07, i, j, id, widths = [], total = 0;
+  for (i = 0; i < text.length; i++) { widths.push(ROU_DIGIT[text.charAt(i)][0].length); total += widths[i] + (i > 0 ? 1 : 0); }
+  var x0 = ROU_DISP.x - total * c / 2, off = 0, zf = ROU_DISP.z + 0.04, y0 = ROU_DISP.y + 2.5 * c;
+  for (i = 0; i < text.length; i++) {
+    var w = widths[i], hl = ROU_DIGIT_HOLES[text.charAt(i)];
+    id = m.box(x0 + (off + w / 2) * c, ROU_DISP.y, zf, w * c, 5 * c, 0.03, "#ffffff", { emissive: "#ffffff" });
+    if (id !== null) m.dispIds.push(id);
+    for (j = 0; j < hl.length; j++) {
+      var q = hl[j];
+      id = m.box(x0 + (off + (q.x0 + q.x1 + 1) / 2) * c, y0 - (q.y0 + q.y1 + 1) / 2 * c, zf + 0.012,
+                 (q.x1 - q.x0 + 1) * c, (q.y1 - q.y0 + 1) * c, 0.01, col, { emissive: shade(col, 0.5) });
+      if (id !== null) m.dispIds.push(id);
+    }
+    off += w + 1;
+  }
+}
+
 function buildRoulette(m) {
   m.box(0, 0.45, 0, 3.4, 0.9, 2.2, COL.WOOD);
   m.box(0, 0.93, 0, 3.2, 0.06, 2.0, COL.FELT);
@@ -2003,11 +2132,19 @@ function buildRoulette(m) {
   m.box(ROU_CX, 1.12, ROU_CZ, 0.32, 0.2, 0.32, COL.GOLD, { emissive: COL.GOLD_DARK });
   m.wheelAngle = 0;
   m.pockets = [];
+  // The pockets (and their numbers) stand still so that they can be read; the spokes turn and the ball
+  // runs around, then drops into the pocket of the winning number.
+  m.numIds = [];
   for (var i = 0; i < 37; i++) {
     var n = ROU_ORDER[i];
     var col = n === 0 ? COL.GREEN0 : (ROU_RED[n] ? COL.RED : COL.BLACK);
-    m.pockets.push(m.box(ROU_CX, 1.06, ROU_CZ, 0.11, 0.03, 0.11, col));
+    var pa = i * ROU_STEP;
+    m.pockets.push(m.box(ROU_CX + ROU_R_POCKET * Math.cos(pa), 1.06, ROU_CZ + ROU_R_POCKET * Math.sin(pa), 0.11, 0.03, 0.11, col));
   }
+  m.numTry = 0;
+  m.shed = function () { rouNumbersOff(m); };
+  m.dispIds = [];
+  rouShowResult(m, m.lastNum === undefined ? null : m.lastNum);
   m.knobs = [];
   for (var k = 0; k < 4; k++) m.knobs.push(m.box(ROU_CX, 1.16, ROU_CZ, 0.07, 0.06, 0.07, COL.GOLD));
   m.ball = m.box(ROU_CX + ROU_R_TRACK, 1.1, ROU_CZ, 0.08, 0.08, 0.08, COL.WHITE, { emissive: "#606060" });
@@ -2057,10 +2194,6 @@ function buildRoulette(m) {
 }
 
 function rouPlaceWheel(m) {
-  for (var i = 0; i < m.pockets.length; i++) {
-    var a = m.wheelAngle + i * ROU_STEP;
-    if (m.pockets[i] !== null) m.move(m.pockets[i], ROU_CX + ROU_R_POCKET * Math.cos(a), 1.06, ROU_CZ + ROU_R_POCKET * Math.sin(a));
-  }
   for (var k = 0; k < m.knobs.length; k++) {
     var b = m.wheelAngle + k * Math.PI / 2;
     if (m.knobs[k] !== null) m.move(m.knobs[k], ROU_CX + 0.24 * Math.cos(b), 1.16, ROU_CZ + 0.24 * Math.sin(b));
@@ -2117,6 +2250,10 @@ function rouStartSpin(m) {
 }
 
 function rouTick(m, now) {
+  if (!m.numIds.length && now >= m.numTry) {            // numbers on the pockets, while there is room
+    m.numTry = now + 3000;
+    if (MESH_COUNT + ROU_NUM_EST + 30 <= CONFIG.MESH_HARD_LIMIT) rouNumbersOn(m);
+  }
   if (m.phase === "countdown") {
     var left = Math.ceil((m.deadline - now) / 1000);
     if (left !== m.lastAnnounce) {
@@ -2140,7 +2277,7 @@ function rouTick(m, now) {
   // Wheel: linear deceleration to zero at the end
   var w0 = 3.2;
   m.wheelAngle = m.wheelStart + w0 * (ts - ts * ts / (2 * TT));
-  var target = m.wheelAngle + m.winIndex * ROU_STEP;
+  var target = m.winIndex * ROU_STEP;          // the pockets stand still
   // Ball: runs the other way on the outer track, slows, drops into the pocket
   var tb = Math.min(t, ROU_T2) / 1000, TB = ROU_T2 / 1000;
   var free = m.ballStart - 11 * (tb - tb * tb / (2 * TB));
@@ -2192,6 +2329,8 @@ function rouResolve(m) {
   if (bigWinner !== null) sfxFanfare(m.origin, n === 0);
   if (n === 0 && bigWinner !== null) fxBurst(m, ROU_CX, 1.4, ROU_CZ, "#20ff60", 80);
   else if (bigWinner !== null) fxBurst(m, ROU_CX, 1.4, ROU_CZ, "#ffd040", 30);
+  m.lastNum = n;
+  rouShowResult(m, n);
   m.phase = "result";
   m.resultUntil = Date.now() + 3500;
   touchMachineHud(m);
@@ -3344,6 +3483,8 @@ function tblInit(m) {
 // Free mesh room: put far idle tables to sleep when the room is short
 function tblRoom(m, need) {
   if (MESH_COUNT + need <= CONFIG.MESH_HARD_LIMIT) return true;
+  shedDecor();
+  if (MESH_COUNT + need <= CONFIG.MESH_HARD_LIMIT) return true;
   if (!CONFIG.CULL) return false;
   var list = [];
   for (var id in ACTIVE_MACHINES) {
@@ -3751,12 +3892,12 @@ var PERSIST_HOOKS = { changed: null };    // glue/persist.js: called when a mach
 var MACHINE_COUNTERS = {};     // type -> last number used
 
 // est = reserved mesh budget per machine (static meshes + worst-case cards)
-// Static mesh counts: slot 71, roulette 64, bj 37, highlow 66, poker 26, cashier 19 (card tables also: 9 per card, the recruiting sign about 65).
+// Static mesh counts: slot 71, roulette 65 (+ 8 for the result panel; the numbers on the pockets are optional, see ROU_NUM_EST), bj 37, highlow 66, poker 26, cashier 19 (card tables also: 9 per card, the recruiting sign about 65).
 // Card tables reserve room for typical card counts (about 9 meshes per card).
 var MACHINE_TYPES = {
   slot:     { build: buildSlot,      est: 71, name: "Slot Machine" },
   bslot:    { build: buildBlockSlot, est: 8,  name: "Block Slot" },          // real-block reels, 6 meshes
-  roulette: { build: buildRoulette,  est: 69, name: "Roulette" },          // + 5 chip markers
+  roulette: { build: buildRoulette,  est: 75, name: "Roulette" },          // + 5 chip markers
   bj:       { build: buildBlackjack, est: 40 + 3 * CARD_MESH_EST, name: "Blackjack" },        // + the recruiting sign (about 65) while it is up
   highlow:  { build: buildHighLow,   est: 70 + 2 * CARD_MESH_EST, name: "High & Low" },
   poker:    { build: buildPoker,     est: 30 + 5 * CARD_MESH_EST, name: "Video Poker" },
@@ -3826,6 +3967,7 @@ function sleepMachine(m) {
 function wakeMachine(m) {
   if (!m.sleeping || m.dead) return false;
   var def = MACHINE_TYPES[m.type];
+  if (MESH_COUNT + (m.est || def.est) > CONFIG.MESH_HARD_LIMIT) shedDecor();
   if (MESH_COUNT + (m.est || def.est) > CONFIG.MESH_HARD_LIMIT) return false;
   m.sleeping = false;
   m.meshes = {};

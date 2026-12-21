@@ -162,6 +162,9 @@ check(ctx.pkEvaluate([C(5, 1), C(5, 0), C(5, 2), C(9, 2), C(9, 0)]) === "fh", "f
 
 
 // Lang / list / remove
+check(ctx.PDATA.p1.lang === "jp", "new players start in Japanese");
+ctx.playerCommand("p1", "/lang");
+check(ctx.PDATA.p1.lang === "en", "lang en");
 ctx.playerCommand("p1", "/lang");
 check(ctx.PDATA.p1.lang === "jp", "lang jp");
 ctx.playerCommand("p1", "/casino_list");

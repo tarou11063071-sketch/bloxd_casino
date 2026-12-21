@@ -41,7 +41,7 @@ function loadPlayer(pid) {
   PDATA[pid] = {
     coins: isNew ? CONFIG.START_COINS : c,
     chips: (typeof h === "number") ? h : CONFIG.START_CHIPS,
-    lang: (l === "jp") ? "jp" : "en",
+    lang: (l === "en") ? "en" : "jp",   // new players start in Japanese
     dirty: isNew,
     hudDirty: true,
     activeMachine: null,

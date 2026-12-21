@@ -42,6 +42,7 @@ var CONFIG = {
   COLLISION_EDGE: 0.08,           // a cell counts if the body covers more than this of it
   COLLISION_FRONT: 0.0,           // no blocks in front of this line (local z): buttons stay clickable
   COLLISION_ABOVE: 2,             // extra invisible blocks above the top: players can not stand on machines
+  PROMPT_JP: true,                // text shown when looking at / pressing E on a button: Japanese (false = English)
   MESH_HARD_LIMIT: 395,           // room limit is 400 physics-less meshes
   MESH_HIDE_DIST: 128,             // hideDist for every mesh
   // Only machines near a player have meshes. Idle machines farther than CULL_DIST + CULL_HYST

@@ -75,6 +75,8 @@ const MESH = ctx.spMeshStyle();
 const PPN = ctx.spNeed(ctx.SP_TYPES.pingpong), BLN = ctx.spNeed(ctx.SP_TYPES.billiards);
 console.log("style " + ctx.SP_CONFIG.STYLE + "  meshes: ping pong " + PPN + ", billiards " + BLN);
 ctx.onPlayerJoin("p1"); ctx.onPlayerJoin("p2");
+// the combined world code starts new players in Japanese; these checks read English messages
+if (ctx.PDATA) for (const k in ctx.PDATA) ctx.PDATA[k].lang = "en";
 
 // ---------------------------------------------------------------- ping pong
 WORLD.set("0,5,5", "Grass");                       // an old block under the table: must come back

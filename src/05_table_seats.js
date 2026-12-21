@@ -99,6 +99,8 @@ function tblInit(m) {
 // Free mesh room: put far idle tables to sleep when the room is short
 function tblRoom(m, need) {
   if (MESH_COUNT + need <= CONFIG.MESH_HARD_LIMIT) return true;
+  shedDecor();
+  if (MESH_COUNT + need <= CONFIG.MESH_HARD_LIMIT) return true;
   if (!CONFIG.CULL) return false;
   var list = [];
   for (var id in ACTIVE_MACHINES) {

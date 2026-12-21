@@ -76,6 +76,8 @@ const PPN = ctx.spNeed(ctx.SP_TYPES.pingpong), BLN = ctx.spNeed(ctx.SP_TYPES.bil
 console.log("style " + ctx.SP_CONFIG.STYLE + "  meshes: ping pong " + PPN + ", billiards " + BLN);
 apiBase.getPlayerFacingInfo = (p) => ({ camPos: [positions[p][0], positions[p][1] + 1.6, positions[p][2]], dir: facing[p] });   // eye height
 ctx.onPlayerJoin("p1"); ctx.onPlayerJoin("p2");
+// the combined world code starts new players in Japanese; these checks read English messages
+if (ctx.PDATA) for (const k in ctx.PDATA) ctx.PDATA[k].lang = "en";
 const lookAt = (p, tgt) => { const c = [positions[p][0], positions[p][1] + 1.6, positions[p][2]]; const d = [tgt[0] - c[0], tgt[1] - c[1], tgt[2] - c[2]]; const l = Math.hypot(...d); facing[p] = d.map((v) => v / l); };
 const alt = (p) => { clock += 300; return ctx.onPlayerAttemptAltAction(p); };
 const left = (p) => { clock += 300; ctx.onPlayerClick(p, false); };

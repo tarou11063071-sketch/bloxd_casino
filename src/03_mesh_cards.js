@@ -16,8 +16,48 @@ function meshColor(hex) {
   return [r / 255, g / 255, b / 255];
 }
 
+// ---- Interaction prompt text (what is shown when a player looks at a button / presses E) ---
+// The English text stays the key (MESH[id].prompt); the text shown in the game is Japanese
+// with the English term in parentheses.  CONFIG.PROMPT_JP = false shows the English text.
+var PROMPT_JP_EXACT = {
+  "SPIN": "回す (SPIN)", "SPIN NOW": "今すぐ回す (SPIN)", "PULL LEVER (SPIN)": "レバーを引いて回す (SPIN)",
+  "DEAL": "カードを配る (DEAL)", "HIT": "もう1枚引く (HIT)", "STAND": "このまま勝負 (STAND)", "DOUBLE": "ダブルダウン (DOUBLE)",
+  "START": "ゲーム開始 (START)", "HIGH": "次は高い (HIGH)", "LOW": "次は低い (LOW)", "CASH OUT": "払い戻して終了 (CASH OUT)",
+  "DRAW": "選んだカード以外を交換 (DRAW)", "Card": "カード"
+};
+var PROMPT_JP_SUIT = { Spades: "スペード", Hearts: "ハート", Diamonds: "ダイヤ", Clubs: "クラブ" };
+function promptJp(p) {
+  if (!p || CONFIG.PROMPT_JP === false) return p;
+  var r = PROMPT_JP_EXACT[p];
+  if (r) return r;
+  var x;
+  if ((x = /^BET (\d+)$/.exec(p))) return "ベット額を " + x[1] + " にする (BET " + x[1] + ")";
+  if ((x = /^BET GREEN 0 \(pays 35:1\)$/.exec(p))) return "緑の 0 に賭ける (配当 35:1) (BET GREEN)";
+  if ((x = /^BET (RED|BLACK|ODD|EVEN) \(1:1\)$/.exec(p)))
+    return { RED: "赤", BLACK: "黒", ODD: "奇数", EVEN: "偶数" }[x[1]] + "に賭ける (配当 1:1) (BET " + x[1] + ")";
+  if ((x = /^(COINS|CHIPS) -> (COINS|CHIPS)  (\+\d+|ALL)$/.exec(p)))
+    return (x[1] === "COINS" ? "コインをチップに交換" : "チップをコインに交換") + " " + (x[3] === "ALL" ? "全部" : x[3]) + " (" + x[1] + " -> " + x[2] + ")";
+  if ((x = /^(.+) of (Spades|Hearts|Diamonds|Clubs)(  \[ HOLD \])?$/.exec(p)))
+    return PROMPT_JP_SUIT[x[2]] + "の " + x[1] + (x[3] ? "  [ キープ (HOLD) ]" : "");
+  if ((x = /^SEAT (\d+): FREE - click to SIT \/ (.*)$/.exec(p))) return x[2];
+  if ((x = /^SEAT (\d+): (.*)  \(yours: click to leave \/ (.*)\)$/.exec(p))) return "席" + x[1] + ": " + x[2] + "  (" + x[3] + ")";
+  if ((x = /^RECRUIT players \/ (.*)$/.exec(p))) return x[1];
+  return p;
+}
+
 // Low level create. Returns mesh id or null.
+// Optional decoration (e.g. the numbers on the roulette) is removed when meshes run short.
+var DECOR_BUILDING = false;
+function shedDecor() {
+  var any = false;
+  for (var id in ACTIVE_MACHINES) {
+    var am = ACTIVE_MACHINES[id];
+    if (am.shed && !am.sleeping && am.numIds && am.numIds.length) { am.shed(); any = true; }
+  }
+  return any;
+}
 function createBoxMesh(w, h, d, color, emissive, prompt) {
+  if (MESH_COUNT >= CONFIG.MESH_HARD_LIMIT && (DECOR_BUILDING || !shedDecor())) return null;
   if (MESH_COUNT >= CONFIG.MESH_HARD_LIMIT) return null;
   var sc = CONFIG.MESH_SIZE_SCALE || 1;
   var opts = {
@@ -120,7 +160,7 @@ Machine.prototype.box = function (lx, ly, lz, w, h, d, color, opts) {
   var fr = this.frame;
   if (this.building && !opts.onPress && !opts.mesh && CONFIG.BODY_AS_BLOCKS && bodyAsBlocks(this, lx, ly, lz, w, h, d, color)) return null;
   var dims = frameDims(fr, w, d);
-  var id = createBoxMesh(dims[0], h, dims[1], color, opts.emissive, opts.prompt);
+  var id = createBoxMesh(dims[0], h, dims[1], color, opts.emissive, promptJp(opts.prompt));
   if (id === null) return null;
   this.meshes[id] = id;
   MESH[id] = { id: id, m: this, lx: lx, ly: ly, lz: lz, w: w, h: h, d: d, ww: dims[0], wd: dims[1],
