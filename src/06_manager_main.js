@@ -4,6 +4,7 @@
 // ============================================================================
 
 var ACTIVE_MACHINES = {};      // id -> Machine
+var PERSIST_HOOKS = { changed: null };    // glue/persist.js: called when a machine is placed or removed
 var MACHINE_COUNTERS = {};     // type -> last number used
 
 // est = reserved mesh budget per machine (static meshes + worst-case cards)
@@ -56,6 +57,7 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
   }
   if (CONFIG.COLLISION && !m.noCollision) addCollision(m);
   if (DEALER_CONFIG.AUTO && DEALER_SPOTS[type]) addDealer(m);
+  if (PERSIST_HOOKS.changed) safeCall(PERSIST_HOOKS.changed, null);
   return { machine: m };
 }
 
@@ -88,6 +90,10 @@ function wakeMachine(m) {
   m.building = true;
   var ok = safeCall(function () { def.build(m); return true; }, false);
   m.building = false;
+  if (ok && m.dealer && m.dealer.meshes && DEALER_SPOTS[m.type]) {       // mesh dealer: built again too
+    var ds = DEALER_SPOTS[m.type];
+    m.dealer.meshes = safeCall(function () { return buildMeshDealer(m, ds[0], ds[1]); }, []) || [];
+  }
   if (!ok || m.meshCount() === 0) {                            // could not build: stay asleep, try later
     for (var k in m.meshes) deleteBoxMesh(m.meshes[k]);
     m.meshes = {};
@@ -206,6 +212,7 @@ function removeMachine(id) {
   clearCollision(m);
   m.destroy();
   delete ACTIVE_MACHINES[id];
+  if (PERSIST_HOOKS.changed) safeCall(PERSIST_HOOKS.changed, null);
   for (var pid in PDATA) {
     if (PDATA[pid].activeMachine === id) { PDATA[pid].activeMachine = null; PDATA[pid].hudDirty = true; }
   }

@@ -67,9 +67,17 @@ function spCommand(pid, cmd, arg) {
     case "leave_sport": case "sport_leave":
       if (!spLobbyLeave(pid, false)) spMsgT(pid, SPC_LOSE, "lbNotIn");
       return true;
-    case "remove_sport": case "remove_sports":
+    case "remove_sport": case "remove_sports": {
+      if (arg === "all") {                                     // every table, whoever owns it
+        var all = [], an = 0;
+        for (var tid in SP_TABLES) all.push(tid);
+        for (var ai = 0; ai < all.length; ai++) if (spRemoveTable(SP_TABLES[all[ai]])) an++;
+        spMsgT(pid, SPC_SYS, "removed", an);
+        return true;
+      }
       spMsgT(pid, SPC_SYS, "removed", spRemoveOwned(pid));
       return true;
+    }
     case "billiards_reset":
       t = blNearestTable(pid);
       if (!t) { spMsgT(pid, SPC_LOSE, "blNoTable"); return true; }

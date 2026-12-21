@@ -48,7 +48,8 @@ var SP_HOOKS = {
   hudBlocked: null,               // function (pid) -> true while another HUD owns the screen
   hudReleased: null,              // function (pid): sports HUD ended, the casino draws its own again
   meshRoom: null,                 // function () -> meshes sports may still add (shared 400 room)
-  meshAdded: null                 // function (delta): +1 on every ball mesh created, -1 on delete
+  meshAdded: null,                // function (delta): +1 on every ball mesh created, -1 on delete
+  changed: null                   // function (): a table was placed or removed (the world is saved)
 };
 
 function spSafe(fn, fb) {
@@ -278,14 +279,26 @@ function spRemoveTable(t) {
   delete SP_TABLES[t.id];
   var own = SP_OWNED[t.owner];
   if (own && own[t.type] === t.id) delete own[t.type];
+  if (SP_HOOKS.changed) spSafe(SP_HOOKS.changed, null);
   return true;
 }
 function spRemoveOwned(pid) {
-  var own = SP_OWNED[pid], n = 0;
-  if (!own) return 0;
-  for (var type in own) if (spRemoveTable(SP_TABLES[own[type]])) n++;
+  var n = 0, ids = [];
+  for (var id in SP_TABLES) if (SP_TABLES[id].owner === pid) ids.push(id);     // every table of this player (also restored ones)
+  for (var i = 0; i < ids.length; i++) if (spRemoveTable(SP_TABLES[ids[i]])) n++;
   delete SP_OWNED[pid];
   return n;
+}
+// Put a saved table back (the world was saved and the code started again): owner = the player who is here now
+function spRestoreTable(pid, type, ox, oy, oz, fx, fz) {
+  var def = SP_TYPES[type];
+  if (!def || spMeshRoom() < spNeed(def)) return null;
+  var t = spNewTable(type, pid, spFrame(ox, oy, oz, fx, fz));
+  var ok = spSafe(function () { def.build(t); return true; }, false);
+  if (!ok) { spRemoveTable(t); return null; }
+  var own = SP_OWNED[pid] || (SP_OWNED[pid] = {});
+  if (!own[type]) own[type] = t.id;
+  return t;
 }
 
 // Place a table of `type` in front of pid (replaces this player's old one of that type).
@@ -303,6 +316,7 @@ function spPlace(pid, type) {
   var ok = spSafe(function () { def.build(t); return true; }, false);
   if (!ok) { spRemoveTable(t); spMsgT(pid, SPC_LOSE, "buildFail"); return null; }
   own[type] = t.id;
+  if (SP_HOOKS.changed) spSafe(SP_HOOKS.changed, null);
   return t;
 }
 
@@ -1098,9 +1112,17 @@ function spCommand(pid, cmd, arg) {
     case "leave_sport": case "sport_leave":
       if (!spLobbyLeave(pid, false)) spMsgT(pid, SPC_LOSE, "lbNotIn");
       return true;
-    case "remove_sport": case "remove_sports":
+    case "remove_sport": case "remove_sports": {
+      if (arg === "all") {                                     // every table, whoever owns it
+        var all = [], an = 0;
+        for (var tid in SP_TABLES) all.push(tid);
+        for (var ai = 0; ai < all.length; ai++) if (spRemoveTable(SP_TABLES[all[ai]])) an++;
+        spMsgT(pid, SPC_SYS, "removed", an);
+        return true;
+      }
       spMsgT(pid, SPC_SYS, "removed", spRemoveOwned(pid));
       return true;
+    }
     case "billiards_reset":
       t = blNearestTable(pid);
       if (!t) { spMsgT(pid, SPC_LOSE, "blNoTable"); return true; }
