@@ -3,12 +3,12 @@
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const code = fs.readFileSync(path.join(__dirname, "..", "dist_world_code.js"), "utf8");
 let clock = 1766000000000, nextId = 1, reads = 0, gameZoom = 0, refuseCamera = false, refusePhoto = false, blockError = false;
-const errors = [], chat = [], db = {}, meshes = new Map(), hud = {}, rich = {}, sounds = [], view = { zoom: [], cam: null }, WORLD = new Map(), mobs = {};
+const errors = [], chat = [], db = {}, meshes = new Map(), hud = {}, rich = {}, sounds = [], view = { zoom: [], cam: null }, WORLD = new Map(), mobs = {}, holds = {};
 const pos = { p1: [0.5, 5, 0.5] }, facing = { p1: [0, 0, 1], p2: [0, 0, -1], p3: [0, 0, 1] };
 const names = { p1: "Taro", p2: "Ken", p3: "Yui" };
 let ctx;
 const api = {
-  attemptCreateMeshEntity(kind, o) { const id = nextId++; meshes.set(id, { o, pos: null, everyone: true, seenBy: new Set(), set: {} }); return id; },
+  attemptCreateMeshEntity(kind, o) { const id = nextId++; meshes.set(id, { kind, o, pos: null, everyone: true, seenBy: new Set(), set: {} }); return id; },
   setPosition(id, x, y, z) { if (![x, y, z].every(Number.isFinite)) throw new Error("NaN"); meshes.get(id).pos = [x, y, z]; },
   deleteMeshEntity(id) { if (!meshes.delete(id)) throw new Error("delete missing " + id); },
   setTargetedPlayerSettingForEveryone(id, k, v) { if (k === "canSee") meshes.get(id).everyone = v; },
@@ -17,7 +17,7 @@ const api = {
   sendMessage(p, t) { chat.push(p + ": " + (typeof t === "string" ? t : JSON.stringify(t))); }, getEntityName: (p) => names[p] || p,
   getPlayerIds: () => Object.keys(pos), getPosition(p) { return (pos[p] || mobs[p][1]).slice(); },
   getPlayerFacingInfo(p) { const q = pos[p]; if (!q) throw new Error("no player"); return { camPos: [q[0], q[1] + 1.6, q[2]], dir: facing[p] }; },
-  getHeldItem: () => null, setBlock() {}, configureShopCategory() {}, createShopItem() {}, getItemSlot: () => ({ name: "Smartphone" }), giveItem() {},
+  getLobbyDbValue: () => null, setLobbyDbValue() {}, getHeldItem: (p) => holds[p] || null, setBlock() {}, configureShopCategory() {}, createShopItem() {}, getItemSlot: () => ({ name: "Smartphone" }), giveItem() {},
   getBlock(x, y, z) { reads++; if (blockError) throw new Error("chunk"); const w = WORLD.get(x + "," + y + "," + z); return w || (y >= 5 ? "Air" : y === 4 ? "Grass Block" : "Dirt"); },
   getMobIds: () => Object.keys(mobs), getEntityType: (id) => (mobs[id] ? mobs[id][0] : "Player"),
   getClientOption: (p, k) => (k === "playerZoom" ? gameZoom : null), setCameraZoom(p, z) { view.zoom.push(z); }, setCameraDirection(p, d) { facing[p] = d.slice(); },
@@ -29,7 +29,7 @@ const api = {
     }
     if (k !== "RightInfoText") return;
     if (typeof v !== "string") {
-      if (refusePhoto && v.length > 40) throw new Error("too long");
+      if (refusePhoto && v.length > refusePhoto) throw new Error("too long");
       if (!v.every((s) => typeof s.str === "string" && /^#[0-9a-f]{6}$/.test(s.style.color) && /^\d+px$/.test(s.style.fontSize))) throw new Error("bad HUD");
       rich[p] = v; v = v.map((s) => s.str).join("");
     } else rich[p] = null;
@@ -40,19 +40,20 @@ const api = {
 const boot = () => { const c = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(c); vm.runInContext(code, c); return c; };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 let most = 0;
-const count = () => { const p = ctx.PHONES.p1; return p ? p.chrome.length + p.content.length : 0; };
+const count = () => { const p = ctx.PHONES.p1; return p ? p.chrome.length + p.content.length - p.nBlocks : 0; };        // Box meshes
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); most = Math.max(most, count()); } };
 const st = () => ctx.PHONES.p1.appState.camera, ids = () => ctx.PHONES.p1.content.concat(ctx.PHONES.p1.chrome);
 const press = (b) => { tick(300); check(ids().some((id) => ctx.PMESH[id].btnId === b), "button exists: " + b); ctx.phonePressBtn("p1", b); };
-const snap = () => { press("shutter"); tick(1050); }, last = () => ctx.getPlayerPhotos("p1")[0];
+const snap = () => { press("shutter"); let g = 0; while (st().job && !st().job.live && g++ < 60) tick(50); check(g < 40 && !st().job, "a photo in " + g + " ticks"); }, last = () => ctx.getPlayerPhotos("p1")[0];
 const rgb = (h) => ctx.camRgb(h), near = (a, b, e) => Math.abs(a - b) <= e;
 const norm = () => { const z = view.zoom[view.zoom.length - 1]; return (!view.cam || view.cam.mode === "default") && z === gameZoom && !db.p1phone_cam_view; };
-const clear = (n) => { ctx.PPD.p1.photos = []; ctx.photosSave("p1"); };
+const clear = () => { for (const p of ctx.photosOf("p1").slice()) ctx.photoDelete("p1", p.id); };
+const saved = () => Object.keys(db).filter((k) => /^p1phone_photo_\d$/.test(k) && db[k]).map((k) => JSON.parse(db[k])).sort((a, b) => b.time - a.time), size = () => Object.keys(db).filter((k) => /^p1phone_photo_\d$/.test(k)).map((k) => db[k].length);
 const box = (x0, x1, y0, y1, z0, z1, b) => { for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) WORLD.set(x + "," + y + "," + z, b); };
 const toZoom = (z) => { let g = 0; while (st().zoom !== z && g++ < 6) press("zoom"); tick(1200); };
 
 // ---- installed on old phones too, once
-db.p1phone_apps = JSON.stringify(["map", "bank", "casino", "board", "store", "settings"]);
+db.p1phone_letters = "off"; db.p1phone_apps = JSON.stringify(["map", "bank", "casino", "board", "store", "settings"]);
 ctx = boot(); ctx.onPlayerJoin("p1"); tick(100); ctx.phoneTextCfg("p1").seen = true;
 ctx.playerCommand("p1", "/photo_real off");      // here: the calculated photo; the real view has its own test (real_test.js)
 check(ctx.PPD.p1.apps.includes("camera") && ctx.PPD.p1.apps.includes("gallery") && ctx.APP_REGISTRY.camera && ctx.APP_REGISTRY.gallery, "apps added to an old phone");
@@ -72,42 +73,45 @@ ctx.openPhone("p1", "home"); tick(300); press("__app:camera"); tick(1500);
 }
 check(/\[ZOOM: 1\.0x\] \[FILTER: NORMAL\] \[TIMER: OFF\]/.test(hud.p1) && /\[FLASH: ON\] \[残: 8\/8\]/.test(hud.p1), "status text\n" + hud.p1);
 
-// ---- capture: 4 - 6 ticks, CAPTURING, then sound + flash + message
+// ---- capture: sound and flash at once, CAPTURING... while it is calculated, then the message
 {
   tick(300); sounds.length = chat.length = 0; ctx.phoneHandleClick("p1", null, false);           // click through the finder
-  check(st().job && !sounds.includes("cameraShutter") && !chat.length, "nothing is announced before the photo is ready");
-  tick(50); check(ids().some((id) => (meshes.get(id).o.interactionPrompt || "").includes("CAPTURING...")) && /CAPTURING\.\.\./.test(ctx.PHONES.p1.hud.join("\n")), "CAPTURING... is shown");
-  let n = 1; const px = [st().job.i]; let r = reads, worst = 0;
-  while (st().job && n < 30) { r = reads; tick(50); worst = Math.max(worst, reads - r); n++; if (st().job) px.push(st().job.i); }
-  check(n >= 10 && n <= 14, "1536 pixels in " + n + " ticks"); check(px.every((v, i) => v - (px[i - 1] || 0) <= 128), "at most 128 pixels per tick " + px);
-  check(worst <= 6100, "getBlock calls per tick " + worst);
-  check(sounds.filter((s) => s === "cameraShutter").length === 1 && chat.some((c) => /PHOTO SAVED \(1\/8\)/.test(c)), "shutter sound and message when it is ready");
-  const white = () => ids().some((id) => { const o = meshes.get(id).o; return o.width > 0.9 && o.height > 1.7 && o.diffuseColor.join() === "255,255,255"; });
-  check(white(), "white flash"); tick(200); check(!white(), "flash is over"); tick(300);
-  check(st().review && (hud.p1.match(/\u2588/g) || []).length === 24 * 16 * 2, "the photo in the HUD: 24 x 16"); tick(5000);
+  const white = () => ids().some((id) => { const o = meshes.get(id).o; return o.width > 0.7 && o.height > 1.4 && o.diffuseColor.join() === "255,255,255"; });
+  check(st().job && sounds.filter((s) => s === "cameraShutter").length === 1 && !chat.length && white(), "sound and flash at once, the message comes with the photo"); let n = 0; while (white() && n++ < 9) tick(50); check(n <= 4, "flash is over " + n);
+  tick(50); n++; check(ids().some((id) => (meshes.get(id).o.interactionPrompt || "").includes("CAPTURING...")) && /CAPTURING\.\.\./.test(ctx.PHONES.p1.hud.join("\n")), "CAPTURING... is shown");
+  const px = [st().job.i]; let r = reads, worst = 0;
+  while (st().job && n < 60) { r = reads; tick(50); worst = Math.max(worst, reads - r); n++; if (st().job) px.push(st().job.i); }
+  check(n >= 14 && n <= 30, "3456 pixels in " + n + " ticks"); check(px.every((v, i) => v - (i ? px[i - 1] : 0) <= 300 * (i ? 1 : 5)), "at most 300 pixels per tick " + px);
+  check(worst <= 6200, "getBlock calls per tick " + worst);
+  check(sounds.filter((s) => s === "cameraShutter").length === 1 && chat.some((c) => /PHOTO SAVED \(1\/8\)/.test(c)), "one sound, message when it is ready");
+  tick(300);
+  check(st().review && (hud.p1.match(/\u2588/g) || []).length === 48 * 32 * 2, "the photo in the HUD: 48 x 32 = 3072 characters"); tick(5000);
   check(!st().review && !/\u2588/.test(hud.p1), "back to the finder");
 }
 const P = last();
 { // an old photo (24 x 16) still works; data that is too long is saved with less detail
-  const h = ctx.photoHalf(P), old = { id: "old", w: 24, h: 16, pal: h.pal, px: h.px, filter: "NORMAL", mode: "PHOTO", zoom: 1, subjects: [], dist: [], pos: [0, 5, 0], time: 1, fav: false };
+  const h = ctx.photoSmall(P, 24), old = { id: "old", w: 24, h: 16, pal: h.pal, px: h.px, filter: "NORMAL", mode: "PHOTO", zoom: 1, subjects: [], dist: [], pos: [0, 5, 0], time: 1, fav: false };
   check(ctx.photoOk(old) && ctx.buildPhotoRichText(old).map((q) => q.str).join("").split("\n")[0].length === 48 && /older|before/.test(ctx.realPhotoWhyNot("p1", old)) === false && ctx.realPhotoWhyNot("p1", old), "old photo");
-  const set = api.setPlayerDbValue, keep = ctx.PPD.p1.photos.slice(); api.setPlayerDbValue = (p, k, v) => { if (k === "phone_photos_hd" && v.length > 3500) throw new Error("too long"); set(p, k, v); };
-  const big = JSON.parse(JSON.stringify(P)); check(ctx.photoAdd("p1", big) && big.w === 24 && big.px.length === 384, "too long to save: less detail"); api.setPlayerDbValue = set; ctx.PPD.p1.photos = keep; ctx.photosSave("p1"); ctx.PHONE_ERRORS.length = 0; errors.splice(0, errors.length, ...errors.filter((e) => !/too long/.test(e)));
+  const set = api.setPlayerDbValue, n0 = ctx.photosOf("p1").length; for (const [lim, w] of [[3000, 48], [1500, 24]]) { api.setPlayerDbValue = (p, k, v) => { if (/^phone_photo_\d$/.test(k) && v.length > lim) throw new Error("too long"); set(p, k, v); };
+  const big = JSON.parse(JSON.stringify(P)); big.id = "big" + w; check(ctx.photoAdd("p1", big) && big.w === w && big.px.length === w * w * 2 / 3 && saved().some((q) => q.id === big.id && q.w === w), "too long to save: less detail " + big.w); api.setPlayerDbValue = set; ctx.photoDelete("p1", big.id); }
+  check(ctx.photosOf("p1").length === n0 && saved().length === n0, "deleted again");
+  // photos of the version before: one list, still there next to the new ones; deleting one works in both places
+  db.p1phone_photos_hd = JSON.stringify([old]); ctx.PPD.p1.photos = null; check(ctx.photosOf("p1").map((q) => q.id).join() === P.id + ",old", "old album is still there"); ctx.photoDelete("p1", "old"); check(db.p1phone_photos_hd === "[]" && saved().length === 1, "old photo deleted"); ctx.PPD.p1.photos = null; check(ctx.photosOf("p1").length === 1, "stays deleted"); ctx.PHONE_ERRORS.length = 0; errors.splice(0, errors.length, ...errors.filter((e) => !/too long/.test(e)));
 }
-check(P.w === 48 && P.h === 32 && P.px.length === 1536 && ctx.photoColors(P).length === 1536 && ctx.photoColors(P).every((c) => /^#[0-9a-f]{6}$/.test(c)), "1536 pixels");
-check(P.pal.length / 6 <= 56 && P.pal.length / 6 >= 8, "palette of " + P.pal.length / 6);
-check(db.p1phone_photos_hd.length < 2600 && JSON.parse(db.p1phone_photos_hd)[0].id === P.id, "saved with " + db.p1phone_photos_hd.length + " characters");
+check(P.w === 72 && P.h === 48 && P.px.length === 3456 && ctx.photoColors(P).length === 3456 && ctx.photoColors(P).every((c) => /^#[0-9a-f]{6}$/.test(c)), "3456 pixels");
+check(P.pal.length / 6 <= 64 && P.pal.length / 6 >= 24, "palette of " + P.pal.length / 6);
+check(size()[0] < 5000 && saved()[0].id === P.id, "saved with " + size() + " characters");
 { // what is in the picture: grass below, sky on top, the wall of planks on one side only
-  const c = ctx.photoColors(P).map(rgb), at = (x, y) => c[y * 48 + x], g = at(24, 31), s = at(24, 0);
+  const c = ctx.photoColors(P).map(rgb), at = (x, y) => c[y * 72 + x], g = at(36, 46), s = at(36, 0);
   check(g[1] > g[0] && g[1] > g[2] + 30, "grass at the bottom " + g); check(s[2] > 215 && s[2] > s[0], "sky at the top " + s);
-  let planks = [0, 0]; for (let y = 0; y < 32; y++) for (let x = 0; x < 48; x++) { const q = at(x, y); if (q[0] > q[2] + 30 && q[0] > q[1] + 10) planks[x < 24 ? 0 : 1]++; }
-  check(Math.max(...planks) > 60 && Math.min(...planks) === 0, "planks on one side " + planks);
+  let planks = [0, 0]; const shades = new Set(); for (let y = 0; y < 48; y++) for (let x = 0; x < 72; x++) { const q = at(x, y); if (q[0] > q[2] + 30 && q[0] > q[1] + 10) { planks[x < 36 ? 0 : 1]++; shades.add(q.join()); } }
+  check(Math.max(...planks) > 140 && Math.min(...planks) <= 40, "planks on one side " + planks); check(shades.size >= 4, "boards of the planks can be seen: " + shades.size + " browns");
 }
 
 // ---- light, sky, haze, colors
 {
-  const g = ctx.PHONE_CONFIG.CAM_GRAIN; ctx.PHONE_CONFIG.CAM_GRAIN = 0; WORLD.set("30,20,30", "Stone");
-  const job = (o) => ctx.camNewJob({ o, range: 60, ents: [], flash: false, w: 1, h: 1 }), stone = ctx.camBlock("Stone").top;
+  const g = ctx.PHONE_CONFIG.CAM_GRAIN; ctx.PHONE_CONFIG.CAM_GRAIN = 0; WORLD.set("30,20,30", "Gray Concrete");
+  const job = (o) => ctx.camNewJob({ o, range: 60, ents: [], flash: false, w: 1, h: 1, at: (x, y) => [x, y, 1] }), stone = ctx.camBlock("Gray Concrete").top;
   for (const [o, k, f] of [[[30.5, 23.5, 30.5], 1.15, "top"], [[27.5, 20.5, 30.5], 0.95, "side x"], [[30.5, 20.5, 33.5], 0.85, "side z"], [[30.5, 17.5, 30.5], 0.7, "bottom"]]) {
     const q = ctx.camSample(job(o), ctx.camDir(o, [30.5, 20.5, 30.5])).c, fog = 0.35 * 2.5 / 60, want = stone[0] * k * (1 - fog) + ctx.CAM_SKY_LOW[0] * fog;
     check(near(q[0], want, 0.6), f + " " + q[0].toFixed(1) + " = " + want.toFixed(1));
@@ -125,7 +129,7 @@ check(db.p1phone_photos_hd.length < 2600 && JSON.parse(db.p1phone_photos_hd)[0].
   pos.p2 = [0.5, 5, 8.5]; clear(); const E = ctx.camEntities([0.5, 6.6, 0.5], 60, "p1"), shirt = E.find((e) => e.id === "p2").parts[1][5]; snap();
   const near3 = (c, h) => { const a = rgb(c), b = rgb(h); return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 60; };
   const n1 = ctx.photoColors(last()).filter((c) => near3(c, shirt)).length;
-  check(last().subjects.join() === "Ken" && near(last().dist[0], 8, 0.4) && n1 >= 18, "Ken is in the photo: " + last().subjects + " " + last().dist + " shirt pixels " + n1);
+  check(last().subjects.join() === "Ken" && near(last().dist[0], 8, 0.4) && n1 >= 40, "Ken is in the photo: " + last().subjects + " " + last().dist + " shirt pixels " + n1);
   tick(5000); toZoom(2); check(ctx.PHONES.p1.lens === 2 && view.cam.mode === "follow" && view.cam.fov < 45, "zoom 2: the view is magnified"); snap(); tick(3000);
   check(last().zoom === 2, "zoom is saved");
   const v1 = ctx.camAngle(ctx.camFinderView(ctx.PHONES.p1, st()).at(-0.5, 0), ctx.camFinderView(ctx.PHONES.p1, st()).at(0.5, 0)); toZoom(5);
@@ -133,7 +137,7 @@ check(db.p1phone_photos_hd.length < 2600 && JSON.parse(db.p1phone_photos_hd)[0].
   toZoom(1); check(view.cam.mode === "default" && ctx.PHONES.p1.lens === 1, "zoom 1 = normal view");
   // focus: green on a player, yellow on a mob, nothing behind a wall
   const af = () => st().g.af.map((id) => meshes.get(id).o.diffuseColor.join())[0];
-  tick(1200); check(st().lock && st().lock.name === "Ken" && af() === "48,240,112", "focus frame is green"); const y = ctx.PMESH[st().g.af[1]].wy; check(y < 6.5, "frame is on the person");
+  tick(1200); check(st().lock && st().lock.name === "Ken" && af() === "48,240,112", "focus frame is green"); const y = ctx.PMESH[st().g.af[1]].wy; check(y < 6.57, "frame is on the person");
   box(-2, 2, 5, 8, 5, 5, "Stone"); tick(1500); check(!st().lock && af() === "244,246,250", "hidden behind a wall: white"); clear(); snap(); check(!last().subjects.length, "not in the photo behind a wall"); tick(5000);
   for (const k of [...WORLD.keys()]) if (/,5$/.test(k)) WORLD.delete(k);
   delete pos.p2; mobs.m1 = ["Pig", [0.5, 5, 7.5]]; tick(1500); check(st().lock && st().lock.mob && af() === "255,208,32", "yellow on a mob"); snap(); check(last().subjects.join() === "Pig", "mob in the photo"); tick(5000); delete mobs.m1;
@@ -163,29 +167,30 @@ check(db.p1phone_photos_hd.length < 2600 && JSON.parse(db.p1phone_photos_hd)[0].
 
 // ---- 8 photos, not more; reload from the data; broken data
 {
-  clear(); for (let i = 0; i < 9; i++) { snap(); tick(1800); }
-  check(ctx.photosOf("p1").length === 8 && chat.some((c) => /ALBUM FULL \(8\/8\)/.test(c)), "at most 8 photos"); check(db.p1phone_photos_hd.length < 21000, "8 photos: " + db.p1phone_photos_hd.length + " characters");
+  clear(); for (let i = 0; i < 9; i++) { if (i < 8) snap(); else press("shutter"); tick(1800); }
+  check(ctx.photosOf("p1").length === 8 && chat.some((c) => /ALBUM FULL \(8\/8\)/.test(c)), "at most 8 photos"); check(saved().length === 8 && size().every((n) => n < 5000), "8 photos: " + size() + " characters");
   const all = JSON.stringify(ctx.photosOf("p1")); ctx.PPD.p1.photos = null; check(JSON.stringify(ctx.photosOf("p1")) === all, "same after loading");
-  const keep = db.p1phone_photos_hd;
-  for (const bad of ["{", "[1,null]", JSON.stringify([{ id: "x", w: 24, h: 16, pal: "ff0000", px: "B".repeat(384) }]), "5"]) { db.p1phone_photos_hd = bad; ctx.PPD.p1.photos = null; check(ctx.photosOf("p1").length === 0, "broken data is ignored " + bad.slice(0, 9)); }
-  db.p1phone_photos_hd = keep; ctx.PPD.p1.photos = null;
+  const keep = db.p1phone_photo_3;
+  for (const bad of ["{", "[1,null]", JSON.stringify([{ id: "x", w: 24, h: 16, pal: "ff0000", px: "B".repeat(384) }]), "5"]) { db.p1phone_photo_3 = bad; ctx.PPD.p1.photos = null; check(ctx.photosOf("p1").length === 7, "broken data is ignored, the others stay " + bad.slice(0, 9)); }
+  db.p1phone_photo_3 = keep; ctx.PPD.p1.photos = null;
 }
 
 // ---- rich text, gallery
 {
-  const p = last(), R = ctx.buildPhotoRichText(p), T = R.map((q) => q.str).join("").split("\n"); check(T.length === 17 && T.slice(0, 16).every((r) => r === "\u2588".repeat(48)), "16 rows of 24 square pixels");
-  const one = ctx.buildPhotoRichText(p, { chars: 1, size: 18 }); check(one.map((q) => q.str).join("").split("\n")[0] === "\u2588".repeat(48) && one[0].style.fontSize === "18px", "1 block per pixel");
-  let i = 0; const C = ctx.photoColors(ctx.photoHalf(p)); check(R.every((q) => { for (const ch of q.str) if (ch !== "\n") { if (C[i >> 1] !== q.style.color) return false; i++; } return true; }) && i === 768, "colors of the text = colors of the photo");
+  const p = last(), E = { chars: 2, size: 7, cols: 48, exact: true }, R = ctx.buildPhotoRichText(p, E), M = ctx.buildPhotoRichText(p), T = M.map((q) => q.str).join("").split("\n"); check(T.length === 33 && T.slice(0, 32).every((r) => r === "\u2588".repeat(96)) && M[0].style.fontSize === "7px", "32 rows of 48 square pixels"); check(M.length < R.length * 0.8, "similar neighbors share an entry: " + M.length + " of " + R.length);
+  const one = ctx.buildPhotoRichText(p, { chars: 1, size: 18 }); check(one.map((q) => q.str).join("").split("\n")[0] === "\u2588".repeat(72) && one[0].style.fontSize === "18px", "1 block per pixel");
+  let i = 0; const C = ctx.photoColors(ctx.photoSmall(p, 48)); check(R.every((q) => { for (const ch of q.str) if (ch !== "\n") { if (C[i >> 1] !== q.style.color) return false; i++; } return true; }) && i === 3072, "colors of the text = colors of the photo");
   press("gallery"); tick(400); const G = () => ctx.PHONES.p1.appState.gallery; check(ctx.PHONES.p1.app === "gallery" && G().id === p.id && norm(), "GALLERY shows the newest photo");
-  check(/写真 1\/8/.test(hud.p1) && /\u2588{48}\n/.test(hud.p1) && /ZOOM: 1\.0x   FILTER: NORMAL/.test(hud.p1) && /座標: X \d+  Y \d+  Z \d+/.test(hud.p1) && /写っている人: /.test(hud.p1) && /20\d\d\/\d\d\/\d\d \d\d:\d\d/.test(hud.p1), "photo and data in the HUD\n" + hud.p1.replace(/\u2588/g, ""));
+  check(/写真 1\/8/.test(hud.p1) && /\u2588{96}\n/.test(hud.p1) && /ZOOM: 1\.0x   FILTER: NORMAL/.test(hud.p1) && /座標: X \d+  Y \d+  Z \d+/.test(hud.p1) && /写っている人: /.test(hud.p1) && /20\d\d\/\d\d\/\d\d \d\d:\d\d/.test(hud.p1), "photo and data in the HUD\n" + hud.p1.replace(/\u2588/g, ""));
   check(hud.p1.split("\n").findIndex((l) => /\u2588/.test(l)) === 1, "photo right after the first line");
   press("older"); tick(300); check(G().id === ctx.photosOf("p1")[1].id && /写真 2\/8/.test(hud.p1), "NEXT"); press("newer"); press("newer"); check(G().id === ctx.photosOf("p1")[7].id, "PREV goes round"); press("older");
-  press("fav"); check(JSON.parse(db.p1phone_photos_hd)[0].fav === true, "FAV saved");
-  press("view"); tick(300); check(ctx.photoFitNo("p1") === 1 && rich.p1.some((q) => q.style.fontSize === "7px" && /\u2588/.test(q.str)) && /\u2588{96}\n/.test(hud.p1), "VIEW: all 48 x 32 pixels"); while (ctx.photoFitNo("p1") !== 8) press("view"); tick(300); check(!/\u2588/.test(hud.p1) && /写真 1\/8/.test(hud.p1), "VIEW off: no text photo"); ctx.playerCommand("p1", "/photo_text 1"); check(ctx.photoFitNo("p1") === 0 && db.p1phone_photo_fit2 === 0, "/photo_text");
+  press("fav"); check(saved()[0].fav === true, "FAV saved");
+  press("view"); tick(300); check(ctx.photoFitNo("p1") === 1 && rich.p1.some((q) => q.style.fontSize === "5px" && /\u2588/.test(q.str)) && /\u2588{144}\n/.test(hud.p1), "VIEW: all 72 x 48 pixels, 6912 characters"); while (ctx.photoFitNo("p1") !== 8) press("view"); tick(300); check(!/\u2588/.test(hud.p1) && /写真 1\/8/.test(hud.p1), "VIEW off: no text photo"); ctx.playerCommand("p1", "/photo_text 1"); check(ctx.photoFitNo("p1") === 0 && db.p1phone_photo_fit3 === 0, "/photo_text");
   chat.length = 0; press("sns"); check(ctx.PPD.p1.snsDraft === ctx.photosOf("p1")[0] && chat.some((c) => /SNS/.test(c)), "SNS: waits for the app");
   let got = null; ctx.PHOTO_HOOKS.share.push((pid, ph) => { got = [pid, ph.id]; }); press("sns"); check(got && got[0] === "p1" && got[1] === ctx.photosOf("p1")[0].id, "SNS hook"); ctx.PHOTO_HOOKS.share.length = 0;
-  const first = ctx.photosOf("p1")[0].id; press("delete"); check(ctx.photosOf("p1").length === 8, "DELETE asks once"); press("fav"); press("delete"); check(ctx.photosOf("p1").length === 8, "another button takes the question back"); press("delete"); check(ctx.photosOf("p1").length === 7 && ctx.photosOf("p1")[0].id !== first && JSON.parse(db.p1phone_photos_hd).length === 7, "deleted");
-  refusePhoto = true; press("older"); tick(400); check(!/\u2588/.test(hud.p1) && /写真/.test(hud.p1), "the game refuses the text photo: the rest of the HUD stays"); refusePhoto = false; ctx.PHONE_HUD_PHOTO = true; ctx.PHONE_ERRORS.length = 0;
+  const first = ctx.photosOf("p1")[0].id; press("delete"); check(ctx.photosOf("p1").length === 8, "DELETE asks once"); press("fav"); press("delete"); check(ctx.photosOf("p1").length === 8, "another button takes the question back"); press("delete"); check(ctx.photosOf("p1").length === 7 && ctx.photosOf("p1")[0].id !== first && saved().length === 7 && !saved().some((q) => q.id === first), "deleted");
+  refusePhoto = 300; press("older"); tick(400); check(/\u2588{48}\n/.test(hud.p1) && !/\u2588{49}/.test(hud.p1), "the game refuses the long text: 24 x 16"); ctx.PHOTO_LONG_REFUSED = false; ctx.PHONE_ERRORS.length = 0;
+  refusePhoto = 40; press("older"); tick(400); check(!/\u2588/.test(hud.p1) && /写真/.test(hud.p1), "the game refuses the text photo: the rest of the HUD stays"); refusePhoto = false; ctx.PHONE_HUD_PHOTO = true; ctx.PHOTO_LONG_REFUSED = false; ctx.PHONE_ERRORS.length = 0;
   press("camera"); check(ctx.PHONES.p1.app === "camera", "CAMERA button"); tick(500);
 }
 
@@ -213,7 +218,7 @@ facing.p1 = [0, 0, 1]; tick(1500);
   for (const k in outs) for (const lens of ["auto", "zoom", "off"]) {
     if (!ctx.PPD.p1) ctx.onPlayerJoin("p1"); ctx.phoneTextCfg("p1").seen = true; ctx.playerCommand("p1", "/cam_lens " + lens); if (!ctx.PHONES.p1) ctx.openPhone("p1", "camera"); else ctx.phoneOpenApp("p1", "camera"); tick(600); toZoom(3);
     if (lens === "zoom") check(view.zoom[view.zoom.length - 1] === 3 && ctx.PHONES.p1.lens === 3, "/cam_lens zoom uses setCameraZoom"); if (lens === "off") check(ctx.PHONES.p1.lens === 1 && norm(), "/cam_lens off leaves the view alone");
-    clear(); ctx.phonePressBtn("p1", "shutter"); tick(100); if (ctx.PPD.p1) ctx.PPD.p1.lastClick = 0; outs[k](); check(norm(), "normal view after " + k + " / " + lens); if (ctx.PPD.p1) check(ctx.photosOf("p1").length === 1, "photo kept after " + k);
+    clear(); ctx.phonePressBtn("p1", "shutter"); tick(100); if (ctx.PPD.p1) ctx.PPD.p1.lastClick = 0; outs[k](); check(norm(), "normal view after " + k + " / " + lens); const S = saved().length; if (k === "leave" || k === "closeAll") check(S === 1, "photo saved at once: " + k); tick(2600); check(saved().length === 1 && !Object.keys(ctx.CAM_JOBS).length, "photo kept after " + k);
     tick(300); if (ctx.PHONES.p1) { check(ctx.PHONES.p1.app === "home" && ctx.PHONES.p1.S === 1, "home, normal size"); ctx.closePhone("p1", true); }
     check(meshes.size === 0 && !Object.keys(ctx.PMESH).length, "no mesh left after " + k + " / " + lens + ": " + meshes.size);
   }
@@ -232,6 +237,34 @@ facing.p1 = [0, 0, 1]; tick(1500);
   ctx.phoneOpenApp("p1", "camera"); tick(300); clear(); box(-30, 30, 0, 20, 3, 60, "Unloaded"); snap(); check(ctx.photosOf("p1").length === 1, "unloaded chunks"); tick(3000); blockError = true; snap(); check(ctx.photosOf("p1").length === 2, "getBlock fails: still a photo"); blockError = false; tick(3000); errors.splice(0, errors.length, ...errors.filter((e) => !/^Error: chunk/.test(e))); check(ctx.PHONE_ERRORS.length <= 60, "error list stays short " + ctx.PHONE_ERRORS.length); ctx.PHONE_ERRORS.length = 0;
   const o1 = ctx.onPlayerDamagingOtherPlayer, o2 = ctx.onPlayerAttemptChangeBlock; check(o1 && o1("p1", "p2") === "preventDamage" && o2 && o2("p1", 0, 0, 0, "Air", "Stone") === "preventChange", "no fighting or breaking with the camera"); tick(6000);
   ctx.closePhone("p1", true); check(o1("p1", "p2") === undefined && meshes.size === 0, "normal again " + [o1("p1", "p2"), meshes.size]);
+}
+// ---- what a block looks like: patterns, slabs, plants, water, glass, the thing in a hand
+{
+  WORLD.clear(); const o = [100.5, 6.6, 100.5], job = () => ctx.camNewJob({ o, range: 60, ents: [], flash: false, w: 72, h: 48, at: (x, y) => ctx.camDir([0, 0, 0], [x, y, 1]) });
+  const look = (to, j) => ctx.camSample(j || job(), ctx.camDir(o, to)).c, set = (b, x, y, z) => WORLD.set(x + "," + y + "," + z, b), diff = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+  const wall = (b) => { box(98, 103, 5, 9, 103, 103, b); const s = new Set(), j = job(); for (let i = 0; i < 400; i++) s.add(look([99.5 + (i % 20) * 0.11, 5.6 + Math.floor(i / 20) * 0.1, 103], j).map((v) => Math.round(v / 6)).join()); box(98, 103, 5, 9, 103, 103, "Air"); return s.size; };
+  const flat = wall("White Concrete"); for (const b of ["Brick", "Maple Wood Planks", "Cobblestone", "Maple Log", "Diamond Ore", "Bookshelf", "Maple Leaves"]) { const n = wall(b); check(n > flat, b + " has a pattern: " + n + " colors, plain: " + flat); }
+  const far = (z) => { box(60, 140, 5, 40, z, z, "Brick"); const j = job(), L = []; for (let i = 0; i < 60; i++) L.push(look([90 + i * 0.37, 12, z], j)); box(60, 140, 5, 40, z, z, "Air"); return Math.max(...L.map((c) => diff(c, L[0]))); }; check(far(103) > 40 && far(150) < 25, "patterns are calm far away " + far(103).toFixed(0) + " / " + far(150).toFixed(0));
+  // slab: lower half only, the ray above it goes on
+  const sky = look([100.5, 6.75, 103]); set("Stone Slab", 100, 6, 103); check(diff(look([100.5, 6.25, 103]), sky) > 60 && diff(look([100.5, 6.75, 103]), sky) < 12, "slab: half a block"); set("Air", 100, 6, 103);
+  // flower: blossom, stem, and nothing beside it; grass: blades and gaps
+  const no = look([100.08, 6.9, 103.02]); set("Red Tulip", 100, 6, 103); const T = look([100.5, 6.66, 103.5]); check(T[0] > T[1] + 60 && diff(look([100.08, 6.9, 103.02]), no) < 3, "flower: a blossom and air around it " + T.map(Math.round)); set("Air", 100, 6, 103);
+  const row = () => { const j = job(), L = []; for (let i = 0; i < 40; i++) L.push(look([100.03 + i * 0.024, 6.62, 103.5], j)); return L; }, R0 = row(); set("Tall Grass", 100, 6, 103); const R1 = row(), hit = R1.filter((c, i) => diff(c, R0[i]) > 20).length, gap = 40 - hit; check(hit > 5 && gap > 5, "grass: blades and gaps " + hit + " / " + gap); set("Air", 100, 6, 103);
+  // water mirrors a red wall behind it at a flat angle, not when you look down
+  box(90, 110, 4, 4, 101, 125, "Water"); const w0 = look([100.5, 4.99, 118]); box(90, 110, 5, 14, 126, 126, "Red Wool"); const w1 = look([100.5, 4.99, 118]); check(w1[0] - w1[2] > w0[0] - w0[2] + 25, "water shows the red wall " + w0.map(Math.round) + " -> " + w1.map(Math.round)); const d0 = look([100.5, 4.99, 101.2]); check(Math.abs((d0[0] - d0[2])) < 160 && diff(d0, w1) > 20, "looking down: into the water"); WORLD.clear();
+  // people: arms at both sides, the block in the right hand
+  pos.p2 = [100.5, 5, 104.5]; facing.p2 = [0, 0, -1]; const seen = (h) => { holds.p2 = h; const E = ctx.camEntities(o, 60, "p1"), j = job(); j.ents = E; const C = []; for (let y = 5.05; y < 7; y += 0.07) for (let x = 99.8; x < 101.2; x += 0.07) { const s = ctx.camSample(j, ctx.camDir(o, [x, y, 104.4])); if (s.who >= 0) C.push(s.c); } return [C, E[0]]; };
+  const [A, EA] = seen(null), [B, EB] = seen({ name: "Block of Diamond", amount: 1 }), [, ES] = seen({ name: "Diamond Sword", amount: 1 }), [, EP] = seen({ name: "Smartphone", amount: 1 }); const cyan = (C) => C.filter((c) => c[2] > 150 && c[1] > 150 && c[0] < 140).length;
+  check(EA.parts.length === 7 && EB.parts.length === 8 && ES.parts.length === 8 && EP.parts.length === 7, "arms and hand " + [EA, EB, ES, EP].map((e) => e.parts.length)); check(cyan(B) > cyan(A) + 3, "the diamond block in the hand can be seen " + cyan(A) + " -> " + cyan(B)); holds.p2 = null; delete pos.p2;
+}
+
+// ---- the same screens with block letters: words are there, Box meshes stay below 98, nothing is left
+{
+  box(4, 8, 5, 8, 12, 15, "Maple Wood Planks"); facing.p1 = [0, 0, 1]; ctx.playerCommand("p1", "/photo_real off"); ctx.playerCommand("p1", "/phone_letters b1"); if (ctx.PHONES.p1) ctx.closePhone("p1", true); check(ctx.lettersOn("p1"), "letters on"); clear();
+  const blocks = () => ids().filter((id) => meshes.get(id).kind === "BloxdBlock"), sound = (w) => { const n = {}; for (const id of blocks()) { const b = meshes.get(id).o.blockName; n[b] = (n[b] || 0) + 1; } check(blocks().length === ctx.PHONES.p1.nBlocks && blocks().length <= 300 && Object.values(n).every((v) => v <= 100) && meshes.size <= 398 && meshes.size === ctx.PMESH_COUNT && count() <= 98 && !ctx.PHONES.p1.overBudget, w + ": letters " + blocks().length + " boxes " + count() + " " + JSON.stringify(n)); };
+  ctx.openPhone("p1", "camera"); tick(1500); sound("camera"); check(blocks().length > 100, "camera words " + blocks().length); for (const b of ["zoom", "filter", "timer", "timer", "timer", "flash", "flash", "grid", "grid"]) { press(b); tick(300); sound("after " + b); }
+  toZoom(1); press("shutter"); tick(300); check(st().job, "CAPTURING"); sound("capturing"); tick(2000); check(st().review, "finished"); sound("review"); tick(3000); sound("camera again"); const n0 = blocks().length; press("filter"); press("filter"); press("filter"); press("filter"); press("filter"); tick(400); check(Math.abs(blocks().length - n0) < 40, "no letters pile up " + n0 + " -> " + blocks().length);
+  press("mode"); tick(3000); sound("selfie"); press("mode"); tick(1500); press("gallery"); tick(500); sound("gallery"); check(blocks().length > 80, "gallery words " + blocks().length); press("fav"); tick(300); press("delete"); tick(300); sound("gallery buttons"); press("delete"); tick(300); sound("empty album"); ctx.closePhone("p1", true); check(!meshes.size && ctx.PMESH_COUNT === 0, "nothing left " + meshes.size);
 }
 check(most <= 98, "meshes per phone " + most);
 check(![...chat, ...Object.values(hud)].some((l) => /\p{Extended_Pictographic}/u.test(l)), "no emoji");

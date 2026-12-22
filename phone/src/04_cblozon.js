@@ -19,7 +19,7 @@ var BLOZON_CATS = [   // item: [Bloxd item name, amount, price, Japanese name, i
   { id: "ITEMS", jp: "アイテム", color: "#a040d0", items: [
     ["Arrow", 32, 100, "矢", "#d0d0d0"], ["Apple", 10, 50, "リンゴ", "#e03030"], ["Bread", 10, 60, "パン", "#d0a060"], ["Torch", 16, 40, "たいまつ", "#f0a020"]] }
 ];
-function blozonItemName(pid, it) { return isJP(pid) ? it[3] : it[0]; }
+function blozonItemName(pid, it) { return tl(pid, it[0], it[3]); }
 
 registerApp({
   id: "blozon", name: "BLOZON", jp: "BLOZON", iconColor: "#18181c",
@@ -27,26 +27,26 @@ registerApp({
   defaultInstalled: false, price: 0,
   description: "Online shop: real items delivered to your inventory.", descJp: "通販: 本物のアイテムが持ち物に届きます。",
   render: function (pid, ui) {
-    var st = ui.state, t = ui.t, jp = isJP(pid);
+    var st = ui.state, t = ui.t;
     if (st.cat === undefined) st.cat = 0;
     var cat = BLOZON_CATS[st.cat], coins = PD(pid).coins;
     for (var c = 0; c < BLOZON_CATS.length; c++) {        // category tabs
       var on = c === st.cat;
       ui.button(-0.232 + c * 0.116, 0.43, 0.105, 0.065, on ? BLOZON_CATS[c].color : "#2a2a30",
-        t("[TAB] ", "[カテゴリ] ") + (jp ? BLOZON_CATS[c].jp : BLOZON_CATS[c].id), "cat:" + c);
+        t("[TAB] ", "[カテゴリ] ") + t(BLOZON_CATS[c].id, BLOZON_CATS[c].jp), "cat:" + c, ui.w(BLOZON_CATS[c].id.slice(0, 4)));
     }
-    ui.block(0, 0.34, 0.54, 0.06, "#f08a10", "BLOZON - " + (jp ? cat.jp : cat.id), 0.012);
+    ui.block(0, 0.34, 0.54, 0.06, "#f08a10", "BLOZON - " + t(cat.id, cat.jp), 0.012, lettersOn(pid) ? null : undefined);
     for (var i = 0; i < cat.items.length; i++) {
       var it = cat.items[i], y = 0.22 - i * 0.12, can = coins >= it[2], nm = blozonItemName(pid, it);
       ui.block(-0.08, y, 0.38, 0.1, "#26262c", nm + " x" + it[1], 0.012, null);
-      ui.label(-0.045, y, 0.3, 0.075, nm + " x" + it[1], "#26262c");
+      ui.label(-0.045, y, 0.28, 0.075, (ui.w(it[0].replace("Diamond ", "Dia ").replace("Moonstone ", "Moon ")) || nm) + (it[1] > 1 || !lettersOn(pid) ? " x" + it[1] : ""), "#26262c");
       ui.part(-0.23, y, 0.06, 0.06, it[4], 0.006, 0.01, pShade(it[4], 0.6));
       ui.button(0.19, y, 0.15, 0.1, can ? "#f08a10" : "#6a3030",
-        t("[BUY] ", "[購入] ") + nm + " x" + it[1] + " (" + it[2] + coinWord(pid) + ")", "buy:" + i);
+        t("[BUY] ", "[購入] ") + nm + " x" + it[1] + " (" + it[2] + coinWord(pid) + ")", "buy:" + i, ui.w(String(it[2])));
     }
-    for (var pc = 0; pc < cat.items.length; pc++) ui.sign(0.19, 0.22 - pc * 0.12, 0.045, String(cat.items[pc][2]), "#ffffff", { maxW: 0.13, display: true });
+    if (!lettersOn(pid)) for (var pc = 0; pc < cat.items.length; pc++) ui.sign(0.19, 0.22 - pc * 0.12, 0.045, String(cat.items[pc][2]), "#ffffff", { maxW: 0.13, display: true });
     ui.sign(0, 0.34, 0.044, "SHOP", "#18181c");
-    var L = ["BLOZON - " + (jp ? cat.jp : cat.id), t("Coins: ", "コイン: ") + pfmt(coins)];
+    var L = ["BLOZON - " + t(cat.id, cat.jp), t("Coins: ", "コイン: ") + pfmt(coins)];
     for (var k = 0; k < cat.items.length; k++) L.push(blozonItemName(pid, cat.items[k]) + " x" + cat.items[k][1] + " : " + cat.items[k][2] + coinWord(pid));
     ui.hud(L);
   },

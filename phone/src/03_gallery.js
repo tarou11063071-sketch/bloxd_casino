@@ -19,12 +19,14 @@ registerApp({
   index: function (pid, id) { var L = photosOf(pid); for (var i = 0; i < L.length; i++) if (L[i].id === id) return i; return -1; },
   render: function (pid, ui) {
     var st = ui.state, t = ui.t, L = photosOf(pid), i = Math.max(0, this.index(pid, st.id)), p = L[i], max = PHONE_CONFIG.CAM_MAX_PHOTOS;
-    var y1 = -0.215, y2 = -0.335, gold = "#f5c542", text = labelsOn(pid), sure = p && st.sure === p.id;
+    var y1 = -0.215, y2 = -0.335, gold = "#f5c542", text = textOn(pid), sure = p && st.sure === p.id;
     ui.button(p ? 0.216 : 0, y2, p ? 0.13 : 0.4, 0.1, "#4a525e", t("[CAMERA] Take a photo", "[CAMERA] 撮影する"), "camera", "CAMERA");
+    if (st.id === undefined) st.wait = camPending(pid) > 0;             // the newest one is still being calculated
     if (!p) {
       ui.block(0, 0.26, 0.56, 0.38, "#20242c", t("No photos yet. Take one with CAMERA.", "写真がまだありません。CAMERA で撮影できます。"), 0.01);
       ui.sign(0, 0.26, 0.09, "0/" + max, "#ffffff", { display: true });
       ui.sign(0, y2, 0.05, "CAMERA", "#ffffff");
+      ui.words(0, 0.0, 0.05, "NO PHOTOS YET", "#ffd83a"); ui.words(0, -0.09, 0.034, "TAKE ONE WITH CAMERA", "#ffffff", { maxW: 0.54 });
       ui.hud([t("Photos: ", "写真: ") + "0/" + max, t("Take one with CAMERA.", "CAMERA で撮影できます。")]);
       return;
     }
@@ -40,7 +42,10 @@ registerApp({
     ui.button(0.216, y1, 0.13, 0.1, PCOL.GREY, t("[NEXT] Older photo", "[NEXT] 古い写真"), "older", "NEXT");
     ui.button(-0.144, y2, 0.274, 0.1, "#c8386e", t("[POST TO SNS] Use this photo", "[POST TO SNS] この写真を投稿する"), "sns", "POST TO SNS");
     ui.button(0.072, y2, 0.13, 0.1, "#2a3a4a", t("[VIEW] Photo in the HUD: ", "[VIEW] 右上の写真の見え方: ") + (PHOTO_FITS[fit] ? (fit + 1) + "/" + PHOTO_FITS.length : "OFF"), "view", "VIEW");
-    if (text) for (var k = 0; k < Math.min(4, E.length); k++) ui.label(0, 0.035 - k * 0.046, 0.56, 0.046, E[k], PD(pid).theme, "#ffffff");      // below the photo
+    if (lettersOn(pid)) {                                                               // block letters: short, big
+      var S = [photoDate(p.time).slice(5), camZoomText(p.zoom) + " " + p.filter, "X" + p.pos[0] + " Y" + p.pos[1] + " Z" + p.pos[2], letterText(p.subjects.join(" "))];
+      for (var a = 0; a < 4; a++) if (S[a]) ui.words(0, 0.036 - a * 0.046, 0.034, S[a], a ? "#ffffff" : "#ffd83a", { maxW: 0.54 });
+    } else if (text) for (var k = 0; k < Math.min(4, E.length); k++) ui.label(0, 0.035 - k * 0.046, 0.56, 0.046, E[k], PD(pid).theme, "#ffffff");      // below the photo
     var extra = text ? 0 : why ? 28 : 33;                                            // boxes for the marks on the buttons
     drawPhoto(ui, p, 0, 0.26, 0.56, { dz: 0.008, prompt: why ? E.join("  ") : big, btn: "real", max: Math.max(1, ui.meshesLeft() - (ui.meshesLeft() > 60 ? extra : 0)) });
     if (text || ui.meshesLeft() < 20) { ui.hud(this.lines(pid, i, L.length, E), p); return; }
@@ -67,6 +72,7 @@ registerApp({
   onClick: function (pid, btn, ui) {
     var st = ui.state, L = photosOf(pid), i = this.index(pid, st.id), p = L[i];
     if (btn !== "delete") st.sure = null;
+    st.wait = false;
     if (btn === "camera") { ui.open("camera"); return false; }
     if (!p) return true;
     if (btn === "real") {
@@ -77,7 +83,7 @@ registerApp({
     }
     if (btn === "view") { photoFitSet(pid, (photoFitNo(pid) + 1) % PHOTO_FITS.length); return true; }
     if (btn === "newer" || btn === "older") { st.id = L[(i + (btn === "older" ? 1 : L.length - 1)) % L.length].id; return true; }
-    if (btn === "fav") { p.fav = !p.fav; photosSave(pid); return true; }
+    if (btn === "fav") { p.fav = !p.fav; photosSave(pid, p); return true; }
     if (btn === "sns") { psafe(function () { openSnsComposerWithPhoto(pid, p); }, null); return false; }
     if (btn === "delete") {
       if (st.sure !== p.id) { st.sure = p.id; return true; }

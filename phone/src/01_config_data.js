@@ -18,7 +18,8 @@ var PHONE_CONFIG = {
   REGIVE_CHECK_MS: 30000,         // every 30 s: a player without a Smartphone gets one (0 = off)
   DB_ITEM_GIVEN: "phone_item_given",
   SCALE: 1.0,                     // phone size (1 = 0.72 x 1.36 blocks)
-  DISTANCE: 1.7,                  // blocks in front of the eyes (/phone_dist)
+  DISTANCE: 1.15,                 // blocks in front of the eyes (each player: Settings > DISTANCE, /phone_dist)
+  DISTANCES: [[1.15, "NEAR", "近い"], [0.95, "VERY NEAR", "とても近い"], [1.7, "FAR", "遠い"], [1.4, "MIDDLE", "ふつう"]],      // Settings: one after the other
   NEAR: 0.5,                      // a wall or the floor is in the way: size and distance x this (looks the same)
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
   Y_OFFSET: -0.12,                // phone center relative to eye height
@@ -27,7 +28,8 @@ var PHONE_CONFIG = {
   // and is dragged along when the view leaves it by more than FOLLOW_DEAD_DEG degrees.
   // Inside the dead zone it stays, so every button can still be looked at and clicked.
   FOLLOW: true,                   // /phone_follow on|off
-  FOLLOW_DEAD_DEG: 24,            // gaze angle from the phone center that does not move it (/phone_follow 10-60)
+  FOLLOW_DEAD_DEG: 24,            // gaze angle from the phone center that does not move it (/phone_follow 10-60),
+                                  // for a phone 1.7 blocks away; a nearer (= bigger) phone gets more, so its edges can be reached
   FOLLOW_SMOOTH: 0.6,             // 0-1, share of the gap closed per update (1 = no delay)
   FOLLOW_MS: 50,                  // update interval (ms)
   FOLLOW_TURN_MS: 500,            // shortest time between two turns of the phone body (4 directions)
@@ -50,7 +52,15 @@ var PHONE_CONFIG = {
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
   SELF_LIGHT: 0.55,               // emissive = color * this (sides are dark otherwise)
   SCREEN_LIGHT: 0.9,              // wallpaper glows
-  HUD_SCREEN_LINES: 14,           // most lines of button text in the HUD
+  HUD_SCREEN_LINES: 22,           // most lines of button text in the HUD
+  // Block letters: words on the screen made of BloxdBlock meshes. The game counts "nearest 100" for every
+  // block name on its own, so they do not take room from the boxes. Used after the check screen was answered.
+  LETTER_MESHES: 240,             // block pieces per phone (about 4 per letter); all of them move with the phone
+  LETTER_MESHES_MOST: 300,        // a screen with few boxes may have more: boxes + pieces up to 340
+  LETTERS_PER_TICK: 70,           // pieces made per tick: a full screen of words comes in 3-4 ticks
+  LETTER_MIN: 0.024,              // smallest letter height (screen units)
+  DB_LETTERS: "phone_letters",    // player data and world data: "off" or place + material, e.g. "b1"
+  DB_DIST: "phone_dist",
 
   // ---- Interaction --------------------------------------------------------
   CLICK_COOLDOWN_MS: 280,
@@ -62,20 +72,25 @@ var PHONE_CONFIG = {
   CAM_REAL_MS: 60000,             // longest look from GALLERY
   CAM_REAL_REVIEW_MS: 2600,       // after the shutter
   CAM_REAL_WIDER: 1.12,           // a little more than the finder showed (black bars cover some of it)
+  CAM_REAL_LIGHT: true,           // light and shadows are on while it is open (client option lightingOverride)
   CAM_REAL_PEOPLE: 6,             // people / mobs that are remembered with their place and look
   CAM_REAL_MOBS: 3,
   // Calculated photo: on the phone, in the HUD, and wherever the real one can not be shown
-  CAM_COLS: 48,                   // CAM_COLS x CAM_ROWS pixels (1536), one ray each
-  CAM_ROWS: 32,
+  CAM_COLS: 72,                   // CAM_COLS x CAM_ROWS pixels (3456), one ray each
+  CAM_ROWS: 48,
+  CAM_SMOOTH: true,               // two rays more for pixels on an edge
+  CAM_VIGNETTE: 0.16,             // the corners are darker by this much
   CAM_RANGE: 60,                  // farthest block a photo can show
-  CAM_PIXELS_PER_TICK: 128,       // 1536 pixels = 12 ticks (0.6 s)
+  CAM_PIXELS_PER_TICK: 160,       // in the background: about 30 ticks (1.5 s)
+  CAM_PIXELS_WAIT: 300,           // when the player looks at CAPTURING... meanwhile
   CAM_SHADOW: 22,                 // blocks a shadow can reach (0 = no shadows)
   CAM_READS_PER_TICK: 6000,       // brakes: a tick stops earlier after this many api.getBlock calls
   CAM_MS_PER_TICK: 30,            // or this many ms (the photo then takes a few ticks more)
   CAM_GRAIN: 0.05,                // blocks differ in brightness by this much (0 = flat areas)
-  CAM_PHONE_SIZE: 1.5,            // the phone is held closer while the camera is open: bigger finder, wider photo
-  CAM_PALETTE: 56,                // colors per saved photo (at most 64)
+  CAM_PHONE_SIZE: 1.2,            // the phone looks this much bigger while the camera is open (at DISTANCE 1.15): bigger finder, wider photo
+  CAM_PALETTE: 64,                // colors per saved photo (at most 64)
   CAM_MAX_PHOTOS: 8,              // photos kept per player
+  CAM_TEXT_MERGE: 20,             // neighbors in the text photo that differ less share one color (0 = exact)
   CAM_TEXT_FIT: 0,                // text photo in the HUD: number in PHOTO_FITS (each player: VIEW in GALLERY, /photo_text)
   CAM_SELFIE_NEAR: 5,             // players this near always count as subjects of a selfie
   // ZOOM magnifies the view: "fov" = client option gameCamera (field of view), "zoom" = api.setCameraZoom,
@@ -89,8 +104,9 @@ var PHONE_CONFIG = {
   CAM_SOUND_FOCUS: "uiClick",
 
   // ---- Data -----------------------------------------------------------------
-  DB_PHOTOS: "phone_photos_hd",   // JSON list of photos (03_camera_engine.js)
-  DB_PHOTO_FIT: "phone_photo_fit2",
+  DB_PHOTO: "phone_photo_",       // + 0 ... 7: one photo each (03_camera_engine.js)
+  DB_PHOTOS: "phone_photos_hd",   // JSON list of photos of older versions
+  DB_PHOTO_FIT: "phone_photo_fit3",
   DB_PHOTO_REAL: "phone_photo_real",
   DB_CAM_SET: "phone_cam_set",    // filter, timer, flash, grid
   DB_CAM_VIEW: "phone_cam_view",  // "fov" / "zoom" / "real" while the view is changed (put back on the next join / code change)
@@ -180,9 +196,12 @@ function pfmt(n) {
 // ---- Language -----------------------------------------------------------------
 // tl(pid, english, japanese): the text in the player's language.
 function isJP(pid) { return PHONE_HOOKS.getLang(pid) === "jp"; }
-function tl(pid, en, jp) { return isJP(pid) ? jp : en; }
+// TL_LOG: while a screen is drawn, the pairs that were used (block letters show the English words)
+var TL_LOG = null;
+function tl(pid, en, jp) { if (!isJP(pid)) return en; tlPair(en, jp); return jp; }
+function tlPair(en, jp) { if (TL_LOG && jp && jp !== en && TL_LOG.length < 400) TL_LOG.push([String(jp), String(en)]); }
 function coinWord(pid) { return tl(pid, " Coins", "コイン"); }
-function spotName(pid, s) { return isJP(pid) ? (s.jp || s.name) : s.name; }
+function spotName(pid, s) { return s.jp ? tl(pid, s.name, s.jp) : s.name; }
 function pmsg(pid, text, color) { psafe(function () { api.sendMessage(pid, text, { color: color || "#9fd8ff" }); }, null); }
 function pname(pid) { return psafe(function () { return api.getEntityName(pid); }, "Player") || "Player"; }
 function onlineIds() { return psafe(function () { return api.getPlayerIds(); }, []) || []; }

@@ -190,10 +190,10 @@ registerApp({
     st.tipId = ui.part(mp.x + fd[0] * cs * 0.42, mp.y - fd[1] * cs * 0.42, cs * 0.22, cs * 0.22, "#ffe040", 0.04, 0.012, "#ffe040");
     // buttons
     var tgt = targets[st.target % targets.length];
-    ui.button(-0.15, -0.17, 0.27, 0.08, tgt.color, t("[TARGET] ", "[目的地] ") + tgt.name + t(" (click = next)", " (クリックで切替)"), "target");
-    ui.button(0.15, -0.17, 0.27, 0.08, PCOL.PURPLE, t("[WARP] ", "[ワープ] ") + tgt.name, "warp");
-    ui.button(-0.15, -0.28, 0.27, 0.07, PCOL.GREY, t("[ZOOM] 1 cell = ", "[ズーム] 1マス = ") + bpc + t(" blocks", "ブロック"), "zoom");
-    ui.button(0.15, -0.28, 0.27, 0.07, "#c04890", t("[PIN] Save this place", "[ピン] 現在地を登録"), "pin");
+    ui.button(-0.15, -0.17, 0.27, 0.08, tgt.color, t("[TARGET] ", "[目的地] ") + tgt.name + t(" (click = next)", " (クリックで切替)"), "target", ui.w("TO " + letterText(tgt.name)));
+    ui.button(0.15, -0.17, 0.27, 0.08, PCOL.PURPLE, t("[WARP] ", "[ワープ] ") + tgt.name, "warp", ui.w("WARP"));
+    ui.button(-0.15, -0.28, 0.27, 0.07, PCOL.GREY, t("[ZOOM] 1 cell = ", "[ズーム] 1マス = ") + bpc + t(" blocks", "ブロック"), "zoom", ui.w("ZOOM X" + bpc));
+    ui.button(0.15, -0.28, 0.27, 0.07, "#c04890", t("[PIN] Save this place", "[ピン] 現在地を登録"), "pin", ui.w("SAVE PIN"));
     ui.sign(-0.15, -0.17, 0.05, tgt.letter || "+", labelColor(tgt.color));
     ui.sign(0.15, -0.17, 0.04, "WARP", "#ffffff");
     ui.sign(0.15, -0.28, 0.04, "+", "#ffffff");
@@ -323,6 +323,8 @@ registerApp({
     ui.sign(0.03, -0.12, 0.042, String(SEND_AMOUNTS[st.amtIdx]), "#2a1c06", { maxW: 0.14 });
     ui.sign(-0.17, -0.12, 0.042, "TO", "#0a3038");
     ui.sign(-0.24, 0.39, 0.05, "BANK", "#6a4c14", { align: "left", display: true, maxW: 0.11 });
+    ui.words(-0.24, 0.344, 0.03, "WALLET", "#15161a", { align: "left" }); ui.words(0.24, 0.344, 0.03, signNum(d.coins), "#15161a", { align: "right", maxW: 0.3 });
+    ui.words(0, 0.281, 0.028, "DEPOSIT", "#50e070"); ui.words(0, 0.16, 0.028, "WITHDRAW", "#ff9a30");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
@@ -376,7 +378,7 @@ registerApp({
       ui.block(0, 0.4, 0.54, 0.08, "#5a0c18", t("ONLINE CASINO", "オンラインカジノ"), 0.012);
       ui.part(0, 0.355, 0.5, 0.01, "#f0d060", 0.004, 0.004, "#f0d060");
       for (var i = 0; i < ONLINE_GAMES.length && i < 4; i++) {
-        var g = ONLINE_GAMES[i], gy = 0.24 - i * 0.14, gname = isJP(pid) ? g.jp : g.name;
+        var g = ONLINE_GAMES[i], gy = 0.24 - i * 0.14, gname = t(g.name, g.jp);
         ui.button(0, gy, 0.5, 0.11, g.color, t("[PLAY] ", "[遊ぶ] ") + gname, "game:" + i, null);
         ui.label(0.035, gy, 0.4, 0.1, gname, g.color);
         ui.part(-0.21, gy, 0.05, 0.05, "#ffffff", 0.016, 0.008, "#ffffff", t("[PLAY] ", "[遊ぶ] ") + gname, "game:" + i);
@@ -385,7 +387,7 @@ registerApp({
       ui.sign(0, 0.405, 0.045, "CASINO", "#ffe080");
       for (var gs2 = 0; gs2 < ONLINE_GAMES.length && gs2 < 4; gs2++) if (ONLINE_GAMES[gs2].sign) ui.sign(0.03, 0.24 - gs2 * 0.14, 0.05, ONLINE_GAMES[gs2].sign, labelColor(ONLINE_GAMES[gs2].color), { maxW: 0.36 });
       var names = [];
-      for (var n = 0; n < ONLINE_GAMES.length; n++) names.push(isJP(pid) ? ONLINE_GAMES[n].jp : ONLINE_GAMES[n].name);
+      for (var n = 0; n < ONLINE_GAMES.length; n++) names.push(t(ONLINE_GAMES[n].name, ONLINE_GAMES[n].jp));
       ui.hud([t("Online Casino (Coins)", "オンラインカジノ (コインで遊ぶ)"), names.join(" / ")]);
       return;
     }
@@ -393,17 +395,19 @@ registerApp({
     ui.block(0, 0.41, 0.54, 0.1, "#a01828", t("JACKPOT ", "ジャックポット ") + pfmt(jp), 0.014, null);
     ui.part(0, 0.365, 0.5, 0.01, "#f0d060", 0.006, 0.004, "#f0d060");
     ui.block(-0.14, 0.28, 0.25, 0.09, "#5a2ab0", t("CHIPS ", "チップ ") + pfmt(chips), 0.014, null);
-    ui.block(0.14, 0.28, 0.25, 0.09, "#262a34", "VIP " + vip, 0.014);
+    ui.block(0.14, 0.28, 0.25, 0.09, "#262a34", "VIP " + vip, 0.014, ui.w(vip));
     var ex = [["c2h:100", "+100"], ["c2h:500", "+500"], ["c2h:all", t(" ALL", " 全部")],
               ["h2c:100", "+100"], ["h2c:500", "+500"], ["h2c:all", t(" ALL", " 全部")]];
     for (var e = 0; e < ex.length; e++) {
       var lab = e < 3 ? t("[COINS -> CHIPS] ", "[コイン -> チップ] ") : t("[CHIPS -> COINS] ", "[チップ -> コイン] ");
       ui.button(((e % 3) - 1) * 0.18, 0.13 - Math.floor(e / 3) * 0.11, 0.16, 0.08, e < 3 ? PCOL.GOLD : PCOL.PURPLE, lab + ex[e][1], ex[e][0]);
     }
-    ui.button(0, -0.16, 0.5, 0.08, "#c88a10", t("[WARP] Casino", "[ワープ] カジノへ"), "warp");
-    ui.button(0, -0.28, 0.5, 0.08, "#d83050", t("[OPEN] Online casino", "[開く] オンラインカジノ"), "online");
+    ui.words(0, 0.193, 0.026, "BUY CHIPS", "#ffd83a"); ui.words(0, 0.075, 0.026, "SELL CHIPS", "#ffffff");
+    ui.button(0, -0.16, 0.5, 0.08, "#c88a10", t("[WARP] Casino", "[ワープ] カジノへ"), "warp", ui.w("WARP"));
+    ui.button(0, -0.28, 0.5, 0.08, "#d83050", t("[OPEN] Online casino", "[開く] オンラインカジノ"), "online", ui.w("ONLINE CASINO"));
     ui.sign(0, 0.417, 0.06, signNum(jp), "#ffe080", { display: true });                  // jackpot
-    ui.sign(-0.14, 0.28, 0.045, signNum(chips), "#ffffff", { display: true, maxW: 0.22 });  // chips
+    if (lettersOn(pid)) { ui.words(-0.14, 0.302, 0.026, "CHIPS", "#ffd83a"); ui.words(-0.14, 0.265, 0.036, signNum(chips), "#ffffff", { maxW: 0.22 }); }
+    else ui.sign(-0.14, 0.28, 0.045, signNum(chips), "#ffffff", { display: true, maxW: 0.22 });  // chips
     ui.sign(0.14, 0.28, 0.04, "VIP", "#ffd860");
     ui.sign(0.18, 0.13, 0.042, "ALL", "#2a1c06"); ui.sign(0.18, 0.02, 0.042, "ALL", "#ffffff");
     ui.sign(0, -0.28, 0.042, "ONLINE", "#ffffff"); ui.sign(0, -0.16, 0.042, "GO", "#ffffff");
@@ -496,15 +500,15 @@ registerApp({
     for (var i = 0; i < 5; i++) {
       var p = posts[start + i], y = 0.4 - i * 0.1;
       if (p) { ui.block(0.02, y, 0.5, 0.08, "#f4f0e6", p.author + ": " + p.text, 0.012); ui.part(-0.25, y, 0.03, 0.08, authorColor(p.author), 0.0, 0.016); }
-      else ui.block(0, y, 0.54, 0.08, "#2a3040", t("(empty)", "(なし)"), 0.008);
+      else ui.block(0, y, 0.54, 0.08, "#2a3040", t("(empty)", "(なし)"), 0.008, i ? undefined : ui.w("NO POSTS YET"));
     }
     var pr = PHONE_CONFIG.BOARD_PRESETS;
     for (var k = 0; k < pr.length && k < 4; k++) {
-      ui.button((k % 2 ? 0.135 : -0.135), -0.13 - Math.floor(k / 2) * 0.1, 0.25, 0.08, PCOL.BLUE, t("[POST] ", "[投稿] ") + t(pr[k][0], pr[k][1]), "preset:" + k);
+      ui.button((k % 2 ? 0.135 : -0.135), -0.13 - Math.floor(k / 2) * 0.1, 0.25, 0.08, PCOL.BLUE, t("[POST] ", "[投稿] ") + t(pr[k][0], pr[k][1]), "preset:" + k, ui.w(pr[k][2]));
     }
     ui.button(-0.21, -0.36, 0.12, 0.08, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev", t("PREV", "前へ"));
     ui.button(-0.07, -0.36, 0.12, 0.08, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next", t("NEXT", "次へ"));
-    ui.button(0.07, -0.36, 0.12, 0.08, PCOL.CYAN, t("[REFRESH]", "[更新]"), "refresh");
+    ui.button(0.07, -0.36, 0.12, 0.08, PCOL.CYAN, t("[REFRESH]", "[更新]"), "refresh", ui.w("NEW"));
     ui.button(0.21, -0.36, 0.12, 0.08, PENDING_CHAT[pid] ? PCOL.RED : PCOL.GREEN,
       PENDING_CHAT[pid] ? t("[CANCEL] Writing", "[取消] 書き込み") : t("[WRITE] Type your post in chat", "[書く] チャットに入力して投稿"), "write", t("WRITE", "書く"));
     ui.sign(-0.21, -0.36, 0.045, "<", "#ffffff"); ui.sign(-0.07, -0.36, 0.045, ">", "#ffffff");

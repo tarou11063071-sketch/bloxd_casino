@@ -59,7 +59,7 @@ function ogPick() {
   for (i = 0; i < OG_SYMS.length; i++) { r -= OG_SYMS[i][3]; if (r < 0) return i; }
   return 0;
 }
-function ogSymName(pid, i) { return isJP(pid) ? OG_SYMS[i][1] : OG_SYMS[i][0]; }
+function ogSymName(pid, i) { return tl(pid, OG_SYMS[i][0], OG_SYMS[i][1]); }
 
 // ---- MINI SLOT --------------------------------------------------------------
 var OG_CELL_X = [-0.165, 0, 0.165], OG_CELL_Y = 0.2, OG_CELL = 0.15;

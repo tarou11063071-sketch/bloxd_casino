@@ -6,7 +6,11 @@
 // 2) LABELS : real text (Japanese too): the name tag of a tiny hidden mesh on every
 //             button. How big the game draws a name tag is not documented, so each
 //             player fits size and height once: Settings > Text, or /phone_text.
-// 3) HUD    : RightInfoText as colored lines with font sizes (plain text if refused).
+// 3) LETTERS: words made of block meshes (BloxdBlock). The game shows the nearest 100 meshes of every
+//             block name, so letters of three white blocks = 300 pieces more than the 100 boxes.
+//             Where the game puts such a mesh (its bottom or its middle) is not documented, so the
+//             player clicks once on the sample that can be read (openLetterCheck).
+// 4) HUD    : RightInfoText as colored lines with font sizes (plain text if refused).
 // ============================================================================
 
 // ---- 1) SIGNS ----------------------------------------------------------------
@@ -64,9 +68,14 @@ function drawSign(ph, x, y, h, str, fg, opt) {
     if (m && m.color && !m.sign && Math.abs(m.lx - x * S) <= m.lw / 2 && Math.abs(m.ly - y * S) <= m.h / 2 && (!btn || m.lz >= btn.lz)) btn = m;
   }
   var bg = opt.bg || (btn ? btn.color : PD(ph.pid).theme), bgGlow = opt.bg ? opt.bg : btn ? btn.glow : pShade(bg, PHONE_CONFIG.SCREEN_LIGHT);
-  if (labelsOn(ph.pid) && !opt.display) return ids;        // the label says it already
+  if (textOn(ph.pid) && !opt.display) return ids;          // the label says it already
+  var asBlocks = opt.letters || lettersOn(ph.pid) && letterMode(ph.pid);
+  if (asBlocks && !opt.boxes) {
+    ids = drawLetters(ph, x, y, h, str, fg, { align: opt.align, maxW: opt.maxW, dz: opt.dz, btn: btn, mode: asBlocks });
+    if (ids.length) { if (opt.display) (ph.signRects || (ph.signRects = [])).push([x, y]); return ids; }
+  }
   var must = opt.must && ph.max >= 60;                     // important number: may go up to HARD_MESHES
-  if ((must ? PHONE_CONFIG.HARD_MESHES - ph.chrome.length - ph.content.length : phoneRoom(ph)) < signCost(str)) return ids;
+  if ((must ? PHONE_CONFIG.HARD_MESHES - phoneBoxes(ph) : phoneRoom(ph)) < signCost(str)) return ids;
   var cells = signWidth(str), px = h / 5;
   if (opt.maxW && cells * px > opt.maxW) px = opt.maxW / cells;
   var cx = opt.align === "left" ? x : opt.align === "right" ? x - cells * px : x - cells * px / 2, top = y + px * 2.5, dz = Z_UI + (opt.dz || 0.017);
@@ -98,6 +107,7 @@ function phoneTextCfg(pid) {
 }
 function savePhoneText(pid) { var t = phoneTextCfg(pid); dbSetP(pid, "phone_text", JSON.stringify({ on: t.on, k: t.k, up: t.up, mode: t.mode, seen: t.seen ? 2 : 0 })); }
 function labelsOn(pid) { return !!phoneTextCfg(pid).on; }
+function textOn(pid) { return labelsOn(pid) || lettersOn(pid); }      // words are drawn, so pictures and short marks on buttons are left out
 
 function textEm(s) {                                      // width in letters: Japanese 1, others about 0.58
   var w = 0;
@@ -126,12 +136,12 @@ function labelColor(bg) {                                  // dark letters on a 
 }
 // One label: a tiny hidden mesh below the text; its name tag (only for the owner) is the text.
 function drawLabel(ph, x, y, w, h, text, bg, color) {
-  if (ph.nLabels >= PHONE_CONFIG.MAX_LABELS || ph.chrome.length + ph.content.length >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  if (ph.nLabels >= PHONE_CONFIG.MAX_LABELS || phoneBoxes(ph) >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
   var cfg = phoneTextCfg(ph.pid), L = labelText(text, w, h), S = ph.S;
   if (!L.str) return null;
   var id = privateBox(ph, x, y - cfg.up / S, Z_UI + 0.05, 0.006, 0.006, 0.006, "#000000", null, null, null, true);
   if (id === null) return null;
-  PMESH[id].color = null;
+  PMESH[id].color = null; PMESH[id].isLabel = true;
   ph.nLabels++;
   ph.content.push(id);
   var px = Math.max(3, Math.min(300, Math.round(L.size * S / cfg.k * 10) / 10));
@@ -157,11 +167,178 @@ function drawLabel(ph, x, y, w, h, text, bg, color) {
 function flushLabels(ph) {
   var q = ph.labelReq || [], sr = ph.signRects || [];
   ph.labelReq = [];
+  if (lettersOn(ph.pid)) {                                 // words on buttons first, then the rest while there is room
+    for (var b = 0; b < q.length; b++) { var of = q[b][8] || q[b]; q[b][8] = letterPlate(ph, of[0], of[1]); }
+    q = q.filter(function (r) { return r[8] && !r[9]; }).concat(q.filter(function (r) { return r[9]; }), q.filter(function (r) { return !r[8] && !r[9]; }));
+  }
   for (var i = 0; i < q.length; i++) {
     var r = q[i], taken = false;
+    if (r[9]) { ph.words.push({ x: r[0], y: r[1], h: r[3], str: letterText(r[4]), fg: r[6], opt: r[9] }); continue; }
     for (var k = 0; k < sr.length; k++) if (Math.abs(sr[k][0] - r[0]) < r[2] / 2 && Math.abs(sr[k][1] - r[1]) < r[3] / 2) taken = true;
-    if (!taken && (labelsOn(ph.pid) || r[7])) drawLabel(ph, r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
+    if (taken) continue;
+    if (labelsOn(ph.pid) || r[7]) drawLabel(ph, r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
+    else if (lettersOn(ph.pid)) letterLabel(ph, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[8]);
   }
+}
+
+// ---- 3) LETTERS ------------------------------------------------------------------
+// mode = place + material. place "b": a mesh stands on its position (like a box), "c": its middle is there.
+// material 1 = concrete, 2 = neon. d.letters: mode, "off", or null = not asked yet
+var LETTER_MODES = ["b1", "c1", "b2", "c2"];
+var LETTER_BLOCKS = [           // [letter color, block names]: another name when one has 96 pieces
+  ["#ffffff", ["White Concrete", "White Chalk", "White Wool"], ["White Neon", "White Concrete", "White Chalk"]],
+  ["#ffd83a", ["Yellow Concrete", "Yellow Chalk"], ["Yellow Neon", "Yellow Concrete"]], ["#50e070", ["Lime Concrete", "Lime Chalk"], ["Lime Neon", "Lime Concrete"]],
+  ["#ff5050", ["Red Concrete", "Red Chalk"], ["Red Neon", "Red Concrete"]], ["#60c8ff", ["Light Blue Concrete", "Light Blue Chalk"], ["Light Blue Neon", "Light Blue Concrete"]],
+  ["#ff9a30", ["Orange Concrete", "Orange Chalk"], ["Orange Neon", "Orange Concrete"]], ["#15161a", ["Black Concrete", "Black Chalk"], ["Black Concrete", "Black Chalk"]]
+];
+var LETTER_WORD = 0;            // number of the last word (its pieces go together)
+var LETTERS_REFUSED = false;    // the game does not make these meshes: boxes only
+function letterMode(pid) {
+  var d = PD(pid);
+  if (d.letters === undefined) {
+    var v = dbGetP(pid, PHONE_CONFIG.DB_LETTERS);
+    if (typeof v !== "string" || !v) v = psafe(function () { return api.getLobbyDbValue(PHONE_CONFIG.DB_LETTERS); }, null);      // somebody else in this world answered already
+    d.letters = v === "off" || LETTER_MODES.indexOf(v) >= 0 ? v : null;
+  }
+  return d.letters && d.letters !== "off" ? d.letters : null;
+}
+function lettersOn(pid) { return !LETTERS_REFUSED && !labelsOn(pid) && !!letterMode(pid); }
+function letterAsk(pid) { letterMode(pid); return PD(pid).letters === null && !labelsOn(pid) && !LETTERS_REFUSED; }
+function letterSet(pid, v) {
+  PD(pid).letters = v; dbSetP(pid, PHONE_CONFIG.DB_LETTERS, v);
+  if (v !== "off") { LETTERS_REFUSED = false; psafe(function () { api.setLobbyDbValue(PHONE_CONFIG.DB_LETTERS, v); }, null); }
+}
+// A letter as few overlapping strokes: [col, row, w, h] in its grid of 5 rows
+var LETTER_INK = {};
+function letterInk(ch) {
+  if (LETTER_INK[ch]) return LETTER_INK[ch];
+  var g = PGLYPH[ch] || PGLYPH[" "], W = g[0], on = [], i, x, y, w, h, left = 0, out = [];
+  for (i = 0; i < W * 5; i++) on.push(0);
+  for (i = 1; i < g.length; i++) for (y = 0; y < g[i][3]; y++) for (x = 0; x < g[i][2]; x++) on[(g[i][1] + y) * W + g[i][0] + x] = g[i][4];
+  for (i = 0; i < on.length; i++) left += on[i];
+  while (left > 0) {                                       // the rectangle that covers most of what is missing
+    var best = null;
+    for (y = 0; y < 5; y++) for (x = 0; x < W; x++) for (h = 1; y + h <= 5; h++) for (w = 1; x + w <= W; w++) {
+      var n = 0, ok = true;
+      for (var a = 0; a < h && ok; a++) for (var b = 0; b < w; b++) { var v = on[(y + a) * W + x + b]; if (!v) { ok = false; break; } if (v === 1) n++; }
+      if (ok && n && (!best || n > best[4] || n === best[4] && w * h < best[2] * best[3])) best = [x, y, w, h, n];
+    }
+    for (y = 0; y < best[3]; y++) for (x = 0; x < best[2]; x++) on[(best[1] + y) * W + best[0] + x] = 2;
+    left -= best[4]; out.push(best.slice(0, 4));
+  }
+  return (LETTER_INK[ch] = out);
+}
+function letterCost(str) { var n = 0; for (var i = 0; i < str.length; i++) n += letterInk(str.charAt(i)).length; return n; }
+// Pieces that may still be made. The meshes of a lobby are shared: with several open phones everybody gets a part
+function letterShare(n) { return n < 2 ? 9999 : Math.max(0, Math.floor(PHONE_CONFIG.TOTAL_MESH_LIMIT / n) - 66); }
+function letterRoom(ph) {
+  var C = PHONE_CONFIG, own = Math.max(C.LETTER_MESHES, Math.min(C.LETTER_MESHES_MOST, C.LETTER_MESHES + 100 - phoneBoxes(ph)));
+  return Math.min(Math.min(own, letterShare(Object.keys(PHONES).length)) - ph.nBlocks, C.TOTAL_MESH_LIMIT - PMESH_COUNT - 6);
+}
+function letterBlock(ph, color, neon, need) {
+  var c = camRgb(color), best = null, bd = 1e9, i;
+  for (i = 0; i < LETTER_BLOCKS.length; i++) {
+    var q = camRgb(LETTER_BLOCKS[i][0]), d = Math.pow(c[0] - q[0], 2) + Math.pow(c[1] - q[1], 2) + Math.pow(c[2] - q[2], 2);
+    if (d < bd) { bd = d; best = LETTER_BLOCKS[i][neon ? 2 : 1]; }
+  }
+  for (i = 0; i < best.length; i++) if ((ph.names[best[i]] || 0) + need <= 96) return best[i];
+  return null;
+}
+// One line of letters centered at (x, y), h high. All or nothing. opt: { align, maxW, dz, btn: mesh behind it, mode }
+function drawLetters(ph, x, y, h, str, fg, opt) {
+  var mode = opt.mode || letterMode(ph.pid), need = letterCost(str), ids = [], cells = signWidth(str), px = h / 5, i, k, S = ph.S;
+  var name = mode && need && letterRoom(ph) >= need ? letterBlock(ph, fg, mode.charAt(1) === "2", need) : null;
+  if (!name) return ids;
+  if (opt.maxW && cells * px > opt.maxW) px = opt.maxW / cells;
+  LETTER_WORD++;
+  var cx = opt.align === "left" ? x : opt.align === "right" ? x - cells * px : x - cells * px / 2, top = y + px * 2.5, lz = (Z_UI + (opt.dz || 0.017)) * S, fr = ph.frame;
+  for (i = 0; i < str.length; i++) {
+    var ink = letterInk(str.charAt(i));
+    for (k = 0; k < ink.length; k++) {
+      var q = ink[k], w = q[2] * px * S, hh = q[3] * px * S, d = 0.008 * S, lx = (cx + (q[0] + q[2] / 2) * px) * S, ly = (top - (q[1] + q[3] / 2) * px) * S;
+      var side = Math.abs(fr.Fx) > 0.5, id = null, size = [side ? d : w, hh, side ? w : d];
+      try { id = api.attemptCreateMeshEntity("BloxdBlock", { blockName: name, size: size, hideDist: PHONE_CONFIG.MESH_HIDE_DIST }, ""); }
+      catch (e) { LETTERS_REFUSED = true; PHONE_ERRORS.push("block letters: " + String(e && e.message || e)); }
+      if (id === null || id === undefined) return ids;
+      PMESH_COUNT++; ph.nBlocks++; ph.names[name] = (ph.names[name] || 0) + 1;
+      var p = phoneToWorld(fr, lx, ly, lz), m = PMESH[id] = { id: id, pid: ph.pid, btnId: opt.btn ? opt.btn.btnId : null, prompt: null, name: name, word: LETTER_WORD, sign: true, mid: mode.charAt(0) === "c",
+        lx: lx, ly: ly, lz: lz, lw: w, h: hh, color: null, glow: null, wx: p[0], wy: p[1], wz: p[2], ww: size[0], wh: hh, wd: size[2] };
+      privateMesh(ph.pid, id, opt.btn && opt.btn.prompt);
+      pPlace(m);
+      ph.content.push(id); ids.push(id);
+    }
+    cx += (PGLYPH[str.charAt(i)] || PGLYPH[" "])[0] * px + px;
+  }
+  return ids;
+}
+// Text of a button in A-Z 0-9: Japanese parts become the English words they were made from
+function letterText(s) {
+  s = String(s);
+  if (/[^\x00-\x7f]/.test(s) && TL_LOG) {
+    var L = TL_LOG.slice().sort(function (a, b) { return b[0].length - a[0].length; });
+    for (var i = 0; i < L.length; i++) if (/[^\x00-\x7f]/.test(L[i][0]) && s.indexOf(L[i][0]) >= 0) s = s.split(L[i][0]).join(L[i][1]);
+  }
+  s = s.replace(/\s*\([^)]*\)/g, "").toUpperCase().replace(/[^A-Z0-9:.+=\/<>\[\] -]/g, " ").replace(/\s+/g, " ").trim();
+  return s;
+}
+// Words that fit into w x h: { str, size }, or null. "[DEPOSIT] +100" -> "DEPOSIT +100", "+100" or "DEPOSIT"
+function letterFit(text, w, h) {
+  var s = letterText(text), m = /^\[([^\]]*)\]\s*(.*)$/.exec(s), C = [], i, min = PHONE_CONFIG.LETTER_MIN;
+  if (m) { if (m[2]) C.push(m[1] + " " + m[2], m[2]); C.push(m[1]); } else C.push(s);
+  var fit = function (t) { return Math.min(h * 0.56, 0.075, w * 0.92 / signWidth(t) * 5); };
+  for (i = 0; i < C.length; i++) { C[i] = C[i].replace(/[\[\]]/g, "").trim(); if (/[A-Z0-9+=<>-]/.test(C[i]) && fit(C[i]) >= Math.min(min, h * 0.56)) return { str: C[i], size: fit(C[i]) }; }
+  for (i = 0; i < C.length; i++) {                          // too long: without the last words
+    var W = C[i].split(" ");
+    while (W.length > 1) { W.pop(); if (/[A-Z0-9]/.test(W.join("")) && fit(W.join(" ")) >= min) return { str: W.join(" "), size: fit(W.join(" ")) }; }
+  }
+  return null;
+}
+function letterPlate(ph, x, y) {                              // the button behind a text: its click and its prompt
+  var btn = null;
+  for (var i = 0; i < ph.content.length; i++) {
+    var m = PMESH[ph.content[i]];
+    if (m && m.btnId && !m.name && Math.abs(m.lx - x * ph.S) <= m.lw / 2 && Math.abs(m.ly - y * ph.S) <= m.h / 2) btn = m;
+  }
+  return btn;
+}
+function letterLabel(ph, x, y, w, h, text, bg, color, btn) {
+  var f = letterFit(text, w, h);
+  if (!f || LETTERS_REFUSED) return;
+  ph.words.push({ x: x, y: y, h: f.size, str: f.str, fg: color || labelColor(bg || "#000000"), opt: { btn: btn } });
+}
+// Words that wait: some every tick, so a new screen is never one big load. into: list that gets the ids too
+function letterTick(ph) {
+  for (var n = 0; ph.words.length && n < PHONE_CONFIG.LETTERS_PER_TICK;) {
+    var w = ph.words[0];
+    if (n && n + letterCost(w.str) > PHONE_CONFIG.LETTERS_PER_TICK) return;
+    ph.words.shift();
+    if (LETTERS_REFUSED || w.opt.btn && !PMESH[w.opt.btn.id]) continue;
+    var ids = drawLetters(ph, w.x, w.y, w.h, w.str, w.fg, w.opt);
+    n += ids.length;
+    for (var i = 0; w.into && i < ids.length; i++) w.into.push(ids[i]);
+  }
+}
+// Takes the last words of a phone away until at most `most` pieces are left (they come back with the next screen)
+function letterDrop(ph, most) {
+  ph.words = [];
+  for (var i = ph.content.length - 1, word = null; i >= 0; i--) {
+    var m = PMESH[ph.content[i]];
+    if (!m || !m.name) continue;
+    if (ph.nBlocks <= most && m.word !== word) return;
+    word = m.word; ph.nBlocks--; ph.names[m.name]--; pDelete(ph.content[i]); ph.content.splice(i, 1);
+  }
+}
+function phoneMakeRoom(pid) {                                 // one more phone: smaller parts for the others
+  var n = 1;
+  for (var k in PHONES) if (k !== String(pid)) n++;
+  for (var q in PHONES) if (q !== String(pid) && PHONES[q].nBlocks > letterShare(n)) letterDrop(PHONES[q], letterShare(n));
+}
+function letterGive() {                                       // no mesh left for a box: a word somewhere makes room
+  var best = null;
+  for (var k in PHONES) if (PHONES[k].nBlocks && (!best || PHONES[k].nBlocks > best.nBlocks)) best = PHONES[k];
+  if (!best) return false;
+  var W = best.words; letterDrop(best, best.nBlocks - 1); best.words = W;
+  return true;
 }
 
 // ---- 3) HUD ----------------------------------------------------------------------
@@ -198,13 +375,21 @@ function pTint(hex) {                                      // bright version of 
 var PHONE_HUD_PHOTO = true;                                // set to false when the game refuses the photo text
 function sendPhoneHud(pid, text, photo) {
   if (photo && PHONE_HUD_STYLED && PHONE_HUD_PHOTO && photoFit(pid)) {
+    var d = PD(pid), key = photo.id + "|" + photo.w + "|" + photo.fav + "|" + PHOTO_FITS.indexOf(photoFit(pid)) + "|" + text;
+    if (d.hudPhotoKey === key) return;                       // a long text: not sent twice
     try {
       var rows = phoneHudStyled(pid, text), out = [rows[0]].concat(buildPhotoRichText(photo, photoFit(pid)));
       for (var i = 1; i < rows.length; i++) out.push(hudLine(rows[i].str.slice(0, -1), i === 1 ? "#ffffff" : "#c8d0dc", 15, i === 1));
       api.setClientOption(pid, "RightInfoText", out);
+      d.hudPhotoKey = key;
       return;
-    } catch (e) { PHONE_HUD_PHOTO = false; PHONE_ERRORS.push("photo HUD: " + String(e && e.message || e)); }
+    } catch (e) {
+      PHONE_ERRORS.push("photo HUD: " + String(e && e.message || e));
+      if (photoFit(pid).cols > 24) { PHOTO_LONG_REFUSED = true; return sendPhoneHud(pid, text, photo); }      // too long: the same photo with fewer letters
+      PHONE_HUD_PHOTO = false;
+    }
   }
+  PD(pid).hudPhotoKey = null;
   if (PHONE_HUD_STYLED && PHONE_CONFIG.HUD_COLORS) {
     try { api.setClientOption(pid, "RightInfoText", phoneHudStyled(pid, text)); return; }
     catch (e) { PHONE_HUD_STYLED = false; PHONE_ERRORS.push("styled HUD: " + String(e && e.message || e)); }

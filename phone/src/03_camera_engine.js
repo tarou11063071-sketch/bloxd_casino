@@ -1,20 +1,23 @@
 // ============================================================================
 // 03_camera_engine.js  -  HD PHOTO ENGINE (used by CAMERA, GALLERY and a later SNS app)
 // ----------------------------------------------------------------------------
-// Bloxd has no screenshot API. A calculated photo is 48 x 32 = 1536 pixels: one ray per pixel goes from
-// the eyes through the finder, block by block, until it meets a block, a player or a mob.
+// Bloxd has no screenshot API. A calculated photo is 72 x 48 = 3456 pixels: one ray per pixel goes from
+// the eyes through the finder, block by block, until it meets a block, a player or a mob; pixels on an
+// edge get two rays more, so edges are smooth. Block patterns, plants, slabs, water: 03_camera_blocks.js
 // The finder is a real 3:2 hole in the phone, so the photo shows what is seen through it.
 //   side of the block  top 1.15, side X 0.95, side Z 0.85, bottom 0.70
 //   sky                deep blue at the top -> nearly white at the horizon (angle of the ray)
 //   haze               far blocks fade into the sky: 35 % at 60 blocks
-//   players and mobs   boxes for head, body and legs, cut by the same ray; names -> subjects
-//   glass and water    let the color behind shine through
+//   players and mobs   boxes for head, body, arms, legs and the thing in the hand; names -> subjects
+//   glass and water    let the color behind shine through; water is a mirror at a flat angle
 //   sun                a second ray to the sun = shadows of trees, houses, people; darker corners
-// 128 pixels per tick = 12 ticks; brakes for slow moments: CAM_READS_PER_TICK, CAM_MS_PER_TICK.
+// The shutter is there at once: the photo is calculated in the background (CAM_JOBS), some pixels per
+// tick; brakes for slow moments: CAM_READS_PER_TICK, CAM_MS_PER_TICK.
 // The game's own picture in full screen (the better one, when the player is near): 03_camera_real.js
 //
-// Saved photo (about 2.5 KB): PD(pid).photos <-> player data "phone_photos_hd", JSON list, newest first
-//   { id, w: 48, h: 32, pal: "rrggbbrrggbb..." (palette), px: "aab..." (one letter per pixel = place
+// Saved photo (about 4.5 KB): PD(pid).photos, newest first <-> player data "phone_photo_0" ... "_7", one photo each
+// (photos of older versions: JSON list in "phone_photos_hd")
+//   { id, w: 72, h: 48, pal: "rrggbbrrggbb..." (palette), px: "aab..." (one letter per pixel = place
 //     in the palette), filter, mode, zoom, subjects: [names], dist: [blocks], pos: [x, y, z], time, fav,
 //     real: { o: [camera], d: [direction], f: height of the view in degrees, who: [{ p, h, c: skin parts | m: mob }] } }
 //
@@ -70,7 +73,7 @@ var CAM_EMPTY = { skip: true };
 function camBlock(name) {
   var c = CAM_BLOCK_CACHE[name];
   if (c) return c;
-  var n = String(name).toLowerCase(), i, col = null, kind = null, k;
+  var n = String(name).toLowerCase(), i, col = null, kind = null, k, gem = null, rock = null;
   if (!n || n === "air" || n.indexOf("invisible") >= 0 || n.indexOf("barrier") >= 0) return (CAM_BLOCK_CACHE[name] = CAM_EMPTY);
   if (n === "unloaded") return (CAM_BLOCK_CACHE[name] = { unloaded: true });
   var side = null, bottom = null, dye = null, dyed = /wool|concrete|clay|terracotta|glass|carpet|chalk|paint|bed$|banner|balloon|plastic|tile|neon/.test(n);
@@ -83,7 +86,7 @@ function camBlock(name) {
   if (!col && (/ ore|^block of| block$|^raw /.test(n))) {
     for (i = 0; i < CAM_GEMS.length && !col; i++) if (n.indexOf(CAM_GEMS[i][0]) >= 0) {
       col = camRgb(CAM_GEMS[i][1]);
-      if (n.indexOf(" ore") >= 0) col = camMix(camRgb(n.indexOf("dark") >= 0 ? "#4b4b54" : "#898b8f"), col, 0.42);
+      if (n.indexOf(" ore") >= 0) { gem = col; rock = camRgb(n.indexOf("dark") >= 0 ? "#4b4b54" : "#898b8f"); col = camMix(rock, gem, 0.3); }
     }
   }
   if (!col && /leaves|leaf|plank|log|wood|sapling|door|fence|stairs|slab|trapdoor|bark/.test(n)) {
@@ -102,22 +105,37 @@ function camBlock(name) {
     col = [120 + h % 50, 116 + (h >> 3) % 46, 108 + (h >> 6) % 50];
   }
   if (n.indexOf("grass block") >= 0) { side = [118, 126, 66]; bottom = camRgb("#8b6341"); }
-  c = { top: col, side: side || col, bottom: bottom || col, glow: kind === "g", clear: kind === "p" ? 0.45 : typeof kind === "number" ? kind : 0 };
+  c = { top: col, side: side || col, bottom: bottom || col, glow: kind === "g", clear: typeof kind === "number" ? kind : 0, tex: null, gem: gem, rock: rock };
+  for (i = 0; i < CAM_TEXES.length && !c.tex; i++) if (n.indexOf(CAM_TEXES[i][0]) >= 0) c.tex = CAM_TEXES[i][1];
+  if (c.tex === "ore" && !gem) c.tex = "stone";
+  if (kind === "p") c.cross = /bars|chain|ladder/.test(n) ? "bars" : /mushroom/.test(n) ? "mushroom" : /bamboo|vine|kelp|cobweb/.test(n) ? "tall" : /flower|poppy|rose|tulip|daisy|orchid|dandelion|peony|lily|bell/.test(n) ? "flower" : "grass";
+  else if (!c.clear) c.boxes = camBoxesOf(n);
+  if (/fence/.test(n) && n.indexOf("gate") < 0) c.fence = true;
+  if (n.indexOf("water") >= 0) c.water = true;
   return (CAM_BLOCK_CACHE[name] = c);
 }
 
 // ---- Sky, light, haze ------------------------------------------------------------------
 var CAM_SKY_LOW = [222, 238, 248], CAM_SKY_MID = [128, 186, 238], CAM_SKY_HIGH = [48, 112, 204];
-var CAM_LIGHT = { top: 1.15, bottom: 0.7, x: 0.95, z: 0.85 };      // by the side of the block that was hit
+var CAM_LIGHT = { top: 1.15, bottom: 0.7, x: 0.95, z: 0.85, plant: 1.05 };      // by the side of the block that was hit
 var CAM_FOG = 0.35;                                                 // part of the sky color at CAM_RANGE
-function camSky(dy) {                                               // dy = height of the direction (-1..1)
+function camSky(dy, d) {                                            // dy = height of the direction (-1..1); d: whole direction, for the light around the sun
   var a = Math.asin(Math.max(0, Math.min(1, dy))) * 2 / Math.PI;    // 0 = horizon, 1 = straight up
-  return a < 0.3 ? camMix(CAM_SKY_LOW, CAM_SKY_MID, a / 0.3) : camMix(CAM_SKY_MID, CAM_SKY_HIGH, Math.min(1, (a - 0.3) / 0.55));
+  var c = a < 0.3 ? camMix(CAM_SKY_LOW, CAM_SKY_MID, a / 0.3) : camMix(CAM_SKY_MID, CAM_SKY_HIGH, Math.min(1, (a - 0.3) / 0.55));
+  var s = d ? d[0] * CAM_SUN[0] + d[1] * CAM_SUN[1] + d[2] * CAM_SUN[2] : 0;
+  return s > 0.8 ? camMix(c, [255, 250, 232], Math.pow(s, 40) * 0.5) : c;
 }
 function camShadeAt(c, light, t, job) {
   if (job.flash && t < 10) light += 0.14 * (1 - t / 10);             // the flash reaches near things
   c = [Math.min(255, c[0] * light), Math.min(255, c[1] * light), Math.min(255, c[2] * light)];
   return camMix(c, CAM_SKY_LOW, CAM_FOG * Math.min(1, t / job.range));
+}
+
+// Like a lens and film: a little more contrast and color, corners a little darker. u, v: -0.5..0.5
+function camTone(c, u, v) {
+  var l = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114, k = 1 - PHONE_CONFIG.CAM_VIGNETTE * Math.pow((u * u + v * v) * 2, 1.4), out = [0, 0, 0];
+  for (var i = 0; i < 3; i++) { var q = Math.max(0, Math.min(1, (l + (c[i] - l) * 1.08) / 255)); out[i] = (q + (q * q * (3 - 2 * q) - q) * 0.3) * 255 * k; }
+  return out;
 }
 
 // ---- Filters (applied to the finished colors, before saving) ---------------------------
@@ -131,14 +149,25 @@ function camFilter(name, c) {
 }
 
 // ---- Players and mobs as boxes -----------------------------------------------------------
-// part = [center offset forward, center height, half width, half height, half length, color]
+// part = [center offset forward, center height, half width, half height, half length, color, offset to the right]
+// people: 0 leg, 1 body, 2 head, 3 hair, 4 leg, 5 and 6 arms, 7 thing in the hand
 function camHash(s) { var h = 5; s = String(s); for (var i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) % 65521; return h; }
 var CAM_SHIRTS = ["#d84a3a", "#3a7ad8", "#38a858", "#e0a030", "#8a4ac8", "#28a8a8", "#e070a0", "#5a6270", "#c8c8cc", "#384a7a"];
 var CAM_HAIRS = ["#3a2a1e", "#1e1a1a", "#7a5030", "#c89a50", "#5a3428"];
 function camPersonParts(id, face, hair, shirt, legs) {
   var h = camHash(id);
-  return [[0, 0.36, 0.22, 0.36, 0.14, legs || "#2f3f66"], [0, 1.05, 0.3, 0.34, 0.15, shirt || CAM_SHIRTS[h % CAM_SHIRTS.length]],
-          [0.02, 1.58, 0.23, 0.2, 0.23, face || "#eebd96"], [-0.02, 1.76, 0.25, 0.07, 0.25, hair || CAM_HAIRS[(h >> 4) % CAM_HAIRS.length]]];
+  legs = legs || "#2f3f66"; shirt = shirt || CAM_SHIRTS[h % CAM_SHIRTS.length];
+  return [[0, 0.36, 0.115, 0.36, 0.13, legs, -0.12], [0, 1.05, 0.24, 0.34, 0.14, shirt, 0],
+          [0.02, 1.58, 0.23, 0.2, 0.23, face || "#eebd96", 0], [0, 1.76, 0.25, 0.07, 0.26, hair || CAM_HAIRS[(h >> 4) % CAM_HAIRS.length], 0],
+          [0, 0.36, 0.115, 0.36, 0.13, legs, 0.12], [0, 1.04, 0.085, 0.33, 0.1, pShade(shirt, 0.92), -0.33], [0, 1.04, 0.085, 0.33, 0.1, pShade(shirt, 0.92), 0.33]];
+}
+// The thing a player holds: a block is a small cube, a tool a stick with its metal
+function camHeldPart(name) {
+  var n = String(name).toLowerCase(), c = camBlock(name), i;
+  if (c.skip) return null;
+  if (!/sword|axe|shovel|hoe|bow|rod|stick|gun|spear|knife/.test(n)) return [0.2, 0.78, 0.11, 0.11, 0.11, camHex(c.top), 0.33];
+  for (i = 0; i < CAM_GEMS.length; i++) if (n.indexOf(CAM_GEMS[i][0]) >= 0) return [0.34, 0.9, 0.03, 0.05, 0.3, CAM_GEMS[i][1], 0.33];
+  return [0.34, 0.9, 0.03, 0.05, 0.3, n.indexOf("stone") >= 0 ? "#8a8c90" : "#8a6238", 0.33];
 }
 // four-legged: body color, head color, leg color, size, tall
 function camBeastParts(body, head, legs, s) {
@@ -154,7 +183,7 @@ var CAM_MOBS = [            // [part of the type name, parts]
 ];
 function camMobParts(type) { var n = String(type).toLowerCase(); for (var i = 0; i < CAM_MOBS.length; i++) if (n.indexOf(CAM_MOBS[i][0]) >= 0) return CAM_MOBS[i][1]; }
 
-function camPos(id) { return psafe(function () { return api.getPosition(id); }, null); }
+function camPos(id) { try { return api.getPosition(id); } catch (e) { return null; } }      // null: somebody who just left
 // Everybody near a point: [{ id, name, mob, pos, fwd: [x, z], parts, tall }], nearest first
 function camEntities(center, range, self) {
   var out = [], i, ids = onlineIds();
@@ -166,9 +195,12 @@ function camEntities(center, range, self) {
     var f = mob ? null : psafe(function () { return api.getPlayerFacingInfo(id); }, null), fx = 0, fz = 1, l;
     if (f && f.dir) { l = Math.sqrt(f.dir[0] * f.dir[0] + f.dir[2] * f.dir[2]) || 1; fx = f.dir[0] / l; fz = f.dir[2] / l; }
     var type = mob ? psafe(function () { return api.getEntityType(id); }, null) : null;
-    var parts = mob ? camMobParts(type || "") : camPersonParts(id), tall = 0;
+    var parts = mob ? camMobParts(type || "") : camPersonParts(id), tall = 0, held = mob || typeof api.getHeldItem !== "function" ? null : psafe(function () { return api.getHeldItem(id); }, null);
+    held = held && held.name && !/smartphone|^phone/i.test(held.name) ? String(held.name) : null;
+    var thing = held && camHeldPart(held);
+    if (thing) parts.push(thing);
     for (var k = 0; k < parts.length; k++) tall = Math.max(tall, parts[k][1] + parts[k][3]);
-    out.push({ id: id, name: mob ? String(type || pname(id)) : pname(id), mob: mob, self: id === self, pos: p, fwd: [fx, fz], parts: parts, tall: tall, dist: d });
+    out.push({ id: id, name: mob ? String(type || pname(id)) : pname(id), mob: mob, self: id === self, pos: p, fwd: [fx, fz], held: held, parts: parts, tall: tall, dist: d });
   };
   for (i = 0; i < ids.length; i++) add(ids[i], false);
   var mobs = psafe(function () { return api.getMobIds(); }, null) || [];
@@ -178,11 +210,20 @@ function camEntities(center, range, self) {
 }
 // Ray against the boxes of one player / mob: { t, c } or null
 function camHitEntity(e, o, d) {
-  var best = null;
+  var best = null, F = e.fwd, x = o[0] - e.pos[0], y = o[1] - e.pos[1], z = o[2] - e.pos[2], m = e.tall / 2, s = -(x * d[0] + (y - m) * d[1] + z * d[2]);
+  var ax = x + d[0] * s, ay = y - m + d[1] * s, az = z + d[2] * s;
+  if (ax * ax + ay * ay + az * az > e.tall * e.tall * 0.55) return null;       // far off
+  // the ray as the body sees it: [right, up, forward]
+  var O = [x * F[1] - z * F[0], y, x * F[0] + z * F[1]], D = [d[0] * F[1] - d[2] * F[0], d[1], d[0] * F[0] + d[2] * F[1]];
   for (var i = 0; i < e.parts.length; i++) {
-    var q = e.parts[i], ax = Math.abs(e.fwd[0]) > Math.abs(e.fwd[1]);
-    var t = pRayBox(o, d, [e.pos[0] + e.fwd[0] * q[0], e.pos[1] + q[1], e.pos[2] + e.fwd[1] * q[0]], ax ? q[4] : q[2], q[3], ax ? q[2] : q[4]);
-    if (t >= 0 && (!best || t < best.t)) best = { t: t, part: i, c: q[5], light: i === 0 && !e.mob ? 0.85 : 1 };
+    var q = e.parts[i], t = pRayBox(O, D, [q[6] || 0, q[1], q[0]], q[2], q[3], q[4]);
+    if (t >= 0 && (!best || t < best.t)) best = { t: t, part: i, c: q[5], light: 1, q: q };
+  }
+  if (best) {                                                         // light by the side of the box
+    var X = O[0] + D[0] * best.t - (best.q[6] || 0), Y = O[1] + D[1] * best.t, Z = O[2] + D[2] * best.t - best.q[0], h = Y - best.q[1];
+    best.light = Math.abs(h) > best.q[3] - 0.002 ? (h > 0 ? 1.12 : 0.7) : Math.abs(X) > best.q[2] - 0.002 ? 0.86 : Z > 0 ? 1.02 : 0.9;
+    if (!e.mob && (best.part === 5 || best.part === 6) && Y < 0.86) best.c = e.parts[2][5];        // hands
+    if (!e.mob && (best.part === 0 || best.part === 4) && Y < 0.13) best.c = "#2b2b30";            // shoes
   }
   // the face is only on the front of the head; from behind there is hair
   if (best && !e.mob && best.part === 2) {
@@ -198,7 +239,7 @@ function camHitEntity(e, o, d) {
 
 // ---- Rays --------------------------------------------------------------------------------
 // Walks from block to block (never skips one, never reads one twice) until something solid.
-// Returns { t, face, block } or { t: range } for the sky; list of see-through blocks in job.pass.
+// Returns { t, face, block, at, c: color of a plant } or { t: range } for the sky; list of see-through blocks in job.pass.
 function camRay(job, o, d, range) {
   var x = Math.floor(o[0]), y = Math.floor(o[1]), z = Math.floor(o[2]);
   var sx = d[0] > 0 ? 1 : -1, sy = d[1] > 0 ? 1 : -1, sz = d[2] > 0 ? 1 : -1, INF = 1e9;
@@ -212,13 +253,20 @@ function camRay(job, o, d, range) {
     else { z += sz; t = tz; tz += iz; face = "z"; }
     if (t > range) return { t: range, block: null };
     var key = (x - job.ox + 200) * 262144 + (y - job.oy + 200) * 512 + (z - job.oz + 200), b = cache[key];
-    if (b === undefined) { job.reads++; b = cache[key] = camBlock(blockAt(x, y, z)); }
+    if (b === undefined) { job.reads++; b = cache[key] = camLoad(x, y, z); }
     if (b.skip) { last = null; continue; }
     if (b.unloaded) return { t: range, block: null };        // not loaded: looks like the sky behind it
     if (b.clear) {
       if (b !== last && job.pass.length < 3) job.pass.push([b, face, t]);
       last = b;
       continue;
+    }
+    if (b.boxes || b.cross) {
+      var q = camShape(b, o, d, x, y, z, t, Math.min(tx, ty, tz));
+      last = null;
+      if (!q) continue;
+      if (q.t > range) return { t: range, block: null };
+      return { t: q.t, face: q.face, block: b, at: [x, y, z], c: q.c };
     }
     return { t: t, face: face, block: b, at: [x, y, z] };
   }
@@ -228,8 +276,9 @@ function camGrain(p, face) {
   var n = (p[0] * 73 + p[1] * 151 + p[2] * 283 + (p[0] * p[2] + p[1] * 7) * 31) % 17;
   return 1 + PHONE_CONFIG.CAM_GRAIN * ((n < 0 ? n + 17 : n) / 8 - 1) * (face === "top" ? 0.7 : 1);
 }
-function camBlockColor(b, face, t, job, at, dark) {
-  var c = face === "top" ? b.top : face === "bottom" ? b.bottom : b.side;
+// p: point that was hit (for the pattern), own: color of its own (plants)
+function camBlockColor(b, face, t, job, at, dark, p, own) {
+  var c = own || (p && at ? camTexel(b, face, p, at, Math.max(0, Math.min(1, (0.42 - job.step * t) / 0.3))) : face === "top" ? b.top : face === "bottom" ? b.bottom : b.side);
   return b.glow ? camShadeAt(c, 1.15, t * 0.4, job) : camShadeAt(c, CAM_LIGHT[face] * (at ? camGrain(at, face) : 1) * (dark || 1), t, job);
 }
 // One ray -> color; who = index of the player / mob that was hit, or -1
@@ -242,8 +291,20 @@ function camSample(job, d) {
   }
   var hit = camRay(job, job.o, d, near ? Math.min(job.range, near.t) : job.range), c;
   if (near && !hit.block) c = camShadeAt(camRgb(near.c), near.light, near.t, job);
-  else { who = -1; c = hit.block ? camBlockColor(hit.block, hit.face, hit.t, job, hit.at, job.live || hit.block.glow ? 1 : camShadow(job, d, hit)) : camSky(d[1]); }
-  for (i = job.pass.length - 1; i >= 0; i--) { var p = job.pass[i]; c = camMix(camBlockColor(p[0], p[1], p[2], job), c, p[0].clear); }
+  else {
+    who = -1;
+    c = hit.block ? camBlockColor(hit.block, hit.face, hit.t, job, hit.at, job.live || hit.block.glow ? 1 : camShadow(job, d, hit), job.live ? null : [job.o[0] + d[0] * hit.t, job.o[1] + d[1] * hit.t, job.o[2] + d[2] * hit.t], hit.c) : camSky(d[1], d);
+  }
+  for (i = job.pass.length - 1; i >= 0; i--) {
+    var p = job.pass[i], k = p[0].clear;
+    if (p[0].tex === "glass" && !job.live && job.step * p[2] < 0.25) {     // glass: clear, with a light frame
+      var X = job.o[0] + d[0] * p[2], Y = job.o[1] + d[1] * p[2], Z = job.o[2] + d[2] * p[2], U = p[1] === "x" ? Z : X, V = p[1] === "top" || p[1] === "bottom" ? Z : Y;
+      U = Math.abs(U - Math.floor(U) - 0.5); V = Math.abs(V - Math.floor(V) - 0.5);
+      k = Math.max(U, V) > 0.44 ? 0.35 : Math.min(0.93, k + 0.12);
+    }
+    c = camMix(camBlockColor(p[0], p[1], p[2], job), c, k);
+    if (p[0].water && p[1] === "top" && !job.live) c = camReflect(job, d, p[2], c);
+  }
   return { c: c, who: who };
 }
 
@@ -251,11 +312,11 @@ function camSample(job, d) {
 var CAM_SUN = [0.447, 0.805, 0.39];
 function camSolid(job, x, y, z) {
   var key = (x - job.ox + 200) * 262144 + (y - job.oy + 200) * 512 + (z - job.oz + 200), b = job.cache[key];
-  if (b === undefined) { job.reads++; b = job.cache[key] = camBlock(blockAt(x, y, z)); }
-  return !b.skip && !b.clear && !b.unloaded && !b.glow;
+  if (b === undefined) { job.reads++; b = job.cache[key] = camLoad(x, y, z); }
+  return !b.skip && !b.clear && !b.unloaded && !b.glow && !b.boxes && !b.cross;
 }
 function camShadow(job, d, hit) {
-  var p = [job.o[0] + d[0] * hit.t, job.o[1] + d[1] * hit.t, job.o[2] + d[2] * hit.t], a = hit.face === "x" ? 0 : hit.face === "z" ? 2 : 1, n = d[a] > 0 ? -1 : 1, f = 1, i, k;
+  var p = [job.o[0] + d[0] * hit.t, job.o[1] + d[1] * hit.t, job.o[2] + d[2] * hit.t], a = hit.face === "x" ? 0 : hit.face === "z" ? 2 : 1, n = hit.face === "plant" ? 1 : d[a] > 0 ? -1 : 1, f = 1, i, k;
   if (n * CAM_SUN[a] > 0 && PHONE_CONFIG.CAM_SHADOW > 0) {
     var s = p.slice(), pass = job.pass, dark = false;
     s[a] += n * 0.01;
@@ -264,7 +325,7 @@ function camShadow(job, d, hit) {
     for (i = 0; !dark && i < job.ents.length; i++) { var e = job.ents[i]; if (Math.abs(e.pos[0] - p[0]) < 3 && Math.abs(e.pos[2] - p[2]) < 3 && camHitEntity(e, s, CAM_SUN)) dark = true; }
     if (dark) f = 0.68;
   }
-  if (hit.t < 40) for (i = 0; i < 3; i++) if (i !== a) for (k = -1; k <= 1; k += 2) {
+  if (hit.t < 40 && hit.face !== "plant") for (i = 0; i < 3; i++) if (i !== a) for (k = -1; k <= 1; k += 2) {
     var q = hit.at.slice(), u = p[i] - hit.at[i];
     q[a] += n; q[i] += k;
     var near = k < 0 ? 1 - u : u;                                    // 1 = right at that edge
@@ -277,7 +338,9 @@ function camShadow(job, d, hit) {
 // opt: { o: ray start, at(u, v) -> direction (u, v: -0.5..0.5, v up), locate(pos) -> [u, v], w, h, range, ents, flash }
 function camNewJob(opt) {
   opt.cache = {}; opt.ox = Math.floor(opt.o[0]); opt.oy = Math.floor(opt.o[1]); opt.oz = Math.floor(opt.o[2]);
-  opt.reads = 0; opt.i = 0; opt.out = []; opt.seen = {}; opt.pass = []; opt.range = Math.min(opt.range, 150);
+  opt.reads = 0; opt.i = 0; opt.out = []; opt.seen = {}; opt.pass = []; opt.range = Math.min(opt.range, 150); opt.edges = null; opt.all = opt.w * opt.h;
+  var a = opt.at(0, 0), b = opt.at(1 / opt.w, 0);                     // step = width of a pixel, one block away
+  opt.step = Math.sqrt(Math.pow(a[0] - b[0], 2) + Math.pow(a[1] - b[1], 2) + Math.pow(a[2] - b[2], 2)) || 0.01;
   return opt;
 }
 function camNearLimit() { return typeof api.isNearInterrupt === "function" && psafe(function () { return api.isNearInterrupt(); }, false) === true; }
@@ -294,6 +357,7 @@ function camJobStep(job, maxPixels, maxReads, maxMs) {
     if (job.i < all && (job.reads - r0 >= maxReads || Date.now() - t0 >= maxMs || (job.i % 16 === 0 && camNearLimit()))) return false;
   }
   if (job.i < all) return false;
+  if (!camSmooth(job, t0, r0, maxPixels, maxReads, maxMs)) return false;
   // somebody small and far away can slip between the rays: look at them directly
   for (var e = 0; job.locate && e < job.ents.length; e++) {
     var en = job.ents[e];
@@ -308,6 +372,41 @@ function camJobStep(job, maxPixels, maxReads, maxMs) {
   }
   return true;
 }
+// Pixels that differ much from a neighbor get two rays more: smooth edges
+function camSmooth(job, t0, r0, maxPixels, maxReads, maxMs) {
+  var w = job.w, h = job.h, C = job.out, i, k, x, y;
+  if (job.live || !PHONE_CONFIG.CAM_SMOOTH) return true;
+  if (!job.edges) {
+    job.edges = []; job.e = 0; job.first = C.slice();
+    for (i = 0; i < w * h; i++) {
+      x = i % w; y = Math.floor(i / w);
+      var N = [x ? i - 1 : i, x < w - 1 ? i + 1 : i, y ? i - w : i, y < h - 1 ? i + w : i], big = 0;
+      for (k = 0; k < 4; k++) { var q = C[N[k]]; big = Math.max(big, Math.abs(q[0] - C[i][0]) + Math.abs(q[1] - C[i][1]) * 2 + Math.abs(q[2] - C[i][2])); }
+      if (big > 90) job.edges.push(i);
+    }
+    job.all += job.edges.length;
+    return !job.edges.length;                                         // the rays start with the next tick
+  }
+  for (var n = 0; job.e < job.edges.length && n < maxPixels; n += 2) {
+    i = job.edges[job.e++]; x = i % w; y = Math.floor(i / w);
+    try {
+      var a = camSample(job, job.at((x + 0.22) / w - 0.5, 0.5 - (y + 0.72) / h)).c, b = camSample(job, job.at((x + 0.74) / w - 0.5, 0.5 - (y + 0.26) / h)).c, c = C[i];
+      C[i] = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+    } catch (e) {}
+    if (job.reads - r0 >= maxReads || Date.now() - t0 >= maxMs || (n % 16 === 0 && camNearLimit())) break;
+  }
+  return job.e >= job.edges.length;
+}
+// 0..1
+function camDone(job) { return Math.min(1, (job.i + (job.e || 0)) / job.all); }
+// No time left (the player leaves): one ray for 3 x 3 pixels
+function camRush(job) {
+  for (; job.i < job.w * job.h; job.i++) {
+    var x = job.i % job.w, y = Math.floor(job.i / job.w), up = y % 3 ? job.out[job.i - job.w] : null, s = up || (x % 3 ? job.out[job.i - 1] : null);
+    if (!s) try { var q = camSample(job, job.at((x + 1.5) / job.w - 0.5, 0.5 - (y + 1.5) / job.h)); s = q.c; if (q.who >= 0) job.seen[q.who] = true; } catch (e) { s = CAM_SKY_LOW; }
+    job.out.push(s);
+  }
+}
 function camDir(a, b) {
   var d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) || 1;
   return [d[0] / l, d[1] / l, d[2] / l];
@@ -315,7 +414,7 @@ function camDir(a, b) {
 // Finished colors -> the photo that is saved (filter applied here)
 function camMakePhoto(job, o) {
   var rgb = [], names = [], dist = [], i;
-  for (i = 0; i < job.out.length; i++) rgb.push(camFilter(o.filter, job.out[i]));
+  for (i = 0; i < job.out.length; i++) rgb.push(camFilter(o.filter, camTone(job.out[i], (i % job.w + 0.5) / job.w - 0.5, (Math.floor(i / job.w) + 0.5) / job.h - 0.5)));
   var P = camPack(rgb);
   var put = function (e) { if (names.length < 8 && names.indexOf(e.name) < 0) { names.push(e.name); dist.push(e.self ? 0 : Math.round(e.dist * 10) / 10); } };
   if (o.mode === "SELFIE") {                                       // yourself, then friends within 5 blocks
@@ -394,44 +493,53 @@ function photoColors(photo) {
 // ---- Photo as text: h rows of w colored full blocks ------------------------------------------------
 // A letter is about twice as high as wide, so 2 blocks side by side make one square pixel.
 // How the HUD spaces its lines is not documented: every player can choose what looks right.
-// cols = pixels per row that are shown: 24 = half the detail with bigger letters, 48 = everything.
-var PHOTO_FITS = [{ chars: 2, size: 14, cols: 24 }, { chars: 2, size: 7, cols: 48 }, { chars: 2, size: 9, cols: 48 }, { chars: 1, size: 9, cols: 48 }, { chars: 2, size: 18, cols: 24 }, { chars: 2, size: 10, cols: 24 },
-                  { chars: 1, size: 18, cols: 24 }, { chars: 1, size: 24, cols: 24 }, null];   // null = no text photo
+// cols = pixels per row that are shown: 48 = 48 x 32 pixels = 3072 letters, 72 = everything (6912 letters).
+var PHOTO_FITS = [{ chars: 2, size: 7, cols: 48 }, { chars: 2, size: 5, cols: 72 }, { chars: 2, size: 9, cols: 48 }, { chars: 1, size: 9, cols: 48 }, { chars: 1, size: 7, cols: 72 },
+                  { chars: 2, size: 14, cols: 24 }, { chars: 2, size: 18, cols: 24 }, { chars: 1, size: 18, cols: 24 }, null];   // null = no text photo
+var PHOTO_FIT_SMALL = 5, PHOTO_LONG_REFUSED = false;      // the game refused the long text: this one is tried next
 function photoFitNo(pid) {
   var d = PD(pid);
   if (d.photoFit === undefined) { var v = dbGetP(pid, PHONE_CONFIG.DB_PHOTO_FIT); d.photoFit = typeof v === "number" && v >= 0 && v < PHOTO_FITS.length ? Math.floor(v) : PHONE_CONFIG.CAM_TEXT_FIT; }
   return d.photoFit;
 }
-function photoFit(pid) { return PHOTO_FITS[photoFitNo(pid)]; }
+function photoFit(pid) { var f = PHOTO_FITS[photoFitNo(pid)]; return f && f.cols > 24 && PHOTO_LONG_REFUSED ? PHOTO_FITS[PHOTO_FIT_SMALL] : f; }
 function photoFitSet(pid, n) { PD(pid).photoFit = n; dbSetP(pid, PHONE_CONFIG.DB_PHOTO_FIT, n); PD(pid).hudDirty = true; }
 // Rich text for RightInfoText, messages ...: [{ str, style: { color, fontSize } }]. Neighbours of one color share an entry.
 // opt (optional): { chars: blocks per pixel, size: font size in px, cols: most pixels per row }
 function buildPhotoRichText(photo, opt) {
   opt = opt || PHOTO_FITS[PHONE_CONFIG.CAM_TEXT_FIT] || PHOTO_FITS[0];
-  if (opt.cols && photo.w >= opt.cols * 2) photo = photoHalf(photo);
-  var C = photoColors(photo), out = [], one = opt.chars === 1 ? "\u2588" : "\u2588\u2588", size = Math.round(opt.size * (opt.cols || photo.w) / photo.w) + "px";
-  for (var y = 0; y < photo.h; y++) for (var x = 0; x < photo.w; x++) {
-    var c = C[y * photo.w + x], last = out[out.length - 1];
-    if (x && last.style.color === c) last.str += one; else out.push({ str: one, style: { color: c, fontSize: size } });
-    if (x === photo.w - 1) out[out.length - 1].str += "\n";
+  if (opt.cols && photo.w > opt.cols) photo = photoSmall(photo, opt.cols);
+  var C = photoColors(photo).map(camRgb), out = [], one = opt.chars === 1 ? "\u2588" : "\u2588\u2588", size = Math.round(opt.size * (opt.cols || photo.w) / photo.w) + "px", tol = opt.exact ? 0 : PHONE_CONFIG.CAM_TEXT_MERGE;
+  for (var y = 0; y < photo.h; y++) for (var x = 0; x < photo.w;) {
+    var s = [0, 0, 0], n = 0, str = "", c = C[y * photo.w + x];         // neighbors that look the same share one entry: a short text for the game
+    while (x < photo.w) {
+      var q = C[y * photo.w + x];
+      if (n && Math.abs(q[0] - c[0]) + Math.abs(q[1] - c[1]) * 1.6 + Math.abs(q[2] - c[2]) * 0.8 > tol) break;
+      s = [s[0] + q[0], s[1] + q[1], s[2] + q[2]]; n++; x++; str += one;
+      c = [s[0] / n, s[1] / n, s[2] / n];
+    }
+    out.push({ str: str + (x === photo.w ? "\n" : ""), style: { color: camHex(c), fontSize: size } });
   }
   return out;
 }
 
-// The same photo with half as many pixels per side (4 pixels become one)
-var PHOTO_HALF = { of: null, is: null };
-function photoHalf(photo) {
-  var of = photo.pal + photo.px;
-  if (PHOTO_HALF.of === of) return PHOTO_HALF.is;
-  var C = photoColors(photo).map(camRgb), w = photo.w >> 1, h = photo.h >> 1, out = [], x, y, k;
+// The same photo with fewer pixels: every new pixel is the average of its area
+var PHOTO_SMALL = {}, PHOTO_SMALL_N = 0;
+function photoSmall(photo, cols) {
+  var of = cols + photo.pal + photo.px;
+  if (PHOTO_SMALL[of]) return PHOTO_SMALL[of];
+  var C = photoColors(photo).map(camRgb), w = cols, h = Math.max(1, Math.round(cols * photo.h / photo.w)), out = [], fx = photo.w / w, fy = photo.h / h, x, y, a, b;
   for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
-    var i = y * 2 * photo.w + x * 2, a = C[i], b = C[i + 1], c = C[i + photo.w], d = C[i + photo.w + 1], q = [];
-    for (k = 0; k < 3; k++) q.push((a[k] + b[k] + c[k] + d[k]) / 4);
-    out.push(q);
+    var q = [0, 0, 0], sum = 0;
+    for (b = Math.floor(y * fy); b < Math.min(photo.h, (y + 1) * fy - 1e-6); b++) for (a = Math.floor(x * fx); a < Math.min(photo.w, (x + 1) * fx - 1e-6); a++) {
+      var k = (Math.min(a + 1, (x + 1) * fx) - Math.max(a, x * fx)) * (Math.min(b + 1, (y + 1) * fy) - Math.max(b, y * fy)), c = C[b * photo.w + a];
+      q = [q[0] + c[0] * k, q[1] + c[1] * k, q[2] + c[2] * k]; sum += k;
+    }
+    out.push([q[0] / sum, q[1] / sum, q[2] / sum]);
   }
   var P = camPack(out);
-  PHOTO_HALF = { of: of, is: { w: w, h: h, pal: P.pal, px: P.px } };
-  return PHOTO_HALF.is;
+  if (++PHOTO_SMALL_N > 12) { PHOTO_SMALL = {}; PHOTO_SMALL_N = 0; }
+  return (PHOTO_SMALL[of] = { w: w, h: h, pal: P.pal, px: P.px });
 }
 
 // ---- Photo store ------------------------------------------------------------------------------
@@ -440,9 +548,14 @@ var PHOTO_HOOKS = { saved: [], deleted: [], share: [] };
 function photosOf(pid) {                                           // newest first
   var d = PD(pid);
   if (!d.photos) {
-    var raw = dbGetJSON(pid, PHONE_CONFIG.DB_PHOTOS, []), out = [];
-    for (var i = 0; raw && i < raw.length; i++) if (photoOk(raw[i])) out.push(raw[i]);
-    d.photos = out;
+    var raw = dbGetJSON(pid, PHONE_CONFIG.DB_PHOTOS, []), out = [], i;      // older versions: all in one
+    d.photoSlot = {};
+    for (i = 0; raw && i < raw.length; i++) if (photoOk(raw[i])) out.push(raw[i]);
+    for (i = 0; i < PHONE_CONFIG.CAM_MAX_PHOTOS; i++) {
+      var p = dbGetJSON(pid, PHONE_CONFIG.DB_PHOTO + i, null);
+      if (p && photoOk(p)) { out.push(p); d.photoSlot[p.id] = i; }
+    }
+    d.photos = out.sort(function (a, b) { return b.time - a.time; });
   }
   return d.photos;
 }
@@ -458,28 +571,37 @@ function openSnsComposerWithPhoto(playerId, photo) {
   pmsg(playerId, "[SNS] " + tl(playerId, "There is no SNS app yet. The photo is ready to be posted.", "SNS アプリはまだありません。写真は投稿待ちとして選択しました。"), "#8fd0ff");
   return false;
 }
-function photosSave(pid) {
-  var txt = JSON.stringify(photosOf(pid));
-  try { api.setPlayerDbValue(pid, PHONE_CONFIG.DB_PHOTOS, txt); return true; }
+// photo: only this one changed (each one has its own place). Without: the list of older versions
+function photosSave(pid, photo) {
+  var L = photosOf(pid), S = PD(pid).photoSlot, key = PHONE_CONFIG.DB_PHOTOS, val = photo;
+  if (photo && S[photo.id] !== undefined) key = PHONE_CONFIG.DB_PHOTO + S[photo.id];
+  else val = L.filter(function (p) { return S[p.id] === undefined; });
+  try { api.setPlayerDbValue(pid, key, JSON.stringify(val)); return true; }
   catch (e) { PHONE_ERRORS.push("photos: " + String(e && e.message || e)); return false; }
 }
 function photoAdd(pid, photo) {
   var L = photosOf(pid);
   if (L.length >= PHONE_CONFIG.CAM_MAX_PHOTOS) return false;
-  L.unshift(photo);
-  var ok = photosSave(pid);
-  if (!ok && photo.w > 24) {                                         // too long to save? then with less detail
-    var S = photoHalf(photo);
+  var slots = PD(pid).photoSlot, used = {}, n = 0, k, ok;
+  for (k in slots) used[slots[k]] = true;
+  while (used[n]) n++;
+  L.unshift(photo); slots[photo.id] = n;
+  ok = photosSave(pid, photo);
+  for (k = 48; !ok && k >= 24; k -= 24) if (photo.w > k) {           // too long to save? then with less detail
+    var S = photoSmall(photo, k);
     photo.w = S.w; photo.h = S.h; photo.pal = S.pal; photo.px = S.px;
-    ok = photosSave(pid);
+    ok = photosSave(pid, photo);
   }
-  if (!ok) { L.shift(); return false; }
+  if (!ok) { L.shift(); delete slots[photo.id]; return false; }
   photoCall("saved", pid, photo);
   return true;
 }
 function photoDelete(pid, id) {
   var L = photosOf(pid);
-  for (var i = 0; i < L.length; i++) if (L[i].id === id) { var p = L.splice(i, 1)[0]; photosSave(pid); photoCall("deleted", pid, p); return true; }
+  for (var i = 0; i < L.length; i++) if (L[i].id === id) {
+    var p = L.splice(i, 1)[0], S = PD(pid).photoSlot;
+    if (S[id] !== undefined) { dbSetP(pid, PHONE_CONFIG.DB_PHOTO + S[id], ""); delete S[id]; } else photosSave(pid);
+    photoCall("deleted", pid, p); return true; }
   return false;
 }
 function photoCall(kind, pid, photo) { var H = PHOTO_HOOKS[kind]; for (var i = 0; i < H.length; i++) (function (fn) { psafe(function () { fn(pid, photo); }, null); })(H[i]); }

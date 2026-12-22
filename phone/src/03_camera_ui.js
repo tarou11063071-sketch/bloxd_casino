@@ -8,8 +8,9 @@
 //   finder         4 corner brackets = edge of the photo, focus frame, 3 x 3 guide lines
 //   small buttons  ZOOM  FILTER  TIMER  FLASH  GRID
 //   big buttons    last photo (GALLERY), SHUTTER, MODE (PHOTO / SELFIE), BACK
-// SHUTTER -> CAPTURING... (12 ticks) -> flash, shutter sound, PHOTO SAVED -> the real picture in full
-// screen (03_camera_real.js), or the calculated photo in the finder and in the HUD.
+// SHUTTER -> sound and flash at once -> the real picture in full screen (03_camera_real.js), while the
+// photo for the album is calculated in the background (CAM_JOBS) -> PHOTO SAVED. When the real picture can
+// not be shown: CAPTURING... in the finder, then the calculated photo there and in the HUD.
 // ============================================================================
 var CAM_LENSES = ["auto", "fov", "zoom", "off"];
 var CAM_STRIP_Y = 0.448, CAM_SUB_Y = -0.065, CAM_MAIN_Y = -0.285;
@@ -33,7 +34,38 @@ function camSet(pid) {
 }
 function camSetSave(pid) { dbSetP(pid, PHONE_CONFIG.DB_CAM_SET, JSON.stringify(camSet(pid))); }
 function camNext(list, v) { return list[(list.indexOf(v) + 1) % list.length]; }
-function camLeft(pid) { return Math.max(0, PHONE_CONFIG.CAM_MAX_PHOTOS - photosOf(pid).length); }
+function camPending(pid) { return CAM_JOBS[pid] ? CAM_JOBS[pid].list.length : 0; }
+function camLeft(pid) { return Math.max(0, PHONE_CONFIG.CAM_MAX_PHOTOS - photosOf(pid).length - camPending(pid)); }
+
+// ---- Photos that are calculated in the background ---------------------------------------------
+var CAM_JOBS = {};                 // player id -> { pid, list: [{ job, meta }] }, oldest first
+function camJobAdd(pid, job, meta) { (CAM_JOBS[pid] || (CAM_JOBS[pid] = { pid: pid, list: [] })).list.push({ job: job, meta: meta }); }
+function camJobsTick(now) {
+  var n = 0, k;
+  for (k in CAM_JOBS) n++;
+  for (k in CAM_JOBS) {
+    var Q = CAM_JOBS[k], J = Q.list[0];
+    if (!J.ready) { J.ready = camJobStep(J.job, PHONE_CONFIG.CAM_PIXELS_PER_TICK, PHONE_CONFIG.CAM_READS_PER_TICK, Math.max(6, PHONE_CONFIG.CAM_MS_PER_TICK / n)); continue; }      // saved in the next tick
+    Q.list.shift();
+    if (!Q.list.length) delete CAM_JOBS[k];
+    psafe(function () { camJobShow(Q.pid, camFinish(Q.pid, J.job, J.meta), now); }, null);
+  }
+}
+// A photo from the background is ready: the camera and the album show it
+function camJobShow(pid, photo, now) {
+  var ph = PHONES[pid];
+  if (!photo) return;
+  if (ph && ph.app === "gallery") { var g = ph.appState.gallery; if (g && g.wait) { g.wait = false; g.id = photo.id; } phoneRenderApp(ph); return; }
+  PD(pid).fresh = { photo: photo, until: now + 6000 };
+  if (ph && ph.app === "camera" && ph.appState.camera.g) { var ui = makeUI(ph); camDrawThumb(pid, ui); if (!ui.state.job || ui.state.job.live) camDrawStrip(pid, ui); camHud(pid, ui); }
+}
+// The player leaves or the code ends: finish what is there, quickly
+function camJobsEnd(pid) {
+  var Q = CAM_JOBS[pid];
+  if (!Q) return;
+  delete CAM_JOBS[pid];
+  for (var i = 0; i < Q.list.length; i++) (function (J) { psafe(function () { camRush(J.job); camFinish(pid, J.job, J.meta, true); }, null); })(Q.list[i]);
+}
 
 // ---- Lens: the view of the game gets magnified ------------------------------------------------
 function camLensName(pid) {
@@ -123,12 +155,16 @@ function camSelfieView(ph, st) {
 function camPart(ui, name, draw) {
   var ph = PHONES[ui.pid], st = ui.state, old = st.g[name] || [];
   for (var i = 0; i < old.length; i++) ui.remove(old[i]);
-  var n = ph.content.length, req = ph.labelReq;
+  ph.words = ph.words.filter(function (w) { return w.into !== old; });
+  var n = ph.content.length, nw = ph.words.length, req = ph.labelReq, log = TL_LOG;
   ph.labelReq = [];
+  if (!log) TL_LOG = [];
   if (draw) draw();
   flushLabels(ph);
+  TL_LOG = log;
   ph.labelReq = req;
-  st.g[name] = ph.content.slice(n);
+  var made = st.g[name] = ph.content.slice(n);
+  for (i = nw; i < ph.words.length; i++) ph.words[i].into = made;
   if (old.length || !draw) {                             // button texts in the HUD
     ph.screenText = [];
     for (i = 0; i < ph.content.length; i++) { var m = PMESH[ph.content[i]]; if (m && m.prompt && m.btnId) noteScreenText(ph, m.prompt); }
@@ -141,13 +177,21 @@ function camDrawStrip(pid, ui) {
   camPart(ui, "strip", st.job && !st.job.live || st.review ? null : function () {      // that room is needed for the photo
     if (camSpare(ui) < 4) return;
     ui.block(0, y, 0.56, 0.105, bg, camStatus(pid, st).join(" "), 0.006, null);
+    if (lettersOn(pid)) {                                                                                  // block letters: only the values, big
+      if (!set.timer && st.mode !== "SELFIE") y1 = y;
+      ui.label(-0.2, y1, 0.14, 0.06, camZoomText(st.zoom), bg, "#ffd83a"); ui.label(0, y1, 0.2, 0.06, set.filter, bg, "#ffffff");
+      ui.label(0.2, y1, 0.14, 0.06, left + "/" + max, bg, left ? "#ffffff" : "#ff5050");
+      if (set.timer) ui.label(-0.2, y2, 0.14, 0.05, "TIMER " + set.timer, bg, "#ffd83a");
+      if (st.mode === "SELFIE") ui.label(0.2, y2, 0.14, 0.05, st.mode, bg, "#60c8ff");
+      return;
+    }
     ui.label(-0.19, y1, 0.17, 0.05, "ZOOM: " + camZoomText(st.zoom), bg, "#ffd040");
     ui.label(0.0, y1, 0.18, 0.05, "FILTER: " + set.filter, bg, CAM_FILTER_COLORS[set.filter][0]);
     ui.label(0.19, y1, 0.17, 0.05, "TIMER: " + (set.timer ? set.timer + "s" : "OFF"), bg, set.timer ? "#ffd040" : "#c8ccd4");
     ui.label(-0.19, y2, 0.17, 0.05, "FLASH: " + (set.flash ? "ON" : "OFF"), bg, set.flash ? "#ffd040" : "#c8ccd4");
     ui.label(0.0, y2, 0.18, 0.05, tl(pid, "LEFT", "残") + ": " + left + "/" + max, bg, left ? "#ffffff" : "#ff6060");
     ui.label(0.19, y2, 0.17, 0.05, st.mode, bg, "#ffffff");
-    if (labelsOn(pid)) return;
+    if (textOn(pid)) return;
     ui.part(0, y - 0.034, 0.524, 0.012, "#3a3e46", 0.002, 0.006, "#24272d");                               // photo memory: free part
     if (left) ui.part(-0.262 * (1 - left / max), y - 0.034, 0.524 * left / max, 0.012, left > 2 ? "#40d070" : "#ff9030", 0.005, 0.006, left > 2 ? "#40d070" : "#ff9030");
     ui.sign(0.262, y1 - 0.004, 0.044, String(left), left ? "#ffffff" : "#ff6060", { align: "right", bg: bg });
@@ -187,13 +231,13 @@ function camMoveFocus(ui) {
   ui.move(g[0], x, y + s); ui.move(g[1], x, y - s); ui.move(g[2], x - s, y); ui.move(g[3], x + s, y);
 }
 function camDrawSub(pid, ui) {
-  var st = ui.state, set = camSet(pid), t = ui.t, y = CAM_SUB_Y, on = "#4a4220", off = "#23272f", dim = "#7a808c", hot = "#ffd040", icons = !labelsOn(pid);
+  var st = ui.state, set = camSet(pid), t = ui.t, y = CAM_SUB_Y, on = "#4a4220", off = "#23272f", dim = "#7a808c", hot = "#ffd040", icons = !textOn(pid);
   var next = t(" click: ", " クリックで ");
   camPart(ui, "sub", st.review ? null : function () {
     var X = function (i) { return -0.224 + i * 0.112; };
     var b = function (i, id, text, name, active) { ui.button(X(i), y, 0.1, 0.085, active ? on : off, text, id, name); };
     b(0, "zoom", "[ZOOM: " + camZoomText(st.zoom) + "]" + next + camZoomText(camNext(CAM_ZOOMS, st.zoom)), "ZOOM", st.zoom > 1);
-    b(1, "filter", "[FILTER: " + set.filter + "]" + next + camNext(CAM_FILTERS, set.filter), "FILTER", set.filter !== "NORMAL");
+    b(1, "filter", "[FILTER: " + set.filter + "]" + next + camNext(CAM_FILTERS, set.filter), ui.w("COLOR") || "FILTER", set.filter !== "NORMAL");
     var nt = camNext(CAM_TIMERS, set.timer);
     b(2, "timer", "[TIMER: " + (set.timer ? set.timer + "s" : "OFF") + "]" + next + (nt ? nt + "s" : "OFF"), "TIMER", set.timer > 0);
     b(3, "flash", "[FLASH: " + (set.flash ? "ON" : "OFF") + "]" + next + (set.flash ? "OFF" : "ON"), "FLASH", set.flash);
@@ -237,7 +281,7 @@ function camDrawMain(pid, ui) {
   camPart(ui, "main", function () {
     ui.button(x, y + 0.05, 0.15, 0.086, selfie ? "#2a5aa8" : "#23272f", "[MODE: " + st.mode + "]" + tl(pid, " click: ", " クリックで ") + (selfie ? "PHOTO" : "SELFIE"), "mode", st.mode);
     ui.button(x, y - 0.05, 0.15, 0.086, "#4a3036", tl(pid, "[BACK] Home", "[BACK] ホームに戻る"), "back", "BACK");
-    if (labelsOn(pid) || camSpare(ui) < 4) return;
+    if (textOn(pid) || camSpare(ui) < 4) return;
     if (selfie) { ui.part(x, y + 0.062, 0.022, 0.022, c, 0.016, 0.006, c); ui.part(x, y + 0.034, 0.044, 0.024, c, 0.016, 0.006, c); }                 // a person
     else { ui.part(x, y + 0.046, 0.06, 0.04, c, 0.016, 0.006, c); ui.part(x, y + 0.046, 0.024, 0.024, "#23272f", 0.02, 0.006, "#14171c"); ui.part(x - 0.012, y + 0.069, 0.02, 0.008, c, 0.016, 0.006, c); }   // a camera
   });
@@ -263,7 +307,7 @@ function camDrawOver(pid, ui) {
 }
 // Progress of CAPTURING...: one more piece per tick
 function camProgress(ui, job) {
-  var st = ui.state, n = Math.min(8, Math.floor(job.i / (job.w * job.h) * 8));
+  var st = ui.state, n = Math.min(8, Math.floor(camDone(job) * 8));
   while (st.bars < n && ui.meshesLeft() > 0) { var id = ui.part(-0.182 + st.bars * 0.052, CAM_Y - 0.038, 0.048, 0.014, "#40d070", 0.03, 0.006, "#40d070"); if (id !== null) st.g.over.push(id); st.bars++; }
 }
 // SELFIE: the finder is a screen. Background photo of the place behind you, you and your friends as figures.
@@ -274,7 +318,7 @@ function camDrawSelfie(pid, ui) {
     var v = camSelfieView(ph, st), near = camEntities(v.o, 12, pid), who = [], i, k, h = CAM_W / 2, hh = CAM_H / 2;
     for (i = near.length - 1; i >= 0; i--) if (!near[i].mob && !near[i].self && who.length < 3) who.push(near[i]);
     for (i = 0; i < near.length; i++) if (near[i].self) who.push(near[i]);
-    var figs = 1 + who.length * 4 + 2;
+    var figs = 1 + who.length * 6 + 2;
     drawPhoto(ui, pv, 0, CAM_Y, CAM_W, { dz: -0.03, max: Math.max(1, Math.min(16, ui.meshesLeft() - figs)) });
     var rect = function (x, y, hw, hy, col, dz) {                                    // cut at the edge of the finder
       var x0 = Math.max(-h, x - hw), x1 = Math.min(h, x + hw), y0 = Math.max(-hh, y - hy), y1 = Math.min(hh, y + hy);
@@ -283,10 +327,11 @@ function camDrawSelfie(pid, ui) {
     };
     for (i = 0; i < who.length; i++) {
       var e = who[i], dz = -0.018 + i * 0.003;
-      for (k = 0; k < 4; k++) {
-        var q = e.parts[k], p = v.locate([e.pos[0] + e.fwd[0] * q[0], e.pos[1] + q[1], e.pos[2] + e.fwd[1] * q[0]]);
+      for (var n = 0; n < 6; n++) {
+        k = [1, 5, 6, 2, 3, 0][n];
+        var q = e.parts[k], sd = q[6] || 0, p = v.locate([e.pos[0] + e.fwd[0] * q[0] + e.fwd[1] * sd, e.pos[1] + q[1], e.pos[2] + e.fwd[1] * q[0] - e.fwd[0] * sd]);
         if (!p) continue;
-        rect(p[0] * CAM_W, p[1] * CAM_H, q[2] * p[2] * CAM_W, q[3] * p[2] * CAM_W, q[5], dz + k * 0.0006);
+        rect(p[0] * CAM_W, p[1] * CAM_H, q[2] * p[2] * CAM_W, q[3] * p[2] * CAM_W, q[5], dz + n * 0.0006);
         if (e.self && k === 2) for (var s = -1; s <= 1; s += 2) rect((p[0] + s * 0.09 * p[2]) * CAM_W, p[1] * CAM_H, 0.03 * p[2] * CAM_W, 0.04 * p[2] * CAM_W, "#20242c", dz + 0.004);   // eyes
         if (e.self && k === 2) { st.afAt = [Math.max(-0.2, Math.min(0.2, p[0] * CAM_W)), Math.max(-0.12, Math.min(0.12, p[1] * CAM_H))]; }
       }
@@ -306,6 +351,9 @@ function camHud(pid, ui) {
   else L.push("AF: " + (k ? "LOCK  " + k.name + "  " + k.dist + "m" : st.mode === "SELFIE" ? t("your face", "自分の顔") : "---"));
   L.push(t("Look through the finder and click = photo", "ファインダーをのぞいてクリック = 撮影"));
   L.push(t("Look past the phone = it turns there", "スマホの外を見る = そちらを向く"));
+  if (camPending(pid) && !st.show) L.push(t("Saving the photo ...", "写真を保存しています ..."));
+  var fresh = PD(pid).fresh;                                         // a photo from the background
+  if (fresh) { PD(pid).fresh = null; if (Date.now() < fresh.until && !st.job) st.show = { photo: fresh.photo, until: Date.now() + 4500 }; }
   if (st.show) L = ["PHOTO SAVED (" + photosOf(pid).length + "/" + PHONE_CONFIG.CAM_MAX_PHOTOS + ")"].concat(photoExif(pid, st.show.photo));
   var txt = L.join("\n");
   if (txt !== st.hudText) { st.hudText = txt; ui.hud(L, st.show && st.show.photo); }
@@ -364,16 +412,22 @@ function camTake(pid, ui, now) {
   var ph = PHONES[pid], st = ui.state, set = camSet(pid), selfie = st.mode === "SELFIE", v = selfie ? camSelfieView(ph, st) : camFinderView(ph, st);
   var ents = camEntities(v.o, PHONE_CONFIG.CAM_RANGE, pid);
   for (var i = 0; i < ents.length; i++) if (ents[i].self && !selfie) ents[i].hide = true;
-  st.job = camNewJob({ o: v.o, at: v.at, locate: v.locate, w: PHONE_CONFIG.CAM_COLS, h: PHONE_CONFIG.CAM_ROWS, range: PHONE_CONFIG.CAM_RANGE, ents: ents, flash: set.flash });
-  st.meta = { filter: set.filter, mode: st.mode, zoom: st.zoom, pos: camPos(pid) || v.o, time: now, real: camRealShot(v) };
+  var job = camNewJob({ o: v.o, at: v.at, locate: v.locate, w: PHONE_CONFIG.CAM_COLS, h: PHONE_CONFIG.CAM_ROWS, range: PHONE_CONFIG.CAM_RANGE, ents: ents, flash: set.flash });
+  var meta = { filter: set.filter, mode: st.mode, zoom: st.zoom, pos: camPos(pid) || v.o, time: now, real: camRealShot(v) };
+  camSound(pid, PHONE_CONFIG.CAM_SOUND_SHUTTER, 1, 1);
+  // the real picture in full screen, at once; the camera opens again after it
+  st.job = null;                                                     // the background of a selfie screen can wait
+  var shot = { real: meta.real, filter: meta.filter, mode: meta.mode };
+  if (openRealPhoto(pid, shot, { live: true, ms: PHONE_CONFIG.CAM_REAL_REVIEW_MS, back: "camera", cam: { zoom: st.zoom, mode: st.mode }, color: set.flash ? "#ffffff" : "#000000" }) || PHONES[pid] !== ph) { camJobAdd(pid, job, meta); return; }
+  st.job = job; st.meta = meta;
+  if (set.flash) st.plate = { until: now + 130 };
   camPart(ui, "strip", null);
   camDrawFinder(pid, ui); camDrawFocus(pid, ui); camDrawOver(pid, ui);
 }
 // The colors are ready: save, tell, show
-function camFinish(pid, st) {
-  var photo = camMakePhoto(st.job, st.meta), ok;
-  st.job = null;
-  ok = photoAdd(pid, photo);
+function camFinish(pid, job, meta, quiet) {
+  var photo = camMakePhoto(job, meta), ok = photoAdd(pid, photo);
+  if (quiet) return photo;
   var n = photosOf(pid).length + "/" + PHONE_CONFIG.CAM_MAX_PHOTOS, who = photo.subjects.length ? tl(pid, "  with: ", "  被写体: ") + photoWho(pid, photo) : "";
   if (ok) camSay(pid, "PHOTO SAVED (" + n + ")" + who, "PHOTO SAVED (" + n + ")  写真を保存しました" + who, "#80ff90");
   else camSay(pid, "The photo could not be saved.", "写真を保存できませんでした。", "#ff8080");
@@ -424,7 +478,7 @@ registerApp({
   },
   onLeave: function (ph) {
     var st = camState(ph), pid = ph.pid;
-    if (st.job && !st.job.live) { while (!camJobStep(st.job, 1e9, 1e9, 1e9)) {} camFinish(pid, st); }     // the photo that was being made is kept
+    if (st.job && !st.job.live) camJobAdd(pid, st.job, st.meta);      // the photo that was being made goes on in the background
     st.job = st.count = st.review = st.plate = st.show = null;
     camResetView(pid);
     ph.lensOn = false; ph.lens = 1;
@@ -509,7 +563,8 @@ registerApp({
       return;
     }
     if (st.job) {
-      if (!camJobStep(st.job, st.job.live ? 24 : PHONE_CONFIG.CAM_PIXELS_PER_TICK, PHONE_CONFIG.CAM_READS_PER_TICK, PHONE_CONFIG.CAM_MS_PER_TICK)) { if (!st.job.live) camProgress(ui, st.job); return; }
+      if (!st.job.ready && !camJobStep(st.job, st.job.live ? 24 : PHONE_CONFIG.CAM_PIXELS_WAIT, PHONE_CONFIG.CAM_READS_PER_TICK, PHONE_CONFIG.CAM_MS_PER_TICK)) { if (!st.job.live) camProgress(ui, st.job); return; }
+      if (!st.job.live && !st.job.ready) { st.job.ready = true; return; }      // saved in the next tick
       if (st.job.live) {                                               // background of the selfie screen
         var F = camSet(pid).filter, P = camPack(st.job.out.map(function (c) { return camFilter(F, c); }));
         st.preview = { w: st.job.w, h: st.job.h, pal: P.pal, px: P.px };
@@ -517,15 +572,12 @@ registerApp({
         camDrawSelfie(pid, ui); camDrawFocus(pid, ui);
         return;
       }
-      var photo = camFinish(pid, st);                                  // saved: shutter sound, flash, then the photo
-      camSound(pid, PHONE_CONFIG.CAM_SOUND_SHUTTER, 1, 1);
-      // the real picture in full screen; the camera opens again after it
-      if (photo && openRealPhoto(pid, photo, { live: true, ms: PHONE_CONFIG.CAM_REAL_REVIEW_MS, back: "camera", cam: { zoom: st.zoom, mode: st.mode }, color: camSet(pid).flash ? "#ffffff" : "#000000" })) return;
-      if (PHONES[pid] !== ph) return;
+      var done = st.job;
+      st.job = null;
+      var photo = camFinish(pid, done, st.meta);
       if (photo) { st.review = { photo: photo, until: now + 1600 }; st.show = { photo: photo, until: now + 4500 }; }
-      if (camSet(pid).flash) st.plate = { until: now + 130 };
       camDrawFinder(pid, ui); camDrawFocus(pid, ui); camDrawSelfie(pid, ui); camDrawSub(pid, ui); camDrawThumb(pid, ui); camDrawOver(pid, ui);
-      if (!photo && !st.plate) camEndReview(pid, ui);
+      if (!photo) camEndReview(pid, ui);
       camHud(pid, ui);
       return;
     }

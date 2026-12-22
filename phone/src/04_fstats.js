@@ -3,6 +3,7 @@
 //   Coins earned, casino plays / win rate, biggest win, total spent, stock P/L, assets.
 //   Bars: length = share of the biggest value on the screen. 14 meshes.
 // ============================================================================
+var STAT_WORDS = ["EARNED", "PLAYS", "WIN RATE", "MAX WIN", "SPENT", "STOCK", "ASSETS"];      // block letters
 registerApp({
   id: "stats", name: "Stats", jp: "ステータス", iconColor: "#5a2a9a", icon: [-0.06, -0.06, 0.4, 0.14, "#ffd040"],
   defaultInstalled: false, price: 0,
@@ -28,7 +29,8 @@ registerApp({
       var r = rows[k], y = 0.42 - k * 0.12, frac = k === 2 ? r[1] / 100 : r[1] / mx;
       var w = Math.max(0.02, 0.52 * Math.min(1, frac));
       ui.block(0, y, 0.54, 0.1, "#1c2030", r[0] + ": " + r[2], 0.012, null);
-      ui.label(0, y + 0.012, 0.52, 0.066, r[0] + ": " + r[2], "#1c2030");
+      if (lettersOn(pid)) { ui.words(-0.25, y + 0.012, 0.034, STAT_WORDS[k], "#ffffff", { align: "left", maxW: 0.27 }); ui.words(0.25, y + 0.012, 0.038, k === 2 ? r[1].toFixed(0) : shortNum(r[1]), "#ffd83a", { align: "right", maxW: 0.2 }); }
+      else ui.label(0, y + 0.012, 0.52, 0.066, r[0] + ": " + r[2], "#1c2030");
       ui.part(-0.26 + w / 2, y - 0.033, w, 0.022, r[3], 0.006, 0.01, r[3], r[0] + ": " + r[2]);
     }
     for (var v = 0; v < rows.length; v++) ui.sign(0.25, 0.437 - v * 0.12, 0.038, v === 2 ? String(Math.round(rows[v][1])) : shortNum(rows[v][1]), "#ffffff", { align: "right" });

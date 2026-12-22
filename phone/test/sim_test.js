@@ -13,12 +13,17 @@ const shop = { items: [] };
 const WORLD = new Map();
 const dropped = {};
 const mobs = {}, view = { zoom: {}, cam: {}, calls: [] }; let gameZoom = 0, refuseCamera = false, reads = 0;
-const hud = {}, hudStyled = {}, sounds = [];
+const hud = {}, hudStyled = {}, sounds = [], lobbyDb = {};
+let refuseBlocks = false, most1 = 0;
 let refuseStyled = false;
 const api = {
   attemptCreateMeshEntity(kind, o, x) {
-    if (kind !== "Box" || x !== "" || typeof o.width !== "number") throw new Error("bad create args");
-    const id = nextId++; meshes.set(id, { o, pos: null, everyone: true, seenBy: new Set(), set: {} }); return id;
+    if (kind === "BloxdBlock") {                       // letters: blockName + size [w, h, d]
+      if (refuseBlocks) throw new Error("no block meshes");
+      if (typeof o.blockName !== "string" || !Array.isArray(o.size) || o.size.length !== 3 || !o.size.every((n) => n > 0 && n < 2)) throw new Error("bad block " + JSON.stringify(o));
+    } else if (kind !== "Box" || typeof o.width !== "number") throw new Error("bad create args");
+    if (x !== "") throw new Error("bad create args");
+    const id = nextId++; meshes.set(id, { kind, o, pos: null, everyone: true, seenBy: new Set(), set: {} }); most1 = Math.max(most1, meshes.size); return id;
   },
   setPosition(id, x, y, z) {
     if (pos[id]) { pos[id] = [x, y, z]; return; }
@@ -31,6 +36,7 @@ const api = {
   setOtherEntitySetting(p, id, k, v) { const m = meshes.get(id); if (k === "canSee" && v) m.seenBy.add(p); else { m.set[k] = v; if (ctx.PMESH[id].pid !== p) throw new Error("setting for a stranger"); } },
   getPlayerDbValue(p, k) { return db[p + k] === undefined ? null : db[p + k]; },
   setPlayerDbValue(p, k, v) { db[p + k] = v; },
+  getLobbyDbValue(k) { return lobbyDb[k] === undefined ? null : lobbyDb[k]; }, setLobbyDbValue(k, v) { lobbyDb[k] = v; },
   sendMessage(p, t) { chat.push(p + ": " + t); },
   getEntityName(p) { return "Name_" + p; },
   getPlayerIds() { return Object.keys(pos).filter((k) => k[0] === "p"); },
@@ -81,7 +87,7 @@ function screenCheck(pid, label) {
   if (!ph) return;
   tick(1600);                         // animations / downloads run, then count
   if (!ctx.PHONES[pid]) return;
-  maxMeshes = Math.max(maxMeshes, phoneMeshes(pid));
+  maxMeshes = Math.max(maxMeshes, phoneMeshes(pid) - blocks(pid).length);
   if (ph.overBudget) errors.push("CHECK FAILED: over mesh budget after '" + label + "' in " + ph.app + " (" + ph.overBudget + ")");
   if (!privacyOk()) errors.push("CHECK FAILED: privacy after '" + label + "'");
 }
@@ -105,11 +111,18 @@ dropped.p2 = false;
 check(ctx.PPD.p1.coins === 1000 && ctx.PPD.p1.apps.join() === "map,bank,casino,board,camera,gallery,store,settings", "defaults " + ctx.PPD.p1.apps.join());
 check(ctx.PPD.p1.lang === "jp", "Japanese is the default");
 
-// ---- first open: the text fit screen, once
+// ---- first open: which letters can be read? One click, saved for the player and for the world
+const blocks = (pid) => ctx.PHONES[pid].content.filter((id) => meshes.get(id).kind === "BloxdBlock");
 ctx.playerCommand("p2", "/phone"); tick(300);
-check(ctx.PHONES.p2.app === "settings" && ctx.PHONES.p2.appState.settings.view === "text" && chat.some((c) => /^p2: .*白い枠/.test(c)), "first open: fit screen + how to");
-ctx.playerCommand("p2", "/phone"); tick(300); ctx.playerCommand("p2", "/phone"); check(ctx.PHONES.p2.app === "home", "second open: home"); tick(300); ctx.playerCommand("p2", "/phone");
-ctx.phoneTextCfg("p1").seen = true; ctx.savePhoneText("p1");
+check(ctx.PHONES.p2.app === "settings" && ctx.PHONES.p2.appState.settings.view === "letters" && hasPrompt("p2", "[これ]") && hasPrompt("p2", "[どれも読めない]") && blocks("p2").length > 40, "first open: letters check " + blocks("p2").length);
+{ // the two places differ by half a piece, both materials are there
+  const names = new Set(blocks("p2").map((id) => meshes.get(id).o.blockName)); check(names.has("White Concrete") && names.has("White Neon"), "samples of both materials " + [...names]);
+  const mids = blocks("p2").map((id) => { const m = ctx.PMESH[id]; return m.mid ? meshes.get(id).pos[1] - m.wy : m.wy - m.wh / 2 - meshes.get(id).pos[1]; }); check(mids.every((v) => Math.abs(v) < 1e-6) && blocks("p2").some((id) => ctx.PMESH[id].mid) && blocks("p2").some((id) => !ctx.PMESH[id].mid), "stands on its position / middle on its position");
+}
+ctx.playerCommand("p2", "/phone"); tick(300); check(meshes.size === 0, "closed: no letters left"); ctx.playerCommand("p2", "/phone"); tick(300); check(ctx.PHONES.p2.appState.settings && ctx.PHONES.p2.appState.settings.view === "letters", "not answered: asked again");
+ctx.phonePressBtn("p2", "lt:off"); tick(300); check(db.p2phone_letters === "off" && lobbyDb.phone_letters === undefined && !blocks("p2").length, "NONE: boxes only, only for this player"); ctx.playerCommand("p2", "/phone"); tick(300);
+ctx.playerCommand("p2", "/phone"); check(ctx.PHONES.p2.app === "home", "answered: home"); tick(300); ctx.playerCommand("p2", "/phone");
+db.p1phone_letters = "off"; ctx.PPD.p1.letters = undefined; ctx.phoneTextCfg("p1").seen = true; ctx.savePhoneText("p1");      // first everything without letters, they have their own part below
 
 // the clock is drawn without "new Date" (the game has Date.now() only) and the rest of the home screen follows it
 {
@@ -394,7 +407,7 @@ ctx.playerCommand("p1", "/phone");
   tick(300); ctx.openPhone("p1", "home");
   const ph = ctx.PHONES.p1, ids = () => ph.chrome.concat(ph.content);
   const c0 = ctx.PMESH[ph.chrome[0]].wz;
-  check(Math.abs(c0 - 1.7) < 0.2, "phone starts in front, z=" + c0);
+  check(Math.abs(c0 - 1.15) < 0.12, "phone starts in front, z=" + c0);
   // 1) small gaze change inside the dead zone: phone stays
   facing.p1 = [Math.sin(0.2), 0, Math.cos(0.2)]; tick(500);
   check(Math.abs(ctx.PMESH[ph.chrome[0]].wz - c0) < 1e-6, "phone stays inside the dead zone");
@@ -407,7 +420,7 @@ ctx.playerCommand("p1", "/phone");
   const m = ctx.PMESH[ph.chrome[0]], eye = [pos.p1[0], pos.p1[1] + 1.6, pos.p1[2]];
   const vx = m.wx - eye[0], vy = m.wy - eye[1], vz = m.wz - eye[2], vl = Math.hypot(vx, vy, vz);
   const ang = Math.acos((vx * 1) / vl) * 180 / Math.PI;
-  check(ang <= ctx.PHONE_CONFIG.FOLLOW_DEAD_DEG + 1.5, "phone followed the view, angle " + ang.toFixed(1));
+  check(ang <= ctx.phoneDeadAngle(ph) * 180 / Math.PI + 1.5, "phone followed the view, angle " + ang.toFixed(1));
   check(ph.axis[0] === 1, "phone turned to face the player along x");
   check(ids().length <= 98 && ids().every((id) => meshes.has(id)), "all meshes still alive after turn");
   // 4) the real position of every mesh equals what the sim stored (ray pick uses it)
@@ -462,6 +475,50 @@ ctx.playerCommand("p1", "/phone");
   check(/銀行/.test(hud.p1) && ctx.PHONE_ERRORS.length === n + 1, "plain HUD when styled text is refused"); refuseStyled = false;
   ctx.closePhone("p1", true); check(!Object.keys(ctx.PMESH).length, "no mesh left");
 }
+// ---- distance: per player, saved, the wall and the click still work ----
+{
+  const bz = (p) => ctx.PMESH[ctx.PHONES[p].chrome[0]].wz; pos.p1 = [0, 5, 0]; facing.p1 = [0, 0, 1]; ctx.openPhone("p1", "settings"); tick(500);
+  check(Math.abs(bz("p1") - 1.15) < 0.12, "1.15 blocks away " + bz("p1")); press("p1", "[近さ]"); tick(500);
+  check(ctx.PHONES.p1 && Math.abs(bz("p1") - 0.95) < 0.12 && ctx.phoneDist("p1") === 0.95 && /とても近い/.test(hud.p1), "settings button: very near " + bz("p1")); ctx.playerCommand("p1", "/phone_dist 1.7"); tick(500); check(Math.abs(bz("p1") - 1.7) < 0.12, "/phone_dist 1.7 " + bz("p1"));
+  check(ctx.phoneDist("p2") === 1.15, "only this player"); ctx.closePhone("p1", true); ctx.onPlayerLeave("p1"); ctx.onPlayerJoin("p1"); tick(100); check(ctx.phoneDist("p1") === 1.7, "distance saved"); ctx.playerCommand("p1", "/phone_dist 9"); check(ctx.phoneDist("p1") === 1.7, "9 is too far"); ctx.playerCommand("p1", "/phone_dist 1.15");
+}
+// ---- block letters: every word is a mesh of its own kind (Box meshes stay below 98) ----
+{
+  const drawn = [], real = ctx.drawLetters; ctx.drawLetters = (ph, x, y, h, str, fg, opt) => { const ids = real(ph, x, y, h, str, fg, opt); drawn.push([ph.pid, str, ids.length, h]); return ids; };
+  const words = (p) => drawn.filter((q) => q[0] === p && q[2]).map((q) => q[1]), boxes = (p) => { const ph = ctx.PHONES[p]; return ph.chrome.length + ph.content.length - blocks(p).length; };
+  const names = (p) => { const n = {}; for (const id of blocks(p)) { const b = meshes.get(id).o.blockName; n[b] = (n[b] || 0) + 1; } return n; };
+  const fine = (p, what) => {
+    const n = names(p), ph = ctx.PHONES[p]; check(boxes(p) <= 98 && !ph.overBudget, what + ": boxes " + boxes(p)); check(blocks(p).length <= 300 && ph.nBlocks === blocks(p).length, what + ": letters " + blocks(p).length + " / " + ph.nBlocks);
+    check(Object.values(n).every((v) => v <= 100), what + ": more than 100 of one kind " + JSON.stringify(n)); check(meshes.size <= 398 && ctx.PMESH_COUNT === meshes.size && !ph.words.length, what + ": all meshes " + meshes.size + " " + ctx.PMESH_COUNT + " waiting " + ph.words.length);
+    check(blocks(p).every((id) => { const m = ctx.PMESH[id], g = meshes.get(id).pos; return m.pid === p && Math.abs(g[0] - m.wx) + Math.abs(g[2] - m.wz) < 1e-6 && Math.abs(g[1] - m.wy + (m.mid ? 0 : m.wh / 2)) < 1e-6; }), what + ": letters are where they should be"); check(privacyOk(), what + ": private");
+  };
+  ctx.playerCommand("p1", "/phone_letters"); tick(300); check(ctx.PHONES.p1.appState.settings.view === "letters", "/phone_letters: check screen"); press("p1", "[これ]"); check(db.p1phone_letters === "b1" && lobbyDb.phone_letters === "b1" && ctx.lettersOn("p1") && !ctx.lettersOn("p2"), "one click: saved for the player and the world, p2 keeps his answer");
+  const want = { home: ["BANK", "MAP"], bank: ["DEPOSIT", "WITHDRAW"], casino: ["BUY CHIPS"], board: ["WRITE", "HELLO"], store: ["CALCULATOR", "FREE", "REMOVE"], settings: ["DISTANCE", "LANGUAGE"], map: ["WARP"], stock: ["BUY", "SELL"], mail: ["NO MAIL"], camera: ["ZOOM"], gallery: ["CAMERA", "NO PHOTOS YET"] };
+  ctx.PPD.p1.mail = []; ctx.PHONES.p1.appState.store = {};
+  for (const lang of ["jp", "en"]) for (const a of ["home"].concat(ctx.PPD.p1.apps)) {
+    ctx.playerCommand("p1", "/lang " + lang); drawn.length = 0; ctx.phoneOpenApp("p1", a); const before = blocks("p1").length; tick(400); const W = words("p1"); fine("p1", a + " " + lang);
+    check(W.length >= 3 && before <= 115, a + " " + lang + ": words " + W.length + ", at once " + before); check(W.every((s) => /^[\x20-\x7e]+$/.test(s) && !/undefined|NaN|\[|\]/.test(s)), a + ": texts " + W.join(" | "));
+    for (const w of want[a] || []) check(W.some((s) => s.indexOf(w) >= 0), a + " " + lang + ": " + w + " is there: " + W.join(" | ")); check(drawn.every((q) => !q[2] || q[3] >= 0.02), a + ": readable size");
+    if (process.env.SHOW) console.log(a, lang, boxes("p1"), blocks("p1").length, W.join(" | "));
+  }
+  // a letter is part of its button: click and prompt
+  ctx.playerCommand("p1", "/lang jp"); ctx.phoneOpenApp("p1", "home"); tick(400); const L = blocks("p1").find((id) => ctx.PMESH[id].btnId === "__app:bank" || /bank/.test(ctx.PMESH[id].btnId || "")); check(L && /銀行/.test(meshes.get(L).set.interactionPrompt), "prompt of the button " + (L && meshes.get(L).set.interactionPrompt));
+  if (L) { ctx.PPD.p1.lastClick = 0; ctx.phoneHandleClick("p1", L, true); check(ctx.PHONES.p1.app === "bank" && !meshes.has(L), "click on a letter = click on the button, old letters are gone"); }
+  // letters follow the eyes and the body; turning to another side
+  tick(400); pos.p1 = [0, 5, 4]; tick(1000); fine("p1", "after walking"); facing.p1 = [1, 0, 0]; tick(2000); fine("p1", "after turning"); check(blocks("p1").length > 60, "letters are back after the turn"); facing.p1 = [0, 0, 1]; pos.p1 = [0, 5, 0]; tick(2000);
+  // mode c: the middle of the mesh; neon
+  ctx.playerCommand("p1", "/phone_letters c2"); tick(400); check(names("p1")["White Neon"] > 10 && !names("p1")["White Concrete"] || names("p1")["White Neon"] >= 60, "neon letters " + JSON.stringify(names("p1"))); fine("p1", "c2"); check(blocks("p1").every((id) => ctx.PMESH[id].mid), "middle"); ctx.playerCommand("p1", "/phone_letters b1"); tick(400);
+  // somebody new: the answer of this world is used; many phones share the 400 meshes, nobody's buttons are missing
+  ctx.playerCommand("p2", "/phone_letters b1"); if (ctx.PHONES.p2) ctx.closePhone("p2", true); for (const p of ["p3", "p4", "p5"]) { pos[p] = [20 + 5 * p[1], 5, 0]; facing[p] = [0, 0, 1]; ctx.onPlayerJoin(p); tick(100); ctx.phoneTextCfg(p).seen = true; }
+  for (const p of ["p1", "p2", "p3", "p4"]) { ctx.openPhone(p, "home"); tick(500); check(ctx.PHONES[p].app === "home" && blocks(p).length >= [220, 110, 40, 20][p[1] - 1], p + ": home with letters " + blocks(p).length); check(!ctx.PHONES[p].overBudget && boxes(p) >= 40, p + ": all buttons " + boxes(p)); check(meshes.size <= 398, "all phones together " + meshes.size); }
+  for (const p of ["p1", "p2", "p3", "p4"]) { const n = ctx.PHONES[p].content.filter((id) => ctx.PMESH[id].btnId && !ctx.PMESH[id].name).length; check(n >= 6, p + ": buttons " + n); }
+  ctx.onPlayerLeave("p2"); ctx.onPlayerLeave("p3"); ctx.closePhone("p4", true); ctx.onPlayerLeave("p4"); ctx.onPlayerLeave("p5"); for (const p of ["p3", "p4", "p5"]) delete pos[p]; check([...meshes.keys()].every((id) => ctx.PMESH[id].pid === "p1"), "the others left nothing"); ctx.onPlayerJoin("p2");
+  // the game does not make block meshes: boxes only, no words missing from the prompts, one error
+  refuseBlocks = true; const n = ctx.PHONE_ERRORS.length; ctx.phoneOpenApp("p1", "bank"); tick(400); check(!blocks("p1").length && !ctx.lettersOn("p1") && ctx.PHONE_ERRORS.length === n + 1 && hasPrompt("p1", "[預ける]") && !ctx.PHONES.p1.overBudget, "refused: boxes only"); refuseBlocks = false; ctx.phoneOpenApp("p1", "home"); tick(300); check(!blocks("p1").length, "not tried again"); ctx.PHONE_ERRORS.length = n;
+  ctx.playerCommand("p1", "/phone_letters b1"); tick(400); check(blocks("p1").length > 40, "/phone_letters b1: on again"); ctx.playerCommand("p1", "/phone_letters off"); tick(400); check(!blocks("p1").length && db.p1phone_letters === "off", "off"); ctx.playerCommand("p1", "/phone_letters b1"); tick(300);
+  ctx.closePhone("p1", true); check(!meshes.size && !Object.keys(ctx.PMESH).length && ctx.PMESH_COUNT === 0, "closed: no letters left " + meshes.size); ctx.drawLetters = real;
+}
+check(most1 <= 398, "never more than 400 meshes in the lobby: " + most1);
 check(maxMeshes <= 98, "max meshes per phone " + maxMeshes);
 console.log("max meshes per phone:", maxMeshes);
 const emoji = chat.concat(Object.values(hud)).filter((l) => /\p{Extended_Pictographic}/u.test(l));

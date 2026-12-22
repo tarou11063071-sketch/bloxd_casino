@@ -27,7 +27,7 @@ function registerApp(def) {
   APP_REGISTRY[def.id] = def;
   APP_ORDER.push(def.id);
 }
-function appName(pid, a) { return a ? (isJP(pid) ? (a.jp || a.name) : a.name) : ""; }
+function appName(pid, a) { return a ? (a.jp ? tl(pid, a.name, a.jp) : a.name) : ""; }
 function appDesc(pid, a) { return isJP(pid) ? (a.descJp || a.description || "") : (a.description || ""); }
 
 // ---- Colors ----------------------------------------------------------------
@@ -64,10 +64,11 @@ function phoneToWorld(fr, lx, ly, lz) {
 // Create one private mesh: hidden for everyone, visible only for the owner.
 // prompt (optional) = text shown when the owner looks at it; btnId = clickable.
 // isLabel = name tag host, counted on its own.
-function phoneRoom(ph) { var n = ph.chrome.length + ph.content.length; return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n); }
+function phoneBoxes(ph) { return ph.chrome.length + ph.content.length - ph.nBlocks; }      // block letters are another kind of mesh
+function phoneRoom(ph) { var n = phoneBoxes(ph); return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n); }
 function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isLabel) {
   if (!isLabel && phoneRoom(ph) <= 0) { ph.overBudget = (ph.overBudget || 0) + 1; return null; }
-  if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT && !letterGive()) return null;
   var S = ph.S;
   lx *= S; ly *= S; lz *= S; w *= S; h *= S; d *= S;
   var fr = ph.frame;
@@ -84,18 +85,25 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
   if (id === null || id === undefined) { PMESH_FAILED++; return null; }     // the game refused this mesh
   PMESH_COUNT++;
   var pid = ph.pid;
+  var p = phoneToWorld(fr, lx, ly, lz);
+  PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, lw: w, h: h, prompt: prompt || null, color: color, glow: emissive || pShade(color, PHONE_CONFIG.SELF_LIGHT),
+                wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd };
+  privateMesh(pid, id, prompt);
+  pPlace(PMESH[id]);
+  if (prompt && btnId && !ph.inChrome) noteScreenText(ph, prompt);
+  return id;
+}
+
+// Visible for the owner only. prompt = text next to the crosshair while the owner looks at it.
+function privateMesh(pid, id, prompt) {
   if (PHONE_CONFIG.PRIVATE) {
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
     psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
   }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
-  var p = phoneToWorld(fr, lx, ly, lz);
-  var y = PHONE_CONFIG.MESH_ANCHOR === "bottom" ? p[1] - h / 2 : p[1];
-  psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
-  PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, lw: w, h: h, prompt: prompt || null, color: color, glow: emissive || pShade(color, PHONE_CONFIG.SELF_LIGHT),
-                wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd };
-  if (prompt && btnId && !ph.inChrome) noteScreenText(ph, prompt);
-  return id;
+  if (!prompt) return;
+  psafe(function () { api.setOtherEntitySetting(pid, id, "interactable", true); }, null);
+  psafe(function () { api.setOtherEntitySetting(pid, id, "interactionPrompt", prompt); }, null);
 }
 
 // Button text for the HUD (RightInfoText): "> [OPEN] Bank". Same text twice is kept once.
@@ -124,8 +132,13 @@ function pMove(ph, id, lx, ly, lz) {
   var S = ph.S;
   var p = phoneToWorld(ph.frame, lx * S, ly * S, lz * S);
   m.lx = lx * S; m.ly = ly * S; m.lz = lz * S; m.wx = p[0]; m.wy = p[1]; m.wz = p[2];
-  var y = PHONE_CONFIG.MESH_ANCHOR === "bottom" ? p[1] - m.h / 2 : p[1];
-  psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
+  pPlace(m);
+}
+
+// Send the place of a mesh. Boxes stand on their position; mid: the middle of the mesh is there
+function pPlace(m) {
+  var id = m.id, y = PHONE_CONFIG.MESH_ANCHOR === "bottom" && !m.mid ? m.wy - m.h / 2 : m.wy;
+  psafe(function () { api.setPosition(id, m.wx, y, m.wz); }, null);
 }
 
 // Put every mesh of the phone at the (already moved) frame
@@ -134,12 +147,31 @@ function pReposition(ph) {
   for (var i = 0; i < all.length; i++) {
     var m = PMESH[all[i]];
     if (!m) continue;
-    var p = phoneToWorld(ph.frame, m.lx, m.ly, m.lz), id = m.id;
+    var p = phoneToWorld(ph.frame, m.lx, m.ly, m.lz);
     m.wx = p[0]; m.wy = p[1]; m.wz = p[2];
-    var y = PHONE_CONFIG.MESH_ANCHOR === "bottom" ? p[1] - m.h / 2 : p[1];
-    psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
+    pPlace(m);
   }
 }
+
+// How far the phone is held from the eyes (each player can choose)
+function phoneDist(pid) {
+  var d = PD(pid);
+  if (d.dist === undefined) { var v = dbGetP(pid, PHONE_CONFIG.DB_DIST); d.dist = typeof v === "number" && v >= 0.3 && v <= 3 ? v : 0; }
+  return d.dist || PHONE_CONFIG.DISTANCE;
+}
+function phoneDistSet(pid, v) {
+  PD(pid).dist = v; dbSetP(pid, PHONE_CONFIG.DB_DIST, v);
+  var ph = PHONES[pid];
+  if (!ph) return;
+  var app = ph.app, st = ph.appState[app];
+  closePhone(pid, true);
+  ph = openPhone(pid, app);
+  if (ph && app === "settings") { ph.appState.settings = st; phoneRenderApp(ph); }
+}
+// closer apps (camera, gallery) look equally big at every distance
+function phoneBig(pid, appId) { return APP_REGISTRY[appId] && APP_REGISTRY[appId].closer ? Math.max(1, Math.min(1.8, PHONE_CONFIG.CAM_PHONE_SIZE * phoneDist(pid) / 1.15)) : 1; }
+// Every edge of the phone can be looked at before it moves
+function phoneDeadAngle(ph) { return Math.min(1.2, Math.atan(Math.tan(PHONE_CONFIG.FOLLOW_DEAD_DEG * Math.PI / 180) * ph.big * PHONE_CONFIG.SCALE * Math.max(1, 1.7 / phoneDist(ph.pid)))); }
 
 // Follow the eyes. The vector eyes -> phone is kept; when the view is more than
 // FOLLOW_DEAD_DEG away from it, the vector is pulled toward the view (smoothed).
@@ -157,7 +189,7 @@ function phoneFollow(ph, now) {
   var v = ph.vec, vlen = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
   var u = [v[0] / vlen, v[1] / vlen, v[2] / vlen];
   var dot = Math.max(-1, Math.min(1, u[0] * dir[0] + u[1] * dir[1] + u[2] * dir[2]));
-  var dead = Math.atan(Math.tan(PHONE_CONFIG.FOLLOW_DEAD_DEG * Math.PI / 180) * ph.big), own = APP_REGISTRY[ph.app];
+  var dead = phoneDeadAngle(ph), own = APP_REGISTRY[ph.app];
   if (own && own.aim) {
     u = psafe(function () { return own.aim(ph, eye, dir, u, now); }, null) || u;
   } else if (Math.acos(dot) > dead) {
@@ -206,7 +238,7 @@ function phoneFollow(ph, now) {
 }
 
 function pDelete(id) {
-  if (id === null || id === undefined) return;
+  if (id === null || id === undefined || !PMESH[id]) return;      // gone already
   delete PMESH[id];
   psafe(function () { api.deleteMeshEntity(id); }, null);
   PMESH_COUNT = Math.max(0, PMESH_COUNT - 1);
@@ -216,11 +248,11 @@ function pDeleteList(list) {
   list.length = 0;
 }
 
-function clearContent(ph) { pDeleteList(ph.content); ph.nLabels = 0; }
+function clearContent(ph) { ph.words = []; pDeleteList(ph.content); ph.nLabels = 0; ph.nBlocks = 0; ph.names = {}; }
 
 // Something solid where the phone would be? Then it comes closer and gets smaller (same look).
 function phoneBlocked(ph, eye) {
-  var S = PHONE_CONFIG.SCALE * ph.big / ph.lens, D = PHONE_CONFIG.DISTANCE, v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
+  var S = PHONE_CONFIG.SCALE * ph.big / ph.lens, D = phoneDist(ph.pid), v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
   var cx = eye[0] + v[0] / vl * D, cy = eye[1] + v[1] / vl * D, cz = eye[2] + v[2] / vl * D, rx = -ph.axis[1], rz = ph.axis[0];
   for (var i = 0; i < 6; i++) {
     var sx = (i % 2 ? 0.4 : -0.4) * S, sy = (Math.floor(i / 2) - 1) * 0.7 * S;
@@ -230,7 +262,7 @@ function phoneBlocked(ph, eye) {
   return false;
 }
 function setPhoneNear(ph, near) {
-  var k = near ? PHONE_CONFIG.NEAR : 1, D = PHONE_CONFIG.DISTANCE * k, v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
+  var k = near ? PHONE_CONFIG.NEAR : 1, D = phoneDist(ph.pid) * k, v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
   ph.near = near; ph.S = PHONE_CONFIG.SCALE * k * ph.big / ph.lens;      // big: held closer (camera); lens: the game view is magnified, so the phone gets smaller
   ph.vec = [v[0] / vl * D, v[1] / vl * D, v[2] / vl * D];
 }
@@ -272,15 +304,21 @@ function makeUI(ph) {
       return id;
     },
     // real text (name tag), drawn after the screen when labels are on. force: also when they are off
-    label: function (x, y, w, h, text, bg, color, force) { ph.labelReq.push([x, y, w, h, text, bg, color || null, !!force]); },
+    // of (optional): [x, y] of the button this text belongs to (block letters: a click on the text presses it)
+    label: function (x, y, w, h, text, bg, color, force, of) { ph.labelReq.push([x, y, w, h, text, bg, color || null, !!force, of || null]); },
     // big digits / A-Z made of boxes; call it after the buttons (skipped when the budget is used up)
     sign: function (x, y, h, str, fg, opt) { return drawSign(ph, x, y, h, str, fg, opt); },
+    // block letters only: w = short word for a button (undefined: its normal text), words = small extra text
+    w: function (word) { return lettersOn(ph.pid) ? word : undefined; },
+    words: function (x, y, h, str, fg, opt) { if (lettersOn(ph.pid)) ph.labelReq.push([x, y, 0, h, str, null, fg, false, null, opt || {}]); },
     // clickable area without a mesh (looking through the finder)
     zone: function (x, y, w, h, btnId) { ph.zones.push([x, y, w, h, btnId]); },
     move: function (id, x, y) { pMove(ph, id, x, y, PMESH[id] ? PMESH[id].lz / ph.S : Z_UI); },
     remove: function (id) {
-      var i = ph.content.indexOf(id);
+      var i = ph.content.indexOf(id), m = PMESH[id];
       if (i >= 0) ph.content.splice(i, 1);
+      if (i >= 0 && m && m.name) { ph.nBlocks--; ph.names[m.name]--; }
+      if (i >= 0 && m && m.isLabel) ph.nLabels--;
       pDelete(id);
     },
     hud: function (lines, photo) { ph.hud = lines || []; ph.hudPhoto = photo || null; PD(pid).hudDirty = true; },   // photo: shown in the HUD too
@@ -305,18 +343,19 @@ function openPhone(pid, appId) {
   if (PHONES[pid]) closePhone(pid, true);
   var pos = psafe(function () { return api.getPosition(pid); }, null);
   if (!pos) return null;
-  var fi = phoneFacing(pid);
+  var fi = phoneFacing(pid), D = phoneDist(pid);
   var eye = fi.cam || [pos[0], pos[1] + PHONE_CONFIG.EYE_HEIGHT, pos[2]];
-  var cx = eye[0] + fi.f[0] * PHONE_CONFIG.DISTANCE;
-  var cz = eye[2] + fi.f[1] * PHONE_CONFIG.DISTANCE;
+  var cx = eye[0] + fi.f[0] * D;
+  var cz = eye[2] + fi.f[1] * D;
   var cy = eye[1] + PHONE_CONFIG.Y_OFFSET;
   var ph = {
     pid: pid, frame: phoneFrame(cx, cy, cz, -fi.f[0], -fi.f[1]), origin: [pos[0], pos[1], pos[2]],
-    vec: [fi.f[0] * PHONE_CONFIG.DISTANCE, PHONE_CONFIG.Y_OFFSET, fi.f[1] * PHONE_CONFIG.DISTANCE],   // phone center - eyes
+    vec: [fi.f[0] * D, PHONE_CONFIG.Y_OFFSET, fi.f[1] * D],   // phone center - eyes
     axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, S: PHONE_CONFIG.SCALE, big: 1, lens: 1, zones: [],
-    nLabels: 0, labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
+    nLabels: 0, nBlocks: 0, names: {}, words: [], labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
     chrome: [], content: [], app: "home", appState: {}, timers: [], hud: [], screenText: []
   };
+  phoneMakeRoom(pid);
   setPhoneNear(ph, phoneBlocked(ph, eye));
   ph.frame.ox = eye[0] + ph.vec[0]; ph.frame.oy = eye[1] + ph.vec[1]; ph.frame.oz = eye[2] + ph.vec[2];
   PHONES[pid] = ph;
@@ -324,11 +363,8 @@ function openPhone(pid, appId) {
   buildChrome(ph);
   var first = ph.app;
   ph.app = "home";
-  var tc = phoneTextCfg(pid);
-  if (!tc.seen && (!appId || appId === "home")) {          // first time: fit the screen text (once per player)
-    tc.seen = true; savePhoneText(pid);
-    openTextFit(pid);
-  } else phoneOpenApp(pid, first);
+  if (letterAsk(pid) && (!appId || appId === "home")) openLetterCheck(pid);      // first time: which letters can be read (one click)
+  else phoneOpenApp(pid, first);
   return ph;
 }
 
@@ -431,7 +467,7 @@ function phoneOpenApp(pid, appId) {
   if (ph.app !== appId) {
     phoneLeaveApp(ph);
     ph.app = appId;
-    ph.big = APP_REGISTRY[appId] && APP_REGISTRY[appId].closer ? PHONE_CONFIG.CAM_PHONE_SIZE : 1;
+    ph.big = phoneBig(pid, appId);
     setPhoneNear(ph, ph.near);
     if (APP_REGISTRY[appId] && APP_REGISTRY[appId].onEnter) psafe(function () { APP_REGISTRY[appId].onEnter(ph); }, null);
   }
@@ -447,6 +483,7 @@ function phoneOpenApp(pid, appId) {
 function phoneRenderApp(ph) {
   ph.screenText = [];
   ph.overBudget = 0;
+  TL_LOG = [];
   ph.hudPhoto = null; ph.labelReq = []; ph.signRects = []; ph.zones = []; ph.backAt = null; ph.clockIds = null;
   clearContent(ph);                 // screen change: old meshes are always removed
   var ui = makeUI(ph);
@@ -457,6 +494,8 @@ function phoneRenderApp(ph) {
   else psafe(function () { app.render(ph.pid, ui); }, null);
   if (ph.backAt) ui.sign(ph.backAt[0], ph.backAt[1], 0.042, "<", "#ffffff");
   flushLabels(ph);
+  letterTick(ph);
+  TL_LOG = null;
   PD(ph.pid).hudDirty = true;
 }
 
@@ -491,7 +530,7 @@ function renderHome(ph, ui) {
     var prompt = tl(pid, "[OPEN] ", "[開く] ") + appName(pid, a);
     if (newest === a.id) ui.block(x, y, size + 0.04, size + 0.04, "#fff4a0", tl(pid, "NEW", "新着"), 0.01, null);
     ui.button(x, y, size, size, a.iconColor, prompt, "__app:" + a.id, null);
-    ui.label(x, y - size / 2 - 0.028, gapX, 0.045, appName(pid, a), theme, "#ffffff");
+    ui.label(x, y - size / 2 - 0.028, gapX, 0.045, appName(pid, a), theme, "#ffffff", false, [x, y]);
     var ic = a.icon;
     if (ic) ui.part(x + ic[0] * size, y + ic[1] * size, ic[2] * size, ic[3] * size, ic[4], 0.016, 0.01, pShade(ic[4], 0.7), prompt, "__app:" + a.id);
     shown.push([a, x, y, prompt]);

@@ -32,7 +32,7 @@ function camRealCast(ents, seen) {
     var e = ents[i];
     if (!seen[i] || (e.mob ? beasts >= PHONE_CONFIG.CAM_REAL_MOBS : people >= PHONE_CONFIG.CAM_REAL_PEOPLE)) continue;
     var w = { p: e.pos.map(function (q) { return camRound(q, 100); }), h: camRound(Math.atan2(e.fwd[0], e.fwd[1]), 100) };
-    if (e.mob) { w.m = e.name; beasts++; } else { w.c = camSkin(e.id); people++; }
+    if (e.mob) { w.m = e.name; beasts++; } else { w.c = camSkin(e.id); if (e.held) w.i = e.held; people++; }
     out.push(w);
   }
   return out;
@@ -102,6 +102,10 @@ function camRealStage(V) {
     V.tint = [psafe(function () { return api.getClientOption(pid, "cameraTint"); }, null)];
     psafe(function () { api.setClientOption(pid, "cameraTint", tint.slice()); }, null);
   }
+  if (PHONE_CONFIG.CAM_REAL_LIGHT) {                                  // light and shadows of the game, also when the player has them off
+    V.light = [psafe(function () { return api.getClientOption(pid, "lightingOverride"); }, null)];
+    psafe(function () { api.setClientOption(pid, "lightingOverride", true); }, null);
+  }
   // the photographer is not in the photo; later nobody of today is
   if (!V.live || !selfie) camRealHide(V, pid, "opacity", 0);
   if (V.live) return;
@@ -138,6 +142,7 @@ function camRealActor(V, w) {
   if (id === null) return;
   psafe(function () { api.setOtherEntitySetting(V.pid, id, "lockHeadToBody", true); }, null);                    // the body turns too
   psafe(function () { api.setEntityRotation(id, 0, w.h || 0, 0); }, null);
+  if (w.i) try { api.updateEntityNodeMeshAttachment(id, "ArmRightMesh", "BloxdBlock", { blockName: w.i, size: 0.3 }, [0, -0.5, 0], [0, 0, 0]); } catch (e) {}      // the block in the hand (tools are no blocks)
 }
 function camRealMesh(V, type, opts, p, quiet) {
   if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
@@ -169,6 +174,7 @@ function camRealEnd(pid, again) {
   delete CAM_REAL[pid];
   if (V.step !== 2) psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
   if (V.tint) psafe(function () { api.setClientOption(pid, "cameraTint", V.tint[0] || null); }, null);
+  if (V.light) psafe(function () { api.setClientOption(pid, "lightingOverride", typeof V.light[0] === "boolean" ? V.light[0] : null); }, null);
   var here = {}, L = onlineIds().concat(V.live ? [] : psafe(function () { return api.getMobIds(); }, null) || []), i;
   for (i = 0; i < L.length; i++) here[L[i]] = true;
   for (i = 0; i < V.hidden.length; i++) if (here[V.hidden[i][0]]) (function (q) { psafe(function () { api.setOtherEntitySetting(pid, q[0], q[1], q[2]); }, null); })(V.hidden[i]);
@@ -180,6 +186,7 @@ function camRealEnd(pid, again) {
 function camRealRestore(pid) {
   psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
   psafe(function () { api.setClientOption(pid, "cameraTint", null); }, null);
+  if (PHONE_CONFIG.CAM_REAL_LIGHT) psafe(function () { api.setClientOption(pid, "lightingOverride", null); }, null);
   var L = onlineIds().concat(psafe(function () { return api.getMobIds(); }, null) || []);
   for (var i = 0; i < L.length; i++) (function (id) { psafe(function () { api.setOtherEntitySetting(pid, id, id === pid ? "opacity" : "canSee", id === pid ? 1 : true); }, null); })(L[i]);
 }

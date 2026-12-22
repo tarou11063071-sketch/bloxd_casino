@@ -21,7 +21,8 @@ var PHONE_CONFIG = {
   REGIVE_CHECK_MS: 30000,         // every 30 s: a player without a Smartphone gets one (0 = off)
   DB_ITEM_GIVEN: "phone_item_given",
   SCALE: 1.0,                     // phone size (1 = 0.72 x 1.36 blocks)
-  DISTANCE: 1.7,                  // blocks in front of the eyes (/phone_dist)
+  DISTANCE: 1.15,                 // blocks in front of the eyes (each player: Settings > DISTANCE, /phone_dist)
+  DISTANCES: [[1.15, "NEAR", "近い"], [0.95, "VERY NEAR", "とても近い"], [1.7, "FAR", "遠い"], [1.4, "MIDDLE", "ふつう"]],      // Settings: one after the other
   NEAR: 0.5,                      // a wall or the floor is in the way: size and distance x this (looks the same)
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
   Y_OFFSET: -0.12,                // phone center relative to eye height
@@ -30,7 +31,8 @@ var PHONE_CONFIG = {
   // and is dragged along when the view leaves it by more than FOLLOW_DEAD_DEG degrees.
   // Inside the dead zone it stays, so every button can still be looked at and clicked.
   FOLLOW: true,                   // /phone_follow on|off
-  FOLLOW_DEAD_DEG: 24,            // gaze angle from the phone center that does not move it (/phone_follow 10-60)
+  FOLLOW_DEAD_DEG: 24,            // gaze angle from the phone center that does not move it (/phone_follow 10-60),
+                                  // for a phone 1.7 blocks away; a nearer (= bigger) phone gets more, so its edges can be reached
   FOLLOW_SMOOTH: 0.6,             // 0-1, share of the gap closed per update (1 = no delay)
   FOLLOW_MS: 50,                  // update interval (ms)
   FOLLOW_TURN_MS: 500,            // shortest time between two turns of the phone body (4 directions)
@@ -53,7 +55,15 @@ var PHONE_CONFIG = {
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
   SELF_LIGHT: 0.55,               // emissive = color * this (sides are dark otherwise)
   SCREEN_LIGHT: 0.9,              // wallpaper glows
-  HUD_SCREEN_LINES: 14,           // most lines of button text in the HUD
+  HUD_SCREEN_LINES: 22,           // most lines of button text in the HUD
+  // Block letters: words on the screen made of BloxdBlock meshes. The game counts "nearest 100" for every
+  // block name on its own, so they do not take room from the boxes. Used after the check screen was answered.
+  LETTER_MESHES: 240,             // block pieces per phone (about 4 per letter); all of them move with the phone
+  LETTER_MESHES_MOST: 300,        // a screen with few boxes may have more: boxes + pieces up to 340
+  LETTERS_PER_TICK: 70,           // pieces made per tick: a full screen of words comes in 3-4 ticks
+  LETTER_MIN: 0.024,              // smallest letter height (screen units)
+  DB_LETTERS: "phone_letters",    // player data and world data: "off" or place + material, e.g. "b1"
+  DB_DIST: "phone_dist",
 
   // ---- Interaction --------------------------------------------------------
   CLICK_COOLDOWN_MS: 280,
@@ -65,20 +75,25 @@ var PHONE_CONFIG = {
   CAM_REAL_MS: 60000,             // longest look from GALLERY
   CAM_REAL_REVIEW_MS: 2600,       // after the shutter
   CAM_REAL_WIDER: 1.12,           // a little more than the finder showed (black bars cover some of it)
+  CAM_REAL_LIGHT: true,           // light and shadows are on while it is open (client option lightingOverride)
   CAM_REAL_PEOPLE: 6,             // people / mobs that are remembered with their place and look
   CAM_REAL_MOBS: 3,
   // Calculated photo: on the phone, in the HUD, and wherever the real one can not be shown
-  CAM_COLS: 48,                   // CAM_COLS x CAM_ROWS pixels (1536), one ray each
-  CAM_ROWS: 32,
+  CAM_COLS: 72,                   // CAM_COLS x CAM_ROWS pixels (3456), one ray each
+  CAM_ROWS: 48,
+  CAM_SMOOTH: true,               // two rays more for pixels on an edge
+  CAM_VIGNETTE: 0.16,             // the corners are darker by this much
   CAM_RANGE: 60,                  // farthest block a photo can show
-  CAM_PIXELS_PER_TICK: 128,       // 1536 pixels = 12 ticks (0.6 s)
+  CAM_PIXELS_PER_TICK: 160,       // in the background: about 30 ticks (1.5 s)
+  CAM_PIXELS_WAIT: 300,           // when the player looks at CAPTURING... meanwhile
   CAM_SHADOW: 22,                 // blocks a shadow can reach (0 = no shadows)
   CAM_READS_PER_TICK: 6000,       // brakes: a tick stops earlier after this many api.getBlock calls
   CAM_MS_PER_TICK: 30,            // or this many ms (the photo then takes a few ticks more)
   CAM_GRAIN: 0.05,                // blocks differ in brightness by this much (0 = flat areas)
-  CAM_PHONE_SIZE: 1.5,            // the phone is held closer while the camera is open: bigger finder, wider photo
-  CAM_PALETTE: 56,                // colors per saved photo (at most 64)
+  CAM_PHONE_SIZE: 1.2,            // the phone looks this much bigger while the camera is open (at DISTANCE 1.15): bigger finder, wider photo
+  CAM_PALETTE: 64,                // colors per saved photo (at most 64)
   CAM_MAX_PHOTOS: 8,              // photos kept per player
+  CAM_TEXT_MERGE: 20,             // neighbors in the text photo that differ less share one color (0 = exact)
   CAM_TEXT_FIT: 0,                // text photo in the HUD: number in PHOTO_FITS (each player: VIEW in GALLERY, /photo_text)
   CAM_SELFIE_NEAR: 5,             // players this near always count as subjects of a selfie
   // ZOOM magnifies the view: "fov" = client option gameCamera (field of view), "zoom" = api.setCameraZoom,
@@ -92,8 +107,9 @@ var PHONE_CONFIG = {
   CAM_SOUND_FOCUS: "uiClick",
 
   // ---- Data -----------------------------------------------------------------
-  DB_PHOTOS: "phone_photos_hd",   // JSON list of photos (03_camera_engine.js)
-  DB_PHOTO_FIT: "phone_photo_fit2",
+  DB_PHOTO: "phone_photo_",       // + 0 ... 7: one photo each (03_camera_engine.js)
+  DB_PHOTOS: "phone_photos_hd",   // JSON list of photos of older versions
+  DB_PHOTO_FIT: "phone_photo_fit3",
   DB_PHOTO_REAL: "phone_photo_real",
   DB_CAM_SET: "phone_cam_set",    // filter, timer, flash, grid
   DB_CAM_VIEW: "phone_cam_view",  // "fov" / "zoom" / "real" while the view is changed (put back on the next join / code change)
@@ -183,9 +199,12 @@ function pfmt(n) {
 // ---- Language -----------------------------------------------------------------
 // tl(pid, english, japanese): the text in the player's language.
 function isJP(pid) { return PHONE_HOOKS.getLang(pid) === "jp"; }
-function tl(pid, en, jp) { return isJP(pid) ? jp : en; }
+// TL_LOG: while a screen is drawn, the pairs that were used (block letters show the English words)
+var TL_LOG = null;
+function tl(pid, en, jp) { if (!isJP(pid)) return en; tlPair(en, jp); return jp; }
+function tlPair(en, jp) { if (TL_LOG && jp && jp !== en && TL_LOG.length < 400) TL_LOG.push([String(jp), String(en)]); }
 function coinWord(pid) { return tl(pid, " Coins", "コイン"); }
-function spotName(pid, s) { return isJP(pid) ? (s.jp || s.name) : s.name; }
+function spotName(pid, s) { return s.jp ? tl(pid, s.name, s.jp) : s.name; }
 function pmsg(pid, text, color) { psafe(function () { api.sendMessage(pid, text, { color: color || "#9fd8ff" }); }, null); }
 function pname(pid) { return psafe(function () { return api.getEntityName(pid); }, "Player") || "Player"; }
 function onlineIds() { return psafe(function () { return api.getPlayerIds(); }, []) || []; }
@@ -348,7 +367,7 @@ function registerApp(def) {
   APP_REGISTRY[def.id] = def;
   APP_ORDER.push(def.id);
 }
-function appName(pid, a) { return a ? (isJP(pid) ? (a.jp || a.name) : a.name) : ""; }
+function appName(pid, a) { return a ? (a.jp ? tl(pid, a.name, a.jp) : a.name) : ""; }
 function appDesc(pid, a) { return isJP(pid) ? (a.descJp || a.description || "") : (a.description || ""); }
 
 // ---- Colors ----------------------------------------------------------------
@@ -385,10 +404,11 @@ function phoneToWorld(fr, lx, ly, lz) {
 // Create one private mesh: hidden for everyone, visible only for the owner.
 // prompt (optional) = text shown when the owner looks at it; btnId = clickable.
 // isLabel = name tag host, counted on its own.
-function phoneRoom(ph) { var n = ph.chrome.length + ph.content.length; return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n); }
+function phoneBoxes(ph) { return ph.chrome.length + ph.content.length - ph.nBlocks; }      // block letters are another kind of mesh
+function phoneRoom(ph) { var n = phoneBoxes(ph); return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n); }
 function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isLabel) {
   if (!isLabel && phoneRoom(ph) <= 0) { ph.overBudget = (ph.overBudget || 0) + 1; return null; }
-  if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT && !letterGive()) return null;
   var S = ph.S;
   lx *= S; ly *= S; lz *= S; w *= S; h *= S; d *= S;
   var fr = ph.frame;
@@ -405,18 +425,25 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
   if (id === null || id === undefined) { PMESH_FAILED++; return null; }     // the game refused this mesh
   PMESH_COUNT++;
   var pid = ph.pid;
+  var p = phoneToWorld(fr, lx, ly, lz);
+  PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, lw: w, h: h, prompt: prompt || null, color: color, glow: emissive || pShade(color, PHONE_CONFIG.SELF_LIGHT),
+                wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd };
+  privateMesh(pid, id, prompt);
+  pPlace(PMESH[id]);
+  if (prompt && btnId && !ph.inChrome) noteScreenText(ph, prompt);
+  return id;
+}
+
+// Visible for the owner only. prompt = text next to the crosshair while the owner looks at it.
+function privateMesh(pid, id, prompt) {
   if (PHONE_CONFIG.PRIVATE) {
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
     psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
   }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
-  var p = phoneToWorld(fr, lx, ly, lz);
-  var y = PHONE_CONFIG.MESH_ANCHOR === "bottom" ? p[1] - h / 2 : p[1];
-  psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
-  PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, lw: w, h: h, prompt: prompt || null, color: color, glow: emissive || pShade(color, PHONE_CONFIG.SELF_LIGHT),
-                wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd };
-  if (prompt && btnId && !ph.inChrome) noteScreenText(ph, prompt);
-  return id;
+  if (!prompt) return;
+  psafe(function () { api.setOtherEntitySetting(pid, id, "interactable", true); }, null);
+  psafe(function () { api.setOtherEntitySetting(pid, id, "interactionPrompt", prompt); }, null);
 }
 
 // Button text for the HUD (RightInfoText): "> [OPEN] Bank". Same text twice is kept once.
@@ -445,8 +472,13 @@ function pMove(ph, id, lx, ly, lz) {
   var S = ph.S;
   var p = phoneToWorld(ph.frame, lx * S, ly * S, lz * S);
   m.lx = lx * S; m.ly = ly * S; m.lz = lz * S; m.wx = p[0]; m.wy = p[1]; m.wz = p[2];
-  var y = PHONE_CONFIG.MESH_ANCHOR === "bottom" ? p[1] - m.h / 2 : p[1];
-  psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
+  pPlace(m);
+}
+
+// Send the place of a mesh. Boxes stand on their position; mid: the middle of the mesh is there
+function pPlace(m) {
+  var id = m.id, y = PHONE_CONFIG.MESH_ANCHOR === "bottom" && !m.mid ? m.wy - m.h / 2 : m.wy;
+  psafe(function () { api.setPosition(id, m.wx, y, m.wz); }, null);
 }
 
 // Put every mesh of the phone at the (already moved) frame
@@ -455,12 +487,31 @@ function pReposition(ph) {
   for (var i = 0; i < all.length; i++) {
     var m = PMESH[all[i]];
     if (!m) continue;
-    var p = phoneToWorld(ph.frame, m.lx, m.ly, m.lz), id = m.id;
+    var p = phoneToWorld(ph.frame, m.lx, m.ly, m.lz);
     m.wx = p[0]; m.wy = p[1]; m.wz = p[2];
-    var y = PHONE_CONFIG.MESH_ANCHOR === "bottom" ? p[1] - m.h / 2 : p[1];
-    psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
+    pPlace(m);
   }
 }
+
+// How far the phone is held from the eyes (each player can choose)
+function phoneDist(pid) {
+  var d = PD(pid);
+  if (d.dist === undefined) { var v = dbGetP(pid, PHONE_CONFIG.DB_DIST); d.dist = typeof v === "number" && v >= 0.3 && v <= 3 ? v : 0; }
+  return d.dist || PHONE_CONFIG.DISTANCE;
+}
+function phoneDistSet(pid, v) {
+  PD(pid).dist = v; dbSetP(pid, PHONE_CONFIG.DB_DIST, v);
+  var ph = PHONES[pid];
+  if (!ph) return;
+  var app = ph.app, st = ph.appState[app];
+  closePhone(pid, true);
+  ph = openPhone(pid, app);
+  if (ph && app === "settings") { ph.appState.settings = st; phoneRenderApp(ph); }
+}
+// closer apps (camera, gallery) look equally big at every distance
+function phoneBig(pid, appId) { return APP_REGISTRY[appId] && APP_REGISTRY[appId].closer ? Math.max(1, Math.min(1.8, PHONE_CONFIG.CAM_PHONE_SIZE * phoneDist(pid) / 1.15)) : 1; }
+// Every edge of the phone can be looked at before it moves
+function phoneDeadAngle(ph) { return Math.min(1.2, Math.atan(Math.tan(PHONE_CONFIG.FOLLOW_DEAD_DEG * Math.PI / 180) * ph.big * PHONE_CONFIG.SCALE * Math.max(1, 1.7 / phoneDist(ph.pid)))); }
 
 // Follow the eyes. The vector eyes -> phone is kept; when the view is more than
 // FOLLOW_DEAD_DEG away from it, the vector is pulled toward the view (smoothed).
@@ -478,7 +529,7 @@ function phoneFollow(ph, now) {
   var v = ph.vec, vlen = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
   var u = [v[0] / vlen, v[1] / vlen, v[2] / vlen];
   var dot = Math.max(-1, Math.min(1, u[0] * dir[0] + u[1] * dir[1] + u[2] * dir[2]));
-  var dead = Math.atan(Math.tan(PHONE_CONFIG.FOLLOW_DEAD_DEG * Math.PI / 180) * ph.big), own = APP_REGISTRY[ph.app];
+  var dead = phoneDeadAngle(ph), own = APP_REGISTRY[ph.app];
   if (own && own.aim) {
     u = psafe(function () { return own.aim(ph, eye, dir, u, now); }, null) || u;
   } else if (Math.acos(dot) > dead) {
@@ -527,7 +578,7 @@ function phoneFollow(ph, now) {
 }
 
 function pDelete(id) {
-  if (id === null || id === undefined) return;
+  if (id === null || id === undefined || !PMESH[id]) return;      // gone already
   delete PMESH[id];
   psafe(function () { api.deleteMeshEntity(id); }, null);
   PMESH_COUNT = Math.max(0, PMESH_COUNT - 1);
@@ -537,11 +588,11 @@ function pDeleteList(list) {
   list.length = 0;
 }
 
-function clearContent(ph) { pDeleteList(ph.content); ph.nLabels = 0; }
+function clearContent(ph) { ph.words = []; pDeleteList(ph.content); ph.nLabels = 0; ph.nBlocks = 0; ph.names = {}; }
 
 // Something solid where the phone would be? Then it comes closer and gets smaller (same look).
 function phoneBlocked(ph, eye) {
-  var S = PHONE_CONFIG.SCALE * ph.big / ph.lens, D = PHONE_CONFIG.DISTANCE, v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
+  var S = PHONE_CONFIG.SCALE * ph.big / ph.lens, D = phoneDist(ph.pid), v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
   var cx = eye[0] + v[0] / vl * D, cy = eye[1] + v[1] / vl * D, cz = eye[2] + v[2] / vl * D, rx = -ph.axis[1], rz = ph.axis[0];
   for (var i = 0; i < 6; i++) {
     var sx = (i % 2 ? 0.4 : -0.4) * S, sy = (Math.floor(i / 2) - 1) * 0.7 * S;
@@ -551,7 +602,7 @@ function phoneBlocked(ph, eye) {
   return false;
 }
 function setPhoneNear(ph, near) {
-  var k = near ? PHONE_CONFIG.NEAR : 1, D = PHONE_CONFIG.DISTANCE * k, v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
+  var k = near ? PHONE_CONFIG.NEAR : 1, D = phoneDist(ph.pid) * k, v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
   ph.near = near; ph.S = PHONE_CONFIG.SCALE * k * ph.big / ph.lens;      // big: held closer (camera); lens: the game view is magnified, so the phone gets smaller
   ph.vec = [v[0] / vl * D, v[1] / vl * D, v[2] / vl * D];
 }
@@ -593,15 +644,21 @@ function makeUI(ph) {
       return id;
     },
     // real text (name tag), drawn after the screen when labels are on. force: also when they are off
-    label: function (x, y, w, h, text, bg, color, force) { ph.labelReq.push([x, y, w, h, text, bg, color || null, !!force]); },
+    // of (optional): [x, y] of the button this text belongs to (block letters: a click on the text presses it)
+    label: function (x, y, w, h, text, bg, color, force, of) { ph.labelReq.push([x, y, w, h, text, bg, color || null, !!force, of || null]); },
     // big digits / A-Z made of boxes; call it after the buttons (skipped when the budget is used up)
     sign: function (x, y, h, str, fg, opt) { return drawSign(ph, x, y, h, str, fg, opt); },
+    // block letters only: w = short word for a button (undefined: its normal text), words = small extra text
+    w: function (word) { return lettersOn(ph.pid) ? word : undefined; },
+    words: function (x, y, h, str, fg, opt) { if (lettersOn(ph.pid)) ph.labelReq.push([x, y, 0, h, str, null, fg, false, null, opt || {}]); },
     // clickable area without a mesh (looking through the finder)
     zone: function (x, y, w, h, btnId) { ph.zones.push([x, y, w, h, btnId]); },
     move: function (id, x, y) { pMove(ph, id, x, y, PMESH[id] ? PMESH[id].lz / ph.S : Z_UI); },
     remove: function (id) {
-      var i = ph.content.indexOf(id);
+      var i = ph.content.indexOf(id), m = PMESH[id];
       if (i >= 0) ph.content.splice(i, 1);
+      if (i >= 0 && m && m.name) { ph.nBlocks--; ph.names[m.name]--; }
+      if (i >= 0 && m && m.isLabel) ph.nLabels--;
       pDelete(id);
     },
     hud: function (lines, photo) { ph.hud = lines || []; ph.hudPhoto = photo || null; PD(pid).hudDirty = true; },   // photo: shown in the HUD too
@@ -626,18 +683,19 @@ function openPhone(pid, appId) {
   if (PHONES[pid]) closePhone(pid, true);
   var pos = psafe(function () { return api.getPosition(pid); }, null);
   if (!pos) return null;
-  var fi = phoneFacing(pid);
+  var fi = phoneFacing(pid), D = phoneDist(pid);
   var eye = fi.cam || [pos[0], pos[1] + PHONE_CONFIG.EYE_HEIGHT, pos[2]];
-  var cx = eye[0] + fi.f[0] * PHONE_CONFIG.DISTANCE;
-  var cz = eye[2] + fi.f[1] * PHONE_CONFIG.DISTANCE;
+  var cx = eye[0] + fi.f[0] * D;
+  var cz = eye[2] + fi.f[1] * D;
   var cy = eye[1] + PHONE_CONFIG.Y_OFFSET;
   var ph = {
     pid: pid, frame: phoneFrame(cx, cy, cz, -fi.f[0], -fi.f[1]), origin: [pos[0], pos[1], pos[2]],
-    vec: [fi.f[0] * PHONE_CONFIG.DISTANCE, PHONE_CONFIG.Y_OFFSET, fi.f[1] * PHONE_CONFIG.DISTANCE],   // phone center - eyes
+    vec: [fi.f[0] * D, PHONE_CONFIG.Y_OFFSET, fi.f[1] * D],   // phone center - eyes
     axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, S: PHONE_CONFIG.SCALE, big: 1, lens: 1, zones: [],
-    nLabels: 0, labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
+    nLabels: 0, nBlocks: 0, names: {}, words: [], labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
     chrome: [], content: [], app: "home", appState: {}, timers: [], hud: [], screenText: []
   };
+  phoneMakeRoom(pid);
   setPhoneNear(ph, phoneBlocked(ph, eye));
   ph.frame.ox = eye[0] + ph.vec[0]; ph.frame.oy = eye[1] + ph.vec[1]; ph.frame.oz = eye[2] + ph.vec[2];
   PHONES[pid] = ph;
@@ -645,11 +703,8 @@ function openPhone(pid, appId) {
   buildChrome(ph);
   var first = ph.app;
   ph.app = "home";
-  var tc = phoneTextCfg(pid);
-  if (!tc.seen && (!appId || appId === "home")) {          // first time: fit the screen text (once per player)
-    tc.seen = true; savePhoneText(pid);
-    openTextFit(pid);
-  } else phoneOpenApp(pid, first);
+  if (letterAsk(pid) && (!appId || appId === "home")) openLetterCheck(pid);      // first time: which letters can be read (one click)
+  else phoneOpenApp(pid, first);
   return ph;
 }
 
@@ -752,7 +807,7 @@ function phoneOpenApp(pid, appId) {
   if (ph.app !== appId) {
     phoneLeaveApp(ph);
     ph.app = appId;
-    ph.big = APP_REGISTRY[appId] && APP_REGISTRY[appId].closer ? PHONE_CONFIG.CAM_PHONE_SIZE : 1;
+    ph.big = phoneBig(pid, appId);
     setPhoneNear(ph, ph.near);
     if (APP_REGISTRY[appId] && APP_REGISTRY[appId].onEnter) psafe(function () { APP_REGISTRY[appId].onEnter(ph); }, null);
   }
@@ -768,6 +823,7 @@ function phoneOpenApp(pid, appId) {
 function phoneRenderApp(ph) {
   ph.screenText = [];
   ph.overBudget = 0;
+  TL_LOG = [];
   ph.hudPhoto = null; ph.labelReq = []; ph.signRects = []; ph.zones = []; ph.backAt = null; ph.clockIds = null;
   clearContent(ph);                 // screen change: old meshes are always removed
   var ui = makeUI(ph);
@@ -778,6 +834,8 @@ function phoneRenderApp(ph) {
   else psafe(function () { app.render(ph.pid, ui); }, null);
   if (ph.backAt) ui.sign(ph.backAt[0], ph.backAt[1], 0.042, "<", "#ffffff");
   flushLabels(ph);
+  letterTick(ph);
+  TL_LOG = null;
   PD(ph.pid).hudDirty = true;
 }
 
@@ -812,7 +870,7 @@ function renderHome(ph, ui) {
     var prompt = tl(pid, "[OPEN] ", "[開く] ") + appName(pid, a);
     if (newest === a.id) ui.block(x, y, size + 0.04, size + 0.04, "#fff4a0", tl(pid, "NEW", "新着"), 0.01, null);
     ui.button(x, y, size, size, a.iconColor, prompt, "__app:" + a.id, null);
-    ui.label(x, y - size / 2 - 0.028, gapX, 0.045, appName(pid, a), theme, "#ffffff");
+    ui.label(x, y - size / 2 - 0.028, gapX, 0.045, appName(pid, a), theme, "#ffffff", false, [x, y]);
     var ic = a.icon;
     if (ic) ui.part(x + ic[0] * size, y + ic[1] * size, ic[2] * size, ic[3] * size, ic[4], 0.016, 0.01, pShade(ic[4], 0.7), prompt, "__app:" + a.id);
     shown.push([a, x, y, prompt]);
@@ -993,7 +1051,11 @@ function flushPhoneHud(now) {
 // 2) LABELS : real text (Japanese too): the name tag of a tiny hidden mesh on every
 //             button. How big the game draws a name tag is not documented, so each
 //             player fits size and height once: Settings > Text, or /phone_text.
-// 3) HUD    : RightInfoText as colored lines with font sizes (plain text if refused).
+// 3) LETTERS: words made of block meshes (BloxdBlock). The game shows the nearest 100 meshes of every
+//             block name, so letters of three white blocks = 300 pieces more than the 100 boxes.
+//             Where the game puts such a mesh (its bottom or its middle) is not documented, so the
+//             player clicks once on the sample that can be read (openLetterCheck).
+// 4) HUD    : RightInfoText as colored lines with font sizes (plain text if refused).
 // ============================================================================
 
 // ---- 1) SIGNS ----------------------------------------------------------------
@@ -1051,9 +1113,14 @@ function drawSign(ph, x, y, h, str, fg, opt) {
     if (m && m.color && !m.sign && Math.abs(m.lx - x * S) <= m.lw / 2 && Math.abs(m.ly - y * S) <= m.h / 2 && (!btn || m.lz >= btn.lz)) btn = m;
   }
   var bg = opt.bg || (btn ? btn.color : PD(ph.pid).theme), bgGlow = opt.bg ? opt.bg : btn ? btn.glow : pShade(bg, PHONE_CONFIG.SCREEN_LIGHT);
-  if (labelsOn(ph.pid) && !opt.display) return ids;        // the label says it already
+  if (textOn(ph.pid) && !opt.display) return ids;          // the label says it already
+  var asBlocks = opt.letters || lettersOn(ph.pid) && letterMode(ph.pid);
+  if (asBlocks && !opt.boxes) {
+    ids = drawLetters(ph, x, y, h, str, fg, { align: opt.align, maxW: opt.maxW, dz: opt.dz, btn: btn, mode: asBlocks });
+    if (ids.length) { if (opt.display) (ph.signRects || (ph.signRects = [])).push([x, y]); return ids; }
+  }
   var must = opt.must && ph.max >= 60;                     // important number: may go up to HARD_MESHES
-  if ((must ? PHONE_CONFIG.HARD_MESHES - ph.chrome.length - ph.content.length : phoneRoom(ph)) < signCost(str)) return ids;
+  if ((must ? PHONE_CONFIG.HARD_MESHES - phoneBoxes(ph) : phoneRoom(ph)) < signCost(str)) return ids;
   var cells = signWidth(str), px = h / 5;
   if (opt.maxW && cells * px > opt.maxW) px = opt.maxW / cells;
   var cx = opt.align === "left" ? x : opt.align === "right" ? x - cells * px : x - cells * px / 2, top = y + px * 2.5, dz = Z_UI + (opt.dz || 0.017);
@@ -1085,6 +1152,7 @@ function phoneTextCfg(pid) {
 }
 function savePhoneText(pid) { var t = phoneTextCfg(pid); dbSetP(pid, "phone_text", JSON.stringify({ on: t.on, k: t.k, up: t.up, mode: t.mode, seen: t.seen ? 2 : 0 })); }
 function labelsOn(pid) { return !!phoneTextCfg(pid).on; }
+function textOn(pid) { return labelsOn(pid) || lettersOn(pid); }      // words are drawn, so pictures and short marks on buttons are left out
 
 function textEm(s) {                                      // width in letters: Japanese 1, others about 0.58
   var w = 0;
@@ -1113,12 +1181,12 @@ function labelColor(bg) {                                  // dark letters on a 
 }
 // One label: a tiny hidden mesh below the text; its name tag (only for the owner) is the text.
 function drawLabel(ph, x, y, w, h, text, bg, color) {
-  if (ph.nLabels >= PHONE_CONFIG.MAX_LABELS || ph.chrome.length + ph.content.length >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  if (ph.nLabels >= PHONE_CONFIG.MAX_LABELS || phoneBoxes(ph) >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
   var cfg = phoneTextCfg(ph.pid), L = labelText(text, w, h), S = ph.S;
   if (!L.str) return null;
   var id = privateBox(ph, x, y - cfg.up / S, Z_UI + 0.05, 0.006, 0.006, 0.006, "#000000", null, null, null, true);
   if (id === null) return null;
-  PMESH[id].color = null;
+  PMESH[id].color = null; PMESH[id].isLabel = true;
   ph.nLabels++;
   ph.content.push(id);
   var px = Math.max(3, Math.min(300, Math.round(L.size * S / cfg.k * 10) / 10));
@@ -1144,11 +1212,178 @@ function drawLabel(ph, x, y, w, h, text, bg, color) {
 function flushLabels(ph) {
   var q = ph.labelReq || [], sr = ph.signRects || [];
   ph.labelReq = [];
+  if (lettersOn(ph.pid)) {                                 // words on buttons first, then the rest while there is room
+    for (var b = 0; b < q.length; b++) { var of = q[b][8] || q[b]; q[b][8] = letterPlate(ph, of[0], of[1]); }
+    q = q.filter(function (r) { return r[8] && !r[9]; }).concat(q.filter(function (r) { return r[9]; }), q.filter(function (r) { return !r[8] && !r[9]; }));
+  }
   for (var i = 0; i < q.length; i++) {
     var r = q[i], taken = false;
+    if (r[9]) { ph.words.push({ x: r[0], y: r[1], h: r[3], str: letterText(r[4]), fg: r[6], opt: r[9] }); continue; }
     for (var k = 0; k < sr.length; k++) if (Math.abs(sr[k][0] - r[0]) < r[2] / 2 && Math.abs(sr[k][1] - r[1]) < r[3] / 2) taken = true;
-    if (!taken && (labelsOn(ph.pid) || r[7])) drawLabel(ph, r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
+    if (taken) continue;
+    if (labelsOn(ph.pid) || r[7]) drawLabel(ph, r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
+    else if (lettersOn(ph.pid)) letterLabel(ph, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[8]);
   }
+}
+
+// ---- 3) LETTERS ------------------------------------------------------------------
+// mode = place + material. place "b": a mesh stands on its position (like a box), "c": its middle is there.
+// material 1 = concrete, 2 = neon. d.letters: mode, "off", or null = not asked yet
+var LETTER_MODES = ["b1", "c1", "b2", "c2"];
+var LETTER_BLOCKS = [           // [letter color, block names]: another name when one has 96 pieces
+  ["#ffffff", ["White Concrete", "White Chalk", "White Wool"], ["White Neon", "White Concrete", "White Chalk"]],
+  ["#ffd83a", ["Yellow Concrete", "Yellow Chalk"], ["Yellow Neon", "Yellow Concrete"]], ["#50e070", ["Lime Concrete", "Lime Chalk"], ["Lime Neon", "Lime Concrete"]],
+  ["#ff5050", ["Red Concrete", "Red Chalk"], ["Red Neon", "Red Concrete"]], ["#60c8ff", ["Light Blue Concrete", "Light Blue Chalk"], ["Light Blue Neon", "Light Blue Concrete"]],
+  ["#ff9a30", ["Orange Concrete", "Orange Chalk"], ["Orange Neon", "Orange Concrete"]], ["#15161a", ["Black Concrete", "Black Chalk"], ["Black Concrete", "Black Chalk"]]
+];
+var LETTER_WORD = 0;            // number of the last word (its pieces go together)
+var LETTERS_REFUSED = false;    // the game does not make these meshes: boxes only
+function letterMode(pid) {
+  var d = PD(pid);
+  if (d.letters === undefined) {
+    var v = dbGetP(pid, PHONE_CONFIG.DB_LETTERS);
+    if (typeof v !== "string" || !v) v = psafe(function () { return api.getLobbyDbValue(PHONE_CONFIG.DB_LETTERS); }, null);      // somebody else in this world answered already
+    d.letters = v === "off" || LETTER_MODES.indexOf(v) >= 0 ? v : null;
+  }
+  return d.letters && d.letters !== "off" ? d.letters : null;
+}
+function lettersOn(pid) { return !LETTERS_REFUSED && !labelsOn(pid) && !!letterMode(pid); }
+function letterAsk(pid) { letterMode(pid); return PD(pid).letters === null && !labelsOn(pid) && !LETTERS_REFUSED; }
+function letterSet(pid, v) {
+  PD(pid).letters = v; dbSetP(pid, PHONE_CONFIG.DB_LETTERS, v);
+  if (v !== "off") { LETTERS_REFUSED = false; psafe(function () { api.setLobbyDbValue(PHONE_CONFIG.DB_LETTERS, v); }, null); }
+}
+// A letter as few overlapping strokes: [col, row, w, h] in its grid of 5 rows
+var LETTER_INK = {};
+function letterInk(ch) {
+  if (LETTER_INK[ch]) return LETTER_INK[ch];
+  var g = PGLYPH[ch] || PGLYPH[" "], W = g[0], on = [], i, x, y, w, h, left = 0, out = [];
+  for (i = 0; i < W * 5; i++) on.push(0);
+  for (i = 1; i < g.length; i++) for (y = 0; y < g[i][3]; y++) for (x = 0; x < g[i][2]; x++) on[(g[i][1] + y) * W + g[i][0] + x] = g[i][4];
+  for (i = 0; i < on.length; i++) left += on[i];
+  while (left > 0) {                                       // the rectangle that covers most of what is missing
+    var best = null;
+    for (y = 0; y < 5; y++) for (x = 0; x < W; x++) for (h = 1; y + h <= 5; h++) for (w = 1; x + w <= W; w++) {
+      var n = 0, ok = true;
+      for (var a = 0; a < h && ok; a++) for (var b = 0; b < w; b++) { var v = on[(y + a) * W + x + b]; if (!v) { ok = false; break; } if (v === 1) n++; }
+      if (ok && n && (!best || n > best[4] || n === best[4] && w * h < best[2] * best[3])) best = [x, y, w, h, n];
+    }
+    for (y = 0; y < best[3]; y++) for (x = 0; x < best[2]; x++) on[(best[1] + y) * W + best[0] + x] = 2;
+    left -= best[4]; out.push(best.slice(0, 4));
+  }
+  return (LETTER_INK[ch] = out);
+}
+function letterCost(str) { var n = 0; for (var i = 0; i < str.length; i++) n += letterInk(str.charAt(i)).length; return n; }
+// Pieces that may still be made. The meshes of a lobby are shared: with several open phones everybody gets a part
+function letterShare(n) { return n < 2 ? 9999 : Math.max(0, Math.floor(PHONE_CONFIG.TOTAL_MESH_LIMIT / n) - 66); }
+function letterRoom(ph) {
+  var C = PHONE_CONFIG, own = Math.max(C.LETTER_MESHES, Math.min(C.LETTER_MESHES_MOST, C.LETTER_MESHES + 100 - phoneBoxes(ph)));
+  return Math.min(Math.min(own, letterShare(Object.keys(PHONES).length)) - ph.nBlocks, C.TOTAL_MESH_LIMIT - PMESH_COUNT - 6);
+}
+function letterBlock(ph, color, neon, need) {
+  var c = camRgb(color), best = null, bd = 1e9, i;
+  for (i = 0; i < LETTER_BLOCKS.length; i++) {
+    var q = camRgb(LETTER_BLOCKS[i][0]), d = Math.pow(c[0] - q[0], 2) + Math.pow(c[1] - q[1], 2) + Math.pow(c[2] - q[2], 2);
+    if (d < bd) { bd = d; best = LETTER_BLOCKS[i][neon ? 2 : 1]; }
+  }
+  for (i = 0; i < best.length; i++) if ((ph.names[best[i]] || 0) + need <= 96) return best[i];
+  return null;
+}
+// One line of letters centered at (x, y), h high. All or nothing. opt: { align, maxW, dz, btn: mesh behind it, mode }
+function drawLetters(ph, x, y, h, str, fg, opt) {
+  var mode = opt.mode || letterMode(ph.pid), need = letterCost(str), ids = [], cells = signWidth(str), px = h / 5, i, k, S = ph.S;
+  var name = mode && need && letterRoom(ph) >= need ? letterBlock(ph, fg, mode.charAt(1) === "2", need) : null;
+  if (!name) return ids;
+  if (opt.maxW && cells * px > opt.maxW) px = opt.maxW / cells;
+  LETTER_WORD++;
+  var cx = opt.align === "left" ? x : opt.align === "right" ? x - cells * px : x - cells * px / 2, top = y + px * 2.5, lz = (Z_UI + (opt.dz || 0.017)) * S, fr = ph.frame;
+  for (i = 0; i < str.length; i++) {
+    var ink = letterInk(str.charAt(i));
+    for (k = 0; k < ink.length; k++) {
+      var q = ink[k], w = q[2] * px * S, hh = q[3] * px * S, d = 0.008 * S, lx = (cx + (q[0] + q[2] / 2) * px) * S, ly = (top - (q[1] + q[3] / 2) * px) * S;
+      var side = Math.abs(fr.Fx) > 0.5, id = null, size = [side ? d : w, hh, side ? w : d];
+      try { id = api.attemptCreateMeshEntity("BloxdBlock", { blockName: name, size: size, hideDist: PHONE_CONFIG.MESH_HIDE_DIST }, ""); }
+      catch (e) { LETTERS_REFUSED = true; PHONE_ERRORS.push("block letters: " + String(e && e.message || e)); }
+      if (id === null || id === undefined) return ids;
+      PMESH_COUNT++; ph.nBlocks++; ph.names[name] = (ph.names[name] || 0) + 1;
+      var p = phoneToWorld(fr, lx, ly, lz), m = PMESH[id] = { id: id, pid: ph.pid, btnId: opt.btn ? opt.btn.btnId : null, prompt: null, name: name, word: LETTER_WORD, sign: true, mid: mode.charAt(0) === "c",
+        lx: lx, ly: ly, lz: lz, lw: w, h: hh, color: null, glow: null, wx: p[0], wy: p[1], wz: p[2], ww: size[0], wh: hh, wd: size[2] };
+      privateMesh(ph.pid, id, opt.btn && opt.btn.prompt);
+      pPlace(m);
+      ph.content.push(id); ids.push(id);
+    }
+    cx += (PGLYPH[str.charAt(i)] || PGLYPH[" "])[0] * px + px;
+  }
+  return ids;
+}
+// Text of a button in A-Z 0-9: Japanese parts become the English words they were made from
+function letterText(s) {
+  s = String(s);
+  if (/[^\x00-\x7f]/.test(s) && TL_LOG) {
+    var L = TL_LOG.slice().sort(function (a, b) { return b[0].length - a[0].length; });
+    for (var i = 0; i < L.length; i++) if (/[^\x00-\x7f]/.test(L[i][0]) && s.indexOf(L[i][0]) >= 0) s = s.split(L[i][0]).join(L[i][1]);
+  }
+  s = s.replace(/\s*\([^)]*\)/g, "").toUpperCase().replace(/[^A-Z0-9:.+=\/<>\[\] -]/g, " ").replace(/\s+/g, " ").trim();
+  return s;
+}
+// Words that fit into w x h: { str, size }, or null. "[DEPOSIT] +100" -> "DEPOSIT +100", "+100" or "DEPOSIT"
+function letterFit(text, w, h) {
+  var s = letterText(text), m = /^\[([^\]]*)\]\s*(.*)$/.exec(s), C = [], i, min = PHONE_CONFIG.LETTER_MIN;
+  if (m) { if (m[2]) C.push(m[1] + " " + m[2], m[2]); C.push(m[1]); } else C.push(s);
+  var fit = function (t) { return Math.min(h * 0.56, 0.075, w * 0.92 / signWidth(t) * 5); };
+  for (i = 0; i < C.length; i++) { C[i] = C[i].replace(/[\[\]]/g, "").trim(); if (/[A-Z0-9+=<>-]/.test(C[i]) && fit(C[i]) >= Math.min(min, h * 0.56)) return { str: C[i], size: fit(C[i]) }; }
+  for (i = 0; i < C.length; i++) {                          // too long: without the last words
+    var W = C[i].split(" ");
+    while (W.length > 1) { W.pop(); if (/[A-Z0-9]/.test(W.join("")) && fit(W.join(" ")) >= min) return { str: W.join(" "), size: fit(W.join(" ")) }; }
+  }
+  return null;
+}
+function letterPlate(ph, x, y) {                              // the button behind a text: its click and its prompt
+  var btn = null;
+  for (var i = 0; i < ph.content.length; i++) {
+    var m = PMESH[ph.content[i]];
+    if (m && m.btnId && !m.name && Math.abs(m.lx - x * ph.S) <= m.lw / 2 && Math.abs(m.ly - y * ph.S) <= m.h / 2) btn = m;
+  }
+  return btn;
+}
+function letterLabel(ph, x, y, w, h, text, bg, color, btn) {
+  var f = letterFit(text, w, h);
+  if (!f || LETTERS_REFUSED) return;
+  ph.words.push({ x: x, y: y, h: f.size, str: f.str, fg: color || labelColor(bg || "#000000"), opt: { btn: btn } });
+}
+// Words that wait: some every tick, so a new screen is never one big load. into: list that gets the ids too
+function letterTick(ph) {
+  for (var n = 0; ph.words.length && n < PHONE_CONFIG.LETTERS_PER_TICK;) {
+    var w = ph.words[0];
+    if (n && n + letterCost(w.str) > PHONE_CONFIG.LETTERS_PER_TICK) return;
+    ph.words.shift();
+    if (LETTERS_REFUSED || w.opt.btn && !PMESH[w.opt.btn.id]) continue;
+    var ids = drawLetters(ph, w.x, w.y, w.h, w.str, w.fg, w.opt);
+    n += ids.length;
+    for (var i = 0; w.into && i < ids.length; i++) w.into.push(ids[i]);
+  }
+}
+// Takes the last words of a phone away until at most `most` pieces are left (they come back with the next screen)
+function letterDrop(ph, most) {
+  ph.words = [];
+  for (var i = ph.content.length - 1, word = null; i >= 0; i--) {
+    var m = PMESH[ph.content[i]];
+    if (!m || !m.name) continue;
+    if (ph.nBlocks <= most && m.word !== word) return;
+    word = m.word; ph.nBlocks--; ph.names[m.name]--; pDelete(ph.content[i]); ph.content.splice(i, 1);
+  }
+}
+function phoneMakeRoom(pid) {                                 // one more phone: smaller parts for the others
+  var n = 1;
+  for (var k in PHONES) if (k !== String(pid)) n++;
+  for (var q in PHONES) if (q !== String(pid) && PHONES[q].nBlocks > letterShare(n)) letterDrop(PHONES[q], letterShare(n));
+}
+function letterGive() {                                       // no mesh left for a box: a word somewhere makes room
+  var best = null;
+  for (var k in PHONES) if (PHONES[k].nBlocks && (!best || PHONES[k].nBlocks > best.nBlocks)) best = PHONES[k];
+  if (!best) return false;
+  var W = best.words; letterDrop(best, best.nBlocks - 1); best.words = W;
+  return true;
 }
 
 // ---- 3) HUD ----------------------------------------------------------------------
@@ -1185,13 +1420,21 @@ function pTint(hex) {                                      // bright version of 
 var PHONE_HUD_PHOTO = true;                                // set to false when the game refuses the photo text
 function sendPhoneHud(pid, text, photo) {
   if (photo && PHONE_HUD_STYLED && PHONE_HUD_PHOTO && photoFit(pid)) {
+    var d = PD(pid), key = photo.id + "|" + photo.w + "|" + photo.fav + "|" + PHOTO_FITS.indexOf(photoFit(pid)) + "|" + text;
+    if (d.hudPhotoKey === key) return;                       // a long text: not sent twice
     try {
       var rows = phoneHudStyled(pid, text), out = [rows[0]].concat(buildPhotoRichText(photo, photoFit(pid)));
       for (var i = 1; i < rows.length; i++) out.push(hudLine(rows[i].str.slice(0, -1), i === 1 ? "#ffffff" : "#c8d0dc", 15, i === 1));
       api.setClientOption(pid, "RightInfoText", out);
+      d.hudPhotoKey = key;
       return;
-    } catch (e) { PHONE_HUD_PHOTO = false; PHONE_ERRORS.push("photo HUD: " + String(e && e.message || e)); }
+    } catch (e) {
+      PHONE_ERRORS.push("photo HUD: " + String(e && e.message || e));
+      if (photoFit(pid).cols > 24) { PHOTO_LONG_REFUSED = true; return sendPhoneHud(pid, text, photo); }      // too long: the same photo with fewer letters
+      PHONE_HUD_PHOTO = false;
+    }
   }
+  PD(pid).hudPhotoKey = null;
   if (PHONE_HUD_STYLED && PHONE_CONFIG.HUD_COLORS) {
     try { api.setClientOption(pid, "RightInfoText", phoneHudStyled(pid, text)); return; }
     catch (e) { PHONE_HUD_STYLED = false; PHONE_ERRORS.push("styled HUD: " + String(e && e.message || e)); }
@@ -1418,10 +1661,10 @@ registerApp({
     st.tipId = ui.part(mp.x + fd[0] * cs * 0.42, mp.y - fd[1] * cs * 0.42, cs * 0.22, cs * 0.22, "#ffe040", 0.04, 0.012, "#ffe040");
     // buttons
     var tgt = targets[st.target % targets.length];
-    ui.button(-0.15, -0.17, 0.27, 0.08, tgt.color, t("[TARGET] ", "[目的地] ") + tgt.name + t(" (click = next)", " (クリックで切替)"), "target");
-    ui.button(0.15, -0.17, 0.27, 0.08, PCOL.PURPLE, t("[WARP] ", "[ワープ] ") + tgt.name, "warp");
-    ui.button(-0.15, -0.28, 0.27, 0.07, PCOL.GREY, t("[ZOOM] 1 cell = ", "[ズーム] 1マス = ") + bpc + t(" blocks", "ブロック"), "zoom");
-    ui.button(0.15, -0.28, 0.27, 0.07, "#c04890", t("[PIN] Save this place", "[ピン] 現在地を登録"), "pin");
+    ui.button(-0.15, -0.17, 0.27, 0.08, tgt.color, t("[TARGET] ", "[目的地] ") + tgt.name + t(" (click = next)", " (クリックで切替)"), "target", ui.w("TO " + letterText(tgt.name)));
+    ui.button(0.15, -0.17, 0.27, 0.08, PCOL.PURPLE, t("[WARP] ", "[ワープ] ") + tgt.name, "warp", ui.w("WARP"));
+    ui.button(-0.15, -0.28, 0.27, 0.07, PCOL.GREY, t("[ZOOM] 1 cell = ", "[ズーム] 1マス = ") + bpc + t(" blocks", "ブロック"), "zoom", ui.w("ZOOM X" + bpc));
+    ui.button(0.15, -0.28, 0.27, 0.07, "#c04890", t("[PIN] Save this place", "[ピン] 現在地を登録"), "pin", ui.w("SAVE PIN"));
     ui.sign(-0.15, -0.17, 0.05, tgt.letter || "+", labelColor(tgt.color));
     ui.sign(0.15, -0.17, 0.04, "WARP", "#ffffff");
     ui.sign(0.15, -0.28, 0.04, "+", "#ffffff");
@@ -1551,6 +1794,8 @@ registerApp({
     ui.sign(0.03, -0.12, 0.042, String(SEND_AMOUNTS[st.amtIdx]), "#2a1c06", { maxW: 0.14 });
     ui.sign(-0.17, -0.12, 0.042, "TO", "#0a3038");
     ui.sign(-0.24, 0.39, 0.05, "BANK", "#6a4c14", { align: "left", display: true, maxW: 0.11 });
+    ui.words(-0.24, 0.344, 0.03, "WALLET", "#15161a", { align: "left" }); ui.words(0.24, 0.344, 0.03, signNum(d.coins), "#15161a", { align: "right", maxW: 0.3 });
+    ui.words(0, 0.281, 0.028, "DEPOSIT", "#50e070"); ui.words(0, 0.16, 0.028, "WITHDRAW", "#ff9a30");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
@@ -1604,7 +1849,7 @@ registerApp({
       ui.block(0, 0.4, 0.54, 0.08, "#5a0c18", t("ONLINE CASINO", "オンラインカジノ"), 0.012);
       ui.part(0, 0.355, 0.5, 0.01, "#f0d060", 0.004, 0.004, "#f0d060");
       for (var i = 0; i < ONLINE_GAMES.length && i < 4; i++) {
-        var g = ONLINE_GAMES[i], gy = 0.24 - i * 0.14, gname = isJP(pid) ? g.jp : g.name;
+        var g = ONLINE_GAMES[i], gy = 0.24 - i * 0.14, gname = t(g.name, g.jp);
         ui.button(0, gy, 0.5, 0.11, g.color, t("[PLAY] ", "[遊ぶ] ") + gname, "game:" + i, null);
         ui.label(0.035, gy, 0.4, 0.1, gname, g.color);
         ui.part(-0.21, gy, 0.05, 0.05, "#ffffff", 0.016, 0.008, "#ffffff", t("[PLAY] ", "[遊ぶ] ") + gname, "game:" + i);
@@ -1613,7 +1858,7 @@ registerApp({
       ui.sign(0, 0.405, 0.045, "CASINO", "#ffe080");
       for (var gs2 = 0; gs2 < ONLINE_GAMES.length && gs2 < 4; gs2++) if (ONLINE_GAMES[gs2].sign) ui.sign(0.03, 0.24 - gs2 * 0.14, 0.05, ONLINE_GAMES[gs2].sign, labelColor(ONLINE_GAMES[gs2].color), { maxW: 0.36 });
       var names = [];
-      for (var n = 0; n < ONLINE_GAMES.length; n++) names.push(isJP(pid) ? ONLINE_GAMES[n].jp : ONLINE_GAMES[n].name);
+      for (var n = 0; n < ONLINE_GAMES.length; n++) names.push(t(ONLINE_GAMES[n].name, ONLINE_GAMES[n].jp));
       ui.hud([t("Online Casino (Coins)", "オンラインカジノ (コインで遊ぶ)"), names.join(" / ")]);
       return;
     }
@@ -1621,17 +1866,19 @@ registerApp({
     ui.block(0, 0.41, 0.54, 0.1, "#a01828", t("JACKPOT ", "ジャックポット ") + pfmt(jp), 0.014, null);
     ui.part(0, 0.365, 0.5, 0.01, "#f0d060", 0.006, 0.004, "#f0d060");
     ui.block(-0.14, 0.28, 0.25, 0.09, "#5a2ab0", t("CHIPS ", "チップ ") + pfmt(chips), 0.014, null);
-    ui.block(0.14, 0.28, 0.25, 0.09, "#262a34", "VIP " + vip, 0.014);
+    ui.block(0.14, 0.28, 0.25, 0.09, "#262a34", "VIP " + vip, 0.014, ui.w(vip));
     var ex = [["c2h:100", "+100"], ["c2h:500", "+500"], ["c2h:all", t(" ALL", " 全部")],
               ["h2c:100", "+100"], ["h2c:500", "+500"], ["h2c:all", t(" ALL", " 全部")]];
     for (var e = 0; e < ex.length; e++) {
       var lab = e < 3 ? t("[COINS -> CHIPS] ", "[コイン -> チップ] ") : t("[CHIPS -> COINS] ", "[チップ -> コイン] ");
       ui.button(((e % 3) - 1) * 0.18, 0.13 - Math.floor(e / 3) * 0.11, 0.16, 0.08, e < 3 ? PCOL.GOLD : PCOL.PURPLE, lab + ex[e][1], ex[e][0]);
     }
-    ui.button(0, -0.16, 0.5, 0.08, "#c88a10", t("[WARP] Casino", "[ワープ] カジノへ"), "warp");
-    ui.button(0, -0.28, 0.5, 0.08, "#d83050", t("[OPEN] Online casino", "[開く] オンラインカジノ"), "online");
+    ui.words(0, 0.193, 0.026, "BUY CHIPS", "#ffd83a"); ui.words(0, 0.075, 0.026, "SELL CHIPS", "#ffffff");
+    ui.button(0, -0.16, 0.5, 0.08, "#c88a10", t("[WARP] Casino", "[ワープ] カジノへ"), "warp", ui.w("WARP"));
+    ui.button(0, -0.28, 0.5, 0.08, "#d83050", t("[OPEN] Online casino", "[開く] オンラインカジノ"), "online", ui.w("ONLINE CASINO"));
     ui.sign(0, 0.417, 0.06, signNum(jp), "#ffe080", { display: true });                  // jackpot
-    ui.sign(-0.14, 0.28, 0.045, signNum(chips), "#ffffff", { display: true, maxW: 0.22 });  // chips
+    if (lettersOn(pid)) { ui.words(-0.14, 0.302, 0.026, "CHIPS", "#ffd83a"); ui.words(-0.14, 0.265, 0.036, signNum(chips), "#ffffff", { maxW: 0.22 }); }
+    else ui.sign(-0.14, 0.28, 0.045, signNum(chips), "#ffffff", { display: true, maxW: 0.22 });  // chips
     ui.sign(0.14, 0.28, 0.04, "VIP", "#ffd860");
     ui.sign(0.18, 0.13, 0.042, "ALL", "#2a1c06"); ui.sign(0.18, 0.02, 0.042, "ALL", "#ffffff");
     ui.sign(0, -0.28, 0.042, "ONLINE", "#ffffff"); ui.sign(0, -0.16, 0.042, "GO", "#ffffff");
@@ -1724,15 +1971,15 @@ registerApp({
     for (var i = 0; i < 5; i++) {
       var p = posts[start + i], y = 0.4 - i * 0.1;
       if (p) { ui.block(0.02, y, 0.5, 0.08, "#f4f0e6", p.author + ": " + p.text, 0.012); ui.part(-0.25, y, 0.03, 0.08, authorColor(p.author), 0.0, 0.016); }
-      else ui.block(0, y, 0.54, 0.08, "#2a3040", t("(empty)", "(なし)"), 0.008);
+      else ui.block(0, y, 0.54, 0.08, "#2a3040", t("(empty)", "(なし)"), 0.008, i ? undefined : ui.w("NO POSTS YET"));
     }
     var pr = PHONE_CONFIG.BOARD_PRESETS;
     for (var k = 0; k < pr.length && k < 4; k++) {
-      ui.button((k % 2 ? 0.135 : -0.135), -0.13 - Math.floor(k / 2) * 0.1, 0.25, 0.08, PCOL.BLUE, t("[POST] ", "[投稿] ") + t(pr[k][0], pr[k][1]), "preset:" + k);
+      ui.button((k % 2 ? 0.135 : -0.135), -0.13 - Math.floor(k / 2) * 0.1, 0.25, 0.08, PCOL.BLUE, t("[POST] ", "[投稿] ") + t(pr[k][0], pr[k][1]), "preset:" + k, ui.w(pr[k][2]));
     }
     ui.button(-0.21, -0.36, 0.12, 0.08, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev", t("PREV", "前へ"));
     ui.button(-0.07, -0.36, 0.12, 0.08, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next", t("NEXT", "次へ"));
-    ui.button(0.07, -0.36, 0.12, 0.08, PCOL.CYAN, t("[REFRESH]", "[更新]"), "refresh");
+    ui.button(0.07, -0.36, 0.12, 0.08, PCOL.CYAN, t("[REFRESH]", "[更新]"), "refresh", ui.w("NEW"));
     ui.button(0.21, -0.36, 0.12, 0.08, PENDING_CHAT[pid] ? PCOL.RED : PCOL.GREEN,
       PENDING_CHAT[pid] ? t("[CANCEL] Writing", "[取消] 書き込み") : t("[WRITE] Type your post in chat", "[書く] チャットに入力して投稿"), "write", t("WRITE", "書く"));
     ui.sign(-0.21, -0.36, 0.045, "<", "#ffffff"); ui.sign(-0.07, -0.36, 0.045, ">", "#ffffff");
@@ -1764,24 +2011,171 @@ registerApp({
   }
 });
 
+// ---------------------------------------------------------------- 03_camera_blocks.js
+// ============================================================================
+// 03_camera_blocks.js  -  how a block looks in a calculated photo, from near
+// ----------------------------------------------------------------------------
+//   camTexel     pattern of a side, 16 x 16 dots: bricks, planks, bark, leaves, grass over dirt, ore ...
+//                It fades out where a block gets smaller than a few pixels, so far walls stay calm.
+//   camShape     what is not a full cube: slabs, carpets, fences, torches, chests ... = boxes,
+//                grass and flowers = two crossed planes with a cut-out
+//   camReflect   water shows what is behind it, more at a flat angle
+// ============================================================================
+var CAM_TEXES = [          // [part of the name, pattern]. First match wins.
+  ["grass block", "grass"], [" ore", "ore"], ["leaves", "leaf"], ["leaf", "leaf"], ["bush", "leaf"], ["bookshelf", "shelf"], ["stairs", "plank"], ["chest", "crate"], ["crate", "crate"], ["barrel", "crate"], ["workbench", "crate"], ["crafting", "crate"],
+  ["cobble", "cobble"], ["messy", "cobble"], ["mossy stone", "cobble"], ["gravel", "cobble"], ["stone brick", "tiles"], ["bricks", "tiles"], ["brick", "brick"], ["tile", "tiles"], ["engraved", "metal"], ["log", "bark"], ["bark", "bark"], ["plank", "plank"], ["wood", "plank"], ["door", "plank"], ["fence", "plank"], ["slab", "stone"],
+  ["hay", "stripes"], ["melon", "stripes"], ["pumpkin", "stripes"], ["cactus", "stripes"], ["block of", "metal"], ["furnace", "metal"], ["glass", "glass"], ["wool", "weave"], ["carpet", "weave"], ["bed", "weave"], ["concrete", "plain"], ["snow", "plain"], ["neon", "plain"], ["quartz", "plain"], ["marble", "stone"],
+  ["sand", "soil"], ["dirt", "soil"], ["mud", "soil"], ["farmland", "soil"], ["podzol", "soil"], ["clay", "soil"], ["moss", "soil"], ["stone", "stone"], ["rock", "stone"], ["andesite", "stone"], ["diorite", "stone"], ["granite", "stone"], ["obsidian", "stone"], ["bedrock", "stone"]
+];
+function camNoise(a, b, c) { var n = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return n - Math.floor(n); }
+function camTimes(c, k) { return [c[0] * k, c[1] * k, c[2] * k]; }
+// b: block, face, p: point that was hit, at: place of the block, w: strength 0..1. -> color
+function camTexel(b, face, p, at, w) {
+  var base = face === "top" ? b.top : face === "bottom" ? b.bottom : b.side, k = b.tex;
+  if (!k || w <= 0.02) return base;
+  var side = face === "x" || face === "z", u = face === "x" ? p[2] - at[2] : p[0] - at[0], v = side ? p[1] - at[1] : p[2] - at[2];
+  var x = Math.max(0, Math.min(15, Math.floor(u * 16))), y = Math.max(0, Math.min(15, Math.floor(v * 16))), s = at[0] * 3 + at[1] * 5 + at[2] * 7, n = camNoise(x, y, s), c = base, r, q;
+  if (k === "grass" && side) {
+    r = 12 - Math.floor(camNoise(x, 3, s) * 3.4);
+    c = y > r ? camTimes(b.top, 0.84 + n * 0.24) : camTimes(b.bottom, (y === r ? 0.72 : 0.88) + n * 0.24);
+  } else if (k === "grass") c = camTimes(base, 0.86 + n * 0.16 + camNoise(x >> 2, y >> 2, s) * 0.14);
+  else if (k === "soil") c = camTimes(base, 0.88 + n * 0.17 + camNoise(x >> 2, y >> 1, s) * 0.09);
+  else if (k === "stone") c = camTimes(base, 0.87 + camNoise(x >> 2, y >> 1, s) * 0.17 + n * 0.09);
+  else if (k === "plain") c = camTimes(base, 0.985 + n * 0.03);
+  else if (k === "weave") c = camTimes(base, ((x >> 1) + (y >> 1)) % 2 ? 1.03 : 0.95 + n * 0.03);
+  else if (k === "leaf") c = n < 0.24 ? camTimes(base, 0.5) : camTimes(base, 0.8 + n * 0.42);
+  else if (k === "ore") {
+    q = camNoise(x >> 1, (y >> 1) + 9, s);
+    c = q > 0.76 && x > 1 && x < 14 && y > 1 && y < 14 ? camTimes(b.gem, 0.85 + n * 0.3) : camTimes(b.rock, 0.87 + camNoise(x >> 2, y >> 1, s) * 0.17 + n * 0.09);
+  } else if (k === "brick" || k === "tiles") {
+    var bh = k === "brick" ? 4 : 8, bw = k === "brick" ? 8 : 16, row = Math.floor(y / bh), bx = x + (row % 2) * bw / 2;
+    c = y % bh === 0 || bx % bw === 0 ? (k === "brick" ? camMix(base, [196, 188, 178], 0.6) : camTimes(base, 0.62)) : camTimes(base, 0.94 + camNoise(Math.floor(bx / bw) % 2, row, s) * 0.12 + n * 0.05);
+  } else if (k === "cobble") {
+    var cy = y >> 2, cx = (x + (cy % 2) * 2) % 16 >> 2, ex = (x + (cy % 2) * 2) % 4, ey = y % 4;
+    c = ex === 0 || ey === 0 ? camTimes(base, 0.66 + n * 0.14) : camTimes(base, 0.9 + camNoise(cx, cy, s) * 0.26 + (ey === 3 ? 0.06 : 0));
+  } else if (k === "plank") {
+    r = y >> 2;
+    c = camTimes(base, y % 4 === 0 ? 0.68 : (x + r * 5) % 16 === 0 ? 0.76 : 0.95 + camNoise(x >> 2, y, s) * 0.13);
+  } else if (k === "bark") {
+    if (side) c = camTimes(base, camNoise(x, y >> 3, 1) < 0.28 ? 0.68 : 0.92 + camNoise(x, y >> 2, s) * 0.2);
+    else { r = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)); c = r > 6.6 ? b.side : camTimes(base, Math.floor(r) % 2 ? 0.86 : 1.05); }
+  } else if (k === "crate") c = camTimes(base, x === 0 || y === 0 || x === 15 || y === 15 ? 0.55 : side && y === 10 ? 0.5 : side && x > 6 && x < 9 && y > 7 && y < 12 ? 1.6 : y % 4 === 0 ? 0.8 : 0.96 + n * 0.1);
+  else if (k === "metal") c = camTimes(base, x === 0 || y === 15 ? 1.16 : x === 15 || y === 0 ? 0.72 : x === 1 || y === 1 || x === 14 || y === 14 ? 0.93 : 0.98 + ((x + y) % 7 === 0 ? 0.1 : 0));
+  else if (k === "stripes") c = camTimes(base, x % 4 === 0 ? 0.72 : 0.94 + n * 0.12);
+  else if (k === "shelf" && side) {
+    if (y % 8 < 2) c = camTimes(base, 0.9 + n * 0.1);
+    else { q = CAM_BOOKS[Math.floor(camNoise(x >> 1, y >> 3, s) * CAM_BOOKS.length)]; c = y % 8 === 7 && camNoise(x >> 1, y >> 3, s + 5) > 0.5 ? [40, 28, 20] : camTimes(q, x % 2 ? 0.8 : 1); }
+  }
+  return w >= 1 ? c : camMix(base, c, w);
+}
+var CAM_BOOKS = [[168, 52, 46], [52, 92, 160], [60, 130, 74], [190, 150, 62], [112, 70, 140], [150, 96, 58]];
+
+// ---- Shapes ----------------------------------------------------------------------------------
+// Boxes inside the block: [x0, y0, z0, x1, y1, z1]
+function camBoxesOf(n) {
+  if (n.indexOf("slab") >= 0) return n.indexOf("|top") >= 0 ? [[0, 0.5, 0, 1, 1, 1]] : n.indexOf("|side") >= 0 ? null : [[0, 0, 0, 1, 0.5, 1]];
+  if (n.indexOf("stairs") >= 0 || n.indexOf("trapdoor") >= 0 || n.indexOf("door") >= 0) return null;                  // which way they turn is not documented
+  if (/carpet|pressure plate|\brail/.test(n)) return [[0, 0, 0, 1, 0.07, 1]];
+  if (n.indexOf("torch") >= 0) return [[0.43, 0, 0.43, 0.57, 0.62, 0.57]];
+  if (n.indexOf("lantern") >= 0) return [[0.28, 0, 0.28, 0.72, 0.62, 0.72]];
+  if (n.indexOf("bookshelf") >= 0 || n.indexOf("bedrock") >= 0) return null;
+  if (n.indexOf("chest") >= 0) return [[0.06, 0, 0.06, 0.94, 0.88, 0.94]];
+  if (/(^| )bed(\||$)/.test(n)) return [[0, 0.1, 0, 1, 0.56, 1]];
+  if (n.indexOf("cactus") >= 0) return [[0.07, 0, 0.07, 0.93, 1, 0.93]];
+  if (/\bcake\b/.test(n)) return [[0.07, 0, 0.07, 0.93, 0.5, 0.93]];
+  if (/enchanting|workbench table/.test(n)) return [[0, 0, 0, 1, 0.75, 1]];
+  return null;
+}
+// A fence is a post with rails to its neighbors
+function camFenceAt(b, x, y, z) {
+  var B = [[0.37, 0, 0.37, 0.63, 1, 0.63]], N = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (var i = 0; i < 4; i++) {
+    var q = camBlock(blockAt(x + N[i][0], y, z + N[i][1]));
+    if (q.skip || q.unloaded || q.cross || q.clear || q.boxes && !q.fence) continue;
+    for (var k = 0; k < 2; k++) B.push(N[i][0] ? [N[i][0] > 0 ? 0.6 : 0, 0.36 + k * 0.4, 0.44, N[i][0] > 0 ? 1 : 0.4, 0.54 + k * 0.4, 0.56] : [0.44, 0.36 + k * 0.4, N[i][1] > 0 ? 0.6 : 0, 0.56, 0.54 + k * 0.4, N[i][1] > 0 ? 1 : 0.4]);
+  }
+  return { top: b.top, side: b.side, bottom: b.bottom, tex: b.tex, clear: 0, boxes: B, fence: true };
+}
+// Block at a place as the rays need it
+function camLoad(x, y, z) { var b = camBlock(blockAt(x, y, z)); return b.fence ? camFenceAt(b, x, y, z) : b; }
+
+// Cut-out of a plant: is there something at (u, v)? 0 = no, 1 = green, 2 = blossom / its own color
+function camPlantAt(kind, u, v, s) {
+  var c = Math.floor(u * 10), h = camNoise(c, 1, s);
+  if (kind === "bars") return Math.floor(u * 8) % 2 ? 2 : 0;
+  if (kind === "flower") {
+    var dx = u - 0.5, dy = v - 0.66;
+    if (dx * dx + dy * dy < 0.034) return 2;
+    if (Math.abs(dx) < 0.05 && v < 0.6) return 1;
+    return v < 0.3 && Math.abs(Math.abs(dx) - v * 0.6) < 0.06 ? 1 : 0;
+  }
+  if (kind === "mushroom") return v > 0.3 && v < 0.6 && Math.abs(u - 0.5) < 0.27 ? 2 : v <= 0.3 && Math.abs(u - 0.5) < 0.08 ? 3 : 0;
+  if (kind === "tall") return v < 0.96 && c % 2 === 0 ? 2 : v > 0.5 && camNoise(c, Math.floor(v * 8), s) > 0.6 ? 2 : 0;
+  return v < 0.34 + h * 0.58 && (c % 2 === 0 || v < 0.3 + h * 0.3) ? 2 : 0;       // blades of grass
+}
+var CAM_STEM = [74, 128, 48];
+// Ray against a shape inside block (x, y, z); t0, t1 = where the ray enters and leaves the block. { t, face, c } or null
+function camShape(b, o, d, x, y, z, t0, t1) {
+  var best = null, i;
+  if (b.cross) {
+    for (i = 0; i < 2; i++) {
+      var e = i ? d[0] + d[2] : d[0] - d[2];
+      if (Math.abs(e) < 1e-6) continue;
+      var t = i ? (x + 1 + z - o[0] - o[2]) / e : (x - z - o[0] + o[2]) / e;
+      if (t < t0 || t > t1 || best && t >= best.t) continue;
+      var u = o[0] + d[0] * t - x, v = o[1] + d[1] * t - y, m = camPlantAt(b.cross, u, v, x * 3 + z * 7);
+      if (m) best = { t: t, face: "plant", c: camTimes(m === 1 ? CAM_STEM : m === 3 ? [226, 216, 200] : b.top, m === 2 && b.cross !== "flower" ? 0.7 + v * 0.42 : 1) };
+    }
+    return best;
+  }
+  for (i = 0; i < b.boxes.length; i++) {
+    var B = b.boxes[i], lo = -1e9, hi = 1e9, face = "x", ok = true, P = [x, y, z];
+    for (var a = 0; a < 3 && ok; a++) {
+      var n = P[a] + B[a] - o[a], f = P[a] + B[a + 3] - o[a];
+      if (Math.abs(d[a]) < 1e-9) { if (n > 0 || f < 0) ok = false; continue; }
+      n /= d[a]; f /= d[a];
+      if (n > f) { var q = n; n = f; f = q; }
+      if (n > lo) { lo = n; face = a === 0 ? "x" : a === 2 ? "z" : d[1] > 0 ? "bottom" : "top"; }
+      hi = Math.min(hi, f);
+      if (lo > hi) ok = false;
+    }
+    if (ok && lo >= t0 - 1e-6 && (!best || lo < best.t)) best = { t: lo, face: face };
+  }
+  return best;
+}
+
+// ---- Water ------------------------------------------------------------------------------------
+// c = what is seen through the water, t = distance of its surface. -> with the mirror picture on it
+function camReflect(job, d, t, c) {
+  var p = [job.o[0] + d[0] * t, job.o[1] + d[1] * t + 0.01, job.o[2] + d[2] * t], w = 0.02 * Math.min(1, 6 / t), pass = job.pass;
+  var r = camDir([0, 0, 0], [d[0] + w * Math.sin(p[0] * 5 + p[2] * 3), -d[1] + w * Math.sin(p[2] * 6 - p[0] * 2), d[2] + w * Math.sin(p[0] * 3 - p[2] * 7)]);
+  if (r[1] < 0.01) r[1] = 0.01;
+  var h = camRay(job, p, r, 26), m = h.block ? camBlockColor(h.block, h.face, h.t, job, h.at) : camSky(r[1], r);
+  job.pass = pass;
+  return camMix(c, m, 0.05 + 0.75 * Math.pow(1 - Math.min(1, Math.abs(d[1])), 4));
+}
+
 // ---------------------------------------------------------------- 03_camera_engine.js
 // ============================================================================
 // 03_camera_engine.js  -  HD PHOTO ENGINE (used by CAMERA, GALLERY and a later SNS app)
 // ----------------------------------------------------------------------------
-// Bloxd has no screenshot API. A calculated photo is 48 x 32 = 1536 pixels: one ray per pixel goes from
-// the eyes through the finder, block by block, until it meets a block, a player or a mob.
+// Bloxd has no screenshot API. A calculated photo is 72 x 48 = 3456 pixels: one ray per pixel goes from
+// the eyes through the finder, block by block, until it meets a block, a player or a mob; pixels on an
+// edge get two rays more, so edges are smooth. Block patterns, plants, slabs, water: 03_camera_blocks.js
 // The finder is a real 3:2 hole in the phone, so the photo shows what is seen through it.
 //   side of the block  top 1.15, side X 0.95, side Z 0.85, bottom 0.70
 //   sky                deep blue at the top -> nearly white at the horizon (angle of the ray)
 //   haze               far blocks fade into the sky: 35 % at 60 blocks
-//   players and mobs   boxes for head, body and legs, cut by the same ray; names -> subjects
-//   glass and water    let the color behind shine through
+//   players and mobs   boxes for head, body, arms, legs and the thing in the hand; names -> subjects
+//   glass and water    let the color behind shine through; water is a mirror at a flat angle
 //   sun                a second ray to the sun = shadows of trees, houses, people; darker corners
-// 128 pixels per tick = 12 ticks; brakes for slow moments: CAM_READS_PER_TICK, CAM_MS_PER_TICK.
+// The shutter is there at once: the photo is calculated in the background (CAM_JOBS), some pixels per
+// tick; brakes for slow moments: CAM_READS_PER_TICK, CAM_MS_PER_TICK.
 // The game's own picture in full screen (the better one, when the player is near): 03_camera_real.js
 //
-// Saved photo (about 2.5 KB): PD(pid).photos <-> player data "phone_photos_hd", JSON list, newest first
-//   { id, w: 48, h: 32, pal: "rrggbbrrggbb..." (palette), px: "aab..." (one letter per pixel = place
+// Saved photo (about 4.5 KB): PD(pid).photos, newest first <-> player data "phone_photo_0" ... "_7", one photo each
+// (photos of older versions: JSON list in "phone_photos_hd")
+//   { id, w: 72, h: 48, pal: "rrggbbrrggbb..." (palette), px: "aab..." (one letter per pixel = place
 //     in the palette), filter, mode, zoom, subjects: [names], dist: [blocks], pos: [x, y, z], time, fav,
 //     real: { o: [camera], d: [direction], f: height of the view in degrees, who: [{ p, h, c: skin parts | m: mob }] } }
 //
@@ -1837,7 +2231,7 @@ var CAM_EMPTY = { skip: true };
 function camBlock(name) {
   var c = CAM_BLOCK_CACHE[name];
   if (c) return c;
-  var n = String(name).toLowerCase(), i, col = null, kind = null, k;
+  var n = String(name).toLowerCase(), i, col = null, kind = null, k, gem = null, rock = null;
   if (!n || n === "air" || n.indexOf("invisible") >= 0 || n.indexOf("barrier") >= 0) return (CAM_BLOCK_CACHE[name] = CAM_EMPTY);
   if (n === "unloaded") return (CAM_BLOCK_CACHE[name] = { unloaded: true });
   var side = null, bottom = null, dye = null, dyed = /wool|concrete|clay|terracotta|glass|carpet|chalk|paint|bed$|banner|balloon|plastic|tile|neon/.test(n);
@@ -1850,7 +2244,7 @@ function camBlock(name) {
   if (!col && (/ ore|^block of| block$|^raw /.test(n))) {
     for (i = 0; i < CAM_GEMS.length && !col; i++) if (n.indexOf(CAM_GEMS[i][0]) >= 0) {
       col = camRgb(CAM_GEMS[i][1]);
-      if (n.indexOf(" ore") >= 0) col = camMix(camRgb(n.indexOf("dark") >= 0 ? "#4b4b54" : "#898b8f"), col, 0.42);
+      if (n.indexOf(" ore") >= 0) { gem = col; rock = camRgb(n.indexOf("dark") >= 0 ? "#4b4b54" : "#898b8f"); col = camMix(rock, gem, 0.3); }
     }
   }
   if (!col && /leaves|leaf|plank|log|wood|sapling|door|fence|stairs|slab|trapdoor|bark/.test(n)) {
@@ -1869,22 +2263,37 @@ function camBlock(name) {
     col = [120 + h % 50, 116 + (h >> 3) % 46, 108 + (h >> 6) % 50];
   }
   if (n.indexOf("grass block") >= 0) { side = [118, 126, 66]; bottom = camRgb("#8b6341"); }
-  c = { top: col, side: side || col, bottom: bottom || col, glow: kind === "g", clear: kind === "p" ? 0.45 : typeof kind === "number" ? kind : 0 };
+  c = { top: col, side: side || col, bottom: bottom || col, glow: kind === "g", clear: typeof kind === "number" ? kind : 0, tex: null, gem: gem, rock: rock };
+  for (i = 0; i < CAM_TEXES.length && !c.tex; i++) if (n.indexOf(CAM_TEXES[i][0]) >= 0) c.tex = CAM_TEXES[i][1];
+  if (c.tex === "ore" && !gem) c.tex = "stone";
+  if (kind === "p") c.cross = /bars|chain|ladder/.test(n) ? "bars" : /mushroom/.test(n) ? "mushroom" : /bamboo|vine|kelp|cobweb/.test(n) ? "tall" : /flower|poppy|rose|tulip|daisy|orchid|dandelion|peony|lily|bell/.test(n) ? "flower" : "grass";
+  else if (!c.clear) c.boxes = camBoxesOf(n);
+  if (/fence/.test(n) && n.indexOf("gate") < 0) c.fence = true;
+  if (n.indexOf("water") >= 0) c.water = true;
   return (CAM_BLOCK_CACHE[name] = c);
 }
 
 // ---- Sky, light, haze ------------------------------------------------------------------
 var CAM_SKY_LOW = [222, 238, 248], CAM_SKY_MID = [128, 186, 238], CAM_SKY_HIGH = [48, 112, 204];
-var CAM_LIGHT = { top: 1.15, bottom: 0.7, x: 0.95, z: 0.85 };      // by the side of the block that was hit
+var CAM_LIGHT = { top: 1.15, bottom: 0.7, x: 0.95, z: 0.85, plant: 1.05 };      // by the side of the block that was hit
 var CAM_FOG = 0.35;                                                 // part of the sky color at CAM_RANGE
-function camSky(dy) {                                               // dy = height of the direction (-1..1)
+function camSky(dy, d) {                                            // dy = height of the direction (-1..1); d: whole direction, for the light around the sun
   var a = Math.asin(Math.max(0, Math.min(1, dy))) * 2 / Math.PI;    // 0 = horizon, 1 = straight up
-  return a < 0.3 ? camMix(CAM_SKY_LOW, CAM_SKY_MID, a / 0.3) : camMix(CAM_SKY_MID, CAM_SKY_HIGH, Math.min(1, (a - 0.3) / 0.55));
+  var c = a < 0.3 ? camMix(CAM_SKY_LOW, CAM_SKY_MID, a / 0.3) : camMix(CAM_SKY_MID, CAM_SKY_HIGH, Math.min(1, (a - 0.3) / 0.55));
+  var s = d ? d[0] * CAM_SUN[0] + d[1] * CAM_SUN[1] + d[2] * CAM_SUN[2] : 0;
+  return s > 0.8 ? camMix(c, [255, 250, 232], Math.pow(s, 40) * 0.5) : c;
 }
 function camShadeAt(c, light, t, job) {
   if (job.flash && t < 10) light += 0.14 * (1 - t / 10);             // the flash reaches near things
   c = [Math.min(255, c[0] * light), Math.min(255, c[1] * light), Math.min(255, c[2] * light)];
   return camMix(c, CAM_SKY_LOW, CAM_FOG * Math.min(1, t / job.range));
+}
+
+// Like a lens and film: a little more contrast and color, corners a little darker. u, v: -0.5..0.5
+function camTone(c, u, v) {
+  var l = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114, k = 1 - PHONE_CONFIG.CAM_VIGNETTE * Math.pow((u * u + v * v) * 2, 1.4), out = [0, 0, 0];
+  for (var i = 0; i < 3; i++) { var q = Math.max(0, Math.min(1, (l + (c[i] - l) * 1.08) / 255)); out[i] = (q + (q * q * (3 - 2 * q) - q) * 0.3) * 255 * k; }
+  return out;
 }
 
 // ---- Filters (applied to the finished colors, before saving) ---------------------------
@@ -1898,14 +2307,25 @@ function camFilter(name, c) {
 }
 
 // ---- Players and mobs as boxes -----------------------------------------------------------
-// part = [center offset forward, center height, half width, half height, half length, color]
+// part = [center offset forward, center height, half width, half height, half length, color, offset to the right]
+// people: 0 leg, 1 body, 2 head, 3 hair, 4 leg, 5 and 6 arms, 7 thing in the hand
 function camHash(s) { var h = 5; s = String(s); for (var i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) % 65521; return h; }
 var CAM_SHIRTS = ["#d84a3a", "#3a7ad8", "#38a858", "#e0a030", "#8a4ac8", "#28a8a8", "#e070a0", "#5a6270", "#c8c8cc", "#384a7a"];
 var CAM_HAIRS = ["#3a2a1e", "#1e1a1a", "#7a5030", "#c89a50", "#5a3428"];
 function camPersonParts(id, face, hair, shirt, legs) {
   var h = camHash(id);
-  return [[0, 0.36, 0.22, 0.36, 0.14, legs || "#2f3f66"], [0, 1.05, 0.3, 0.34, 0.15, shirt || CAM_SHIRTS[h % CAM_SHIRTS.length]],
-          [0.02, 1.58, 0.23, 0.2, 0.23, face || "#eebd96"], [-0.02, 1.76, 0.25, 0.07, 0.25, hair || CAM_HAIRS[(h >> 4) % CAM_HAIRS.length]]];
+  legs = legs || "#2f3f66"; shirt = shirt || CAM_SHIRTS[h % CAM_SHIRTS.length];
+  return [[0, 0.36, 0.115, 0.36, 0.13, legs, -0.12], [0, 1.05, 0.24, 0.34, 0.14, shirt, 0],
+          [0.02, 1.58, 0.23, 0.2, 0.23, face || "#eebd96", 0], [0, 1.76, 0.25, 0.07, 0.26, hair || CAM_HAIRS[(h >> 4) % CAM_HAIRS.length], 0],
+          [0, 0.36, 0.115, 0.36, 0.13, legs, 0.12], [0, 1.04, 0.085, 0.33, 0.1, pShade(shirt, 0.92), -0.33], [0, 1.04, 0.085, 0.33, 0.1, pShade(shirt, 0.92), 0.33]];
+}
+// The thing a player holds: a block is a small cube, a tool a stick with its metal
+function camHeldPart(name) {
+  var n = String(name).toLowerCase(), c = camBlock(name), i;
+  if (c.skip) return null;
+  if (!/sword|axe|shovel|hoe|bow|rod|stick|gun|spear|knife/.test(n)) return [0.2, 0.78, 0.11, 0.11, 0.11, camHex(c.top), 0.33];
+  for (i = 0; i < CAM_GEMS.length; i++) if (n.indexOf(CAM_GEMS[i][0]) >= 0) return [0.34, 0.9, 0.03, 0.05, 0.3, CAM_GEMS[i][1], 0.33];
+  return [0.34, 0.9, 0.03, 0.05, 0.3, n.indexOf("stone") >= 0 ? "#8a8c90" : "#8a6238", 0.33];
 }
 // four-legged: body color, head color, leg color, size, tall
 function camBeastParts(body, head, legs, s) {
@@ -1921,7 +2341,7 @@ var CAM_MOBS = [            // [part of the type name, parts]
 ];
 function camMobParts(type) { var n = String(type).toLowerCase(); for (var i = 0; i < CAM_MOBS.length; i++) if (n.indexOf(CAM_MOBS[i][0]) >= 0) return CAM_MOBS[i][1]; }
 
-function camPos(id) { return psafe(function () { return api.getPosition(id); }, null); }
+function camPos(id) { try { return api.getPosition(id); } catch (e) { return null; } }      // null: somebody who just left
 // Everybody near a point: [{ id, name, mob, pos, fwd: [x, z], parts, tall }], nearest first
 function camEntities(center, range, self) {
   var out = [], i, ids = onlineIds();
@@ -1933,9 +2353,12 @@ function camEntities(center, range, self) {
     var f = mob ? null : psafe(function () { return api.getPlayerFacingInfo(id); }, null), fx = 0, fz = 1, l;
     if (f && f.dir) { l = Math.sqrt(f.dir[0] * f.dir[0] + f.dir[2] * f.dir[2]) || 1; fx = f.dir[0] / l; fz = f.dir[2] / l; }
     var type = mob ? psafe(function () { return api.getEntityType(id); }, null) : null;
-    var parts = mob ? camMobParts(type || "") : camPersonParts(id), tall = 0;
+    var parts = mob ? camMobParts(type || "") : camPersonParts(id), tall = 0, held = mob || typeof api.getHeldItem !== "function" ? null : psafe(function () { return api.getHeldItem(id); }, null);
+    held = held && held.name && !/smartphone|^phone/i.test(held.name) ? String(held.name) : null;
+    var thing = held && camHeldPart(held);
+    if (thing) parts.push(thing);
     for (var k = 0; k < parts.length; k++) tall = Math.max(tall, parts[k][1] + parts[k][3]);
-    out.push({ id: id, name: mob ? String(type || pname(id)) : pname(id), mob: mob, self: id === self, pos: p, fwd: [fx, fz], parts: parts, tall: tall, dist: d });
+    out.push({ id: id, name: mob ? String(type || pname(id)) : pname(id), mob: mob, self: id === self, pos: p, fwd: [fx, fz], held: held, parts: parts, tall: tall, dist: d });
   };
   for (i = 0; i < ids.length; i++) add(ids[i], false);
   var mobs = psafe(function () { return api.getMobIds(); }, null) || [];
@@ -1945,11 +2368,20 @@ function camEntities(center, range, self) {
 }
 // Ray against the boxes of one player / mob: { t, c } or null
 function camHitEntity(e, o, d) {
-  var best = null;
+  var best = null, F = e.fwd, x = o[0] - e.pos[0], y = o[1] - e.pos[1], z = o[2] - e.pos[2], m = e.tall / 2, s = -(x * d[0] + (y - m) * d[1] + z * d[2]);
+  var ax = x + d[0] * s, ay = y - m + d[1] * s, az = z + d[2] * s;
+  if (ax * ax + ay * ay + az * az > e.tall * e.tall * 0.55) return null;       // far off
+  // the ray as the body sees it: [right, up, forward]
+  var O = [x * F[1] - z * F[0], y, x * F[0] + z * F[1]], D = [d[0] * F[1] - d[2] * F[0], d[1], d[0] * F[0] + d[2] * F[1]];
   for (var i = 0; i < e.parts.length; i++) {
-    var q = e.parts[i], ax = Math.abs(e.fwd[0]) > Math.abs(e.fwd[1]);
-    var t = pRayBox(o, d, [e.pos[0] + e.fwd[0] * q[0], e.pos[1] + q[1], e.pos[2] + e.fwd[1] * q[0]], ax ? q[4] : q[2], q[3], ax ? q[2] : q[4]);
-    if (t >= 0 && (!best || t < best.t)) best = { t: t, part: i, c: q[5], light: i === 0 && !e.mob ? 0.85 : 1 };
+    var q = e.parts[i], t = pRayBox(O, D, [q[6] || 0, q[1], q[0]], q[2], q[3], q[4]);
+    if (t >= 0 && (!best || t < best.t)) best = { t: t, part: i, c: q[5], light: 1, q: q };
+  }
+  if (best) {                                                         // light by the side of the box
+    var X = O[0] + D[0] * best.t - (best.q[6] || 0), Y = O[1] + D[1] * best.t, Z = O[2] + D[2] * best.t - best.q[0], h = Y - best.q[1];
+    best.light = Math.abs(h) > best.q[3] - 0.002 ? (h > 0 ? 1.12 : 0.7) : Math.abs(X) > best.q[2] - 0.002 ? 0.86 : Z > 0 ? 1.02 : 0.9;
+    if (!e.mob && (best.part === 5 || best.part === 6) && Y < 0.86) best.c = e.parts[2][5];        // hands
+    if (!e.mob && (best.part === 0 || best.part === 4) && Y < 0.13) best.c = "#2b2b30";            // shoes
   }
   // the face is only on the front of the head; from behind there is hair
   if (best && !e.mob && best.part === 2) {
@@ -1965,7 +2397,7 @@ function camHitEntity(e, o, d) {
 
 // ---- Rays --------------------------------------------------------------------------------
 // Walks from block to block (never skips one, never reads one twice) until something solid.
-// Returns { t, face, block } or { t: range } for the sky; list of see-through blocks in job.pass.
+// Returns { t, face, block, at, c: color of a plant } or { t: range } for the sky; list of see-through blocks in job.pass.
 function camRay(job, o, d, range) {
   var x = Math.floor(o[0]), y = Math.floor(o[1]), z = Math.floor(o[2]);
   var sx = d[0] > 0 ? 1 : -1, sy = d[1] > 0 ? 1 : -1, sz = d[2] > 0 ? 1 : -1, INF = 1e9;
@@ -1979,13 +2411,20 @@ function camRay(job, o, d, range) {
     else { z += sz; t = tz; tz += iz; face = "z"; }
     if (t > range) return { t: range, block: null };
     var key = (x - job.ox + 200) * 262144 + (y - job.oy + 200) * 512 + (z - job.oz + 200), b = cache[key];
-    if (b === undefined) { job.reads++; b = cache[key] = camBlock(blockAt(x, y, z)); }
+    if (b === undefined) { job.reads++; b = cache[key] = camLoad(x, y, z); }
     if (b.skip) { last = null; continue; }
     if (b.unloaded) return { t: range, block: null };        // not loaded: looks like the sky behind it
     if (b.clear) {
       if (b !== last && job.pass.length < 3) job.pass.push([b, face, t]);
       last = b;
       continue;
+    }
+    if (b.boxes || b.cross) {
+      var q = camShape(b, o, d, x, y, z, t, Math.min(tx, ty, tz));
+      last = null;
+      if (!q) continue;
+      if (q.t > range) return { t: range, block: null };
+      return { t: q.t, face: q.face, block: b, at: [x, y, z], c: q.c };
     }
     return { t: t, face: face, block: b, at: [x, y, z] };
   }
@@ -1995,8 +2434,9 @@ function camGrain(p, face) {
   var n = (p[0] * 73 + p[1] * 151 + p[2] * 283 + (p[0] * p[2] + p[1] * 7) * 31) % 17;
   return 1 + PHONE_CONFIG.CAM_GRAIN * ((n < 0 ? n + 17 : n) / 8 - 1) * (face === "top" ? 0.7 : 1);
 }
-function camBlockColor(b, face, t, job, at, dark) {
-  var c = face === "top" ? b.top : face === "bottom" ? b.bottom : b.side;
+// p: point that was hit (for the pattern), own: color of its own (plants)
+function camBlockColor(b, face, t, job, at, dark, p, own) {
+  var c = own || (p && at ? camTexel(b, face, p, at, Math.max(0, Math.min(1, (0.42 - job.step * t) / 0.3))) : face === "top" ? b.top : face === "bottom" ? b.bottom : b.side);
   return b.glow ? camShadeAt(c, 1.15, t * 0.4, job) : camShadeAt(c, CAM_LIGHT[face] * (at ? camGrain(at, face) : 1) * (dark || 1), t, job);
 }
 // One ray -> color; who = index of the player / mob that was hit, or -1
@@ -2009,8 +2449,20 @@ function camSample(job, d) {
   }
   var hit = camRay(job, job.o, d, near ? Math.min(job.range, near.t) : job.range), c;
   if (near && !hit.block) c = camShadeAt(camRgb(near.c), near.light, near.t, job);
-  else { who = -1; c = hit.block ? camBlockColor(hit.block, hit.face, hit.t, job, hit.at, job.live || hit.block.glow ? 1 : camShadow(job, d, hit)) : camSky(d[1]); }
-  for (i = job.pass.length - 1; i >= 0; i--) { var p = job.pass[i]; c = camMix(camBlockColor(p[0], p[1], p[2], job), c, p[0].clear); }
+  else {
+    who = -1;
+    c = hit.block ? camBlockColor(hit.block, hit.face, hit.t, job, hit.at, job.live || hit.block.glow ? 1 : camShadow(job, d, hit), job.live ? null : [job.o[0] + d[0] * hit.t, job.o[1] + d[1] * hit.t, job.o[2] + d[2] * hit.t], hit.c) : camSky(d[1], d);
+  }
+  for (i = job.pass.length - 1; i >= 0; i--) {
+    var p = job.pass[i], k = p[0].clear;
+    if (p[0].tex === "glass" && !job.live && job.step * p[2] < 0.25) {     // glass: clear, with a light frame
+      var X = job.o[0] + d[0] * p[2], Y = job.o[1] + d[1] * p[2], Z = job.o[2] + d[2] * p[2], U = p[1] === "x" ? Z : X, V = p[1] === "top" || p[1] === "bottom" ? Z : Y;
+      U = Math.abs(U - Math.floor(U) - 0.5); V = Math.abs(V - Math.floor(V) - 0.5);
+      k = Math.max(U, V) > 0.44 ? 0.35 : Math.min(0.93, k + 0.12);
+    }
+    c = camMix(camBlockColor(p[0], p[1], p[2], job), c, k);
+    if (p[0].water && p[1] === "top" && !job.live) c = camReflect(job, d, p[2], c);
+  }
   return { c: c, who: who };
 }
 
@@ -2018,11 +2470,11 @@ function camSample(job, d) {
 var CAM_SUN = [0.447, 0.805, 0.39];
 function camSolid(job, x, y, z) {
   var key = (x - job.ox + 200) * 262144 + (y - job.oy + 200) * 512 + (z - job.oz + 200), b = job.cache[key];
-  if (b === undefined) { job.reads++; b = job.cache[key] = camBlock(blockAt(x, y, z)); }
-  return !b.skip && !b.clear && !b.unloaded && !b.glow;
+  if (b === undefined) { job.reads++; b = job.cache[key] = camLoad(x, y, z); }
+  return !b.skip && !b.clear && !b.unloaded && !b.glow && !b.boxes && !b.cross;
 }
 function camShadow(job, d, hit) {
-  var p = [job.o[0] + d[0] * hit.t, job.o[1] + d[1] * hit.t, job.o[2] + d[2] * hit.t], a = hit.face === "x" ? 0 : hit.face === "z" ? 2 : 1, n = d[a] > 0 ? -1 : 1, f = 1, i, k;
+  var p = [job.o[0] + d[0] * hit.t, job.o[1] + d[1] * hit.t, job.o[2] + d[2] * hit.t], a = hit.face === "x" ? 0 : hit.face === "z" ? 2 : 1, n = hit.face === "plant" ? 1 : d[a] > 0 ? -1 : 1, f = 1, i, k;
   if (n * CAM_SUN[a] > 0 && PHONE_CONFIG.CAM_SHADOW > 0) {
     var s = p.slice(), pass = job.pass, dark = false;
     s[a] += n * 0.01;
@@ -2031,7 +2483,7 @@ function camShadow(job, d, hit) {
     for (i = 0; !dark && i < job.ents.length; i++) { var e = job.ents[i]; if (Math.abs(e.pos[0] - p[0]) < 3 && Math.abs(e.pos[2] - p[2]) < 3 && camHitEntity(e, s, CAM_SUN)) dark = true; }
     if (dark) f = 0.68;
   }
-  if (hit.t < 40) for (i = 0; i < 3; i++) if (i !== a) for (k = -1; k <= 1; k += 2) {
+  if (hit.t < 40 && hit.face !== "plant") for (i = 0; i < 3; i++) if (i !== a) for (k = -1; k <= 1; k += 2) {
     var q = hit.at.slice(), u = p[i] - hit.at[i];
     q[a] += n; q[i] += k;
     var near = k < 0 ? 1 - u : u;                                    // 1 = right at that edge
@@ -2044,7 +2496,9 @@ function camShadow(job, d, hit) {
 // opt: { o: ray start, at(u, v) -> direction (u, v: -0.5..0.5, v up), locate(pos) -> [u, v], w, h, range, ents, flash }
 function camNewJob(opt) {
   opt.cache = {}; opt.ox = Math.floor(opt.o[0]); opt.oy = Math.floor(opt.o[1]); opt.oz = Math.floor(opt.o[2]);
-  opt.reads = 0; opt.i = 0; opt.out = []; opt.seen = {}; opt.pass = []; opt.range = Math.min(opt.range, 150);
+  opt.reads = 0; opt.i = 0; opt.out = []; opt.seen = {}; opt.pass = []; opt.range = Math.min(opt.range, 150); opt.edges = null; opt.all = opt.w * opt.h;
+  var a = opt.at(0, 0), b = opt.at(1 / opt.w, 0);                     // step = width of a pixel, one block away
+  opt.step = Math.sqrt(Math.pow(a[0] - b[0], 2) + Math.pow(a[1] - b[1], 2) + Math.pow(a[2] - b[2], 2)) || 0.01;
   return opt;
 }
 function camNearLimit() { return typeof api.isNearInterrupt === "function" && psafe(function () { return api.isNearInterrupt(); }, false) === true; }
@@ -2061,6 +2515,7 @@ function camJobStep(job, maxPixels, maxReads, maxMs) {
     if (job.i < all && (job.reads - r0 >= maxReads || Date.now() - t0 >= maxMs || (job.i % 16 === 0 && camNearLimit()))) return false;
   }
   if (job.i < all) return false;
+  if (!camSmooth(job, t0, r0, maxPixels, maxReads, maxMs)) return false;
   // somebody small and far away can slip between the rays: look at them directly
   for (var e = 0; job.locate && e < job.ents.length; e++) {
     var en = job.ents[e];
@@ -2075,6 +2530,41 @@ function camJobStep(job, maxPixels, maxReads, maxMs) {
   }
   return true;
 }
+// Pixels that differ much from a neighbor get two rays more: smooth edges
+function camSmooth(job, t0, r0, maxPixels, maxReads, maxMs) {
+  var w = job.w, h = job.h, C = job.out, i, k, x, y;
+  if (job.live || !PHONE_CONFIG.CAM_SMOOTH) return true;
+  if (!job.edges) {
+    job.edges = []; job.e = 0; job.first = C.slice();
+    for (i = 0; i < w * h; i++) {
+      x = i % w; y = Math.floor(i / w);
+      var N = [x ? i - 1 : i, x < w - 1 ? i + 1 : i, y ? i - w : i, y < h - 1 ? i + w : i], big = 0;
+      for (k = 0; k < 4; k++) { var q = C[N[k]]; big = Math.max(big, Math.abs(q[0] - C[i][0]) + Math.abs(q[1] - C[i][1]) * 2 + Math.abs(q[2] - C[i][2])); }
+      if (big > 90) job.edges.push(i);
+    }
+    job.all += job.edges.length;
+    return !job.edges.length;                                         // the rays start with the next tick
+  }
+  for (var n = 0; job.e < job.edges.length && n < maxPixels; n += 2) {
+    i = job.edges[job.e++]; x = i % w; y = Math.floor(i / w);
+    try {
+      var a = camSample(job, job.at((x + 0.22) / w - 0.5, 0.5 - (y + 0.72) / h)).c, b = camSample(job, job.at((x + 0.74) / w - 0.5, 0.5 - (y + 0.26) / h)).c, c = C[i];
+      C[i] = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+    } catch (e) {}
+    if (job.reads - r0 >= maxReads || Date.now() - t0 >= maxMs || (n % 16 === 0 && camNearLimit())) break;
+  }
+  return job.e >= job.edges.length;
+}
+// 0..1
+function camDone(job) { return Math.min(1, (job.i + (job.e || 0)) / job.all); }
+// No time left (the player leaves): one ray for 3 x 3 pixels
+function camRush(job) {
+  for (; job.i < job.w * job.h; job.i++) {
+    var x = job.i % job.w, y = Math.floor(job.i / job.w), up = y % 3 ? job.out[job.i - job.w] : null, s = up || (x % 3 ? job.out[job.i - 1] : null);
+    if (!s) try { var q = camSample(job, job.at((x + 1.5) / job.w - 0.5, 0.5 - (y + 1.5) / job.h)); s = q.c; if (q.who >= 0) job.seen[q.who] = true; } catch (e) { s = CAM_SKY_LOW; }
+    job.out.push(s);
+  }
+}
 function camDir(a, b) {
   var d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) || 1;
   return [d[0] / l, d[1] / l, d[2] / l];
@@ -2082,7 +2572,7 @@ function camDir(a, b) {
 // Finished colors -> the photo that is saved (filter applied here)
 function camMakePhoto(job, o) {
   var rgb = [], names = [], dist = [], i;
-  for (i = 0; i < job.out.length; i++) rgb.push(camFilter(o.filter, job.out[i]));
+  for (i = 0; i < job.out.length; i++) rgb.push(camFilter(o.filter, camTone(job.out[i], (i % job.w + 0.5) / job.w - 0.5, (Math.floor(i / job.w) + 0.5) / job.h - 0.5)));
   var P = camPack(rgb);
   var put = function (e) { if (names.length < 8 && names.indexOf(e.name) < 0) { names.push(e.name); dist.push(e.self ? 0 : Math.round(e.dist * 10) / 10); } };
   if (o.mode === "SELFIE") {                                       // yourself, then friends within 5 blocks
@@ -2161,44 +2651,53 @@ function photoColors(photo) {
 // ---- Photo as text: h rows of w colored full blocks ------------------------------------------------
 // A letter is about twice as high as wide, so 2 blocks side by side make one square pixel.
 // How the HUD spaces its lines is not documented: every player can choose what looks right.
-// cols = pixels per row that are shown: 24 = half the detail with bigger letters, 48 = everything.
-var PHOTO_FITS = [{ chars: 2, size: 14, cols: 24 }, { chars: 2, size: 7, cols: 48 }, { chars: 2, size: 9, cols: 48 }, { chars: 1, size: 9, cols: 48 }, { chars: 2, size: 18, cols: 24 }, { chars: 2, size: 10, cols: 24 },
-                  { chars: 1, size: 18, cols: 24 }, { chars: 1, size: 24, cols: 24 }, null];   // null = no text photo
+// cols = pixels per row that are shown: 48 = 48 x 32 pixels = 3072 letters, 72 = everything (6912 letters).
+var PHOTO_FITS = [{ chars: 2, size: 7, cols: 48 }, { chars: 2, size: 5, cols: 72 }, { chars: 2, size: 9, cols: 48 }, { chars: 1, size: 9, cols: 48 }, { chars: 1, size: 7, cols: 72 },
+                  { chars: 2, size: 14, cols: 24 }, { chars: 2, size: 18, cols: 24 }, { chars: 1, size: 18, cols: 24 }, null];   // null = no text photo
+var PHOTO_FIT_SMALL = 5, PHOTO_LONG_REFUSED = false;      // the game refused the long text: this one is tried next
 function photoFitNo(pid) {
   var d = PD(pid);
   if (d.photoFit === undefined) { var v = dbGetP(pid, PHONE_CONFIG.DB_PHOTO_FIT); d.photoFit = typeof v === "number" && v >= 0 && v < PHOTO_FITS.length ? Math.floor(v) : PHONE_CONFIG.CAM_TEXT_FIT; }
   return d.photoFit;
 }
-function photoFit(pid) { return PHOTO_FITS[photoFitNo(pid)]; }
+function photoFit(pid) { var f = PHOTO_FITS[photoFitNo(pid)]; return f && f.cols > 24 && PHOTO_LONG_REFUSED ? PHOTO_FITS[PHOTO_FIT_SMALL] : f; }
 function photoFitSet(pid, n) { PD(pid).photoFit = n; dbSetP(pid, PHONE_CONFIG.DB_PHOTO_FIT, n); PD(pid).hudDirty = true; }
 // Rich text for RightInfoText, messages ...: [{ str, style: { color, fontSize } }]. Neighbours of one color share an entry.
 // opt (optional): { chars: blocks per pixel, size: font size in px, cols: most pixels per row }
 function buildPhotoRichText(photo, opt) {
   opt = opt || PHOTO_FITS[PHONE_CONFIG.CAM_TEXT_FIT] || PHOTO_FITS[0];
-  if (opt.cols && photo.w >= opt.cols * 2) photo = photoHalf(photo);
-  var C = photoColors(photo), out = [], one = opt.chars === 1 ? "\u2588" : "\u2588\u2588", size = Math.round(opt.size * (opt.cols || photo.w) / photo.w) + "px";
-  for (var y = 0; y < photo.h; y++) for (var x = 0; x < photo.w; x++) {
-    var c = C[y * photo.w + x], last = out[out.length - 1];
-    if (x && last.style.color === c) last.str += one; else out.push({ str: one, style: { color: c, fontSize: size } });
-    if (x === photo.w - 1) out[out.length - 1].str += "\n";
+  if (opt.cols && photo.w > opt.cols) photo = photoSmall(photo, opt.cols);
+  var C = photoColors(photo).map(camRgb), out = [], one = opt.chars === 1 ? "\u2588" : "\u2588\u2588", size = Math.round(opt.size * (opt.cols || photo.w) / photo.w) + "px", tol = opt.exact ? 0 : PHONE_CONFIG.CAM_TEXT_MERGE;
+  for (var y = 0; y < photo.h; y++) for (var x = 0; x < photo.w;) {
+    var s = [0, 0, 0], n = 0, str = "", c = C[y * photo.w + x];         // neighbors that look the same share one entry: a short text for the game
+    while (x < photo.w) {
+      var q = C[y * photo.w + x];
+      if (n && Math.abs(q[0] - c[0]) + Math.abs(q[1] - c[1]) * 1.6 + Math.abs(q[2] - c[2]) * 0.8 > tol) break;
+      s = [s[0] + q[0], s[1] + q[1], s[2] + q[2]]; n++; x++; str += one;
+      c = [s[0] / n, s[1] / n, s[2] / n];
+    }
+    out.push({ str: str + (x === photo.w ? "\n" : ""), style: { color: camHex(c), fontSize: size } });
   }
   return out;
 }
 
-// The same photo with half as many pixels per side (4 pixels become one)
-var PHOTO_HALF = { of: null, is: null };
-function photoHalf(photo) {
-  var of = photo.pal + photo.px;
-  if (PHOTO_HALF.of === of) return PHOTO_HALF.is;
-  var C = photoColors(photo).map(camRgb), w = photo.w >> 1, h = photo.h >> 1, out = [], x, y, k;
+// The same photo with fewer pixels: every new pixel is the average of its area
+var PHOTO_SMALL = {}, PHOTO_SMALL_N = 0;
+function photoSmall(photo, cols) {
+  var of = cols + photo.pal + photo.px;
+  if (PHOTO_SMALL[of]) return PHOTO_SMALL[of];
+  var C = photoColors(photo).map(camRgb), w = cols, h = Math.max(1, Math.round(cols * photo.h / photo.w)), out = [], fx = photo.w / w, fy = photo.h / h, x, y, a, b;
   for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
-    var i = y * 2 * photo.w + x * 2, a = C[i], b = C[i + 1], c = C[i + photo.w], d = C[i + photo.w + 1], q = [];
-    for (k = 0; k < 3; k++) q.push((a[k] + b[k] + c[k] + d[k]) / 4);
-    out.push(q);
+    var q = [0, 0, 0], sum = 0;
+    for (b = Math.floor(y * fy); b < Math.min(photo.h, (y + 1) * fy - 1e-6); b++) for (a = Math.floor(x * fx); a < Math.min(photo.w, (x + 1) * fx - 1e-6); a++) {
+      var k = (Math.min(a + 1, (x + 1) * fx) - Math.max(a, x * fx)) * (Math.min(b + 1, (y + 1) * fy) - Math.max(b, y * fy)), c = C[b * photo.w + a];
+      q = [q[0] + c[0] * k, q[1] + c[1] * k, q[2] + c[2] * k]; sum += k;
+    }
+    out.push([q[0] / sum, q[1] / sum, q[2] / sum]);
   }
   var P = camPack(out);
-  PHOTO_HALF = { of: of, is: { w: w, h: h, pal: P.pal, px: P.px } };
-  return PHOTO_HALF.is;
+  if (++PHOTO_SMALL_N > 12) { PHOTO_SMALL = {}; PHOTO_SMALL_N = 0; }
+  return (PHOTO_SMALL[of] = { w: w, h: h, pal: P.pal, px: P.px });
 }
 
 // ---- Photo store ------------------------------------------------------------------------------
@@ -2207,9 +2706,14 @@ var PHOTO_HOOKS = { saved: [], deleted: [], share: [] };
 function photosOf(pid) {                                           // newest first
   var d = PD(pid);
   if (!d.photos) {
-    var raw = dbGetJSON(pid, PHONE_CONFIG.DB_PHOTOS, []), out = [];
-    for (var i = 0; raw && i < raw.length; i++) if (photoOk(raw[i])) out.push(raw[i]);
-    d.photos = out;
+    var raw = dbGetJSON(pid, PHONE_CONFIG.DB_PHOTOS, []), out = [], i;      // older versions: all in one
+    d.photoSlot = {};
+    for (i = 0; raw && i < raw.length; i++) if (photoOk(raw[i])) out.push(raw[i]);
+    for (i = 0; i < PHONE_CONFIG.CAM_MAX_PHOTOS; i++) {
+      var p = dbGetJSON(pid, PHONE_CONFIG.DB_PHOTO + i, null);
+      if (p && photoOk(p)) { out.push(p); d.photoSlot[p.id] = i; }
+    }
+    d.photos = out.sort(function (a, b) { return b.time - a.time; });
   }
   return d.photos;
 }
@@ -2225,28 +2729,37 @@ function openSnsComposerWithPhoto(playerId, photo) {
   pmsg(playerId, "[SNS] " + tl(playerId, "There is no SNS app yet. The photo is ready to be posted.", "SNS アプリはまだありません。写真は投稿待ちとして選択しました。"), "#8fd0ff");
   return false;
 }
-function photosSave(pid) {
-  var txt = JSON.stringify(photosOf(pid));
-  try { api.setPlayerDbValue(pid, PHONE_CONFIG.DB_PHOTOS, txt); return true; }
+// photo: only this one changed (each one has its own place). Without: the list of older versions
+function photosSave(pid, photo) {
+  var L = photosOf(pid), S = PD(pid).photoSlot, key = PHONE_CONFIG.DB_PHOTOS, val = photo;
+  if (photo && S[photo.id] !== undefined) key = PHONE_CONFIG.DB_PHOTO + S[photo.id];
+  else val = L.filter(function (p) { return S[p.id] === undefined; });
+  try { api.setPlayerDbValue(pid, key, JSON.stringify(val)); return true; }
   catch (e) { PHONE_ERRORS.push("photos: " + String(e && e.message || e)); return false; }
 }
 function photoAdd(pid, photo) {
   var L = photosOf(pid);
   if (L.length >= PHONE_CONFIG.CAM_MAX_PHOTOS) return false;
-  L.unshift(photo);
-  var ok = photosSave(pid);
-  if (!ok && photo.w > 24) {                                         // too long to save? then with less detail
-    var S = photoHalf(photo);
+  var slots = PD(pid).photoSlot, used = {}, n = 0, k, ok;
+  for (k in slots) used[slots[k]] = true;
+  while (used[n]) n++;
+  L.unshift(photo); slots[photo.id] = n;
+  ok = photosSave(pid, photo);
+  for (k = 48; !ok && k >= 24; k -= 24) if (photo.w > k) {           // too long to save? then with less detail
+    var S = photoSmall(photo, k);
     photo.w = S.w; photo.h = S.h; photo.pal = S.pal; photo.px = S.px;
-    ok = photosSave(pid);
+    ok = photosSave(pid, photo);
   }
-  if (!ok) { L.shift(); return false; }
+  if (!ok) { L.shift(); delete slots[photo.id]; return false; }
   photoCall("saved", pid, photo);
   return true;
 }
 function photoDelete(pid, id) {
   var L = photosOf(pid);
-  for (var i = 0; i < L.length; i++) if (L[i].id === id) { var p = L.splice(i, 1)[0]; photosSave(pid); photoCall("deleted", pid, p); return true; }
+  for (var i = 0; i < L.length; i++) if (L[i].id === id) {
+    var p = L.splice(i, 1)[0], S = PD(pid).photoSlot;
+    if (S[id] !== undefined) { dbSetP(pid, PHONE_CONFIG.DB_PHOTO + S[id], ""); delete S[id]; } else photosSave(pid);
+    photoCall("deleted", pid, p); return true; }
   return false;
 }
 function photoCall(kind, pid, photo) { var H = PHOTO_HOOKS[kind]; for (var i = 0; i < H.length; i++) (function (fn) { psafe(function () { fn(pid, photo); }, null); })(H[i]); }
@@ -2352,7 +2865,7 @@ function camRealCast(ents, seen) {
     var e = ents[i];
     if (!seen[i] || (e.mob ? beasts >= PHONE_CONFIG.CAM_REAL_MOBS : people >= PHONE_CONFIG.CAM_REAL_PEOPLE)) continue;
     var w = { p: e.pos.map(function (q) { return camRound(q, 100); }), h: camRound(Math.atan2(e.fwd[0], e.fwd[1]), 100) };
-    if (e.mob) { w.m = e.name; beasts++; } else { w.c = camSkin(e.id); people++; }
+    if (e.mob) { w.m = e.name; beasts++; } else { w.c = camSkin(e.id); if (e.held) w.i = e.held; people++; }
     out.push(w);
   }
   return out;
@@ -2422,6 +2935,10 @@ function camRealStage(V) {
     V.tint = [psafe(function () { return api.getClientOption(pid, "cameraTint"); }, null)];
     psafe(function () { api.setClientOption(pid, "cameraTint", tint.slice()); }, null);
   }
+  if (PHONE_CONFIG.CAM_REAL_LIGHT) {                                  // light and shadows of the game, also when the player has them off
+    V.light = [psafe(function () { return api.getClientOption(pid, "lightingOverride"); }, null)];
+    psafe(function () { api.setClientOption(pid, "lightingOverride", true); }, null);
+  }
   // the photographer is not in the photo; later nobody of today is
   if (!V.live || !selfie) camRealHide(V, pid, "opacity", 0);
   if (V.live) return;
@@ -2458,6 +2975,7 @@ function camRealActor(V, w) {
   if (id === null) return;
   psafe(function () { api.setOtherEntitySetting(V.pid, id, "lockHeadToBody", true); }, null);                    // the body turns too
   psafe(function () { api.setEntityRotation(id, 0, w.h || 0, 0); }, null);
+  if (w.i) try { api.updateEntityNodeMeshAttachment(id, "ArmRightMesh", "BloxdBlock", { blockName: w.i, size: 0.3 }, [0, -0.5, 0], [0, 0, 0]); } catch (e) {}      // the block in the hand (tools are no blocks)
 }
 function camRealMesh(V, type, opts, p, quiet) {
   if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
@@ -2489,6 +3007,7 @@ function camRealEnd(pid, again) {
   delete CAM_REAL[pid];
   if (V.step !== 2) psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
   if (V.tint) psafe(function () { api.setClientOption(pid, "cameraTint", V.tint[0] || null); }, null);
+  if (V.light) psafe(function () { api.setClientOption(pid, "lightingOverride", typeof V.light[0] === "boolean" ? V.light[0] : null); }, null);
   var here = {}, L = onlineIds().concat(V.live ? [] : psafe(function () { return api.getMobIds(); }, null) || []), i;
   for (i = 0; i < L.length; i++) here[L[i]] = true;
   for (i = 0; i < V.hidden.length; i++) if (here[V.hidden[i][0]]) (function (q) { psafe(function () { api.setOtherEntitySetting(pid, q[0], q[1], q[2]); }, null); })(V.hidden[i]);
@@ -2500,6 +3019,7 @@ function camRealEnd(pid, again) {
 function camRealRestore(pid) {
   psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
   psafe(function () { api.setClientOption(pid, "cameraTint", null); }, null);
+  if (PHONE_CONFIG.CAM_REAL_LIGHT) psafe(function () { api.setClientOption(pid, "lightingOverride", null); }, null);
   var L = onlineIds().concat(psafe(function () { return api.getMobIds(); }, null) || []);
   for (var i = 0; i < L.length; i++) (function (id) { psafe(function () { api.setOtherEntitySetting(pid, id, id === pid ? "opacity" : "canSee", id === pid ? 1 : true); }, null); })(L[i]);
 }
@@ -2544,8 +3064,9 @@ function camRealTick(now) {
 //   finder         4 corner brackets = edge of the photo, focus frame, 3 x 3 guide lines
 //   small buttons  ZOOM  FILTER  TIMER  FLASH  GRID
 //   big buttons    last photo (GALLERY), SHUTTER, MODE (PHOTO / SELFIE), BACK
-// SHUTTER -> CAPTURING... (12 ticks) -> flash, shutter sound, PHOTO SAVED -> the real picture in full
-// screen (03_camera_real.js), or the calculated photo in the finder and in the HUD.
+// SHUTTER -> sound and flash at once -> the real picture in full screen (03_camera_real.js), while the
+// photo for the album is calculated in the background (CAM_JOBS) -> PHOTO SAVED. When the real picture can
+// not be shown: CAPTURING... in the finder, then the calculated photo there and in the HUD.
 // ============================================================================
 var CAM_LENSES = ["auto", "fov", "zoom", "off"];
 var CAM_STRIP_Y = 0.448, CAM_SUB_Y = -0.065, CAM_MAIN_Y = -0.285;
@@ -2569,7 +3090,38 @@ function camSet(pid) {
 }
 function camSetSave(pid) { dbSetP(pid, PHONE_CONFIG.DB_CAM_SET, JSON.stringify(camSet(pid))); }
 function camNext(list, v) { return list[(list.indexOf(v) + 1) % list.length]; }
-function camLeft(pid) { return Math.max(0, PHONE_CONFIG.CAM_MAX_PHOTOS - photosOf(pid).length); }
+function camPending(pid) { return CAM_JOBS[pid] ? CAM_JOBS[pid].list.length : 0; }
+function camLeft(pid) { return Math.max(0, PHONE_CONFIG.CAM_MAX_PHOTOS - photosOf(pid).length - camPending(pid)); }
+
+// ---- Photos that are calculated in the background ---------------------------------------------
+var CAM_JOBS = {};                 // player id -> { pid, list: [{ job, meta }] }, oldest first
+function camJobAdd(pid, job, meta) { (CAM_JOBS[pid] || (CAM_JOBS[pid] = { pid: pid, list: [] })).list.push({ job: job, meta: meta }); }
+function camJobsTick(now) {
+  var n = 0, k;
+  for (k in CAM_JOBS) n++;
+  for (k in CAM_JOBS) {
+    var Q = CAM_JOBS[k], J = Q.list[0];
+    if (!J.ready) { J.ready = camJobStep(J.job, PHONE_CONFIG.CAM_PIXELS_PER_TICK, PHONE_CONFIG.CAM_READS_PER_TICK, Math.max(6, PHONE_CONFIG.CAM_MS_PER_TICK / n)); continue; }      // saved in the next tick
+    Q.list.shift();
+    if (!Q.list.length) delete CAM_JOBS[k];
+    psafe(function () { camJobShow(Q.pid, camFinish(Q.pid, J.job, J.meta), now); }, null);
+  }
+}
+// A photo from the background is ready: the camera and the album show it
+function camJobShow(pid, photo, now) {
+  var ph = PHONES[pid];
+  if (!photo) return;
+  if (ph && ph.app === "gallery") { var g = ph.appState.gallery; if (g && g.wait) { g.wait = false; g.id = photo.id; } phoneRenderApp(ph); return; }
+  PD(pid).fresh = { photo: photo, until: now + 6000 };
+  if (ph && ph.app === "camera" && ph.appState.camera.g) { var ui = makeUI(ph); camDrawThumb(pid, ui); if (!ui.state.job || ui.state.job.live) camDrawStrip(pid, ui); camHud(pid, ui); }
+}
+// The player leaves or the code ends: finish what is there, quickly
+function camJobsEnd(pid) {
+  var Q = CAM_JOBS[pid];
+  if (!Q) return;
+  delete CAM_JOBS[pid];
+  for (var i = 0; i < Q.list.length; i++) (function (J) { psafe(function () { camRush(J.job); camFinish(pid, J.job, J.meta, true); }, null); })(Q.list[i]);
+}
 
 // ---- Lens: the view of the game gets magnified ------------------------------------------------
 function camLensName(pid) {
@@ -2659,12 +3211,16 @@ function camSelfieView(ph, st) {
 function camPart(ui, name, draw) {
   var ph = PHONES[ui.pid], st = ui.state, old = st.g[name] || [];
   for (var i = 0; i < old.length; i++) ui.remove(old[i]);
-  var n = ph.content.length, req = ph.labelReq;
+  ph.words = ph.words.filter(function (w) { return w.into !== old; });
+  var n = ph.content.length, nw = ph.words.length, req = ph.labelReq, log = TL_LOG;
   ph.labelReq = [];
+  if (!log) TL_LOG = [];
   if (draw) draw();
   flushLabels(ph);
+  TL_LOG = log;
   ph.labelReq = req;
-  st.g[name] = ph.content.slice(n);
+  var made = st.g[name] = ph.content.slice(n);
+  for (i = nw; i < ph.words.length; i++) ph.words[i].into = made;
   if (old.length || !draw) {                             // button texts in the HUD
     ph.screenText = [];
     for (i = 0; i < ph.content.length; i++) { var m = PMESH[ph.content[i]]; if (m && m.prompt && m.btnId) noteScreenText(ph, m.prompt); }
@@ -2677,13 +3233,21 @@ function camDrawStrip(pid, ui) {
   camPart(ui, "strip", st.job && !st.job.live || st.review ? null : function () {      // that room is needed for the photo
     if (camSpare(ui) < 4) return;
     ui.block(0, y, 0.56, 0.105, bg, camStatus(pid, st).join(" "), 0.006, null);
+    if (lettersOn(pid)) {                                                                                  // block letters: only the values, big
+      if (!set.timer && st.mode !== "SELFIE") y1 = y;
+      ui.label(-0.2, y1, 0.14, 0.06, camZoomText(st.zoom), bg, "#ffd83a"); ui.label(0, y1, 0.2, 0.06, set.filter, bg, "#ffffff");
+      ui.label(0.2, y1, 0.14, 0.06, left + "/" + max, bg, left ? "#ffffff" : "#ff5050");
+      if (set.timer) ui.label(-0.2, y2, 0.14, 0.05, "TIMER " + set.timer, bg, "#ffd83a");
+      if (st.mode === "SELFIE") ui.label(0.2, y2, 0.14, 0.05, st.mode, bg, "#60c8ff");
+      return;
+    }
     ui.label(-0.19, y1, 0.17, 0.05, "ZOOM: " + camZoomText(st.zoom), bg, "#ffd040");
     ui.label(0.0, y1, 0.18, 0.05, "FILTER: " + set.filter, bg, CAM_FILTER_COLORS[set.filter][0]);
     ui.label(0.19, y1, 0.17, 0.05, "TIMER: " + (set.timer ? set.timer + "s" : "OFF"), bg, set.timer ? "#ffd040" : "#c8ccd4");
     ui.label(-0.19, y2, 0.17, 0.05, "FLASH: " + (set.flash ? "ON" : "OFF"), bg, set.flash ? "#ffd040" : "#c8ccd4");
     ui.label(0.0, y2, 0.18, 0.05, tl(pid, "LEFT", "残") + ": " + left + "/" + max, bg, left ? "#ffffff" : "#ff6060");
     ui.label(0.19, y2, 0.17, 0.05, st.mode, bg, "#ffffff");
-    if (labelsOn(pid)) return;
+    if (textOn(pid)) return;
     ui.part(0, y - 0.034, 0.524, 0.012, "#3a3e46", 0.002, 0.006, "#24272d");                               // photo memory: free part
     if (left) ui.part(-0.262 * (1 - left / max), y - 0.034, 0.524 * left / max, 0.012, left > 2 ? "#40d070" : "#ff9030", 0.005, 0.006, left > 2 ? "#40d070" : "#ff9030");
     ui.sign(0.262, y1 - 0.004, 0.044, String(left), left ? "#ffffff" : "#ff6060", { align: "right", bg: bg });
@@ -2723,13 +3287,13 @@ function camMoveFocus(ui) {
   ui.move(g[0], x, y + s); ui.move(g[1], x, y - s); ui.move(g[2], x - s, y); ui.move(g[3], x + s, y);
 }
 function camDrawSub(pid, ui) {
-  var st = ui.state, set = camSet(pid), t = ui.t, y = CAM_SUB_Y, on = "#4a4220", off = "#23272f", dim = "#7a808c", hot = "#ffd040", icons = !labelsOn(pid);
+  var st = ui.state, set = camSet(pid), t = ui.t, y = CAM_SUB_Y, on = "#4a4220", off = "#23272f", dim = "#7a808c", hot = "#ffd040", icons = !textOn(pid);
   var next = t(" click: ", " クリックで ");
   camPart(ui, "sub", st.review ? null : function () {
     var X = function (i) { return -0.224 + i * 0.112; };
     var b = function (i, id, text, name, active) { ui.button(X(i), y, 0.1, 0.085, active ? on : off, text, id, name); };
     b(0, "zoom", "[ZOOM: " + camZoomText(st.zoom) + "]" + next + camZoomText(camNext(CAM_ZOOMS, st.zoom)), "ZOOM", st.zoom > 1);
-    b(1, "filter", "[FILTER: " + set.filter + "]" + next + camNext(CAM_FILTERS, set.filter), "FILTER", set.filter !== "NORMAL");
+    b(1, "filter", "[FILTER: " + set.filter + "]" + next + camNext(CAM_FILTERS, set.filter), ui.w("COLOR") || "FILTER", set.filter !== "NORMAL");
     var nt = camNext(CAM_TIMERS, set.timer);
     b(2, "timer", "[TIMER: " + (set.timer ? set.timer + "s" : "OFF") + "]" + next + (nt ? nt + "s" : "OFF"), "TIMER", set.timer > 0);
     b(3, "flash", "[FLASH: " + (set.flash ? "ON" : "OFF") + "]" + next + (set.flash ? "OFF" : "ON"), "FLASH", set.flash);
@@ -2773,7 +3337,7 @@ function camDrawMain(pid, ui) {
   camPart(ui, "main", function () {
     ui.button(x, y + 0.05, 0.15, 0.086, selfie ? "#2a5aa8" : "#23272f", "[MODE: " + st.mode + "]" + tl(pid, " click: ", " クリックで ") + (selfie ? "PHOTO" : "SELFIE"), "mode", st.mode);
     ui.button(x, y - 0.05, 0.15, 0.086, "#4a3036", tl(pid, "[BACK] Home", "[BACK] ホームに戻る"), "back", "BACK");
-    if (labelsOn(pid) || camSpare(ui) < 4) return;
+    if (textOn(pid) || camSpare(ui) < 4) return;
     if (selfie) { ui.part(x, y + 0.062, 0.022, 0.022, c, 0.016, 0.006, c); ui.part(x, y + 0.034, 0.044, 0.024, c, 0.016, 0.006, c); }                 // a person
     else { ui.part(x, y + 0.046, 0.06, 0.04, c, 0.016, 0.006, c); ui.part(x, y + 0.046, 0.024, 0.024, "#23272f", 0.02, 0.006, "#14171c"); ui.part(x - 0.012, y + 0.069, 0.02, 0.008, c, 0.016, 0.006, c); }   // a camera
   });
@@ -2799,7 +3363,7 @@ function camDrawOver(pid, ui) {
 }
 // Progress of CAPTURING...: one more piece per tick
 function camProgress(ui, job) {
-  var st = ui.state, n = Math.min(8, Math.floor(job.i / (job.w * job.h) * 8));
+  var st = ui.state, n = Math.min(8, Math.floor(camDone(job) * 8));
   while (st.bars < n && ui.meshesLeft() > 0) { var id = ui.part(-0.182 + st.bars * 0.052, CAM_Y - 0.038, 0.048, 0.014, "#40d070", 0.03, 0.006, "#40d070"); if (id !== null) st.g.over.push(id); st.bars++; }
 }
 // SELFIE: the finder is a screen. Background photo of the place behind you, you and your friends as figures.
@@ -2810,7 +3374,7 @@ function camDrawSelfie(pid, ui) {
     var v = camSelfieView(ph, st), near = camEntities(v.o, 12, pid), who = [], i, k, h = CAM_W / 2, hh = CAM_H / 2;
     for (i = near.length - 1; i >= 0; i--) if (!near[i].mob && !near[i].self && who.length < 3) who.push(near[i]);
     for (i = 0; i < near.length; i++) if (near[i].self) who.push(near[i]);
-    var figs = 1 + who.length * 4 + 2;
+    var figs = 1 + who.length * 6 + 2;
     drawPhoto(ui, pv, 0, CAM_Y, CAM_W, { dz: -0.03, max: Math.max(1, Math.min(16, ui.meshesLeft() - figs)) });
     var rect = function (x, y, hw, hy, col, dz) {                                    // cut at the edge of the finder
       var x0 = Math.max(-h, x - hw), x1 = Math.min(h, x + hw), y0 = Math.max(-hh, y - hy), y1 = Math.min(hh, y + hy);
@@ -2819,10 +3383,11 @@ function camDrawSelfie(pid, ui) {
     };
     for (i = 0; i < who.length; i++) {
       var e = who[i], dz = -0.018 + i * 0.003;
-      for (k = 0; k < 4; k++) {
-        var q = e.parts[k], p = v.locate([e.pos[0] + e.fwd[0] * q[0], e.pos[1] + q[1], e.pos[2] + e.fwd[1] * q[0]]);
+      for (var n = 0; n < 6; n++) {
+        k = [1, 5, 6, 2, 3, 0][n];
+        var q = e.parts[k], sd = q[6] || 0, p = v.locate([e.pos[0] + e.fwd[0] * q[0] + e.fwd[1] * sd, e.pos[1] + q[1], e.pos[2] + e.fwd[1] * q[0] - e.fwd[0] * sd]);
         if (!p) continue;
-        rect(p[0] * CAM_W, p[1] * CAM_H, q[2] * p[2] * CAM_W, q[3] * p[2] * CAM_W, q[5], dz + k * 0.0006);
+        rect(p[0] * CAM_W, p[1] * CAM_H, q[2] * p[2] * CAM_W, q[3] * p[2] * CAM_W, q[5], dz + n * 0.0006);
         if (e.self && k === 2) for (var s = -1; s <= 1; s += 2) rect((p[0] + s * 0.09 * p[2]) * CAM_W, p[1] * CAM_H, 0.03 * p[2] * CAM_W, 0.04 * p[2] * CAM_W, "#20242c", dz + 0.004);   // eyes
         if (e.self && k === 2) { st.afAt = [Math.max(-0.2, Math.min(0.2, p[0] * CAM_W)), Math.max(-0.12, Math.min(0.12, p[1] * CAM_H))]; }
       }
@@ -2842,6 +3407,9 @@ function camHud(pid, ui) {
   else L.push("AF: " + (k ? "LOCK  " + k.name + "  " + k.dist + "m" : st.mode === "SELFIE" ? t("your face", "自分の顔") : "---"));
   L.push(t("Look through the finder and click = photo", "ファインダーをのぞいてクリック = 撮影"));
   L.push(t("Look past the phone = it turns there", "スマホの外を見る = そちらを向く"));
+  if (camPending(pid) && !st.show) L.push(t("Saving the photo ...", "写真を保存しています ..."));
+  var fresh = PD(pid).fresh;                                         // a photo from the background
+  if (fresh) { PD(pid).fresh = null; if (Date.now() < fresh.until && !st.job) st.show = { photo: fresh.photo, until: Date.now() + 4500 }; }
   if (st.show) L = ["PHOTO SAVED (" + photosOf(pid).length + "/" + PHONE_CONFIG.CAM_MAX_PHOTOS + ")"].concat(photoExif(pid, st.show.photo));
   var txt = L.join("\n");
   if (txt !== st.hudText) { st.hudText = txt; ui.hud(L, st.show && st.show.photo); }
@@ -2900,16 +3468,22 @@ function camTake(pid, ui, now) {
   var ph = PHONES[pid], st = ui.state, set = camSet(pid), selfie = st.mode === "SELFIE", v = selfie ? camSelfieView(ph, st) : camFinderView(ph, st);
   var ents = camEntities(v.o, PHONE_CONFIG.CAM_RANGE, pid);
   for (var i = 0; i < ents.length; i++) if (ents[i].self && !selfie) ents[i].hide = true;
-  st.job = camNewJob({ o: v.o, at: v.at, locate: v.locate, w: PHONE_CONFIG.CAM_COLS, h: PHONE_CONFIG.CAM_ROWS, range: PHONE_CONFIG.CAM_RANGE, ents: ents, flash: set.flash });
-  st.meta = { filter: set.filter, mode: st.mode, zoom: st.zoom, pos: camPos(pid) || v.o, time: now, real: camRealShot(v) };
+  var job = camNewJob({ o: v.o, at: v.at, locate: v.locate, w: PHONE_CONFIG.CAM_COLS, h: PHONE_CONFIG.CAM_ROWS, range: PHONE_CONFIG.CAM_RANGE, ents: ents, flash: set.flash });
+  var meta = { filter: set.filter, mode: st.mode, zoom: st.zoom, pos: camPos(pid) || v.o, time: now, real: camRealShot(v) };
+  camSound(pid, PHONE_CONFIG.CAM_SOUND_SHUTTER, 1, 1);
+  // the real picture in full screen, at once; the camera opens again after it
+  st.job = null;                                                     // the background of a selfie screen can wait
+  var shot = { real: meta.real, filter: meta.filter, mode: meta.mode };
+  if (openRealPhoto(pid, shot, { live: true, ms: PHONE_CONFIG.CAM_REAL_REVIEW_MS, back: "camera", cam: { zoom: st.zoom, mode: st.mode }, color: set.flash ? "#ffffff" : "#000000" }) || PHONES[pid] !== ph) { camJobAdd(pid, job, meta); return; }
+  st.job = job; st.meta = meta;
+  if (set.flash) st.plate = { until: now + 130 };
   camPart(ui, "strip", null);
   camDrawFinder(pid, ui); camDrawFocus(pid, ui); camDrawOver(pid, ui);
 }
 // The colors are ready: save, tell, show
-function camFinish(pid, st) {
-  var photo = camMakePhoto(st.job, st.meta), ok;
-  st.job = null;
-  ok = photoAdd(pid, photo);
+function camFinish(pid, job, meta, quiet) {
+  var photo = camMakePhoto(job, meta), ok = photoAdd(pid, photo);
+  if (quiet) return photo;
   var n = photosOf(pid).length + "/" + PHONE_CONFIG.CAM_MAX_PHOTOS, who = photo.subjects.length ? tl(pid, "  with: ", "  被写体: ") + photoWho(pid, photo) : "";
   if (ok) camSay(pid, "PHOTO SAVED (" + n + ")" + who, "PHOTO SAVED (" + n + ")  写真を保存しました" + who, "#80ff90");
   else camSay(pid, "The photo could not be saved.", "写真を保存できませんでした。", "#ff8080");
@@ -2960,7 +3534,7 @@ registerApp({
   },
   onLeave: function (ph) {
     var st = camState(ph), pid = ph.pid;
-    if (st.job && !st.job.live) { while (!camJobStep(st.job, 1e9, 1e9, 1e9)) {} camFinish(pid, st); }     // the photo that was being made is kept
+    if (st.job && !st.job.live) camJobAdd(pid, st.job, st.meta);      // the photo that was being made goes on in the background
     st.job = st.count = st.review = st.plate = st.show = null;
     camResetView(pid);
     ph.lensOn = false; ph.lens = 1;
@@ -3045,7 +3619,8 @@ registerApp({
       return;
     }
     if (st.job) {
-      if (!camJobStep(st.job, st.job.live ? 24 : PHONE_CONFIG.CAM_PIXELS_PER_TICK, PHONE_CONFIG.CAM_READS_PER_TICK, PHONE_CONFIG.CAM_MS_PER_TICK)) { if (!st.job.live) camProgress(ui, st.job); return; }
+      if (!st.job.ready && !camJobStep(st.job, st.job.live ? 24 : PHONE_CONFIG.CAM_PIXELS_WAIT, PHONE_CONFIG.CAM_READS_PER_TICK, PHONE_CONFIG.CAM_MS_PER_TICK)) { if (!st.job.live) camProgress(ui, st.job); return; }
+      if (!st.job.live && !st.job.ready) { st.job.ready = true; return; }      // saved in the next tick
       if (st.job.live) {                                               // background of the selfie screen
         var F = camSet(pid).filter, P = camPack(st.job.out.map(function (c) { return camFilter(F, c); }));
         st.preview = { w: st.job.w, h: st.job.h, pal: P.pal, px: P.px };
@@ -3053,15 +3628,12 @@ registerApp({
         camDrawSelfie(pid, ui); camDrawFocus(pid, ui);
         return;
       }
-      var photo = camFinish(pid, st);                                  // saved: shutter sound, flash, then the photo
-      camSound(pid, PHONE_CONFIG.CAM_SOUND_SHUTTER, 1, 1);
-      // the real picture in full screen; the camera opens again after it
-      if (photo && openRealPhoto(pid, photo, { live: true, ms: PHONE_CONFIG.CAM_REAL_REVIEW_MS, back: "camera", cam: { zoom: st.zoom, mode: st.mode }, color: camSet(pid).flash ? "#ffffff" : "#000000" })) return;
-      if (PHONES[pid] !== ph) return;
+      var done = st.job;
+      st.job = null;
+      var photo = camFinish(pid, done, st.meta);
       if (photo) { st.review = { photo: photo, until: now + 1600 }; st.show = { photo: photo, until: now + 4500 }; }
-      if (camSet(pid).flash) st.plate = { until: now + 130 };
       camDrawFinder(pid, ui); camDrawFocus(pid, ui); camDrawSelfie(pid, ui); camDrawSub(pid, ui); camDrawThumb(pid, ui); camDrawOver(pid, ui);
-      if (!photo && !st.plate) camEndReview(pid, ui);
+      if (!photo) camEndReview(pid, ui);
       camHud(pid, ui);
       return;
     }
@@ -3097,12 +3669,14 @@ registerApp({
   index: function (pid, id) { var L = photosOf(pid); for (var i = 0; i < L.length; i++) if (L[i].id === id) return i; return -1; },
   render: function (pid, ui) {
     var st = ui.state, t = ui.t, L = photosOf(pid), i = Math.max(0, this.index(pid, st.id)), p = L[i], max = PHONE_CONFIG.CAM_MAX_PHOTOS;
-    var y1 = -0.215, y2 = -0.335, gold = "#f5c542", text = labelsOn(pid), sure = p && st.sure === p.id;
+    var y1 = -0.215, y2 = -0.335, gold = "#f5c542", text = textOn(pid), sure = p && st.sure === p.id;
     ui.button(p ? 0.216 : 0, y2, p ? 0.13 : 0.4, 0.1, "#4a525e", t("[CAMERA] Take a photo", "[CAMERA] 撮影する"), "camera", "CAMERA");
+    if (st.id === undefined) st.wait = camPending(pid) > 0;             // the newest one is still being calculated
     if (!p) {
       ui.block(0, 0.26, 0.56, 0.38, "#20242c", t("No photos yet. Take one with CAMERA.", "写真がまだありません。CAMERA で撮影できます。"), 0.01);
       ui.sign(0, 0.26, 0.09, "0/" + max, "#ffffff", { display: true });
       ui.sign(0, y2, 0.05, "CAMERA", "#ffffff");
+      ui.words(0, 0.0, 0.05, "NO PHOTOS YET", "#ffd83a"); ui.words(0, -0.09, 0.034, "TAKE ONE WITH CAMERA", "#ffffff", { maxW: 0.54 });
       ui.hud([t("Photos: ", "写真: ") + "0/" + max, t("Take one with CAMERA.", "CAMERA で撮影できます。")]);
       return;
     }
@@ -3118,7 +3692,10 @@ registerApp({
     ui.button(0.216, y1, 0.13, 0.1, PCOL.GREY, t("[NEXT] Older photo", "[NEXT] 古い写真"), "older", "NEXT");
     ui.button(-0.144, y2, 0.274, 0.1, "#c8386e", t("[POST TO SNS] Use this photo", "[POST TO SNS] この写真を投稿する"), "sns", "POST TO SNS");
     ui.button(0.072, y2, 0.13, 0.1, "#2a3a4a", t("[VIEW] Photo in the HUD: ", "[VIEW] 右上の写真の見え方: ") + (PHOTO_FITS[fit] ? (fit + 1) + "/" + PHOTO_FITS.length : "OFF"), "view", "VIEW");
-    if (text) for (var k = 0; k < Math.min(4, E.length); k++) ui.label(0, 0.035 - k * 0.046, 0.56, 0.046, E[k], PD(pid).theme, "#ffffff");      // below the photo
+    if (lettersOn(pid)) {                                                               // block letters: short, big
+      var S = [photoDate(p.time).slice(5), camZoomText(p.zoom) + " " + p.filter, "X" + p.pos[0] + " Y" + p.pos[1] + " Z" + p.pos[2], letterText(p.subjects.join(" "))];
+      for (var a = 0; a < 4; a++) if (S[a]) ui.words(0, 0.036 - a * 0.046, 0.034, S[a], a ? "#ffffff" : "#ffd83a", { maxW: 0.54 });
+    } else if (text) for (var k = 0; k < Math.min(4, E.length); k++) ui.label(0, 0.035 - k * 0.046, 0.56, 0.046, E[k], PD(pid).theme, "#ffffff");      // below the photo
     var extra = text ? 0 : why ? 28 : 33;                                            // boxes for the marks on the buttons
     drawPhoto(ui, p, 0, 0.26, 0.56, { dz: 0.008, prompt: why ? E.join("  ") : big, btn: "real", max: Math.max(1, ui.meshesLeft() - (ui.meshesLeft() > 60 ? extra : 0)) });
     if (text || ui.meshesLeft() < 20) { ui.hud(this.lines(pid, i, L.length, E), p); return; }
@@ -3145,6 +3722,7 @@ registerApp({
   onClick: function (pid, btn, ui) {
     var st = ui.state, L = photosOf(pid), i = this.index(pid, st.id), p = L[i];
     if (btn !== "delete") st.sure = null;
+    st.wait = false;
     if (btn === "camera") { ui.open("camera"); return false; }
     if (!p) return true;
     if (btn === "real") {
@@ -3155,7 +3733,7 @@ registerApp({
     }
     if (btn === "view") { photoFitSet(pid, (photoFitNo(pid) + 1) % PHOTO_FITS.length); return true; }
     if (btn === "newer" || btn === "older") { st.id = L[(i + (btn === "older" ? 1 : L.length - 1)) % L.length].id; return true; }
-    if (btn === "fav") { p.fav = !p.fav; photosSave(pid); return true; }
+    if (btn === "fav") { p.fav = !p.fav; photosSave(pid, p); return true; }
     if (btn === "sns") { psafe(function () { openSnsComposerWithPhoto(pid, p); }, null); return false; }
     if (btn === "delete") {
       if (st.sure !== p.id) { st.sure = p.id; return true; }
@@ -3233,12 +3811,14 @@ registerApp({
       var y = 0.38 - i * 0.14, info = appName(pid, a) + " (" + priceText(pid, a) + ") - " + appDesc(pid, a);
       ui.block(-0.19, y, 0.1, 0.1, a.iconColor, info, 0.022, null);                                              // icon
       if (a.icon) ui.part(-0.19 + a.icon[0] * 0.1, y + a.icon[1] * 0.1, a.icon[2] * 0.1, a.icon[3] * 0.1, a.icon[4], 0.012, 0.008, pShade(a.icon[4], 0.7));
-      if (st.view === "manage") ui.button(0.09, y, 0.34, 0.09, PCOL.RED, t("[REMOVE] ", "[削除] ") + appName(pid, a), "remove:" + a.id);
-      else ui.button(0.09, y, 0.34, 0.09, PCOL.BLUE, t("[GET] ", "[入手] ") + appName(pid, a) + " (" + priceText(pid, a) + ")", "get:" + a.id);
+      if (st.view === "manage") ui.button(0.09, y, 0.34, 0.09, PCOL.RED, t("[REMOVE] ", "[削除] ") + appName(pid, a), "remove:" + a.id, ui.w(a.name));
+      else ui.button(0.09, y, 0.34, 0.09, PCOL.BLUE, t("[GET] ", "[入手] ") + appName(pid, a) + " (" + priceText(pid, a) + ")", "get:" + a.id, ui.w(a.name));
     }
+    for (var pr = 0; pr < STORE_ROWS; pr++) { var pa = list[st.page * STORE_ROWS + pr]; if (pa && st.view !== "manage") ui.words(-0.075, 0.38 - pr * 0.14 - 0.062, 0.026, pa.price ? pa.price + " COINS" : "FREE", "#ffd83a", { align: "left" }); }
+    if (!list.length) ui.words(0, 0.3, 0.04, st.view === "manage" ? "NOTHING TO REMOVE" : "ALL APPS INSTALLED", "#ffffff", { maxW: 0.47 });
     if (!list.length) ui.block(0, 0.3, 0.5, 0.08, "#2a3040", st.view === "manage" ? t("No removable apps", "削除できるアプリはありません") : t("All apps installed", "すべてインストール済み"), 0.01);
-    ui.button(-0.15, -0.4, 0.26, 0.07, PCOL.GREY, st.view === "manage" ? t("[SHOW] Store", "[表示] ストア") : t("[SHOW] Manage (remove apps)", "[表示] 管理 (アプリ削除)"), "view");
-    if (pages > 1) ui.button(0.15, -0.4, 0.26, 0.07, PCOL.GREY, t("[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "page");
+    ui.button(-0.15, -0.4, 0.26, 0.07, PCOL.GREY, st.view === "manage" ? t("[SHOW] Store", "[表示] ストア") : t("[SHOW] Manage (remove apps)", "[表示] 管理 (アプリ削除)"), "view", ui.w(st.view === "manage" ? "GET APPS" : "REMOVE"));
+    if (pages > 1) ui.button(0.15, -0.4, 0.26, 0.07, PCOL.GREY, t("[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "page", ui.w("NEXT " + (st.page + 1) + "/" + pages));
     // price (or FREE) on the buttons, then the icon details
     for (var sg = 0; sg < STORE_ROWS; sg++) {
       var sa = list[st.page * STORE_ROWS + sg];
@@ -3368,6 +3948,16 @@ function openTextFit(pid) {
     "[スマホ] 最初に1回だけ文字を合わせます: + と - で大きさ、矢印で高さを変えて、見本の文字を白い枠の中に入れたら OK を押してください。"), "#ffd060");
 }
 
+// The screen with four samples of block letters: one click on the one that can be read (first open, Settings, /phone_letters)
+function openLetterCheck(pid) {
+  var ph = PHONES[pid];
+  if (!ph) return;
+  (ph.appState.settings = ph.appState.settings || {}).view = "letters";
+  phoneOpenApp(pid, "settings");
+  pmsg(pid, tl(pid, "[PHONE] Once only: look at the sample you can read best (ABC 123) and click it. Then every screen gets more words.",
+    "[スマホ] 最初に1回だけ: 「ABC 123」がいちばんきれいに読めるところを見てクリックしてください。全部の画面に文字が増えます。"), "#ffd060");
+}
+
 // ============================================================================
 // SETTINGS (core) - frame color, wallpaper, language, notification sound
 // ============================================================================
@@ -3377,32 +3967,59 @@ registerApp({
   description: "Frame color, wallpaper, language, sound.", descJp: "フレーム色・壁紙・言語・通知音。",
   render: function (pid, ui) {
     if (ui.state.view === "text") { this.textRender(pid, ui); return; }
-    var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme);
+    if (ui.state.view === "letters") { this.letterRender(pid, ui); return; }
+    var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme), plain = lettersOn(pid) ? null : undefined;      // colors need no words
     var cell = function (i) { return [((i % 3) - 1) * 0.18, Math.floor(i / 3) * 0.1]; };
     ui.block(0, 0.45, 0.54, 0.04, "#262a34", t("Frame color", "フレームの色"), 0.008);
     for (var i = 0; i < FRAMES.length; i++) {
       var c = cell(i), y = 0.37 - c[1];
       if (FRAMES[i].id === fr.id) ui.block(c[0], y, 0.17, 0.09, "#ffffff", null, 0.01);
-      ui.button(c[0], y, 0.14, 0.065, FRAMES[i].metal, t("[FRAME] ", "[フレーム] ") + (jp ? FRAMES[i].jp : FRAMES[i].name), "frame:" + i);
+      ui.button(c[0], y, 0.14, 0.065, FRAMES[i].metal, t("[FRAME] ", "[フレーム] ") + (jp ? FRAMES[i].jp : FRAMES[i].name), "frame:" + i, plain);
     }
     ui.block(0, 0.2, 0.54, 0.04, "#262a34", t("Wallpaper", "壁紙"), 0.008);
     for (var k = 0; k < THEMES.length; k++) {
       var c2 = cell(k), y2 = 0.12 - c2[1];
       if (THEMES[k].color === d.theme) ui.block(c2[0], y2, 0.17, 0.09, "#ffffff", null, 0.01);
-      ui.button(c2[0], y2, 0.14, 0.065, THEMES[k].color, t("[WALLPAPER] ", "[壁紙] ") + (jp ? THEMES[k].jp : THEMES[k].name), "theme:" + k);
+      ui.button(c2[0], y2, 0.14, 0.065, THEMES[k].color, t("[WALLPAPER] ", "[壁紙] ") + (jp ? THEMES[k].jp : THEMES[k].name), "theme:" + k, plain);
     }
-    ui.block(0, -0.05, 0.54, 0.04, "#262a34", t("Language / Sound", "言語 / 通知音"), 0.008);
+    ui.block(0, -0.05, 0.54, 0.04, "#262a34", t("Language / Sound", "言語 / 通知音"), 0.008, ui.w("LANGUAGE"));
     ui.block(jp ? 0.0 : -0.18, -0.13, 0.17, 0.09, "#ffffff", null, 0.01);
     ui.button(-0.18, -0.13, 0.14, 0.065, PCOL.BLUE, "[LANGUAGE] English", "lang:en");
-    ui.button(0.0, -0.13, 0.14, 0.065, PCOL.RED, "[言語] 日本語", "lang:jp");
+    ui.button(0.0, -0.13, 0.14, 0.065, PCOL.RED, "[言語] 日本語", "lang:jp", lettersOn(pid) ? "JP" : undefined);
     ui.button(0.18, -0.13, 0.14, 0.065, d.sound ? PCOL.GREEN : PCOL.GREY,
       t("[SOUND] Notification sound: ", "[通知音] ") + (d.sound ? "ON" : "OFF") + t(" (click = switch)", " (クリックで切替)"), "sound", t("SOUND ", "通知音 ") + (d.sound ? "ON" : "OFF"));
-    ui.button(0, -0.27, 0.5, 0.08, PCOL.CYAN, t("[TEXT] Show and fit the screen text", "[文字] 画面の文字の表示と調整"), "text", t("SCREEN TEXT", "画面の文字"));
+    ui.button(0, -0.26, 0.5, 0.075, PCOL.CYAN, t("[TEXT] Letters on the screen", "[文字] 画面の文字を選ぶ"), "letters", t("SCREEN TEXT", "画面の文字"));
+    var dn = this.distName(pid);
+    ui.button(0, -0.36, 0.5, 0.075, PCOL.PURPLE, t("[DISTANCE] ", "[近さ] ") + dn + t(" (click = next)", " (クリックで切替)"), "dist", t("DISTANCE ", "近さ ") + dn);
     ui.sign(-0.18, -0.13, 0.04, "EN", "#ffffff"); ui.sign(0, -0.13, 0.04, "JP", "#ffffff"); ui.sign(0.18, -0.13, 0.04, d.sound ? "ON" : "OFF", "#ffffff");
-    ui.sign(0, -0.27, 0.045, "TEXT", "#0a3038", { display: true });
+    ui.sign(0, -0.26, 0.045, "TEXT", "#0a3038"); ui.sign(0, -0.36, 0.045, "NEAR", "#ffffff");
     ui.hud([t("Frame: ", "フレーム: ") + (jp ? fr.jp : fr.name), t("Wallpaper: ", "壁紙: ") + (jp ? th.jp : th.name),
             t("Language: English", "言語: 日本語"), t("Notification sound: ", "通知音: ") + (d.sound ? "ON" : "OFF"),
+            t("Distance: ", "スマホの近さ: ") + dn + " (" + phoneDist(pid) + ")", t("Letters: ", "画面の文字: ") + (labelsOn(pid) ? t("name tags", "名札の文字") : lettersOn(pid) ? t("blocks", "ブロックの文字") : t("few", "少なめ")),
             t("Saved automatically.", "設定は自動で保存されます。")]);
+  },
+  distName: function (pid) {
+    var L = PHONE_CONFIG.DISTANCES, v = phoneDist(pid);
+    for (var i = 0; i < L.length; i++) if (Math.abs(L[i][0] - v) < 0.01) return tl(pid, L[i][1], L[i][2]);
+    return String(v);
+  },
+  // Four samples of the block letters: left concrete, right neon; the two places the game may put them
+  letterRender: function (pid, ui) {
+    var t = ui.t, now = letterMode(pid), D = { display: true, boxes: true };
+    ui.sign(0, 0.445, 0.05, "CLICK ONE", "#ffd83a", D);
+    for (var i = 0; i < 4; i++) {
+      var x = i < 2 ? -0.144 : 0.144, y = i % 2 ? 0.12 : 0.31, m = LETTER_MODES[i];
+      if (now === m) ui.block(x, y, 0.286, 0.18, "#ffffff", null, 0.008);
+      ui.button(x, y, 0.27, 0.165, "#1a222e", t("[THIS ONE] I can read ABC 123 here", "[これ] ここの ABC 123 が読める"), "lt:" + m, null);
+      ui.sign(x, y + 0.035, 0.06, "ABC", "#ffffff", { display: true, letters: m });
+      ui.sign(x, y - 0.04, 0.05, "123", "#ffffff", { display: true, letters: m });
+    }
+    ui.button(0, -0.06, 0.55, 0.1, PCOL.RED, t("[NONE] I can read none of them", "[どれも読めない] 今までの文字のまま使う"), "lt:off", null);
+    ui.button(0, -0.18, 0.55, 0.1, PCOL.BLUE, t("[NAME TAG TEXT] Try real text (Japanese too), its size has to be fitted", "[日本語の文字] 名札の文字をためす (大きさの調整が必要)"), "text", null);
+    ui.button(0, -0.3, 0.55, 0.1, PCOL.GREY, t("[BACK] Settings", "[戻る] 設定"), "lt:back", null);
+    ui.sign(0, -0.06, 0.055, "NONE", "#ffffff", D); ui.sign(0, -0.18, 0.05, "JP TEXT", "#ffffff", D); ui.sign(0, -0.3, 0.05, "<", "#ffffff", D);
+    ui.hud([t("Letters on the screen", "画面の文字を選ぶ"), t("Look at the ABC 123 you can read best and click it.", "いちばんきれいに読める ABC 123 を見てクリック"),
+            t("No letters anywhere: NONE (red)", "どこにも文字が見えないとき: 赤いボタン"), t("Now: ", "今の設定: ") + (now || "-")]);
   },
   // Fit the name tag labels: the sample text should fill the white frame.
   textRender: function (pid, ui) {
@@ -3443,7 +4060,23 @@ registerApp({
     return true;
   },
   onClick: function (pid, btn, ui) {
-    if (btn === "text") { ui.state.view = "text"; return true; }
+    if (btn === "text" || btn === "letters") { ui.state.view = btn; return true; }
+    if (btn.indexOf("lt:") === 0) {
+      var lv = btn.slice(3), first = PD(pid).letters === null;
+      ui.state.view = null;
+      if (lv === "back") { if (first) { PD(pid).letters = "off"; ui.open("home"); return false; } return true; }      // asked again after the next join
+      letterSet(pid, lv);
+      if (lv !== "off" && labelsOn(pid)) { phoneTextCfg(pid).on = false; savePhoneText(pid); }
+      ui.toast(lv === "off" ? ui.t("Letters: as before", "画面の文字: 今までのまま") : ui.t("Letters are ON. Change: Settings > TEXT", "画面の文字を増やしました。変更: 設定 > 文字"), "#80ff90");
+      ui.open("home");
+      return false;
+    }
+    if (btn === "dist") {
+      var L = PHONE_CONFIG.DISTANCES, at = 0;
+      for (var q = 0; q < L.length; q++) if (Math.abs(L[q][0] - phoneDist(pid)) < 0.01) at = q + 1;
+      phoneDistSet(pid, L[at % L.length][0]);
+      return false;
+    }
     if (btn.indexOf("tx:") === 0) return this.textClick(pid, btn.slice(3), ui);
     var d = PD(pid), t = ui.t;
     if (btn === "lang:en" || btn === "lang:jp") { setPlayerLang(pid, btn.slice(5)); return false; }
@@ -3530,7 +4163,7 @@ function ogPick() {
   for (i = 0; i < OG_SYMS.length; i++) { r -= OG_SYMS[i][3]; if (r < 0) return i; }
   return 0;
 }
-function ogSymName(pid, i) { return isJP(pid) ? OG_SYMS[i][1] : OG_SYMS[i][0]; }
+function ogSymName(pid, i) { return tl(pid, OG_SYMS[i][0], OG_SYMS[i][1]); }
 
 // ---- MINI SLOT --------------------------------------------------------------
 var OG_CELL_X = [-0.165, 0, 0.165], OG_CELL_Y = 0.2, OG_CELL = 0.15;
@@ -3771,7 +4404,7 @@ var BLOZON_CATS = [   // item: [Bloxd item name, amount, price, Japanese name, i
   { id: "ITEMS", jp: "アイテム", color: "#a040d0", items: [
     ["Arrow", 32, 100, "矢", "#d0d0d0"], ["Apple", 10, 50, "リンゴ", "#e03030"], ["Bread", 10, 60, "パン", "#d0a060"], ["Torch", 16, 40, "たいまつ", "#f0a020"]] }
 ];
-function blozonItemName(pid, it) { return isJP(pid) ? it[3] : it[0]; }
+function blozonItemName(pid, it) { return tl(pid, it[0], it[3]); }
 
 registerApp({
   id: "blozon", name: "BLOZON", jp: "BLOZON", iconColor: "#18181c",
@@ -3779,26 +4412,26 @@ registerApp({
   defaultInstalled: false, price: 0,
   description: "Online shop: real items delivered to your inventory.", descJp: "通販: 本物のアイテムが持ち物に届きます。",
   render: function (pid, ui) {
-    var st = ui.state, t = ui.t, jp = isJP(pid);
+    var st = ui.state, t = ui.t;
     if (st.cat === undefined) st.cat = 0;
     var cat = BLOZON_CATS[st.cat], coins = PD(pid).coins;
     for (var c = 0; c < BLOZON_CATS.length; c++) {        // category tabs
       var on = c === st.cat;
       ui.button(-0.232 + c * 0.116, 0.43, 0.105, 0.065, on ? BLOZON_CATS[c].color : "#2a2a30",
-        t("[TAB] ", "[カテゴリ] ") + (jp ? BLOZON_CATS[c].jp : BLOZON_CATS[c].id), "cat:" + c);
+        t("[TAB] ", "[カテゴリ] ") + t(BLOZON_CATS[c].id, BLOZON_CATS[c].jp), "cat:" + c, ui.w(BLOZON_CATS[c].id.slice(0, 4)));
     }
-    ui.block(0, 0.34, 0.54, 0.06, "#f08a10", "BLOZON - " + (jp ? cat.jp : cat.id), 0.012);
+    ui.block(0, 0.34, 0.54, 0.06, "#f08a10", "BLOZON - " + t(cat.id, cat.jp), 0.012, lettersOn(pid) ? null : undefined);
     for (var i = 0; i < cat.items.length; i++) {
       var it = cat.items[i], y = 0.22 - i * 0.12, can = coins >= it[2], nm = blozonItemName(pid, it);
       ui.block(-0.08, y, 0.38, 0.1, "#26262c", nm + " x" + it[1], 0.012, null);
-      ui.label(-0.045, y, 0.3, 0.075, nm + " x" + it[1], "#26262c");
+      ui.label(-0.045, y, 0.28, 0.075, (ui.w(it[0].replace("Diamond ", "Dia ").replace("Moonstone ", "Moon ")) || nm) + (it[1] > 1 || !lettersOn(pid) ? " x" + it[1] : ""), "#26262c");
       ui.part(-0.23, y, 0.06, 0.06, it[4], 0.006, 0.01, pShade(it[4], 0.6));
       ui.button(0.19, y, 0.15, 0.1, can ? "#f08a10" : "#6a3030",
-        t("[BUY] ", "[購入] ") + nm + " x" + it[1] + " (" + it[2] + coinWord(pid) + ")", "buy:" + i);
+        t("[BUY] ", "[購入] ") + nm + " x" + it[1] + " (" + it[2] + coinWord(pid) + ")", "buy:" + i, ui.w(String(it[2])));
     }
-    for (var pc = 0; pc < cat.items.length; pc++) ui.sign(0.19, 0.22 - pc * 0.12, 0.045, String(cat.items[pc][2]), "#ffffff", { maxW: 0.13, display: true });
+    if (!lettersOn(pid)) for (var pc = 0; pc < cat.items.length; pc++) ui.sign(0.19, 0.22 - pc * 0.12, 0.045, String(cat.items[pc][2]), "#ffffff", { maxW: 0.13, display: true });
     ui.sign(0, 0.34, 0.044, "SHOP", "#18181c");
-    var L = ["BLOZON - " + (jp ? cat.jp : cat.id), t("Coins: ", "コイン: ") + pfmt(coins)];
+    var L = ["BLOZON - " + t(cat.id, cat.jp), t("Coins: ", "コイン: ") + pfmt(coins)];
     for (var k = 0; k < cat.items.length; k++) L.push(blozonItemName(pid, cat.items[k]) + " x" + cat.items[k][1] + " : " + cat.items[k][2] + coinWord(pid));
     ui.hud(L);
   },
@@ -3865,7 +4498,7 @@ registerApp({
                 ["GUESS", "#20a060", t("GUESS - find the number", "数当て - 1から100の数を当てる")]];
     for (var i = 0; i < list.length; i++) {
       ui.part(0, 0.3 - i * 0.2, 0.52, 0.17, "#20242c", -0.006, 0.004);
-      ui.button(0, 0.32 - i * 0.2, 0.46, 0.1, list[i][1], t("[PLAY] ", "[遊ぶ] ") + list[i][2], "play:" + list[i][0], list[i][2].split(" - ")[0]);
+      ui.button(0, 0.32 - i * 0.2, 0.46, 0.1, list[i][1], t("[PLAY] ", "[遊ぶ] ") + list[i][2], "play:" + list[i][0], ui.w(list[i][0]) || list[i][2].split(" - ")[0]);
     }
     ui.sign(0, 0.32, 0.05, "TAP", "#ffffff"); ui.sign(0, 0.12, 0.05, "MEMORY", "#ffffff"); ui.sign(0, -0.08, 0.05, "1-100", "#ffffff");
     var d = PD(pid);
@@ -4073,7 +4706,7 @@ function stockChange(id) {                        // % since the last price
   if (h.length < 2) return 0;
   return Math.round((h[h.length - 1] / h[h.length - 2] - 1) * 1000) / 10;
 }
-function stockName(pid, s) { return isJP(pid) ? s.jp : s.name; }
+function stockName(pid, s) { return tl(pid, s.name, s.jp); }
 function stockHold(pid, id) { var st = PD(pid).stocks; return st[id] || (st[id] = { q: 0, c: 0 }); }
 function stockValue(pid) {
   var v = 0;
@@ -4094,7 +4727,7 @@ registerApp({
       var s = STOCKS[i], y = 0.41 - i * 0.11, p = stockPrice(s.id), ch = stockChange(s.id), hold = stockHold(pid, s.id);
       var up = ch >= 0, sel = st.sel === i;
       ui.button(-0.14, y, 0.26, 0.09, sel ? pShade(s.color, 1.3) : s.color,
-        t("[CHART] ", "[チャート] ") + stockName(pid, s) + " " + p + " (" + (up ? "+" : "") + ch + "%)" + t("  held ", "  保有 ") + hold.q, "sel:" + i, stockName(pid, s) + " " + p);
+        t("[CHART] ", "[チャート] ") + stockName(pid, s) + " " + p + " (" + (up ? "+" : "") + ch + "%)" + t("  held ", "  保有 ") + hold.q, "sel:" + i, ui.w(s.id + " " + p) || stockName(pid, s) + " " + p);
       ui.part(0.03, y, 0.04, up ? 0.06 : 0.03, up ? "#30e070" : "#ff4040", 0.004, 0.012, up ? "#30e070" : "#ff4040");
       ui.button(0.12, y, 0.1, 0.08, "#1f8a48", t("[BUY] ", "[買う] ") + stockName(pid, s) + " x" + q + " (" + pfmt(p * q) + coinWord(pid) + ")", "buy:" + i, t("BUY", "買う"));
       ui.button(0.23, y, 0.1, 0.08, "#b83030", t("[SELL] ", "[売る] ") + stockName(pid, s) + " x" + q + " (" + pfmt(p * q) + coinWord(pid) + ")", "sell:" + i, t("SELL", "売る"));
@@ -4108,7 +4741,7 @@ registerApp({
       ui.part(-0.22 + b * 0.075, -0.24 + hh / 2, 0.055, hh, last ? "#ffe040" : col, 0.004, 0.012, last ? "#ffe040" : col,
         stockName(pid, ss) + " " + h[b]);
     }
-    ui.button(0.19, -0.39, 0.16, 0.07, PCOL.GOLD, t("[AMOUNT] x", "[数量] x") + q + t(" (click = change)", " (クリックで変更)"), "qty");
+    ui.button(0.19, -0.39, 0.16, 0.07, PCOL.GOLD, t("[AMOUNT] x", "[数量] x") + q + t(" (click = change)", " (クリックで変更)"), "qty", ui.w("X" + q));
     // prices on the name buttons (green = up, red = down), amount, B / S
     for (var pr = 0; pr < STOCKS.length; pr++) ui.sign(-0.02, 0.41 - pr * 0.11, 0.05, signNum(stockPrice(STOCKS[pr].id)), "#ffffff", { align: "right", maxW: 0.22 });
     ui.sign(0.19, -0.39, 0.042, "x" + q, "#2a1c06", { maxW: 0.14 });
@@ -4166,6 +4799,7 @@ registerApp({
 //   Coins earned, casino plays / win rate, biggest win, total spent, stock P/L, assets.
 //   Bars: length = share of the biggest value on the screen. 14 meshes.
 // ============================================================================
+var STAT_WORDS = ["EARNED", "PLAYS", "WIN RATE", "MAX WIN", "SPENT", "STOCK", "ASSETS"];      // block letters
 registerApp({
   id: "stats", name: "Stats", jp: "ステータス", iconColor: "#5a2a9a", icon: [-0.06, -0.06, 0.4, 0.14, "#ffd040"],
   defaultInstalled: false, price: 0,
@@ -4191,7 +4825,8 @@ registerApp({
       var r = rows[k], y = 0.42 - k * 0.12, frac = k === 2 ? r[1] / 100 : r[1] / mx;
       var w = Math.max(0.02, 0.52 * Math.min(1, frac));
       ui.block(0, y, 0.54, 0.1, "#1c2030", r[0] + ": " + r[2], 0.012, null);
-      ui.label(0, y + 0.012, 0.52, 0.066, r[0] + ": " + r[2], "#1c2030");
+      if (lettersOn(pid)) { ui.words(-0.25, y + 0.012, 0.034, STAT_WORDS[k], "#ffffff", { align: "left", maxW: 0.27 }); ui.words(0.25, y + 0.012, 0.038, k === 2 ? r[1].toFixed(0) : shortNum(r[1]), "#ffd83a", { align: "right", maxW: 0.2 }); }
+      else ui.label(0, y + 0.012, 0.52, 0.066, r[0] + ": " + r[2], "#1c2030");
       ui.part(-0.26 + w / 2, y - 0.033, w, 0.022, r[3], 0.006, 0.01, r[3], r[0] + ": " + r[2]);
     }
     for (var v = 0; v < rows.length; v++) ui.sign(0.25, 0.437 - v * 0.12, 0.038, v === 2 ? String(Math.round(rows[v][1])) : shortNum(rows[v][1]), "#ffffff", { align: "right" });
@@ -4249,7 +4884,7 @@ registerApp({
     for (var i = 0; i < 4; i++) {
       var m = box[st.page * 4 + i], y = 0.41 - i * 0.1;
       if (m) { ui.block(0.02, y, 0.5, 0.085, "#eef4fa", m.from + ": " + m.text, 0.012); ui.part(-0.25, y, 0.03, 0.085, authorColor(m.from), 0.0, 0.016); }
-      else ui.block(0, y, 0.54, 0.085, "#2a3040", t("(no mail)", "(メッセージなし)"), 0.008);
+      else ui.block(0, y, 0.54, 0.085, "#2a3040", t("(no mail)", "(メッセージなし)"), 0.008, i ? undefined : ui.w("NO MAIL"));
     }
     ui.button(-0.135, 0.0, 0.25, 0.07, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev", t("PREV", "前へ"));
     ui.button(0.135, 0.0, 0.25, 0.07, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next", t("NEXT", "次へ"));
@@ -4257,7 +4892,7 @@ registerApp({
     ui.button(0, -0.1, 0.52, 0.07, PCOL.CYAN, t("[TO] ", "[宛先] ") + tname + t(" (click = next)", " (クリックで切替)"), "target");
     for (var k = 0; k < MAIL_PRESETS.length; k++) {
       ui.button((k % 2 ? 0.135 : -0.135), -0.2 - Math.floor(k / 2) * 0.09, 0.25, 0.075, PCOL.BLUE,
-        t("[SEND] ", "[送信] ") + t(MAIL_PRESETS[k][0], MAIL_PRESETS[k][1]) + " -> " + tname, "preset:" + k, t(MAIL_PRESETS[k][0], MAIL_PRESETS[k][1]));
+        t("[SEND] ", "[送信] ") + t(MAIL_PRESETS[k][0], MAIL_PRESETS[k][1]) + " -> " + tname, "preset:" + k, ui.w(MAIL_PRESETS[k][2] === "THX" ? "THANKS" : MAIL_PRESETS[k][2]) || t(MAIL_PRESETS[k][0], MAIL_PRESETS[k][1]));
     }
     var waiting = PENDING_CHAT[pid] && PENDING_CHAT[pid].mailTo !== undefined;
     ui.button(0, -0.4, 0.4, 0.07, waiting ? PCOL.RED : PCOL.GREEN,
@@ -4326,17 +4961,27 @@ function phoneCommand(pid, command) {
       setPlayerLang(pid, nl);
       return true;
     }
-    case "phone_dist":                  // distance from the eyes, size, body thickness (test in game)
-    case "phone_size":
+    case "phone_dist": {                // distance from the eyes, for this player (saved)
+      var dv = parseFloat(arg);
+      if (dv >= 0.3 && dv <= 3) phoneDistSet(pid, dv);
+      pmsg(pid, "[PHONE] " + tl(pid, "distance ", "近さ ") + phoneDist(pid) + tl(pid, "   (/phone_dist 0.3-3, small = near)", "   (/phone_dist 0.3-3  小さいほど近い)"));
+      return true;
+    }
+    case "phone_letters": {             // block letters: /phone_letters (check screen) | off | b1 c1 b2 c2
+      if (arg === "off" || LETTER_MODES.indexOf(arg) >= 0) { letterSet(pid, arg); if (PHONES[pid]) rebuildPhone(pid); }
+      else { if (!PHONES[pid]) openPhone(pid, "settings"); openLetterCheck(pid); }
+      pmsg(pid, "[PHONE] block letters = " + (letterMode(pid) || "off") + "   (/phone_letters off | " + LETTER_MODES.join(" | ") + ")");
+      return true;
+    }
+    case "phone_size":                  // size, body thickness (test in game)
     case "phone_depth": {
-      var key = cmd === "phone_dist" ? "DISTANCE" : cmd === "phone_size" ? "SCALE" : "BODY_DEPTH";
-      var v = parseFloat(arg), lim = { DISTANCE: [0.3, 3], SCALE: [0.15, 1.5], BODY_DEPTH: [1, 10] }[key];
+      var key = cmd === "phone_size" ? "SCALE" : "BODY_DEPTH";
+      var v = parseFloat(arg), lim = { SCALE: [0.15, 1.5], BODY_DEPTH: [1, 10] }[key];
       if (v >= lim[0] && v <= lim[1]) {
         PHONE_CONFIG[key] = v;
         if (PHONES[pid]) { var app0 = PHONES[pid].app; closePhone(pid, true); openPhone(pid, app0); }
       }
-      pmsg(pid, "[PHONE] distance " + PHONE_CONFIG.DISTANCE + "  size " + PHONE_CONFIG.SCALE + "  depth " + PHONE_CONFIG.BODY_DEPTH +
-        "   (/phone_dist 0.3-3  /phone_size 0.15-1.5  /phone_depth 1-10)");
+      pmsg(pid, "[PHONE] size " + PHONE_CONFIG.SCALE + "  depth " + PHONE_CONFIG.BODY_DEPTH + "   (/phone_size 0.15-1.5  /phone_depth 1-10)");
       return true;
     }
     case "phone_follow": {              // phone follows the eyes: /phone_follow on | off | 10-60 (dead zone, degrees)
@@ -4395,7 +5040,7 @@ function phoneCommand(pid, command) {
       var n = parseInt(arg, 10);
       if (n >= 12 && n <= 90) PHONE_CONFIG.MAX_MESHES = n;
       var ph0 = PHONES[pid];
-      pmsg(pid, "[PHONE] max meshes " + PHONE_CONFIG.MAX_MESHES + "  now used " + (ph0 ? ph0.chrome.length + ph0.content.length - ph0.nLabels : 0) + " + labels " + (ph0 ? ph0.nLabels : 0) +
+      pmsg(pid, "[PHONE] max meshes " + PHONE_CONFIG.MAX_MESHES + "  now used " + (ph0 ? phoneBoxes(ph0) - ph0.nLabels : 0) + " + labels " + (ph0 ? ph0.nLabels : 0) + " + letters " + (ph0 ? ph0.nBlocks : 0) +
         "  over budget " + (ph0 ? ph0.overBudget || 0 : 0) + "  all phones " + PMESH_COUNT + "  FAILED " + PMESH_FAILED + "   (/phone_max 12-90)");
       if (ph0 && n) rebuildPhone(pid);
       return true;
@@ -4517,6 +5162,7 @@ PHONE_CB.onPlayerJoin = function (playerId) {
 PHONE_CB.onPlayerLeave = function (playerId) {
   camRealEnd(playerId);
   closePhone(playerId, true);
+  camJobsEnd(playerId);
   delete PENDING_CHAT[playerId];
   delete PENDING_REOPEN[playerId];
   savePhoneData(playerId);
@@ -4540,11 +5186,14 @@ PHONE_CB.onPlayerChat = function (playerId, message) {
   }
 };
 
+// The game repeats the interact action every 50-150 ms while the key is held: only the first one is a click
+function altHeld(pid) { var d = PD(pid), now = Date.now(), held = now - (d.altAt || 0) < 160 && now !== d.altAt; d.altAt = now; return held; }
 PHONE_CB.onPlayerAttemptAltAction = function (playerId, x, y, z, block, targetEId) {
+  if (altHeld(playerId)) return PHONES[playerId] || CAM_REAL[playerId] ? "preventAction" : undefined;
   if (phoneHandleClick(playerId, targetEId, true)) return "preventAction";
 };
 PHONE_CB.onPlayerAltAction = function (playerId, x, y, z, block, targetEId) {
-  phoneHandleClick(playerId, targetEId, true);
+  if (!altHeld(playerId)) phoneHandleClick(playerId, targetEId, true);
 };
 PHONE_CB.onPlayerClick = function (playerId, wasAltClick, x, y, z, block, targetEId) {
   phoneHandleClick(playerId, targetEId, !!wasAltClick);
@@ -4578,6 +5227,7 @@ PHONE_CB.tick = function (ms) {
       for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); camRestoreView(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
     }
     camRealTick(now);
+    camJobsTick(now);
     // timed actions of open phones (download animation etc.)
     for (var k in PHONES) {
       var ph = PHONES[k];
@@ -4586,6 +5236,7 @@ PHONE_CB.tick = function (ms) {
       if (PHONES[k] !== ph) continue;
       var fApp = APP_REGISTRY[ph.app];
       if (fApp && fApp.onFrame) { psafe(function () { fApp.onFrame(ph.pid, makeUI(ph), now); }, null); if (PHONES[k] !== ph) continue; }
+      letterTick(ph);
       refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
       while (ph.timers.length && guard++ < 10) {
         var idx = -1, at = 1e15;
@@ -4643,6 +5294,7 @@ PHONE_CB.tick = function (ms) {
 PHONE_CB.onClose = function () {
   for (var v in CAM_REAL) camRealEnd(CAM_REAL[v].pid);
   for (var k in PHONES) closePhone(PHONES[k].pid, true);
+  for (var j in CAM_JOBS) camJobsEnd(CAM_JOBS[j].pid);
   for (var p in PPD) savePhoneData(PPD[p].pid);
 };
 

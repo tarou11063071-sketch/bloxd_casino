@@ -32,17 +32,27 @@ function phoneCommand(pid, command) {
       setPlayerLang(pid, nl);
       return true;
     }
-    case "phone_dist":                  // distance from the eyes, size, body thickness (test in game)
-    case "phone_size":
+    case "phone_dist": {                // distance from the eyes, for this player (saved)
+      var dv = parseFloat(arg);
+      if (dv >= 0.3 && dv <= 3) phoneDistSet(pid, dv);
+      pmsg(pid, "[PHONE] " + tl(pid, "distance ", "近さ ") + phoneDist(pid) + tl(pid, "   (/phone_dist 0.3-3, small = near)", "   (/phone_dist 0.3-3  小さいほど近い)"));
+      return true;
+    }
+    case "phone_letters": {             // block letters: /phone_letters (check screen) | off | b1 c1 b2 c2
+      if (arg === "off" || LETTER_MODES.indexOf(arg) >= 0) { letterSet(pid, arg); if (PHONES[pid]) rebuildPhone(pid); }
+      else { if (!PHONES[pid]) openPhone(pid, "settings"); openLetterCheck(pid); }
+      pmsg(pid, "[PHONE] block letters = " + (letterMode(pid) || "off") + "   (/phone_letters off | " + LETTER_MODES.join(" | ") + ")");
+      return true;
+    }
+    case "phone_size":                  // size, body thickness (test in game)
     case "phone_depth": {
-      var key = cmd === "phone_dist" ? "DISTANCE" : cmd === "phone_size" ? "SCALE" : "BODY_DEPTH";
-      var v = parseFloat(arg), lim = { DISTANCE: [0.3, 3], SCALE: [0.15, 1.5], BODY_DEPTH: [1, 10] }[key];
+      var key = cmd === "phone_size" ? "SCALE" : "BODY_DEPTH";
+      var v = parseFloat(arg), lim = { SCALE: [0.15, 1.5], BODY_DEPTH: [1, 10] }[key];
       if (v >= lim[0] && v <= lim[1]) {
         PHONE_CONFIG[key] = v;
         if (PHONES[pid]) { var app0 = PHONES[pid].app; closePhone(pid, true); openPhone(pid, app0); }
       }
-      pmsg(pid, "[PHONE] distance " + PHONE_CONFIG.DISTANCE + "  size " + PHONE_CONFIG.SCALE + "  depth " + PHONE_CONFIG.BODY_DEPTH +
-        "   (/phone_dist 0.3-3  /phone_size 0.15-1.5  /phone_depth 1-10)");
+      pmsg(pid, "[PHONE] size " + PHONE_CONFIG.SCALE + "  depth " + PHONE_CONFIG.BODY_DEPTH + "   (/phone_size 0.15-1.5  /phone_depth 1-10)");
       return true;
     }
     case "phone_follow": {              // phone follows the eyes: /phone_follow on | off | 10-60 (dead zone, degrees)
@@ -101,7 +111,7 @@ function phoneCommand(pid, command) {
       var n = parseInt(arg, 10);
       if (n >= 12 && n <= 90) PHONE_CONFIG.MAX_MESHES = n;
       var ph0 = PHONES[pid];
-      pmsg(pid, "[PHONE] max meshes " + PHONE_CONFIG.MAX_MESHES + "  now used " + (ph0 ? ph0.chrome.length + ph0.content.length - ph0.nLabels : 0) + " + labels " + (ph0 ? ph0.nLabels : 0) +
+      pmsg(pid, "[PHONE] max meshes " + PHONE_CONFIG.MAX_MESHES + "  now used " + (ph0 ? phoneBoxes(ph0) - ph0.nLabels : 0) + " + labels " + (ph0 ? ph0.nLabels : 0) + " + letters " + (ph0 ? ph0.nBlocks : 0) +
         "  over budget " + (ph0 ? ph0.overBudget || 0 : 0) + "  all phones " + PMESH_COUNT + "  FAILED " + PMESH_FAILED + "   (/phone_max 12-90)");
       if (ph0 && n) rebuildPhone(pid);
       return true;
@@ -223,6 +233,7 @@ PHONE_CB.onPlayerJoin = function (playerId) {
 PHONE_CB.onPlayerLeave = function (playerId) {
   camRealEnd(playerId);
   closePhone(playerId, true);
+  camJobsEnd(playerId);
   delete PENDING_CHAT[playerId];
   delete PENDING_REOPEN[playerId];
   savePhoneData(playerId);
@@ -246,11 +257,14 @@ PHONE_CB.onPlayerChat = function (playerId, message) {
   }
 };
 
+// The game repeats the interact action every 50-150 ms while the key is held: only the first one is a click
+function altHeld(pid) { var d = PD(pid), now = Date.now(), held = now - (d.altAt || 0) < 160 && now !== d.altAt; d.altAt = now; return held; }
 PHONE_CB.onPlayerAttemptAltAction = function (playerId, x, y, z, block, targetEId) {
+  if (altHeld(playerId)) return PHONES[playerId] || CAM_REAL[playerId] ? "preventAction" : undefined;
   if (phoneHandleClick(playerId, targetEId, true)) return "preventAction";
 };
 PHONE_CB.onPlayerAltAction = function (playerId, x, y, z, block, targetEId) {
-  phoneHandleClick(playerId, targetEId, true);
+  if (!altHeld(playerId)) phoneHandleClick(playerId, targetEId, true);
 };
 PHONE_CB.onPlayerClick = function (playerId, wasAltClick, x, y, z, block, targetEId) {
   phoneHandleClick(playerId, targetEId, !!wasAltClick);
@@ -284,6 +298,7 @@ PHONE_CB.tick = function (ms) {
       for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); camRestoreView(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
     }
     camRealTick(now);
+    camJobsTick(now);
     // timed actions of open phones (download animation etc.)
     for (var k in PHONES) {
       var ph = PHONES[k];
@@ -292,6 +307,7 @@ PHONE_CB.tick = function (ms) {
       if (PHONES[k] !== ph) continue;
       var fApp = APP_REGISTRY[ph.app];
       if (fApp && fApp.onFrame) { psafe(function () { fApp.onFrame(ph.pid, makeUI(ph), now); }, null); if (PHONES[k] !== ph) continue; }
+      letterTick(ph);
       refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
       while (ph.timers.length && guard++ < 10) {
         var idx = -1, at = 1e15;
@@ -349,5 +365,6 @@ PHONE_CB.tick = function (ms) {
 PHONE_CB.onClose = function () {
   for (var v in CAM_REAL) camRealEnd(CAM_REAL[v].pid);
   for (var k in PHONES) closePhone(PHONES[k].pid, true);
+  for (var j in CAM_JOBS) camJobsEnd(CAM_JOBS[j].pid);
   for (var p in PPD) savePhoneData(PPD[p].pid);
 };
