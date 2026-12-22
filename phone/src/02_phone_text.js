@@ -60,14 +60,19 @@ function signNum(n) { return Math.abs(n) < 1000000 ? String(Math.floor(n)) : sho
 // Draw a sign centered at (x, y), letters h high. All or nothing: [] when the budget is used up.
 // opt: { align: "left" | "right", maxW, dz, display: true = shown together with labels, bg: color behind it }
 // Taken from the mesh behind it: the color of the holes, the prompt and the click.
+function signPlate(ph, x, y) {
+  var b = null, S = ph.S;
+  for (var i = 0; i < ph.content.length; i++) {
+    var m = PMESH[ph.content[i]];
+    if (m && m.color && !m.sign && Math.abs(m.lx - x * S) <= m.lw / 2 && Math.abs(m.ly - y * S) <= m.h / 2 && (!b || m.lz >= b.lz)) b = m;
+  }
+  return b;
+}
 function drawSign(ph, x, y, h, str, fg, opt) {
   str = String(str); opt = opt || {};
-  var btn = null, ids = [], i, k, S = ph.S;
-  for (i = 0; i < ph.content.length; i++) {
-    var m = PMESH[ph.content[i]];
-    if (m && m.color && !m.sign && Math.abs(m.lx - x * S) <= m.lw / 2 && Math.abs(m.ly - y * S) <= m.h / 2 && (!btn || m.lz >= btn.lz)) btn = m;
-  }
+  var btn = signPlate(ph, x, y), ids = [], i, k, S = ph.S;
   var bg = opt.bg || (btn ? btn.color : PD(ph.pid).theme), bgGlow = opt.bg ? opt.bg : btn ? btn.glow : pShade(bg, PHONE_CONFIG.SCREEN_LIGHT);
+  fg = pInk(fg, bg);
   if (textOn(ph.pid) && !opt.display) return ids;          // the label says it already
   var asBlocks = opt.letters || lettersOn(ph.pid) && letterMode(ph.pid);
   if (asBlocks && !opt.boxes) {
@@ -132,7 +137,7 @@ function labelText(prompt, w, h) {
 }
 function labelColor(bg) {                                  // dark letters on a bright button
   var v = parseInt(bg.slice(1), 16);
-  return (((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11) > 150 ? "#14161c" : "#ffffff";
+  return (((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11) > 125 ? "#14161c" : "#ffffff";
 }
 // One label: a tiny hidden mesh below the text; its name tag (only for the owner) is the text.
 function drawLabel(ph, x, y, w, h, text, bg, color) {
@@ -173,7 +178,7 @@ function flushLabels(ph) {
   }
   for (var i = 0; i < q.length; i++) {
     var r = q[i], taken = false;
-    if (r[9]) { ph.words.push({ x: r[0], y: r[1], h: r[3], str: letterText(r[4]), fg: r[6], opt: r[9] }); continue; }
+    if (r[9]) { var pl = signPlate(ph, r[0], r[1]); ph.words.push({ x: r[0], y: r[1], h: r[3], str: letterText(r[4]), fg: pInk(r[6], pl ? pl.color : PD(ph.pid).theme), opt: r[9] }); continue; }
     for (var k = 0; k < sr.length; k++) if (Math.abs(sr[k][0] - r[0]) < r[2] / 2 && Math.abs(sr[k][1] - r[1]) < r[3] / 2) taken = true;
     if (taken) continue;
     if (labelsOn(ph.pid) || r[7]) drawLabel(ph, r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
@@ -246,15 +251,15 @@ function letterBlock(ph, color, neon, need) {
 }
 // One piece of a block. Sizes and place are scaled already (S). btn: { btnId, prompt } or null. -> id or null
 function blockPiece(ph, name, lx, ly, lz, w, h, d, mode, btn) {
-  var fr = ph.frame, side = Math.abs(fr.Fx) > 0.5, id = null, size = [side ? d : w, h, side ? w : d];
+  var fr = ph.frame, side = phoneSide(ph), id = null, size = [side ? d : w, h, side ? w : d];
   try { id = api.attemptCreateMeshEntity("BloxdBlock", { blockName: name, size: size, hideDist: PHONE_CONFIG.MESH_HIDE_DIST }, ""); }
   catch (e) { LETTERS_REFUSED = true; PHONE_ERRORS.push("block letters: " + String(e && e.message || e)); }
   if (id === null || id === undefined) return null;
   PMESH_COUNT++; ph.nBlocks++; ph.names[name] = (ph.names[name] || 0) + 1;
   var p = phoneToWorld(fr, lx, ly, lz), m = PMESH[id] = { id: id, pid: ph.pid, btnId: btn ? btn.btnId : null, prompt: null, name: name, word: LETTER_WORD, sign: true, mid: mode.charAt(0) === "c",
-    lx: lx, ly: ly, lz: lz, lw: w, h: h, color: null, glow: null, wx: p[0], wy: p[1], wz: p[2], ww: size[0], wh: h, wd: size[2] };
+    lx: lx, ly: ly, lz: lz, lw: w, h: h, ld: d, color: null, glow: null, wx: p[0], wy: p[1], wz: p[2], ww: size[0], wh: h, wd: size[2] };
   privateMesh(ph.pid, id, btn && btn.prompt);
-  pPlace(m);
+  pPlace(m, ph);
   ph.content.push(id);
   return id;
 }
@@ -292,8 +297,8 @@ function letterText(s) {
 function letterFit(text, w, h) {
   var s = letterText(text), m = /^\[([^\]]*)\]\s*(.*)$/.exec(s), C = [], i, min = PHONE_CONFIG.LETTER_MIN;
   if (m) { if (m[2]) C.push(m[1] + " " + m[2], m[2]); C.push(m[1]); } else C.push(s);
-  var fit = function (t) { return Math.min(h * 0.56, 0.075, w * 0.92 / signWidth(t) * 5); };
-  for (i = 0; i < C.length; i++) { C[i] = C[i].replace(/[\[\]]/g, "").trim(); if (/[A-Z0-9+=<>-]/.test(C[i]) && fit(C[i]) >= Math.min(min, h * 0.56)) return { str: C[i], size: fit(C[i]) }; }
+  var fit = function (t) { return Math.min(h * 0.66, PHONE_CONFIG.LETTER_BIG, w * 0.92 / signWidth(t) * 5); };
+  for (i = 0; i < C.length; i++) { C[i] = C[i].replace(/[\[\]]/g, "").trim(); if (/[A-Z0-9+=<>\/-]/.test(C[i]) && fit(C[i]) >= Math.min(min, h * 0.56)) return { str: C[i], size: fit(C[i]) }; }
   for (i = 0; i < C.length; i++) {                          // too long: without the last words
     var W = C[i].split(" ");
     while (W.length > 1) { W.pop(); if (/[A-Z0-9]/.test(W.join("")) && fit(W.join(" ")) >= min) return { str: W.join(" "), size: fit(W.join(" ")) }; }
@@ -311,7 +316,7 @@ function letterPlate(ph, x, y) {                              // the button behi
 function letterLabel(ph, x, y, w, h, text, bg, color, btn) {
   var f = letterFit(text, w, h);
   if (!f || LETTERS_REFUSED) return;
-  ph.words.push({ x: x, y: y, h: f.size, str: f.str, fg: color || labelColor(bg || "#000000"), opt: { btn: btn } });
+  ph.words.push({ x: x, y: y, h: f.size, str: f.str, fg: color ? pInk(color, bg || "#000000") : labelColor(bg || "#000000"), opt: { btn: btn } });
 }
 // Words that wait: some every tick, so a new screen is never one big load. into: list that gets the ids too
 function letterTick(ph) {

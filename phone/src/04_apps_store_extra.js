@@ -61,10 +61,10 @@ registerApp({
       var y = 0.38 - i * 0.14, info = appName(pid, a) + " (" + priceText(pid, a) + ") - " + appDesc(pid, a);
       ui.block(-0.19, y, 0.1, 0.1, a.iconColor, info, 0.022, null);                                              // icon
       if (a.icon) ui.part(-0.19 + a.icon[0] * 0.1, y + a.icon[1] * 0.1, a.icon[2] * 0.1, a.icon[3] * 0.1, a.icon[4], 0.012, 0.008, pShade(a.icon[4], 0.7));
-      if (st.view === "manage") ui.button(0.09, y, 0.34, 0.09, PCOL.RED, t("[REMOVE] ", "[削除] ") + appName(pid, a), "remove:" + a.id, ui.w(a.name));
-      else ui.button(0.09, y, 0.34, 0.09, PCOL.BLUE, t("[GET] ", "[入手] ") + appName(pid, a) + " (" + priceText(pid, a) + ")", "get:" + a.id, ui.w(a.name));
+      if (st.view === "manage") ui.button(0.09, y, 0.34, 0.085, PCOL.RED, t("[REMOVE] ", "[削除] ") + appName(pid, a), "remove:" + a.id, ui.w(a.name));
+      else ui.button(0.09, y, 0.34, 0.085, PCOL.BLUE, t("[GET] ", "[入手] ") + appName(pid, a) + " (" + priceText(pid, a) + ")", "get:" + a.id, ui.w(a.name));
     }
-    for (var pr = 0; pr < STORE_ROWS; pr++) { var pa = list[st.page * STORE_ROWS + pr]; if (pa && st.view !== "manage") ui.words(-0.075, 0.38 - pr * 0.14 - 0.062, 0.026, pa.price ? pa.price + " COINS" : "FREE", "#ffd83a", { align: "left" }); }
+    for (var pr = 0; pr < STORE_ROWS; pr++) { var pa = list[st.page * STORE_ROWS + pr]; if (pa && st.view !== "manage") ui.words(-0.075, 0.38 - pr * 0.14 - 0.068, 0.03, pa.price ? pa.price + " COINS" : "FREE", "#ffd83a", { align: "left" }); }
     if (!list.length) ui.words(0, 0.3, 0.04, st.view === "manage" ? "NOTHING TO REMOVE" : "ALL APPS INSTALLED", "#ffffff", { maxW: 0.47 });
     if (!list.length) ui.block(0, 0.3, 0.5, 0.08, "#2a3040", st.view === "manage" ? t("No removable apps", "削除できるアプリはありません") : t("All apps installed", "すべてインストール済み"), 0.01);
     ui.button(-0.15, -0.4, 0.26, 0.07, PCOL.GREY, st.view === "manage" ? t("[SHOW] Store", "[表示] ストア") : t("[SHOW] Manage (remove apps)", "[表示] 管理 (アプリ削除)"), "view", ui.w(st.view === "manage" ? "GET APPS" : "REMOVE"));
@@ -240,12 +240,14 @@ registerApp({
       t("[SOUND] Notification sound: ", "[通知音] ") + (d.sound ? "ON" : "OFF") + t(" (click = switch)", " (クリックで切替)"), "sound", t("SOUND ", "通知音 ") + (d.sound ? "ON" : "OFF"));
     ui.button(0, -0.26, 0.5, 0.075, PCOL.CYAN, t("[TEXT] Letters on the screen", "[文字] 画面の文字を選ぶ"), "letters", t("SCREEN TEXT", "画面の文字"));
     var dn = this.distName(pid);
-    ui.button(0, -0.36, 0.5, 0.075, PCOL.PURPLE, t("[DISTANCE] ", "[近さ] ") + dn + t(" (click = next)", " (クリックで切替)"), "dist", t("DISTANCE ", "近さ ") + dn);
+    ui.button(-0.128, -0.36, 0.244, 0.075, PCOL.PURPLE, t("[DISTANCE] ", "[近さ] ") + dn + t(" (click = next)", " (クリックで切替)"), "dist", dn);
+    var tn = phoneTurn(pid), tw = tn === "90" ? t("4 directions (90)", "4方向 (90度)") : t("every angle (360)", "全方向 (360度)") + (tn === "360b" ? " B" : "");
+    ui.button(0.128, -0.36, 0.244, 0.075, PCOL.PURPLE, t("[TURN] ", "[向き] ") + tw + t(" (click = next)", " (クリックで切替)"), "turn", "TURN " + tn);
     ui.sign(-0.18, -0.13, 0.04, "EN", "#ffffff"); ui.sign(0, -0.13, 0.04, "JP", "#ffffff"); ui.sign(0.18, -0.13, 0.04, d.sound ? "ON" : "OFF", "#ffffff");
-    ui.sign(0, -0.26, 0.045, "TEXT", "#0a3038"); ui.sign(0, -0.36, 0.045, "NEAR", "#ffffff");
+    ui.sign(0, -0.26, 0.045, "TEXT", "#0a3038"); ui.sign(-0.128, -0.36, 0.045, "NEAR", "#ffffff"); ui.sign(0.128, -0.36, 0.045, tn.slice(0, 3), "#ffffff");
     ui.hud([t("Frame: ", "フレーム: ") + (jp ? fr.jp : fr.name), t("Wallpaper: ", "壁紙: ") + (jp ? th.jp : th.name),
             t("Language: English", "言語: 日本語"), t("Notification sound: ", "通知音: ") + (d.sound ? "ON" : "OFF"),
-            t("Distance: ", "スマホの近さ: ") + dn + " (" + phoneDist(pid) + ")", t("Letters: ", "画面の文字: ") + (labelsOn(pid) ? t("name tags", "名札の文字") : lettersOn(pid) ? t("blocks", "ブロックの文字") : t("few", "少なめ")),
+            t("Distance: ", "スマホの近さ: ") + dn + " (" + phoneDist(pid) + ")", t("Turns with your view: ", "視線に合わせた向き: ") + tw, t("Letters: ", "画面の文字: ") + (labelsOn(pid) ? t("name tags", "名札の文字") : lettersOn(pid) ? t("blocks", "ブロックの文字") : t("few", "少なめ")),
             t("Saved automatically.", "設定は自動で保存されます。")]);
   },
   distName: function (pid) {
@@ -327,6 +329,7 @@ registerApp({
       phoneDistSet(pid, L[at % L.length][0]);
       return false;
     }
+    if (btn === "turn") { phoneTurnSet(pid, PHONE_TURNS[(PHONE_TURNS.indexOf(phoneTurn(pid)) + 1) % PHONE_TURNS.length]); return false; }
     if (btn.indexOf("tx:") === 0) return this.textClick(pid, btn.slice(3), ui);
     var d = PD(pid), t = ui.t;
     if (btn === "lang:en" || btn === "lang:jp") { setPlayerLang(pid, btn.slice(5)); return false; }

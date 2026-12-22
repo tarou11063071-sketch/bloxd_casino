@@ -300,31 +300,31 @@ registerApp({
     if (st.amtIdx === undefined) st.amtIdx = 0;
     if (st.target === undefined) st.target = 0;
     // balance card: gold card with a dark stripe
-    ui.block(0, 0.4, 0.54, 0.15, "#c9a046", t("Wallet ", "財布 ") + pfmt(d.coins) + t("  /  Bank ", "  /  銀行 ") + pfmt(d.bank), 0.016, null);
-    ui.part(0, 0.455, 0.54, 0.02, "#3a2a10", 0.006, 0.004);
+    ui.block(0, 0.385, 0.55, 0.2, "#e0b85a", t("Wallet ", "財布 ") + pfmt(d.coins) + t("  /  Bank ", "  /  銀行 ") + pfmt(d.bank), 0.016, null);
+    ui.part(0, 0.468, 0.55, 0.024, "#3a2a10", 0.006, 0.004);
     var row = function (y, en, jp, color, dir) {
       var sg = dir === "dep" ? "+" : "-";
-      ui.button(-0.18, y, 0.16, 0.08, color, t(en, jp) + " +100", dir + ":100", sg + "100");
-      ui.button(0, y, 0.16, 0.08, color, t(en, jp) + " +500", dir + ":500", sg + "500");
-      ui.button(0.18, y, 0.16, 0.08, pShade(color, 0.75), t(en, jp) + t(" ALL", " 全部"), dir + ":all", sg + t("ALL", "全部"));
+      ui.button(-0.185, y, 0.175, 0.095, color, t(en, jp) + " +100", dir + ":100", sg + "100");
+      ui.button(0, y, 0.175, 0.095, color, t(en, jp) + " +500", dir + ":500", sg + "500");
+      ui.button(0.185, y, 0.175, 0.095, pShade(color, 0.75), t(en, jp) + t(" ALL", " 全部"), dir + ":all", sg + t("ALL", "全部"));
     };
-    row(0.22, "[DEPOSIT]", "[預ける]", PCOL.GREEN, "dep");
-    row(0.1, "[WITHDRAW]", "[引き出す]", PCOL.ORANGE, "wd");
-    ui.block(0, -0.02, 0.54, 0.05, pShade(PCOL.PURPLE, 0.5), t("Send (bank -> player's bank)", "送金 (銀行 -> 相手の銀行)"), 0.01);
+    row(0.165, "[DEPOSIT]", "[預ける]", PCOL.GREEN, "dep");
+    row(0.005, "[WITHDRAW]", "[引き出す]", PCOL.ORANGE, "wd");
+    ui.block(0, -0.105, 0.55, 0.06, pShade(PCOL.PURPLE, 0.5), t("Send (bank -> player's bank)", "送金 (銀行 -> 相手の銀行)"), 0.01);
     var tg = sendTargets(pid), tname = tg.length ? pname(tg[st.target % tg.length]) : t("nobody online", "オンラインの人なし");
-    ui.button(-0.17, -0.12, 0.2, 0.08, PCOL.CYAN, t("[TO] ", "[送り先] ") + tname + t(" (click = next)", " (クリックで切替)"), "target");
-    ui.button(0.03, -0.12, 0.16, 0.08, PCOL.GOLD, t("[AMOUNT] ", "[金額] ") + SEND_AMOUNTS[st.amtIdx] + t(" (click = change)", " (クリックで変更)"), "amount");
-    ui.button(0.2, -0.12, 0.14, 0.08, PCOL.PURPLE, t("[SEND] ", "[送金] ") + SEND_AMOUNTS[st.amtIdx] + coinWord(pid) + " -> " + tname, "send", t("SEND", "送金"));
+    ui.button(-0.17, -0.2, 0.21, 0.1, PCOL.CYAN, t("[TO] ", "[送り先] ") + tname + t(" (click = next)", " (クリックで切替)"), "target");
+    ui.button(0.024, -0.2, 0.16, 0.1, PCOL.GOLD, t("[AMOUNT] ", "[金額] ") + SEND_AMOUNTS[st.amtIdx] + t(" (click = change)", " (クリックで変更)"), "amount");
+    ui.button(0.193, -0.2, 0.16, 0.1, PCOL.PURPLE, t("[SEND] ", "[送金] ") + SEND_AMOUNTS[st.amtIdx] + coinWord(pid) + " -> " + tname, "send", t("SEND", "送金"));
     // card: bank balance (big); arrows and amounts on the buttons
-    ui.sign(0.24, 0.39, 0.075, signNum(d.bank), "#2a1c06", { align: "right", maxW: 0.36, display: true });
-    ui.sign(-0.18, 0.22, 0.045, "+100", "#ffffff", { maxW: 0.13 }); ui.sign(0, 0.22, 0.045, "+500", "#ffffff", { maxW: 0.13 });
-    ui.sign(-0.18, 0.1, 0.045, "-100", "#ffffff", { maxW: 0.13 }); ui.sign(0, 0.1, 0.045, "-500", "#ffffff", { maxW: 0.13 });
-    ui.sign(0.2, -0.12, 0.04, ">", "#ffffff");
-    ui.sign(0.03, -0.12, 0.042, String(SEND_AMOUNTS[st.amtIdx]), "#2a1c06", { maxW: 0.14 });
-    ui.sign(-0.17, -0.12, 0.042, "TO", "#0a3038");
-    ui.sign(-0.24, 0.39, 0.05, "BANK", "#6a4c14", { align: "left", display: true, maxW: 0.11 });
-    ui.words(-0.24, 0.344, 0.03, "WALLET", "#15161a", { align: "left" }); ui.words(0.24, 0.344, 0.03, signNum(d.coins), "#15161a", { align: "right", maxW: 0.3 });
-    ui.words(0, 0.281, 0.028, "DEPOSIT", "#50e070"); ui.words(0, 0.16, 0.028, "WITHDRAW", "#ff9a30");
+    ui.sign(0.25, 0.4, 0.08, signNum(d.bank), "#2a1c06", { align: "right", maxW: 0.36, display: true });
+    ui.sign(-0.185, 0.165, 0.045, "+100", "#ffffff", { maxW: 0.13 }); ui.sign(0, 0.165, 0.045, "+500", "#ffffff", { maxW: 0.13 });
+    ui.sign(-0.185, 0.005, 0.045, "-100", "#ffffff", { maxW: 0.13 }); ui.sign(0, 0.005, 0.045, "-500", "#ffffff", { maxW: 0.13 });
+    ui.sign(0.193, -0.2, 0.04, ">", "#ffffff");
+    ui.sign(0.024, -0.2, 0.042, String(SEND_AMOUNTS[st.amtIdx]), "#2a1c06", { maxW: 0.14 });
+    ui.sign(-0.17, -0.2, 0.042, "TO", "#0a3038");
+    ui.sign(-0.25, 0.4, 0.055, "BANK", "#4a3408", { align: "left", display: true, maxW: 0.11 });
+    ui.words(-0.25, 0.316, 0.038, "WALLET", "#15161a", { align: "left" }); ui.words(0.25, 0.316, 0.038, signNum(d.coins), "#15161a", { align: "right", maxW: 0.3 });
+    ui.words(0, 0.245, 0.034, "DEPOSIT", "#50e070"); ui.words(0, 0.085, 0.034, "WITHDRAW", "#ff9a30");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
@@ -392,24 +392,24 @@ registerApp({
       return;
     }
     var chips = PHONE_HOOKS.getChips(pid), jp = PHONE_HOOKS.getJackpot(), vip = vipRank(pid);
-    ui.block(0, 0.41, 0.54, 0.1, "#a01828", t("JACKPOT ", "ジャックポット ") + pfmt(jp), 0.014, null);
-    ui.part(0, 0.365, 0.5, 0.01, "#f0d060", 0.006, 0.004, "#f0d060");
+    ui.block(0, 0.42, 0.55, 0.11, "#a01828", t("JACKPOT ", "ジャックポット ") + pfmt(jp), 0.014, null);
+    ui.part(0, 0.372, 0.5, 0.01, "#f0d060", 0.006, 0.004, "#f0d060");
     ui.block(-0.14, 0.28, 0.25, 0.09, "#5a2ab0", t("CHIPS ", "チップ ") + pfmt(chips), 0.014, null);
     ui.block(0.14, 0.28, 0.25, 0.09, "#262a34", "VIP " + vip, 0.014, ui.w(vip));
     var ex = [["c2h:100", "+100"], ["c2h:500", "+500"], ["c2h:all", t(" ALL", " 全部")],
               ["h2c:100", "+100"], ["h2c:500", "+500"], ["h2c:all", t(" ALL", " 全部")]];
     for (var e = 0; e < ex.length; e++) {
       var lab = e < 3 ? t("[COINS -> CHIPS] ", "[コイン -> チップ] ") : t("[CHIPS -> COINS] ", "[チップ -> コイン] ");
-      ui.button(((e % 3) - 1) * 0.18, 0.13 - Math.floor(e / 3) * 0.11, 0.16, 0.08, e < 3 ? PCOL.GOLD : PCOL.PURPLE, lab + ex[e][1], ex[e][0]);
+      ui.button(((e % 3) - 1) * 0.18, 0.135 - Math.floor(e / 3) * 0.145, 0.17, 0.085, e < 3 ? PCOL.GOLD : PCOL.PURPLE, lab + ex[e][1], ex[e][0]);
     }
-    ui.words(0, 0.193, 0.026, "BUY CHIPS", "#ffd83a"); ui.words(0, 0.075, 0.026, "SELL CHIPS", "#ffffff");
+    ui.words(0, 0.205, 0.032, "BUY CHIPS", "#ffd83a"); ui.words(0, 0.06, 0.032, "SELL CHIPS", "#ffffff");
     ui.button(0, -0.16, 0.5, 0.08, "#c88a10", t("[WARP] Casino", "[ワープ] カジノへ"), "warp", ui.w("WARP"));
     ui.button(0, -0.28, 0.5, 0.08, "#d83050", t("[OPEN] Online casino", "[開く] オンラインカジノ"), "online", ui.w("ONLINE CASINO"));
-    ui.sign(0, 0.417, 0.06, signNum(jp), "#ffe080", { display: true });                  // jackpot
-    if (lettersOn(pid)) { ui.words(-0.14, 0.302, 0.026, "CHIPS", "#ffd83a"); ui.words(-0.14, 0.265, 0.036, signNum(chips), "#ffffff", { maxW: 0.22 }); }
+    ui.sign(0, 0.426, 0.068, signNum(jp), "#ffe080", { display: true });                  // jackpot
+    if (lettersOn(pid)) { ui.words(-0.14, 0.304, 0.028, "CHIPS", "#ffd83a"); ui.words(-0.14, 0.262, 0.038, signNum(chips), "#ffffff", { maxW: 0.22 }); }
     else ui.sign(-0.14, 0.28, 0.045, signNum(chips), "#ffffff", { display: true, maxW: 0.22 });  // chips
     ui.sign(0.14, 0.28, 0.04, "VIP", "#ffd860");
-    ui.sign(0.18, 0.13, 0.042, "ALL", "#2a1c06"); ui.sign(0.18, 0.02, 0.042, "ALL", "#ffffff");
+    ui.sign(0.18, 0.135, 0.042, "ALL", "#2a1c06"); ui.sign(0.18, -0.01, 0.042, "ALL", "#ffffff");
     ui.sign(0, -0.28, 0.042, "ONLINE", "#ffffff"); ui.sign(0, -0.16, 0.042, "GO", "#ffffff");
     this.hudLines(pid, ui);
   },

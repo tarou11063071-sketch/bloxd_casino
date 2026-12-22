@@ -14,7 +14,7 @@ const WORLD = new Map();
 const dropped = {};
 const mobs = {}, view = { zoom: {}, cam: {}, calls: [] }; let gameZoom = 0, refuseCamera = false, reads = 0;
 const hud = {}, hudStyled = {}, sounds = [], lobbyDb = {};
-let refuseBlocks = false, most1 = 0;
+let refuseBlocks = false, refuseTurn = false, most1 = 0;
 let refuseStyled = false;
 const api = {
   attemptCreateMeshEntity(kind, o, x) {
@@ -31,6 +31,7 @@ const api = {
     if (![x, y, z].every(Number.isFinite)) throw new Error("NaN");
     meshes.get(id).pos = [x, y, z];
   },
+  setEntityRotation(id, x, y, z) { if (refuseTurn) throw new Error("no rotation"); if (![x, y, z].every(Number.isFinite) || x || z) throw new Error("bad rotation"); meshes.get(id).rot = y; }, getEntityRotation: (id) => [0, meshes.get(id).rot || 0, 0],
   deleteMeshEntity(id) { if (!meshes.delete(id)) throw new Error("delete missing " + id); },
   setTargetedPlayerSettingForEveryone(id, k, v) { if (k === "canSee") meshes.get(id).everyone = v; },
   setOtherEntitySetting(p, id, k, v) { const m = meshes.get(id); if (k === "canSee" && v) m.seenBy.add(p); else { m.set[k] = v; if (ctx.PMESH[id].pid !== p) throw new Error("setting for a stranger"); } },
@@ -38,6 +39,7 @@ const api = {
   setPlayerDbValue(p, k, v) { db[p + k] = v; },
   getLobbyDbValue(k) { return lobbyDb[k] === undefined ? null : lobbyDb[k]; }, setLobbyDbValue(k, v) { lobbyDb[k] = v; },
   sendMessage(p, t) { chat.push(p + ": " + t); },
+  broadcastMessage(t) { if (typeof t !== "string") throw new Error("bad broadcast"); chat.push("all: " + t); },
   getEntityName(p) { return "Name_" + p; },
   getPlayerIds() { return Object.keys(pos).filter((k) => k[0] === "p"); },
   getPosition(p) { return (pos[p] || mobs[p][1]).slice(); },
@@ -77,7 +79,10 @@ function press(pid, prompt) {
   if (!ph) throw new Error("phone closed for " + pid + " pressing " + prompt);
   for (const id of ph.content.concat(ph.chrome)) {
     const m = meshes.get(id);
-    if (m && m.o.interactionPrompt && m.o.interactionPrompt.indexOf(prompt) >= 0 && ctx.PMESH[id].btnId) { ctx.phoneHandleClick(pid, id, true); screenCheck(pid, prompt); return; }
+    if (m && m.o.interactionPrompt && m.o.interactionPrompt.indexOf(prompt) >= 0 && ctx.PMESH[id].btnId) {
+      const q = ctx.PMESH[id], e = pos[pid], was = facing[pid]; facing[pid] = [q.wx - e[0], q.wy - e[1] - 1.6, q.wz - e[2]];      // looks at it
+      ctx.phoneHandleClick(pid, id, true); facing[pid] = was; screenCheck(pid, prompt); return;
+    }
   }
   throw new Error("button not found: " + prompt + " in app " + ph.app);
 }
@@ -405,7 +410,7 @@ ctx.playerCommand("p1", "/phone");
   if (ctx.PHONES.p1) ctx.closePhone("p1", true);
   pos.p1 = [0, 5, 0]; facing.p1 = [0, 0, 1];
   tick(300); ctx.openPhone("p1", "home");
-  const ph = ctx.PHONES.p1, ids = () => ph.chrome.concat(ph.content);
+  let ph = ctx.PHONES.p1; const ids = () => ph.chrome.concat(ph.content);
   const c0 = ctx.PMESH[ph.chrome[0]].wz;
   check(Math.abs(c0 - 1.15) < 0.12, "phone starts in front, z=" + c0);
   // 1) small gaze change inside the dead zone: phone stays
@@ -421,7 +426,36 @@ ctx.playerCommand("p1", "/phone");
   const vx = m.wx - eye[0], vy = m.wy - eye[1], vz = m.wz - eye[2], vl = Math.hypot(vx, vy, vz);
   const ang = Math.acos((vx * 1) / vl) * 180 / Math.PI;
   check(ang <= ctx.phoneDeadAngle(ph) * 180 / Math.PI + 1.5, "phone followed the view, angle " + ang.toFixed(1));
-  check(ph.axis[0] === 1, "phone turned to face the player along x");
+  // every angle: the front looks at the eyes, all meshes are turned the same way, nothing is built again
+  const body = ph.chrome.join(), faces = (what) => {
+    const f = ph.frame, e = [pos.p1[0] - f.ox, pos.p1[2] - f.oz], l = Math.hypot(...e), off = Math.acos(Math.min(1, (e[0] * f.Fx + e[1] * f.Fz) / l)) * 180 / Math.PI;
+    check(off < 3 && Math.abs(f.Fx - Math.sin(ph.yaw)) + Math.abs(f.Fz - Math.cos(ph.yaw)) < 1e-9, what + ": faces the eyes, off by " + off.toFixed(1));
+    check(ids().every((id) => meshes.get(id).rot === ph.yaw), what + ": every mesh is turned"); check(ph.chrome.join() === body, what + ": nothing was built again");
+  };
+  check(ph.free === 1 && meshes.get(ph.chrome[0]).o.width > 0.5, "360 degrees is the normal mode");
+  faces("to the side");
+  for (let a = 90; a <= 450; a += 40) {
+    const r = a * Math.PI / 180; facing.p1 = [Math.sin(r), 0, Math.cos(r)]; tick(1200); faces(a + " degrees");
+    if (a % 80 === 10) for (const id of ids()) {               // the line of sight hits the button it goes to
+      const b = ctx.PMESH[id]; if (!b.btnId) continue;
+      const keep2 = facing.p1, d = [b.wx - pos.p1[0], b.wy - pos.p1[1] - 1.6, b.wz - pos.p1[2]]; facing.p1 = d; const hit = ctx.phonePick("p1"); facing.p1 = keep2;
+      check(hit !== null && ctx.PMESH[hit].btnId === b.btnId, a + " degrees: click on " + b.btnId + " hits " + (hit === null ? null : ctx.PMESH[hit].btnId));
+      check(ctx.phoneClicked("p1", id) === id || Math.abs(b.lx - ctx.phoneLocalHit(ph, ctx.phoneGaze("p1").o, ctx.phoneGaze("p1").dir, 0.052)[0]) < b.lw / 2 + 0.05, "click on a mesh the game names: " + b.btnId);
+    }
+  }
+  {                                                            // looked away: it comes back to the middle of the view
+    const v = [ph.frame.ox - pos.p1[0], ph.frame.oy - pos.p1[1] - 1.6, ph.frame.oz - pos.p1[2]], l = Math.hypot(...v), off = Math.acos((v[0] * facing.p1[0] + v[1] * facing.p1[1] + v[2] * facing.p1[2]) / l) * 180 / Math.PI;
+    check(off < 5, "the phone is in the middle of the view again: " + off.toFixed(1));
+  }
+  // 4 directions, as before: by command, and when the game does not turn meshes
+  facing.p1 = [1, 0, 0]; ctx.playerCommand("p1", "/phone_turn 90"); tick(1500);
+  { const q = ctx.PHONES.p1; check(q && !q.free && q.axis[0] === 1 && q.frame.Fx === -1 && meshes.get(q.chrome[0]).o.depth > 0.5 && q.chrome.every((id) => meshes.get(id).rot === undefined), "/phone_turn 90: sizes are swapped, nothing is turned"); }
+  ctx.playerCommand("p1", "/phone_turn 360b"); { const q = ctx.PHONES.p1; check(q.free === -1 && q.chrome.every((id) => meshes.get(id).rot === -q.yaw), "/phone_turn 360b: the other way round"); }
+  ctx.playerCommand("p1", "/phone_turn 360"); check(db.p1phone_turn === "360" && ctx.PHONES.p1.free === 1, "/phone_turn 360");
+  { refuseTurn = true; const n = ctx.PHONE_ERRORS.length; facing.p1 = [0.3, 0, -0.95]; tick(1500); const q = ctx.PHONES.p1;
+    check(!q.free && q.axis[1] === -1 && /phone turn: no rotation/.test(ctx.PHONE_ERRORS[ctx.PHONE_ERRORS.length - 1]) && n >= 0 && q.frame.Fz === 1 && q.chrome.length > 9 && ctx.phoneTurn("p1") === "90", "the game refuses to turn meshes: 4 directions"); ctx.closePhone("p1", true); ctx.openPhone("p1", "home"); check(!ctx.PHONES.p1.free, "and the next phone too");
+    refuseTurn = false; ctx.playerCommand("p1", "/phone_turn 360"); check(ctx.PHONES.p1.free === 1, "tried again after the command"); }
+  ctx.closePhone("p1", true); facing.p1 = [1, 0, 0]; ctx.openPhone("p1", "home"); tick(300); ph = ctx.PHONES.p1;
   check(ids().length <= 98 && ids().every((id) => meshes.has(id)), "all meshes still alive after turn");
   // 4) the real position of every mesh equals what the sim stored (ray pick uses it)
   check(ids().every((id) => { const mm = ctx.PMESH[id], g = meshes.get(id).pos; return Math.abs(g[0] - mm.wx) < 1e-6 && Math.abs(g[2] - mm.wz) < 1e-6; }), "mesh positions match stored world position");
@@ -493,7 +527,7 @@ ctx.playerCommand("p1", "/phone");
     check(blocks(p).every((id) => { const m = ctx.PMESH[id], g = meshes.get(id).pos; return m.pid === p && Math.abs(g[0] - m.wx) + Math.abs(g[2] - m.wz) < 1e-6 && Math.abs(g[1] - m.wy + (m.mid ? 0 : m.wh / 2)) < 1e-6; }), what + ": letters are where they should be"); check(privacyOk(), what + ": private");
   };
   ctx.playerCommand("p1", "/phone_letters"); tick(300); check(ctx.PHONES.p1.appState.settings.view === "letters", "/phone_letters: check screen"); press("p1", "[これ]"); check(db.p1phone_letters === "b1" && lobbyDb.phone_letters === "b1" && ctx.lettersOn("p1") && !ctx.lettersOn("p2"), "one click: saved for the player and the world, p2 keeps his answer");
-  const want = { home: ["BANK", "MAP"], bank: ["DEPOSIT", "WITHDRAW"], casino: ["BUY CHIPS"], board: ["WRITE", "HELLO"], store: ["CALCULATOR", "FREE", "REMOVE"], settings: ["DISTANCE", "LANGUAGE"], map: ["WARP"], stock: ["BUY", "SELL"], mail: ["NO MAIL"], camera: ["ZOOM"], gallery: ["CAMERA", "NO PHOTOS YET"] };
+  const want = { home: ["BANK", "MAP"], bank: ["DEPOSIT", "WITHDRAW"], casino: ["BUY CHIPS"], board: ["WRITE", "HELLO"], store: ["CALCULATOR", "FREE", "REMOVE"], settings: ["NEAR", "TURN 360", "LANGUAGE"], map: ["WARP"], stock: ["BUY", "SELL"], mail: ["NO MAIL"], camera: ["ZOOM"], gallery: ["CAMERA", "NO PHOTOS YET"] };
   ctx.PPD.p1.mail = []; ctx.PHONES.p1.appState.store = {};
   for (const lang of ["jp", "en"]) for (const a of ["home"].concat(ctx.PPD.p1.apps)) {
     ctx.playerCommand("p1", "/lang " + lang); drawn.length = 0; ctx.phoneOpenApp("p1", a); const before = blocks("p1").length; tick(400); const W = words("p1"); fine("p1", a + " " + lang);

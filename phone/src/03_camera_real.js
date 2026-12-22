@@ -35,7 +35,7 @@ function camRealCast(ents, seen) {
     var e = ents[i];
     if (!seen[i] || (e.mob ? beasts >= PHONE_CONFIG.CAM_REAL_MOBS : people >= PHONE_CONFIG.CAM_REAL_PEOPLE)) continue;
     var w = { p: e.pos.map(function (q) { return camRound(q, 100); }), h: camRound(Math.atan2(e.fwd[0], e.fwd[1]), 100) };
-    if (e.mob) { w.m = e.name; beasts++; } else { w.c = camSkin(e.id); if (e.held) w.i = e.held; people++; }
+    if (e.mob) { w.m = e.name; beasts++; } else { w.c = camSkin(e.id); w.s = camHash(e.id); if (e.held) w.i = e.held; people++; }
     out.push(w);
   }
   return out;
@@ -71,17 +71,17 @@ function realPhotoWhyNot(pid, photo) {
   return null;
 }
 
-// opt: { live: the place as it is now, ms, back: app that opens again, cam: { zoom, mode }, color: of the fade }
+// opt: { live: the place as it is now, shot: for a screenshot (no black bars), ms, back: app that opens again, cam: { zoom, mode }, color: of the fade }
 function openRealPhoto(pid, photo, opt) {
   opt = opt || {};
   if (CAM_REAL[pid]) camRealEnd(pid);
   if (realPhotoWhyNot(pid, photo)) return false;
-  var r = photo.real, now = Date.now(), f = Math.atan(Math.tan(r.f * Math.PI / 360) * PHONE_CONFIG.CAM_REAL_WIDER) * 360 / Math.PI;
+  var r = photo.real, now = Date.now(), f = Math.atan(Math.tan(r.f * Math.PI / 360) * (opt.shot ? 1 : PHONE_CONFIG.CAM_REAL_WIDER)) * 360 / Math.PI;
   closePhone(pid, true);                                             // also ends the zoom lens
   dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "real");
   try {
     api.setClientOption(pid, "gameCamera", {
-      mode: "fixed", position: r.o.slice(), lookDirection: r.d.slice(), fov: Math.max(1, Math.min(120, camRound(f, 10))), letterbox: true, hideHud: true,
+      mode: "fixed", position: r.o.slice(), lookDirection: r.d.slice(), fov: Math.max(1, Math.min(120, camRound(f, 10))), letterbox: !opt.shot, hideHud: true,
       transition: { colour: opt.color || "#000000", outMs: CAM_REAL_FADE, holdMs: 200, inMs: 350 }
     });
   } catch (e) {

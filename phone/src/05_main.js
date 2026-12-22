@@ -38,6 +38,13 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[PHONE] " + tl(pid, "distance ", "近さ ") + phoneDist(pid) + tl(pid, "   (/phone_dist 0.3-3, small = near)", "   (/phone_dist 0.3-3  小さいほど近い)"));
       return true;
     }
+    case "phone_turn": {                // the phone faces the eyes at every angle: 360 | 360b (other way round) | 90 (4 directions)
+      if (PHONE_TURNS.indexOf(arg) >= 0) phoneTurnSet(pid, arg);
+      var tp = PHONES[pid], tm = tp && tp.free ? tp.chrome[0] : null, tg = tm ? psafe(function () { return api.getEntityRotation(tm); }, null) : null;
+      pmsg(pid, "[PHONE] " + tl(pid, "turn ", "向き ") + phoneTurn(pid) + (tg ? "   (" + Math.round(tp.free * tp.yaw * 180 / Math.PI) + " / " + Math.round(tg[1] * 180 / Math.PI) + ")" : "") + (PHONE_TURN_REFUSED ? "   (the game refused it: /phone_errors)" : "") +
+        tl(pid, "   (/phone_turn 360 | 360b | 90)", "   (/phone_turn 360 | 360b | 90   画面の部品がバラバラに見えるときは 360b か 90)"));
+      return true;
+    }
     case "phone_letters": {             // block letters: /phone_letters (check screen) | off | b1 c1 b2 c2
       if (arg === "off" || LETTER_MODES.indexOf(arg) >= 0) { letterSet(pid, arg); if (PHONES[pid]) rebuildPhone(pid); }
       else { if (!PHONES[pid]) openPhone(pid, "settings"); openLetterCheck(pid); }
@@ -83,6 +90,12 @@ function phoneCommand(pid, command) {
       if (fit >= 1 && fit <= PHOTO_FITS.length) photoFitSet(pid, fit - 1);
       var F = photoFit(pid);
       pmsg(pid, "[GALLERY] photo text = " + (photoFitNo(pid) + 1) + (F ? " (" + F.chars + " blocks per pixel, " + F.size + "px, " + F.cols + " x " + Math.round(F.cols * 2 / 3) + ")" : " (OFF)") + "   /photo_text 1-" + PHOTO_FITS.length);
+      return true;
+    }
+    case "photo_log": {                 // the image file as text in the log (the console of the code editor), when the text field does not work
+      var lf = PHOTO_FILES[pid];
+      if (lf && lf.url && typeof console !== "undefined") psafe(function () { console.log(lf.url); }, null);
+      pmsg(pid, "[SAVE] " + (lf && lf.url ? lf.url.length + tl(pid, " letters in the log (code editor: F8)", "文字をログに出しました (コード編集画面 F8 のコンソール)") : tl(pid, "First: GALLERY > SAVE > SMALL FILE", "先に アルバム > SAVE > SMALL FILE で画像を作ってください")));
       return true;
     }
     case "photo_tiles": {               // GALLERY: photo on the phone with pieces of real blocks
@@ -191,7 +204,7 @@ function setPlayerLang(pid, lang) {
 }
 function setupLangShop() {
   psafe(function () {
-    api.configureShopCategory(LANG_SHOP_CATEGORY, { displayName: "Settings / 設定", sortPriority: 100, autoSelectCategory: false });
+    api.configureShopCategory(LANG_SHOP_CATEGORY, { customTitle: "Settings / 設定", sortPriority: 100, autoSelectCategory: false });
   }, null);
   var items = [["lang_en", "Language: English", "Show casino and phone in English"],
                ["lang_jp", "言語: 日本語", "カジノとスマホを日本語で表示"]];
@@ -229,6 +242,7 @@ PHONE_CB.onPlayerJoin = function (playerId) {
   loadPhoneData(playerId);
   cleanOldPhoneMeshes(playerId);
   camRestoreView(playerId);
+  psafe(function () { if (typeof api.resetShopItemForPlayer === "function") api.resetShopItemForPlayer(playerId, PHOTO_FILE_SHOP, PHOTO_FILE_ITEM); }, null);      // from an earlier run of the code
   if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN) givePhoneIfMissing(playerId);
   pmsg(playerId, tl(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone. /lang en | jp", "[スマホ] /phone (またはスマホを持って右クリック) で開きます。/lang en で英語表示。"));
   var un = mailUnread(playerId);
@@ -239,6 +253,7 @@ PHONE_CB.onPlayerLeave = function (playerId) {
   camRealEnd(playerId);
   closePhone(playerId, true);
   camJobsEnd(playerId);
+  photoFileClear(playerId);
   delete PENDING_CHAT[playerId];
   delete PENDING_REOPEN[playerId];
   savePhoneData(playerId);
@@ -289,6 +304,7 @@ PHONE_CB.onPlayerAttemptBreakBlock = PHONE_CB.onPlayerAttemptChangeBlock = funct
 
 PHONE_CB.onPlayerBoughtShopItem = function (playerId, categoryKey, itemKey) {
   if (itemKey === "lang_en" || itemKey === "lang_jp") { setPlayerLang(playerId, itemKey === "lang_jp" ? "jp" : "en"); return; }
+  if (itemKey === PHOTO_FILE_ITEM) photoFileClear(playerId);
 };
 
 var _phoneSlowTick = 0, _phoneJackpotAt = 0, _phoneInit = false;
@@ -304,6 +320,7 @@ PHONE_CB.tick = function (ms) {
     }
     camRealTick(now);
     camJobsTick(now);
+    photoFilesTick();
     // timed actions of open phones (download animation etc.)
     for (var k in PHONES) {
       var ph = PHONES[k];

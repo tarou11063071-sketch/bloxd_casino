@@ -117,24 +117,46 @@ function camBlock(name) {
 
 // ---- Sky, light, haze ------------------------------------------------------------------
 var CAM_SKY_LOW = [222, 238, 248], CAM_SKY_MID = [128, 186, 238], CAM_SKY_HIGH = [48, 112, 204];
-var CAM_LIGHT = { top: 1.15, bottom: 0.7, x: 0.95, z: 0.85, plant: 1.05 };      // by the side of the block that was hit
+var CAM_LIGHT = { top: 1.15, bottom: 0.7, x: 0.95, z: 0.85, plant: 1.05 };      // finder: only by the side of the block that was hit
+// Photo: light of the sky from everywhere (a little blue) + light of the sun (warm), where nothing is in its way
+var CAM_SKYLIGHT = { top: 0.6, x: 0.66, z: 0.66, bottom: 0.46, plant: 0.66 };
+function camLight(face, sun, f) {                                   // sun: 0..1 = how directly the sun shines on it, f: darker corners
+  var s = CAM_SKYLIGHT[face], q = sun * 0.74;
+  return [(s * 0.91 + q * 1.1) * f, (s * 0.99 + q * 1.0) * f, (s * 1.13 + q * 0.84) * f];
+}
 var CAM_FOG = 0.35;                                                 // part of the sky color at CAM_RANGE
-function camSky(dy, d) {                                            // dy = height of the direction (-1..1); d: whole direction, for the light around the sun
+function camSky(dy, d, sun) {                                       // dy = height of the direction (-1..1); d: whole direction, for clouds and the light around the sun
   var a = Math.asin(Math.max(0, Math.min(1, dy))) * 2 / Math.PI;    // 0 = horizon, 1 = straight up
   var c = a < 0.3 ? camMix(CAM_SKY_LOW, CAM_SKY_MID, a / 0.3) : camMix(CAM_SKY_MID, CAM_SKY_HIGH, Math.min(1, (a - 0.3) / 0.55));
-  var s = d ? d[0] * CAM_SUN[0] + d[1] * CAM_SUN[1] + d[2] * CAM_SUN[2] : 0;
-  return s > 0.8 ? camMix(c, [255, 250, 232], Math.pow(s, 40) * 0.5) : c;
+  if (!d) return c;
+  sun = sun || CAM_SUN;
+  var s = d[0] * sun[0] + d[1] * sun[1] + d[2] * sun[2], k = PHONE_CONFIG.CAM_CLOUDS ? camCloud(d) : null;
+  if (k) c = camMix(c, [255 - k[1] * 46, 255 - k[1] * 38, 255 - k[1] * 26], k[0]);
+  return s > 0.8 ? camMix(c, [255, 250, 232], Math.pow(s, 40) * 0.5 + (s > 0.9985 ? 0.5 : 0)) : c;      // glow around the sun, the sun itself
 }
+// Clouds: soft noise on a plane high above. -> null or [how much of the sky is hidden, how dark: thick clouds are gray below]
+function camPuff(x, y) {                                             // smooth noise 0..1
+  var a = Math.floor(x), b = Math.floor(y), u = x - a, v = y - b;
+  u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+  return (camNoise(a, b, 9) * (1 - u) + camNoise(a + 1, b, 9) * u) * (1 - v) + (camNoise(a, b + 1, 9) * (1 - u) + camNoise(a + 1, b + 1, 9) * u) * v;
+}
+function camCloud(d) {
+  if (d[1] < 0.03) return null;
+  var x = d[0] / (d[1] + 0.12) * 1.5 + 3.7, y = d[2] / (d[1] + 0.12) * 1.5 + 8.1, n = camPuff(x, y) * 0.54 + camPuff(x * 2.1, y * 2.1) * 0.26 + camPuff(x * 4.3, y * 4.3) * 0.13 + camPuff(x * 9, y * 9) * 0.07;
+  var k = Math.max(0, Math.min(1, (n - 0.5) / 0.2)) * Math.min(1, (d[1] - 0.03) / 0.12);
+  return k > 0 ? [k * k * (3 - 2 * k) * 0.92, Math.max(0, Math.min(1, (n - 0.6) / 0.25))] : null;
+}
+// light: number, or [r, g, b]
 function camShadeAt(c, light, t, job) {
-  if (job.flash && t < 10) light += 0.14 * (1 - t / 10);             // the flash reaches near things
-  c = [Math.min(255, c[0] * light), Math.min(255, c[1] * light), Math.min(255, c[2] * light)];
+  var L = typeof light === "number" ? [light, light, light] : light, f = job.flash && t < 10 ? 0.14 * (1 - t / 10) : 0;             // the flash reaches near things
+  c = [Math.min(255, c[0] * (L[0] + f)), Math.min(255, c[1] * (L[1] + f)), Math.min(255, c[2] * (L[2] + f))];
   return camMix(c, CAM_SKY_LOW, CAM_FOG * Math.min(1, t / job.range));
 }
 
-// Like a lens and film: a little more contrast and color, corners a little darker. u, v: -0.5..0.5
+// Like a lens and film: a little more contrast, natural colors (very strong ones are calmed down), corners a little darker. u, v: -0.5..0.5
 function camTone(c, u, v) {
-  var l = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114, k = 1 - PHONE_CONFIG.CAM_VIGNETTE * Math.pow((u * u + v * v) * 2, 1.4), out = [0, 0, 0];
-  for (var i = 0; i < 3; i++) { var q = Math.max(0, Math.min(1, (l + (c[i] - l) * 1.08) / 255)); out[i] = (q + (q * q * (3 - 2 * q) - q) * 0.3) * 255 * k; }
+  var l = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114, k = 1 - PHONE_CONFIG.CAM_VIGNETTE * Math.pow((u * u + v * v) * 2, 1.4), hi = Math.max(c[0], c[1], c[2], 1), s = 1.08 - 0.5 * Math.max(0, 1 - Math.min(c[0], c[1], c[2]) / hi - 0.5), out = [0, 0, 0];
+  for (var i = 0; i < 3; i++) { var q = Math.max(0, Math.min(1, (l + (c[i] - l) * s) / 255)); out[i] = (q + (q * q * (3 - 2 * q) - q) * 0.3) * 255 * k; }
   return out;
 }
 
@@ -156,7 +178,7 @@ function camHash(s) { var h = 5; s = String(s); for (var i = 0; i < s.length; i+
 var CAM_SHIRTS = ["#d84a3a", "#3a7ad8", "#38a858", "#e0a030", "#8a4ac8", "#28a8a8", "#e070a0", "#5a6270", "#c8c8cc", "#384a7a"];
 var CAM_HAIRS = ["#3a2a1e", "#1e1a1a", "#7a5030", "#c89a50", "#5a3428"];
 function camPersonParts(id, face, hair, shirt, legs) {
-  var h = camHash(id);
+  var h = typeof id === "number" ? id : camHash(id);
   legs = legs || "#2f3f66"; shirt = shirt || CAM_SHIRTS[h % CAM_SHIRTS.length];
   return [[0, 0.36, 0.115, 0.36, 0.13, legs, -0.12], [0, 1.05, 0.24, 0.34, 0.14, shirt, 0],
           [0.02, 1.58, 0.23, 0.2, 0.23, face || "#eebd96", 0], [0, 1.76, 0.25, 0.07, 0.26, hair || CAM_HAIRS[(h >> 4) % CAM_HAIRS.length], 0],
@@ -222,7 +244,10 @@ function camHitEntity(e, o, d) {
   }
   if (best) {                                                         // light by the side of the box
     var X = O[0] + D[0] * best.t - (best.q[6] || 0), Y = O[1] + D[1] * best.t, Z = O[2] + D[2] * best.t - best.q[0], h = Y - best.q[1];
-    best.light = Math.abs(h) > best.q[3] - 0.002 ? (h > 0 ? 1.12 : 0.7) : Math.abs(X) > best.q[2] - 0.002 ? 0.86 : Z > 0 ? 1.02 : 0.9;
+    var up = Math.abs(h) > best.q[3] - 0.002, over = !up && Math.abs(X) > best.q[2] - 0.002;
+    best.light = up ? (h > 0 ? 1.12 : 0.7) : over ? 0.86 : Z > 0 ? 1.02 : 0.9;
+    X = X > 0 ? 1 : -1; Z = Z > 0 ? 1 : -1;                              // side of the body as a direction in the world
+    best.n = up ? [0, h > 0 ? 1 : -1, 0] : over ? [F[1] * X, 0, -F[0] * X] : [F[0] * Z, 0, F[1] * Z]; best.y = Y;
     if (!e.mob && (best.part === 5 || best.part === 6) && Y < 0.86) best.c = e.parts[2][5];        // hands
     if (!e.mob && (best.part === 0 || best.part === 4) && Y < 0.13) best.c = "#2b2b30";            // shoes
   }
@@ -280,7 +305,9 @@ function camGrain(p, face) {
 // p: point that was hit (for the pattern), own: color of its own (plants)
 function camBlockColor(b, face, t, job, at, dark, p, own) {
   var c = own || (p && at ? camTexel(b, face, p, at, Math.max(0, Math.min(1, (0.42 - job.step * t) / 0.3))) : face === "top" ? b.top : face === "bottom" ? b.bottom : b.side);
-  return b.glow ? camShadeAt(c, 1.15, t * 0.4, job) : camShadeAt(c, CAM_LIGHT[face] * (at ? camGrain(at, face) : 1) * (dark || 1), t, job);
+  if (b.glow) return camShadeAt(c, 1.15, t * 0.4, job);
+  var g = at ? camGrain(at, face) : 1;
+  return camShadeAt(dark ? camTimes(c, g) : c, dark || CAM_LIGHT[face] * g, t, job);
 }
 // One ray -> color; who = index of the player / mob that was hit, or -1
 function camSample(job, d) {
@@ -291,10 +318,10 @@ function camSample(job, d) {
     if (h && (!near || h.t < near.t)) { near = h; who = i; }
   }
   var hit = camRay(job, job.o, d, near ? Math.min(job.range, near.t) : job.range), c;
-  if (near && !hit.block) c = camShadeAt(camRgb(near.c), near.light, near.t, job);
+  if (near && !hit.block) c = camShadeAt(camRgb(near.c), job.live ? near.light : camBodyLight(job, d, near), near.t, job);
   else {
     who = -1;
-    c = hit.block ? camBlockColor(hit.block, hit.face, hit.t, job, hit.at, job.live || hit.block.glow ? 1 : camShadow(job, d, hit), job.live ? null : [job.o[0] + d[0] * hit.t, job.o[1] + d[1] * hit.t, job.o[2] + d[2] * hit.t], hit.c) : camSky(d[1], d);
+    c = hit.block ? camBlockColor(hit.block, hit.face, hit.t, job, hit.at, job.live || hit.block.glow ? null : camShadow(job, d, hit), job.live ? null : [job.o[0] + d[0] * hit.t, job.o[1] + d[1] * hit.t, job.o[2] + d[2] * hit.t], hit.c) : camSky(d[1], d, job.sun);
   }
   for (i = job.pass.length - 1; i >= 0; i--) {
     var p = job.pass[i], k = p[0].clear;
@@ -311,20 +338,25 @@ function camSample(job, d) {
 
 // ---- Shadows: a second ray from the spot to the sun, and darker corners where blocks meet ----
 var CAM_SUN = [0.447, 0.805, 0.39];
+// Like a photographer: the sun is behind the camera, to the side. Fronts are bright and shadows can be seen
+function camSunFor(f) {
+  var a = Math.atan2(-f[0], -f[2]) + 0.87, c = 0.67;
+  return [Math.sin(a) * c, Math.sqrt(1 - c * c), Math.cos(a) * c];
+}
 function camSolid(job, x, y, z) {
   var key = (x - job.ox + 200) * 262144 + (y - job.oy + 200) * 512 + (z - job.oz + 200), b = job.cache[key];
   if (b === undefined) { job.reads++; b = job.cache[key] = camLoad(x, y, z); }
   return !b.skip && !b.clear && !b.unloaded && !b.glow && !b.boxes && !b.cross;
 }
 function camShadow(job, d, hit) {
-  var p = [job.o[0] + d[0] * hit.t, job.o[1] + d[1] * hit.t, job.o[2] + d[2] * hit.t], a = hit.face === "x" ? 0 : hit.face === "z" ? 2 : 1, n = hit.face === "plant" ? 1 : d[a] > 0 ? -1 : 1, f = 1, i, k;
-  if (n * CAM_SUN[a] > 0 && PHONE_CONFIG.CAM_SHADOW > 0) {
+  var p = [job.o[0] + d[0] * hit.t, job.o[1] + d[1] * hit.t, job.o[2] + d[2] * hit.t], a = hit.face === "x" ? 0 : hit.face === "z" ? 2 : 1, n = hit.face === "plant" ? 1 : d[a] > 0 ? -1 : 1, f = 1, i, k, S = job.sun || CAM_SUN, sun = n * S[a];
+  if (n * S[a] > 0 && PHONE_CONFIG.CAM_SHADOW > 0) {
     var s = p.slice(), pass = job.pass, dark = false;
     s[a] += n * 0.01;
-    dark = !!camRay(job, s, CAM_SUN, PHONE_CONFIG.CAM_SHADOW).block;
+    dark = !!camRay(job, s, S, PHONE_CONFIG.CAM_SHADOW).block;
     job.pass = pass;
-    for (i = 0; !dark && i < job.ents.length; i++) { var e = job.ents[i]; if (Math.abs(e.pos[0] - p[0]) < 3 && Math.abs(e.pos[2] - p[2]) < 3 && camHitEntity(e, s, CAM_SUN)) dark = true; }
-    if (dark) f = 0.68;
+    for (i = 0; !dark && i < job.ents.length; i++) { var e = job.ents[i]; if (Math.abs(e.pos[0] - p[0]) < 3 && Math.abs(e.pos[2] - p[2]) < 3 && camHitEntity(e, s, S)) dark = true; }
+    if (dark) sun = 0;
   }
   if (hit.t < 40 && hit.face !== "plant") for (i = 0; i < 3; i++) if (i !== a) for (k = -1; k <= 1; k += 2) {
     var q = hit.at.slice(), u = p[i] - hit.at[i];
@@ -332,7 +364,14 @@ function camShadow(job, d, hit) {
     var near = k < 0 ? 1 - u : u;                                    // 1 = right at that edge
     if (near > 0.35 && camSolid(job, q[0], q[1], q[2])) f *= 1 - 0.3 * (near - 0.35) * (near - 0.35) / 0.4225;
   }
-  return f;
+  return camLight(hit.face, Math.max(0, hit.face === "plant" ? sun * 0.9 : sun), f);
+}
+// People and mobs: the same light. They are in the shade of blocks, and a little darker near the ground
+function camBodyLight(job, d, h) {
+  var p = [job.o[0] + d[0] * h.t + h.n[0] * 0.02, job.o[1] + d[1] * h.t + 0.02, job.o[2] + d[2] * h.t + h.n[2] * 0.02], S = job.sun || CAM_SUN, sun = h.n[0] * S[0] + h.n[1] * S[1] + h.n[2] * S[2], pass = job.pass;
+  if (sun > 0 && PHONE_CONFIG.CAM_SHADOW > 0 && camRay(job, p, S, PHONE_CONFIG.CAM_SHADOW).block) sun = 0;
+  job.pass = pass;
+  return camLight(h.n[1] > 0 ? "top" : h.n[1] < 0 ? "bottom" : "x", Math.max(0, sun), 0.8 + 0.2 * Math.min(1, h.y / 0.5));
 }
 
 // ---- One photo ------------------------------------------------------------------------------
@@ -340,7 +379,7 @@ function camShadow(job, d, hit) {
 function camNewJob(opt) {
   opt.cache = {}; opt.ox = Math.floor(opt.o[0]); opt.oy = Math.floor(opt.o[1]); opt.oz = Math.floor(opt.o[2]);
   opt.reads = 0; opt.i = 0; opt.out = []; opt.seen = {}; opt.pass = []; opt.range = Math.min(opt.range, 150); opt.edges = null; opt.all = opt.w * opt.h;
-  var a = opt.at(0, 0), b = opt.at(1 / opt.w, 0);                     // step = width of a pixel, one block away
+  var a = opt.at(0, 0), b = opt.at(1 / opt.w, 0); opt.sun = opt.sun || camSunFor(a);                    // step = width of a pixel, one block away
   opt.step = Math.sqrt(Math.pow(a[0] - b[0], 2) + Math.pow(a[1] - b[1], 2) + Math.pow(a[2] - b[2], 2)) || 0.01;
   return opt;
 }
@@ -697,7 +736,7 @@ function photoFine(photo, boxes, most) {
     r = R[i];
     var t = photoTile(r), q = camBlock(t.name), gain = q.tex && t.d < 24 && Math.min(r.w, r.h) >= 6 ? r.w * r.h * 120 : 0;      // a real pattern is worth something too
     for (y = r.y; y < r.y + r.h; y++) for (x = r.x; x < r.x + r.w; x++) { var c = camRgb(C[y * W + x]); gain += colorFar(c, P[y * W + x]) - colorFar(c, q.side); }
-    if (gain > 150 && t.d < 45) L.push({ x: r.x, y: r.y, w: r.w, h: r.h, name: t.name, gain: gain });
+    if (gain > 150 && t.d < (gain > r.w * r.h * 1600 ? 45 : 33)) L.push({ x: r.x, y: r.y, w: r.w, h: r.h, name: t.name, gain: gain });
   }
   L.sort(function (a, b) { return b.gain - a.gain; });
   PHOTO_RECTS_N++;

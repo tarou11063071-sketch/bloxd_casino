@@ -44,6 +44,11 @@ function pShade(hex, f) {
   return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
 }
 
+// ---- Contrast: letters have to stand out from what is behind them ----
+function pLum(hex) { var v = parseInt(hex.slice(1), 16); return ((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11; }
+function pFace(hex) { var l = pLum(hex); return l > 100 && l <= 135 ? pShade(hex, 100 / l) : hex; }      // button color: medium ones a little darker, for white letters
+function pInk(fg, bg) { return Math.abs(pLum(fg) - pLum(bg)) < 90 ? labelColor(bg) : fg; }
+
 // ---- Phone state ---------------------------------------------------------------
 // PHONES[pid] = { pid, frame, origin, chrome: [ids], content: [ids], app, appState: {},
 //                 timers: [{at, fn}], hud: [lines], screenText: [lines] }
@@ -71,13 +76,13 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
   if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT && !letterGive()) return null;
   var S = ph.S;
   lx *= S; ly *= S; lz *= S; w *= S; h *= S; d *= S;
-  var fr = ph.frame;
-  var side = Math.abs(fr.Fx) > 0.5;          // front faces along X -> swap width / depth
+  var fr = ph.frame, side = phoneSide(ph);
   var ww = side ? d : w, wd = side ? w : d;
+  var body = ph.inChrome && (color === ph.metal || color === ph.edge), glow = emissive || pShade(color, body ? PHONE_CONFIG.SELF_LIGHT : PHONE_CONFIG.SCREEN_GLOW);
   var opts = {
     width: ww, height: h, depth: wd,
-    diffuseColor: pColor(color),
-    emissiveColor: pColor(emissive || pShade(color, PHONE_CONFIG.SELF_LIGHT)),
+    diffuseColor: pColor(body ? color : pShade(color, PHONE_CONFIG.SCREEN_SUN * (glow === color ? 0.3 : 1))),      // glows fully already (photos): exact colors
+    emissiveColor: pColor(glow),
     hideDist: PHONE_CONFIG.MESH_HIDE_DIST
   };
   if (prompt) { opts.interactable = true; opts.interactionPrompt = prompt; }
@@ -86,10 +91,10 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
   PMESH_COUNT++;
   var pid = ph.pid;
   var p = phoneToWorld(fr, lx, ly, lz);
-  PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, lw: w, h: h, prompt: prompt || null, color: color, glow: emissive || pShade(color, PHONE_CONFIG.SELF_LIGHT),
+  PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, lw: w, h: h, ld: d, prompt: prompt || null, color: color, glow: glow,
                 wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd };
   privateMesh(pid, id, prompt);
-  pPlace(PMESH[id]);
+  pPlace(PMESH[id], ph);
   if (prompt && btnId && !ph.inChrome) noteScreenText(ph, prompt);
   return id;
 }
@@ -132,14 +137,37 @@ function pMove(ph, id, lx, ly, lz) {
   var S = ph.S;
   var p = phoneToWorld(ph.frame, lx * S, ly * S, lz * S);
   m.lx = lx * S; m.ly = ly * S; m.lz = lz * S; m.wx = p[0]; m.wy = p[1]; m.wz = p[2];
-  pPlace(m);
+  pPlace(m, ph);
 }
 
 // Send the place of a mesh. Boxes stand on their position; mid: the middle of the mesh is there
-function pPlace(m) {
+function pPlace(m, ph) {
   var id = m.id, y = PHONE_CONFIG.MESH_ANCHOR === "bottom" && !m.mid ? m.wy - m.h / 2 : m.wy;
   psafe(function () { api.setPosition(id, m.wx, y, m.wz); }, null);
+  if (!ph || !ph.free || (m.yaw || 0) === ph.yaw || PHONE_TURN_REFUSED) return;
+  m.yaw = ph.yaw;                                          // the mesh turns around its middle, like the phone (only sent when it changed)
+  try { api.setEntityRotation(id, 0, ph.free * ph.yaw, 0); }
+  catch (e) { PHONE_TURN_REFUSED = true; PHONE_ERRORS.push("phone turn: " + String(e && e.message || e)); }      // phoneFollow builds it again in 4 directions
 }
+
+// ---- Direction of the phone -------------------------------------------------------
+// ph.free: 1 or -1 = the meshes turn (360 degrees), 0 = 4 directions made with swapped sizes.
+// ph.yaw: angle of the front, 0 = toward +z, 90 degrees = toward +x
+var PHONE_TURNS = ["360", "360b", "90"], PHONE_TURN_REFUSED = false;
+function phoneTurn(pid) {
+  var d = PD(pid);
+  if (d.turn === undefined) { var v = dbGetP(pid, PHONE_CONFIG.DB_TURN); d.turn = PHONE_TURNS.indexOf(v) >= 0 ? v : null; }
+  return PHONE_TURN_REFUSED ? "90" : d.turn || PHONE_CONFIG.TURN;
+}
+function phoneTurnSet(pid, v) {
+  PD(pid).turn = v; dbSetP(pid, PHONE_CONFIG.DB_TURN, v);
+  if (v !== "90") PHONE_TURN_REFUSED = false;
+  phoneReopen(pid);
+}
+// 4 directions, front along x: width and depth are swapped
+function phoneSide(ph) { return !ph.free && Math.abs(ph.frame.Fx) > 0.5; }
+// The front of the phone looks to (fx, fz), a unit vector
+function phoneTurnTo(ph, fx, fz) { var fr = ph.frame; fr.Fx = fx; fr.Fz = fz; fr.Rx = -fz; fr.Rz = fx; ph.yaw = Math.atan2(fx, fz); }
 
 // Put every mesh of the phone at the (already moved) frame
 function pReposition(ph) {
@@ -149,7 +177,7 @@ function pReposition(ph) {
     if (!m) continue;
     var p = phoneToWorld(ph.frame, m.lx, m.ly, m.lz);
     m.wx = p[0]; m.wy = p[1]; m.wz = p[2];
-    pPlace(m);
+    pPlace(m, ph);
   }
 }
 
@@ -161,6 +189,9 @@ function phoneDist(pid) {
 }
 function phoneDistSet(pid, v) {
   PD(pid).dist = v; dbSetP(pid, PHONE_CONFIG.DB_DIST, v);
+  phoneReopen(pid);
+}
+function phoneReopen(pid) {
   var ph = PHONES[pid];
   if (!ph) return;
   var app = ph.app, st = ph.appState[app];
@@ -174,8 +205,9 @@ function phoneBig(pid, appId) { return APP_REGISTRY[appId] && APP_REGISTRY[appId
 function phoneDeadAngle(ph) { return Math.min(1.2, Math.atan(Math.tan(PHONE_CONFIG.FOLLOW_DEAD_DEG * Math.PI / 180) * ph.big * PHONE_CONFIG.SCALE * Math.max(1, 1.7 / phoneDist(ph.pid)))); }
 
 // Follow the eyes. The vector eyes -> phone is kept; when the view is more than
-// FOLLOW_DEAD_DEG away from it, the vector is pulled toward the view (smoothed).
-// Boxes cannot turn, so the body is rebuilt when the phone swings to another of the 4 directions.
+// FOLLOW_DEAD_DEG away from it, the vector is pulled toward the view (smoothed) until the phone is in front again.
+// The phone always faces the eyes: every mesh is turned with it (ph.free). In the mode with 4 directions
+// the body is built again when the phone swings to another one.
 function phoneFollow(ph, now) {
   if (!PHONE_CONFIG.FOLLOW || now - ph.followAt < PHONE_CONFIG.FOLLOW_MS) return;
   ph.followAt = now;
@@ -192,8 +224,9 @@ function phoneFollow(ph, now) {
   var dead = phoneDeadAngle(ph), own = APP_REGISTRY[ph.app];
   if (own && own.aim) {
     u = psafe(function () { return own.aim(ph, eye, dir, u, now); }, null) || u;
-  } else if (Math.acos(dot) > dead) {
-    // w = part of u that is not along the view; the target sits `dead` away from the view toward u
+  } else if ((ph.chase = Math.acos(dot) > dead || ph.chase && Math.acos(dot) > 0.06)) {
+    // w = part of u that is not along the view; the target sits in the middle of the view, or `dead` away from it toward u
+    if (PHONE_CONFIG.FOLLOW_CENTER) dead = 0.03; else ph.chase = false;
     var w = [u[0] - dir[0] * dot, u[1] - dir[1] * dot, u[2] - dir[2] * dot];
     var wl = Math.sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
     if (wl < 1e-6) w = [-dir[2], 0, dir[0]], wl = Math.sqrt(w[0] * w[0] + w[2] * w[2]) || 1;
@@ -212,9 +245,11 @@ function phoneFollow(ph, now) {
     if (nb !== ph.near) { setPhoneNear(ph, nb); resized = true; }
   }
   ph.origin = [pos[0], pos[1], pos[2]];                   // moving with the player is not "walking away"
-  // direction the phone sits in (horizontal), snapped to 4 axes with some hysteresis
-  var a = ph.axis, hx = u[0], hz = u[2], turned = false;
-  if (Math.sqrt(hx * hx + hz * hz) > 0.3) {
+  var a = ph.axis, hx = u[0], hz = u[2], hl = Math.sqrt(hx * hx + hz * hz), turned = false, spun = false;
+  if (ph.free && PHONE_TURN_REFUSED) { ph.free = 0; ph.axis = Math.abs(hx) > Math.abs(hz) ? [hx > 0 ? 1 : -1, 0] : [0, hz > 0 ? 1 : -1]; turned = true; }
+  else if (ph.free) {                                      // front toward the eyes
+    if (hl > 0.12 && Math.abs(Math.sin((Math.atan2(-hx, -hz) - ph.yaw) / 2)) > Math.sin(PHONE_CONFIG.TURN_STEP_DEG * Math.PI / 360)) { phoneTurnTo(ph, -hx / hl, -hz / hl); spun = true; }
+  } else if (hl > 0.3) {                                   // snapped to 4 axes with some hysteresis
     var cand = Math.abs(hx) > Math.abs(hz) ? [hx > 0 ? 1 : -1, 0] : [0, hz > 0 ? 1 : -1];
     var along = a[0] ? Math.abs(hx) : Math.abs(hz), across = cand[0] ? Math.abs(hx) : Math.abs(hz);
     if ((cand[0] !== a[0] || cand[1] !== a[1]) && across > along * 1.35 && now - ph.turnAt >= PHONE_CONFIG.FOLLOW_TURN_MS) {
@@ -224,7 +259,8 @@ function phoneFollow(ph, now) {
   var cx = eye[0] + ph.vec[0], cy = eye[1] + ph.vec[1], cz = eye[2] + ph.vec[2];
   var fr = ph.frame;
   if (turned || resized) {
-    ph.frame = phoneFrame(cx, cy, cz, -ph.axis[0], -ph.axis[1]);
+    ph.frame = ph.free ? phoneFrame(cx, cy, cz, fr.Fx, fr.Fz) : phoneFrame(cx, cy, cz, -ph.axis[0], -ph.axis[1]);
+    if (!ph.free) ph.yaw = 0;
     clearContent(ph);
     pDeleteList(ph.chrome);
     buildChrome(ph);
@@ -232,7 +268,7 @@ function phoneFollow(ph, now) {
     return;
   }
   var mv = Math.abs(cx - fr.ox) + Math.abs(cy - fr.oy) + Math.abs(cz - fr.oz);
-  if (mv < 0.003 / ph.lens) return;
+  if (mv < 0.003 / ph.lens && !spun) return;
   fr.ox = cx; fr.oy = cy; fr.oz = cz;
   pReposition(ph);
 }
@@ -253,7 +289,7 @@ function clearContent(ph) { ph.words = []; pDeleteList(ph.content); ph.nLabels =
 // Something solid where the phone would be? Then it comes closer and gets smaller (same look).
 function phoneBlocked(ph, eye) {
   var S = PHONE_CONFIG.SCALE * ph.big / ph.lens, D = phoneDist(ph.pid), v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
-  var cx = eye[0] + v[0] / vl * D, cy = eye[1] + v[1] / vl * D, cz = eye[2] + v[2] / vl * D, rx = -ph.axis[1], rz = ph.axis[0];
+  var cx = eye[0] + v[0] / vl * D, cy = eye[1] + v[1] / vl * D, cz = eye[2] + v[2] / vl * D, rx = ph.frame.Rx, rz = ph.frame.Rz;
   for (var i = 0; i < 6; i++) {
     var sx = (i % 2 ? 0.4 : -0.4) * S, sy = (Math.floor(i / 2) - 1) * 0.7 * S;
     var n = blockAt(Math.floor(cx + rx * sx), Math.floor(cy + sy), Math.floor(cz + rz * sx));
@@ -285,18 +321,19 @@ function makeUI(ph) {
     // clickable box: base + lighter top edge is drawn by the caller when wanted
     // label: text of the name tag label (left out = made from the prompt, null = none)
     button: function (x, y, w, h, color, prompt, btnId, label) {
+      color = pFace(color);
       var c = lettersOn(ph.pid) && ph.app !== "games" && phoneBoxes(ph) < 62 && phoneAlone(ph) ? Math.min(0.009, h * 0.15) : 0;      // rounded corners while there is room
-      var id = privateBox(ph, x, y, Z_UI, w, h - c * 2, 0.025, color, prompt, btnId, pShade(color, 0.75));
+      var id = privateBox(ph, x, y, Z_UI, w, h - c * 2, 0.025, color, prompt, btnId);
       if (id !== null) ph.content.push(id);
-      if (c && id !== null) this.part(x, y, w - c * 2, h, color, 0, 0.025, pShade(color, 0.75), prompt, btnId);
+      if (c && id !== null) this.part(x, y, w - c * 2, h, color, 0, 0.025, null, prompt, btnId);
       if (label !== null) this.label(x, y, w, h, label || prompt, color);
       if (btnId === "back" || btnId === "tx:back") ph.backAt = [x, y];
       return id;
     },
     icon: function (x, y, size, r, color, prompt, btnId) {
-      var id = privateBox(ph, x, y, Z_UI, size, size - r * 2, 0.025, color, prompt, btnId, pShade(color, 0.75));
+      var id = privateBox(ph, x, y, Z_UI, size, size - r * 2, 0.025, color, prompt, btnId);
       if (id !== null) ph.content.push(id);
-      if (r) this.part(x, y, size - r * 2, size, color, 0, 0.025, pShade(color, 0.75), prompt, btnId);
+      if (r) this.part(x, y, size - r * 2, size, color, 0, 0.025, null, prompt, btnId);
       return id;
     },
     // decoration; prompt (optional) shows text when looked at
@@ -343,8 +380,8 @@ function makeUI(ph) {
 function phoneFacing(pid) {
   var info = psafe(function () { return api.getPlayerFacingInfo(pid); }, null);
   var d = (info && info.dir) || [0, 0, 1];
-  var f = Math.abs(d[0]) > Math.abs(d[2]) ? [d[0] > 0 ? 1 : -1, 0] : [0, d[2] >= 0 ? 1 : -1];
-  return { f: f, cam: info && info.camPos };
+  var f = Math.abs(d[0]) > Math.abs(d[2]) ? [d[0] > 0 ? 1 : -1, 0] : [0, d[2] >= 0 ? 1 : -1], l = Math.sqrt(d[0] * d[0] + d[2] * d[2]);
+  return { f: f, free: l > 0.01 ? [d[0] / l, d[2] / l] : f, cam: info && info.camPos };      // f: nearest of 4 directions
 }
 
 function openPhone(pid, appId) {
@@ -352,14 +389,14 @@ function openPhone(pid, appId) {
   if (PHONES[pid]) closePhone(pid, true);
   var pos = psafe(function () { return api.getPosition(pid); }, null);
   if (!pos) return null;
-  var fi = phoneFacing(pid), D = phoneDist(pid);
+  var fi = phoneFacing(pid), D = phoneDist(pid), turn = phoneTurn(pid), free = turn === "90" ? 0 : turn === "360b" ? -1 : 1, f = free ? fi.free : fi.f;
   var eye = fi.cam || [pos[0], pos[1] + PHONE_CONFIG.EYE_HEIGHT, pos[2]];
-  var cx = eye[0] + fi.f[0] * D;
-  var cz = eye[2] + fi.f[1] * D;
+  var cx = eye[0] + f[0] * D;
+  var cz = eye[2] + f[1] * D;
   var cy = eye[1] + PHONE_CONFIG.Y_OFFSET;
   var ph = {
-    pid: pid, frame: phoneFrame(cx, cy, cz, -fi.f[0], -fi.f[1]), origin: [pos[0], pos[1], pos[2]],
-    vec: [fi.f[0] * D, PHONE_CONFIG.Y_OFFSET, fi.f[1] * D],   // phone center - eyes
+    pid: pid, frame: phoneFrame(cx, cy, cz, -f[0], -f[1]), free: free, yaw: free ? Math.atan2(-f[0], -f[1]) : 0, origin: [pos[0], pos[1], pos[2]],
+    vec: [f[0] * D, PHONE_CONFIG.Y_OFFSET, f[1] * D],   // phone center - eyes
     axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, S: PHONE_CONFIG.SCALE, big: 1, lens: 1, zones: [],
     nLabels: 0, nBlocks: 0, nTiles: 0, names: {}, words: [], tiles: [], labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
     chrome: [], content: [], app: "home", appState: {}, timers: [], hud: [], screenText: []
@@ -392,7 +429,7 @@ function roundBox(ph, add, x, y, z, w, h, d, r, color, glow, few) {
 function buildChrome(ph) {
   var d = PD(ph.pid), theme = d.theme, fr = frameDef(d.frame), pid = ph.pid;
   var add = function (id) { if (id !== null) ph.chrome.push(id); return id; };
-  ph.inChrome = true;
+  ph.inChrome = true; ph.metal = fr.metal; ph.edge = fr.edge;
   ph.max = Math.max(PHONE_CONFIG.MIN_MESHES, Math.min(PHONE_CONFIG.MAX_MESHES, PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT));
   ph.max = Math.min(ph.max, Math.max(12, PHONE_CONFIG.MAX_MESHES));
   var bd = PH_D * PHONE_CONFIG.BODY_DEPTH;
@@ -509,6 +546,7 @@ function phoneRenderApp(ph) {
   var app = APP_REGISTRY[ph.app];
   // status bar: current app color mark
   if (!ph.hollow) ui.part(-0.15, STATUS_Y, 0.05, 0.03, app ? app.iconColor : "#f0f0f0", 0.0, 0.006, app ? app.iconColor : "#f0f0f0");
+  if (ph.app !== "home" && !ph.hollow) { var bk = phoneBack(ph.pid); ui.part(0, -0.008, WALL_W - 0.05, 1.12, bk, -0.0095, 0.005, pShade(bk, PHONE_CONFIG.SCREEN_LIGHT)); }      // calm, dark: buttons and words stand out
   if (ph.app === "home") psafe(function () { renderHome(ph, ui); }, null);
   else psafe(function () { app.render(ph.pid, ui); }, null);
   if (ph.backAt) ui.sign(ph.backAt[0], ph.backAt[1], 0.042, "<", "#ffffff");
@@ -517,6 +555,8 @@ function phoneRenderApp(ph) {
   TL_LOG = null;
   PD(ph.pid).hudDirty = true;
 }
+
+function phoneBack(pid) { return pShade(PD(pid).theme, PHONE_CONFIG.APP_BACK); }      // color behind the buttons of an app
 
 // ---- Home screen: big clock + 3 x 3 icons per page (base + accent, then icon art) --------------
 var HOME_PER_PAGE = 9, HOME_CLOCK_Y = 0.415;
@@ -539,11 +579,11 @@ function renderHome(ph, ui) {
   var pid = ph.pid, list = homeApps(pid), st = ui.state, theme = PD(pid).theme;
   var pages = Math.max(1, Math.ceil(list.length / HOME_PER_PAGE));
   st.page = Math.min(st.page || 0, pages - 1);
-  var size = 0.145, gapX = 0.19, gapY = 0.215, top = 0.245;
+  var size = 0.15, gapX = 0.205, gapY = 0.215, top = 0.245;
   var newest = st.highlight, names = [], shown = [];
   if (ui.meshesLeft() >= 60 && phoneAlone(ph)) {           // wallpaper: from light to dark
     for (var g = 0; g < 7; g++) { var gc = pShade(theme, 1 - g * 0.1); ui.part(0, 0.592 - 0.0846 - g * 0.1691, WALL_W, 0.1692, gc, -0.009, 0.005, pShade(gc, PHONE_CONFIG.SCREEN_LIGHT)); }
-    var gl = pShade(theme, 0.4); gw = pShade(gl, PHONE_CONFIG.SCREEN_LIGHT);      // the rounded end at the bottom
+    var gl = pShade(theme, 0.4), gw = pShade(gl, PHONE_CONFIG.SCREEN_LIGHT);      // the rounded end at the bottom
     ui.part(0, -0.613, WALL_W - 0.036, 0.042, gl, -0.009, 0.005, gw); ui.part(0, -0.622, WALL_W - 0.12, 0.06, gl, -0.009, 0.005, gw);
   }
   if (ui.meshesLeft() >= 40) ui.part(0, HOME_CLOCK_Y, 0.5, 0.135, pShade(theme, 0.7), -0.004, 0.008, pShade(theme, 0.5));      // clock widget
@@ -555,7 +595,7 @@ function renderHome(ph, ui) {
     if (newest === a.id) ui.block(x, y, size + 0.04, size + 0.04, "#fff4a0", tl(pid, "NEW", "新着"), 0.01, null);
     var rd = ui.meshesLeft() >= 30 && phoneAlone(ph) ? 0.013 : 0;            // rounded icon
     ui.icon(x, y, size, rd, a.iconColor, prompt, "__app:" + a.id);
-    ui.label(x, y - size / 2 - 0.028, gapX, 0.045, appName(pid, a), theme, "#ffffff", false, [x, y]);
+    ui.label(x, y - size / 2 - 0.031, gapX * 0.97, 0.05, appName(pid, a), theme, "#ffffff", false, [x, y]);
     var ic = a.icon;
     if (ic) ui.part(x + ic[0] * size, y + ic[1] * size, ic[2] * size, ic[3] * size, ic[4], 0.016, 0.01, pShade(ic[4], 0.7), prompt, "__app:" + a.id);
     shown.push([a, x, y, prompt]);
@@ -637,12 +677,13 @@ function phonePick(pid) {
   var ph = PHONES[pid], gz = ph && phoneGaze(pid);
   if (!gz) return null;
   var o = gz.o, dir = gz.dir, S = ph.S;
-  var best = null, bt = PHONE_CONFIG.RAY_MAX_DIST;
-  var all = ph.content.concat(ph.chrome);
+  var best = null, bt = PHONE_CONFIG.RAY_MAX_DIST, fr = ph.frame;
+  var all = ph.content.concat(ph.chrome), x = o[0] - fr.ox, z = o[2] - fr.oz;
+  o = [x * fr.Rx + z * fr.Rz, o[1] - fr.oy, x * fr.Fx + z * fr.Fz]; dir = [dir[0] * fr.Rx + dir[2] * fr.Rz, dir[1], dir[0] * fr.Fx + dir[2] * fr.Fz];      // as the phone sees it
   for (var i = 0; i < all.length; i++) {
     var m = PMESH[all[i]];
     if (!m || !m.btnId) continue;
-    var t = pRayBox(o, dir, [m.wx, m.wy, m.wz], m.ww / 2 + 0.01 * S, m.wh / 2 + 0.01 * S, m.wd / 2 + 0.03 * S);
+    var t = pRayBox(o, dir, [m.lx, m.ly, m.lz], m.lw / 2 + 0.01 * S, m.h / 2 + 0.01 * S, m.ld / 2 + 0.03 * S);
     if (t >= 0 && t < bt) { bt = t; best = m.id; }
   }
   return best;
@@ -656,14 +697,21 @@ function heldIsPhone(pid) {
   return false;
 }
 
+// What was clicked: the mesh the game names, or the button on the line of sight.
+// It is not documented whether the game turns the click area of a turned mesh too, so at the edge between two buttons the line of sight decides.
+function phoneClicked(pid, targetId) {
+  var ph = PHONES[pid], T = targetId !== undefined && targetId !== null ? PMESH[targetId] : null, own = phonePick(pid);
+  if (!T || T.pid !== pid || !T.btnId) return own;
+  if (!ph.free || own === null) return targetId;
+  var g = phoneGaze(pid), h = g && phoneLocalHit(ph, g.o, g.dir, Z_UI), S = ph.S, e = 0.05;
+  return h && Math.abs(h[0] - T.lx / S) < T.lw / S / 2 + e && Math.abs(h[1] - T.ly / S) < T.h / S / 2 + e ? own : targetId;
+}
+
 // Main click entry. altClick: right click / tap (toggles the phone item).
 function phoneHandleClick(pid, targetId, altClick) {
   if (camRealClick(pid)) return true;
   if (PHONES[pid]) {
-    if (targetId !== undefined && targetId !== null && PMESH[targetId] && PMESH[targetId].pid === pid && PMESH[targetId].btnId) {
-      return phonePress(pid, targetId);
-    }
-    var id = phonePick(pid);
+    var id = phoneClicked(pid, targetId);
     if (id !== null) return phonePress(pid, id);
     var zone = phoneZoneAt(pid);
     if (zone !== null) return phonePressBtn(pid, zone);

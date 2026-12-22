@@ -10,6 +10,7 @@ let ctx;
 const api = {
   attemptCreateMeshEntity(kind, o) { const id = nextId++; meshes.set(id, { kind, o, pos: null, everyone: true, seenBy: new Set(), set: {} }); return id; },
   setPosition(id, x, y, z) { if (![x, y, z].every(Number.isFinite)) throw new Error("NaN"); meshes.get(id).pos = [x, y, z]; },
+  setEntityRotation(id, x, y, z) { if (![x, y, z].every(Number.isFinite) || x || z) throw new Error("bad rotation"); meshes.get(id).rot = y; }, getEntityRotation: (id) => [0, meshes.get(id).rot || 0, 0],
   deleteMeshEntity(id) { if (!meshes.delete(id)) throw new Error("delete missing " + id); },
   setTargetedPlayerSettingForEveryone(id, k, v) { if (k === "canSee") meshes.get(id).everyone = v; },
   setOtherEntitySetting(p, id, k, v) { const m = meshes.get(id); if (k === "canSee" && v) m.seenBy.add(p); else m.set[k] = v; },
@@ -55,6 +56,7 @@ const toZoom = (z) => { let g = 0; while (st().zoom !== z && g++ < 6) press("zoo
 // ---- installed on old phones too, once
 db.p1phone_letters = "off"; db.p1phone_apps = JSON.stringify(["map", "bank", "casino", "board", "store", "settings"]);
 ctx = boot(); ctx.onPlayerJoin("p1"); tick(100); ctx.phoneTextCfg("p1").seen = true;
+check(ctx.photoFitNo("p1") === 8, "no text photo in the HUD at first"); ctx.playerCommand("p1", "/photo_text 1"); chat.length = 0;
 ctx.playerCommand("p1", "/photo_real off");      // here: the calculated photo; the real view has its own test (real_test.js)
 check(ctx.PPD.p1.apps.includes("camera") && ctx.PPD.p1.apps.includes("gallery") && ctx.APP_REGISTRY.camera && ctx.APP_REGISTRY.gallery, "apps added to an old phone");
 
@@ -76,7 +78,7 @@ check(/\[ZOOM: 1\.0x\] \[FILTER: NORMAL\] \[TIMER: OFF\]/.test(hud.p1) && /\[FLA
 // ---- capture: sound and flash at once, CAPTURING... while it is calculated, then the message
 {
   tick(300); sounds.length = chat.length = 0; ctx.phoneHandleClick("p1", null, false);           // click through the finder
-  const white = () => ids().some((id) => { const o = meshes.get(id).o; return o.width > 0.7 && o.height > 1.4 && o.diffuseColor.join() === "255,255,255"; });
+  const white = () => ids().some((id) => { const o = meshes.get(id).o; return o.width > 0.7 && o.height > 1.4 && o.emissiveColor.join() === "255,255,255"; });
   check(st().job && sounds.filter((s) => s === "cameraShutter").length === 1 && !chat.length && white(), "sound and flash at once, the message comes with the photo"); let n = 0; while (white() && n++ < 9) tick(50); check(n <= 4, "flash is over " + n);
   tick(50); n++; check(ids().some((id) => (meshes.get(id).o.interactionPrompt || "").includes("CAPTURING...")) && /CAPTURING\.\.\./.test(ctx.PHONES.p1.hud.join("\n")), "CAPTURING... is shown");
   const px = [st().job.i]; let r = reads, worst = 0;
@@ -112,9 +114,16 @@ check(size()[0] < 5000 && saved()[0].id === P.id, "saved with " + size() + " cha
 {
   const g = ctx.PHONE_CONFIG.CAM_GRAIN; ctx.PHONE_CONFIG.CAM_GRAIN = 0; WORLD.set("30,20,30", "Gray Concrete");
   const job = (o) => ctx.camNewJob({ o, range: 60, ents: [], flash: false, w: 1, h: 1, at: (x, y) => [x, y, 1] }), stone = ctx.camBlock("Gray Concrete").top;
-  for (const [o, k, f] of [[[30.5, 23.5, 30.5], 1.15, "top"], [[27.5, 20.5, 30.5], 0.95, "side x"], [[30.5, 20.5, 33.5], 0.85, "side z"], [[30.5, 17.5, 30.5], 0.7, "bottom"]]) {
-    const q = ctx.camSample(job(o), ctx.camDir(o, [30.5, 20.5, 30.5])).c, fog = 0.35 * 2.5 / 60, want = stone[0] * k * (1 - fog) + ctx.CAM_SKY_LOW[0] * fog;
-    check(near(q[0], want, 0.6), f + " " + q[0].toFixed(1) + " = " + want.toFixed(1));
+  // photo: light of the sky (bluish) + light of the sun (warm), which stands behind the camera, to one side
+  const S = ctx.camSunFor([0, 0, 1]), seen = {}; check(S[1] > 0.6 && S[2] < -0.3 && Math.abs(S[0]) > 0.4 && near(Math.hypot(...S), 1, 0.001), "the sun is behind the camera " + S);
+  for (const [o, n, face, f] of [[[30.5, 23.5, 30.5], [0, 1, 0], "top", "top"], [[27.5, 20.5, 30.5], [-1, 0, 0], "x", "left"], [[33.5, 20.5, 30.5], [1, 0, 0], "x", "right"], [[30.5, 20.5, 27.5], [0, 0, -1], "z", "front"], [[30.5, 20.5, 33.5], [0, 0, 1], "z", "back"], [[30.5, 17.5, 30.5], [0, -1, 0], "bottom", "bottom"]]) {
+    const j = job(o); j.sun = S; const q = ctx.camSample(j, ctx.camDir(o, [30.5, 20.5, 30.5])).c, fog = 0.35 * 2.5 / 60, sun = Math.max(0, n[0] * S[0] + n[1] * S[1] + n[2] * S[2]), L = ctx.camLight(face, sun, 1);
+    for (let i = 0; i < 3; i++) check(near(q[i], stone[i] * L[i] * (1 - fog) + ctx.CAM_SKY_LOW[i] * fog, 0.6), f + " " + q.map((v) => v.toFixed(1))); seen[f] = q.map((v, i) => v / stone[i]);
+  }
+  check(seen.top[0] > seen.back[0] * 1.3 && seen.front[0] > seen.back[0] * 1.2 && seen.back[0] > seen.bottom[0], "sunny sides are clearly brighter"); check(seen.back[2] > seen.back[0] * 1.15 && seen.front[2] / seen.front[0] < seen.back[2] / seen.back[0], "shade is bluish, sun is warm");
+  { // clouds: only in the photo, the same place every time, never below the horizon; the sun itself is the brightest
+    let clouds = 0; for (let i = 0; i < 900; i++) { const a = i * 0.7, h = 0.05 + (i % 30) / 32, w = Math.sqrt(1 - h * h), d = [Math.sin(a) * w, h, Math.cos(a) * w], q = ctx.camSky(h, d, S); if (near(q[0], ctx.camSky(h)[0], 6)) continue; clouds++; check(ctx.camSky(h, d, S).join() === q.join() && q.every((v) => v >= 0 && v <= 255.001), "cloud color " + q); }
+    check(clouds > 90 && clouds < 720, "some clouds, not everywhere: " + clouds + " of 900"); check(ctx.camSky(S[1], S, S).every((v, i) => v > 225), "the sun " + ctx.camSky(S[1], S, S));
   }
   const lo = ctx.camSky(0.01), mid = ctx.camSky(0.4), hi = ctx.camSky(1); check(lo[0] > mid[0] + 40 && mid[0] > hi[0] + 40 && hi[2] > hi[0] + 100 && lo[0] > 210, "sky: pale at the horizon, deep blue on top");
   const c = ctx.camShadeAt([0, 0, 0], 1, 60, { range: 60 }); check(near(c[0], ctx.CAM_SKY_LOW[0] * 0.35, 0.5), "35 % haze at 60 blocks"); check(ctx.camShadeAt([0, 0, 0], 1, 20, { range: 60 })[0] < c[0] / 2, "less haze nearby");
@@ -136,7 +145,7 @@ check(size()[0] < 5000 && saved()[0].id === P.id, "saved with " + size() + " cha
   const v2 = ctx.camAngle(ctx.camFinderView(ctx.PHONES.p1, st()).at(-0.5, 0), ctx.camFinderView(ctx.PHONES.p1, st()).at(0.5, 0)); check(near(v1 / v2, 2.5, 0.1), "angle gets smaller with zoom " + v1.toFixed(1) + " " + v2.toFixed(1));
   toZoom(1); check(view.cam.mode === "default" && ctx.PHONES.p1.lens === 1, "zoom 1 = normal view");
   // focus: green on a player, yellow on a mob, nothing behind a wall
-  const af = () => st().g.af.map((id) => meshes.get(id).o.diffuseColor.join())[0];
+  const af = () => st().g.af.map((id) => meshes.get(id).o.emissiveColor.join())[0];
   tick(1200); check(st().lock && st().lock.name === "Ken" && af() === "48,240,112", "focus frame is green"); const y = ctx.PMESH[st().g.af[1]].wy; check(y < 6.57, "frame is on the person");
   box(-2, 2, 5, 8, 5, 5, "Stone"); tick(1500); check(!st().lock && af() === "244,246,250", "hidden behind a wall: white"); clear(); snap(); check(!last().subjects.length, "not in the photo behind a wall"); tick(5000);
   for (const k of [...WORLD.keys()]) if (/,5$/.test(k)) WORLD.delete(k);
@@ -185,7 +194,7 @@ check(size()[0] < 5000 && saved()[0].id === P.id, "saved with " + size() + " cha
   check(hud.p1.split("\n").findIndex((l) => /\u2588/.test(l)) === 1, "photo right after the first line");
   press("older"); tick(300); check(G().id === ctx.photosOf("p1")[1].id && /写真 2\/8/.test(hud.p1), "NEXT"); press("newer"); press("newer"); check(G().id === ctx.photosOf("p1")[7].id, "PREV goes round"); press("older");
   press("fav"); check(saved()[0].fav === true, "FAV saved");
-  press("view"); tick(300); check(ctx.photoFitNo("p1") === 1 && rich.p1.some((q) => q.style.fontSize === "5px" && /\u2588/.test(q.str)) && /\u2588{144}\n/.test(hud.p1), "VIEW: all 72 x 48 pixels, 6912 characters"); while (ctx.photoFitNo("p1") !== 8) press("view"); tick(300); check(!/\u2588/.test(hud.p1) && /写真 1\/8/.test(hud.p1), "VIEW off: no text photo"); ctx.playerCommand("p1", "/photo_text 1"); check(ctx.photoFitNo("p1") === 0 && db.p1phone_photo_fit3 === 0, "/photo_text");
+  ctx.playerCommand("p1", "/photo_text 2"); tick(300); check(ctx.photoFitNo("p1") === 1 && rich.p1.some((q) => q.style.fontSize === "5px" && /\u2588/.test(q.str)) && /\u2588{144}\n/.test(hud.p1), "/photo_text 2: all 72 x 48 pixels, 6912 characters"); ctx.playerCommand("p1", "/photo_text 9"); tick(300); check(!/\u2588/.test(hud.p1) && /写真 1\/8/.test(hud.p1), "/photo_text 9: no text photo"); ctx.playerCommand("p1", "/photo_text 1"); check(ctx.photoFitNo("p1") === 0 && db.p1phone_photo_fit4 === 0, "/photo_text");
   chat.length = 0; press("sns"); check(ctx.PPD.p1.snsDraft === ctx.photosOf("p1")[0] && chat.some((c) => /SNS/.test(c)), "SNS: waits for the app");
   let got = null; ctx.PHOTO_HOOKS.share.push((pid, ph) => { got = [pid, ph.id]; }); press("sns"); check(got && got[0] === "p1" && got[1] === ctx.photosOf("p1")[0].id, "SNS hook"); ctx.PHOTO_HOOKS.share.length = 0;
   const first = ctx.photosOf("p1")[0].id; press("delete"); check(ctx.photosOf("p1").length === 8, "DELETE asks once"); press("fav"); press("delete"); check(ctx.photosOf("p1").length === 8, "another button takes the question back"); press("delete"); check(ctx.photosOf("p1").length === 7 && ctx.photosOf("p1")[0].id !== first && saved().length === 7 && !saved().some((q) => q.id === first), "deleted");

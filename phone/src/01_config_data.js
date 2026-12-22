@@ -25,14 +25,18 @@ var PHONE_CONFIG = {
   Y_OFFSET: -0.12,                // phone center relative to eye height
   AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened (only when FOLLOW is off)
   // Follow the eyes: the phone stays at the same place relative to the eyes (moves with the body)
-  // and is dragged along when the view leaves it by more than FOLLOW_DEAD_DEG degrees.
+  // and comes along when the view leaves it by more than FOLLOW_DEAD_DEG degrees.
   // Inside the dead zone it stays, so every button can still be looked at and clicked.
   FOLLOW: true,                   // /phone_follow on|off
   FOLLOW_DEAD_DEG: 24,            // gaze angle from the phone center that does not move it (/phone_follow 10-60),
                                   // for a phone 1.7 blocks away; a nearer (= bigger) phone gets more, so its edges can be reached
-  FOLLOW_SMOOTH: 0.6,             // 0-1, share of the gap closed per update (1 = no delay)
+  FOLLOW_CENTER: true,            // it then glides to the middle of the view (false: it is only dragged along at its edge)
+  FOLLOW_SMOOTH: 0.45,            // 0-1, share of the gap closed per update (1 = no delay)
   FOLLOW_MS: 50,                  // update interval (ms)
-  FOLLOW_TURN_MS: 500,            // shortest time between two turns of the phone body (4 directions)
+  TURN: "360",                    // "360": the phone always faces the eyes, every angle; "360b": the same with the angle the other way
+                                  // round; "90": 4 directions, like before (each player: Settings > TURN, /phone_turn)
+  TURN_STEP_DEG: 2.5,             // 360: smallest turn that is sent to the game
+  FOLLOW_TURN_MS: 500,            // 90: shortest time between two turns of the phone body
 
   // ---- Meshes -------------------------------------------------------------
   PRIVATE: true,                  // only the owner sees the phone (/phone_private off to test)
@@ -50,7 +54,11 @@ var PHONE_CONFIG = {
   MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
   COLOR_FORMAT: "rgb255",         // confirmed in game: hex = invisible, rgb01 = black
-  SELF_LIGHT: 0.55,               // emissive = color * this (sides are dark otherwise)
+  SELF_LIGHT: 0.55,               // body: emissive = color * this (sides are dark otherwise)
+  // The screen gives its own light: nearly the same colors at noon, in the shade and at night
+  SCREEN_SUN: 0.3,                // part of a screen color that depends on the light of the world (1 = like any other block)
+  SCREEN_GLOW: 0.85,              // part that always glows
+  APP_BACK: 0.34,                 // apps: wallpaper this dark behind the buttons (1 = as bright as on the home screen)
   SCREEN_LIGHT: 0.9,              // wallpaper glows
   HUD_SCREEN_LINES: 22,           // most lines of button text in the HUD
   // Block letters: words on the screen made of BloxdBlock meshes. The game counts "nearest 100" for every
@@ -59,10 +67,12 @@ var PHONE_CONFIG = {
   LETTER_MESHES_MOST: 300,        // a screen with few boxes may have more: boxes + pieces up to 340
   LETTERS_PER_TICK: 70,           // pieces made per tick: a full screen of words comes in 3-4 ticks
   LETTER_MIN: 0.024,              // smallest letter height (screen units)
+  LETTER_BIG: 0.095,              // biggest letters on buttons
   PHOTO_TILES: 170,               // GALLERY: pieces of real blocks the photo on the phone gets on top of its boxes (0 = boxes only; each player: /photo_tiles)
   DB_TILES: "phone_photo_tiles",
   DB_LETTERS: "phone_letters",    // player data and world data: "off" or place + material, e.g. "b1"
   DB_DIST: "phone_dist",
+  DB_TURN: "phone_turn",
 
   // ---- Interaction --------------------------------------------------------
   CLICK_COOLDOWN_MS: 280,
@@ -77,7 +87,13 @@ var PHONE_CONFIG = {
   CAM_REAL_LIGHT: true,           // light and shadows are on while it is open (client option lightingOverride)
   CAM_REAL_PEOPLE: 6,             // people / mobs that are remembered with their place and look
   CAM_REAL_MOBS: 3,
-  // Calculated photo: on the phone, in the HUD, and wherever the real one can not be shown
+  // SAVE in GALLERY (03_photo_file.js)
+  CAM_SHOT_MS: 180000,            // SCREENSHOT: longest time without HUD
+  SAVE_SIZES: [[480, 320, 48000, 86], [240, 160, 16000, 84]],      // IMAGE FILE, SMALL FILE: width, height, most letters of the text, JPEG quality to start with
+  SAVE_RANGE: 90,                 // farthest block
+  SAVE_MS_PER_TICK: 24,           // work per tick (of 50 ms) while an image is made
+  SAVE_PIXELS_PER_TICK: 1600,
+  // Calculated photo: on the phone and wherever the real one can not be shown
   CAM_COLS: 72,                   // CAM_COLS x CAM_ROWS pixels (3456), one ray each
   CAM_ROWS: 48,
   CAM_SMOOTH: true,               // two rays more for pixels on an edge
@@ -85,6 +101,7 @@ var PHONE_CONFIG = {
   CAM_RANGE: 60,                  // farthest block a photo can show
   CAM_PIXELS_PER_TICK: 160,       // in the background: about 30 ticks (1.5 s)
   CAM_PIXELS_WAIT: 300,           // when the player looks at CAPTURING... meanwhile
+  CAM_CLOUDS: true,               // clouds in the sky of a photo
   CAM_SHADOW: 22,                 // blocks a shadow can reach (0 = no shadows)
   CAM_READS_PER_TICK: 6000,       // brakes: a tick stops earlier after this many api.getBlock calls
   CAM_MS_PER_TICK: 30,            // or this many ms (the photo then takes a few ticks more)
@@ -93,7 +110,8 @@ var PHONE_CONFIG = {
   CAM_PALETTE: 64,                // colors per saved photo (at most 64)
   CAM_MAX_PHOTOS: 8,              // photos kept per player
   CAM_TEXT_MERGE: 20,             // neighbors in the text photo that differ less share one color (0 = exact)
-  CAM_TEXT_FIT: 0,                // text photo in the HUD: number in PHOTO_FITS (each player: VIEW in GALLERY, /photo_text)
+  CAM_TEXT_FIT: 8,                // text photo in the HUD: number in PHOTO_FITS, 8 = none (each player: /photo_text). The lines of
+                                  // the HUD are 1.6 letters high, so rows of small blocks have dark gaps between them
   CAM_SELFIE_NEAR: 5,             // players this near always count as subjects of a selfie
   // ZOOM magnifies the view: "fov" = client option gameCamera (field of view), "zoom" = api.setCameraZoom,
   // "off" = the view stays, the frame gets smaller. "auto" = "fov" when the game says its normal
@@ -108,7 +126,7 @@ var PHONE_CONFIG = {
   // ---- Data -----------------------------------------------------------------
   DB_PHOTO: "phone_photo_",       // + 0 ... 7: one photo each (03_camera_engine.js)
   DB_PHOTOS: "phone_photos_hd",   // JSON list of photos of older versions
-  DB_PHOTO_FIT: "phone_photo_fit3",
+  DB_PHOTO_FIT: "phone_photo_fit4",
   DB_PHOTO_REAL: "phone_photo_real",
   DB_CAM_SET: "phone_cam_set",    // filter, timer, flash, grid
   DB_CAM_VIEW: "phone_cam_view",  // "fov" / "zoom" / "real" while the view is changed (put back on the next join / code change)

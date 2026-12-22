@@ -136,7 +136,7 @@ function camReflect(job, d, t, c) {
   var p = [job.o[0] + d[0] * t, job.o[1] + d[1] * t + 0.01, job.o[2] + d[2] * t], w = 0.02 * Math.min(1, 6 / t), pass = job.pass;
   var r = camDir([0, 0, 0], [d[0] + w * Math.sin(p[0] * 5 + p[2] * 3), -d[1] + w * Math.sin(p[2] * 6 - p[0] * 2), d[2] + w * Math.sin(p[0] * 3 - p[2] * 7)]);
   if (r[1] < 0.01) r[1] = 0.01;
-  var h = camRay(job, p, r, 26), m = h.block ? camBlockColor(h.block, h.face, h.t, job, h.at) : camSky(r[1], r);
+  var h = camRay(job, p, r, 26), m = h.block ? camBlockColor(h.block, h.face, h.t, job, h.at) : camSky(r[1], r, job.sun);
   job.pass = pass;
   return camMix(c, m, 0.05 + 0.75 * Math.pow(1 - Math.min(1, Math.abs(d[1])), 4));
 }

@@ -52,6 +52,7 @@ const people = () => [...meshes.values()].filter((m) => m.type === "Person"), se
 const normal = (what) => { check(cam().mode === "default" && !opt.p1cameraTint && !opt.p1lightingOverride && !opt.p1skyLightColourOverride && !opt.p1fogColourOverride && (opt.p1skyBox || "default") === "default" && !db.p1phone_cam_view && !Object.keys(ctx.CAM_REAL).length, what + ": camera and tint are normal"); check(sees("p2") && sees("m1") && solid(), what + ": everybody is visible again"); check(!people().length, what + ": the people of the photo are gone"); };
 const drop = (re) => { errors.splice(0, errors.length, ...errors.filter((e) => !re.test(e))); ctx.PHONE_ERRORS.length = 0; };
 db.p1phone_letters = "off"; ctx.onPlayerJoin("p1"); tick(100); ctx.phoneTextCfg("p1").seen = true;
+ctx.photoFitSet("p1", 0);                                   // text photo in the HUD (off at first)
 
 // ---- after the shutter: the game's own picture, then the camera again
 ctx.openPhone("p1", "camera"); tick(1200);
