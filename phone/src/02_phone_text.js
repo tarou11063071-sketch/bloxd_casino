@@ -54,7 +54,7 @@ function shortNum(n) {
 function signNum(n) { return Math.abs(n) < 1000000 ? String(Math.floor(n)) : shortNum(n); }
 
 // Draw a sign centered at (x, y), letters h high. All or nothing: [] when the budget is used up.
-// opt: { align: "left" | "right", maxW, dz, display: true = shown together with labels }
+// opt: { align: "left" | "right", maxW, dz, display: true = shown together with labels, bg: color behind it }
 // Taken from the mesh behind it: the color of the holes, the prompt and the click.
 function drawSign(ph, x, y, h, str, fg, opt) {
   str = String(str); opt = opt || {};
@@ -63,7 +63,7 @@ function drawSign(ph, x, y, h, str, fg, opt) {
     var m = PMESH[ph.content[i]];
     if (m && m.color && !m.sign && Math.abs(m.lx - x * S) <= m.lw / 2 && Math.abs(m.ly - y * S) <= m.h / 2 && (!btn || m.lz >= btn.lz)) btn = m;
   }
-  var bg = btn ? btn.color : PD(ph.pid).theme, bgGlow = btn ? btn.glow : pShade(bg, PHONE_CONFIG.SCREEN_LIGHT);
+  var bg = opt.bg || (btn ? btn.color : PD(ph.pid).theme), bgGlow = opt.bg ? opt.bg : btn ? btn.glow : pShade(bg, PHONE_CONFIG.SCREEN_LIGHT);
   if (labelsOn(ph.pid) && !opt.display) return ids;        // the label says it already
   var must = opt.must && ph.max >= 60;                     // important number: may go up to HARD_MESHES
   if ((must ? PHONE_CONFIG.HARD_MESHES - ph.chrome.length - ph.content.length : phoneRoom(ph)) < signCost(str)) return ids;
@@ -194,7 +194,17 @@ function pTint(hex) {                                      // bright version of 
   for (var i = 0; i < 3; i++) c[i] = Math.floor(130 + c[i] * 0.49);
   return "#" + ((1 << 24) | (c[0] << 16) | (c[1] << 8) | c[2]).toString(16).slice(1);
 }
-function sendPhoneHud(pid, text) {
+// photo: shown after the first line, as rows of colored blocks (buildPhotoRichText)
+var PHONE_HUD_PHOTO = true;                                // set to false when the game refuses the photo text
+function sendPhoneHud(pid, text, photo) {
+  if (photo && PHONE_HUD_STYLED && PHONE_HUD_PHOTO && photoFit(pid)) {
+    try {
+      var rows = phoneHudStyled(pid, text), out = [rows[0]].concat(buildPhotoRichText(photo, photoFit(pid)));
+      for (var i = 1; i < rows.length; i++) out.push(hudLine(rows[i].str.slice(0, -1), i === 1 ? "#ffffff" : "#c8d0dc", 15, i === 1));
+      api.setClientOption(pid, "RightInfoText", out);
+      return;
+    } catch (e) { PHONE_HUD_PHOTO = false; PHONE_ERRORS.push("photo HUD: " + String(e && e.message || e)); }
+  }
   if (PHONE_HUD_STYLED && PHONE_CONFIG.HUD_COLORS) {
     try { api.setClientOption(pid, "RightInfoText", phoneHudStyled(pid, text)); return; }
     catch (e) { PHONE_HUD_STYLED = false; PHONE_ERRORS.push("styled HUD: " + String(e && e.message || e)); }
@@ -204,6 +214,8 @@ function sendPhoneHud(pid, text) {
 
 // ---- App icons: extra parts on top of the base + accent (fractions of the icon size) ----
 var APP_ART = {
+  camera: [[0, -0.02, 0.32, 0.32, "#1c222a"], [0, -0.02, 0.16, 0.16, "#4a90e0"], [-0.28, 0.32, 0.18, 0.1, "#ffd040"]],
+  gallery: [[0.2, 0, 0.3, 0.2, "#e84a5a"], [0, -0.2, 0.2, 0.3, "#4a8af0"], [-0.2, 0, 0.3, 0.2, "#40b860"]],
   map: [[0, 0.08, 0.14, 0.14, "#ffffff"], [0, -0.2, 0.1, 0.24, "#ff3838"]],
   bank: [[0, 0.24, 0.72, 0.14, "#f0d060"], [0, -0.3, 0.74, 0.12, "#f0d060"], [0, -0.02, 0.14, 0.3, "#1f8a48"]],
   casino: [[-0.14, 0.14, 0.12, 0.12, "#8a1424"], [0.14, -0.14, 0.12, 0.12, "#8a1424"], [0, 0, 0.12, 0.12, "#8a1424"]],

@@ -11,3 +11,6 @@ tick = PHONE_CB.tick;
 onClose = PHONE_CB.onClose;
 onPlayerBoughtShopItem = PHONE_CB.onPlayerBoughtShopItem;
 onPlayerAttemptBreakBlock = PHONE_CB.onPlayerAttemptBreakBlock;
+onPlayerAttemptChangeBlock = PHONE_CB.onPlayerAttemptChangeBlock;
+onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingOtherPlayer;
+onPlayerDamagingMob = PHONE_CB.onPlayerDamagingMob;

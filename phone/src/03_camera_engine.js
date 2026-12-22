@@ -1,0 +1,488 @@
+// ============================================================================
+// 03_camera_engine.js  -  HD PHOTO ENGINE (used by CAMERA, GALLERY and a later SNS app)
+// ----------------------------------------------------------------------------
+// Bloxd has no screenshot API. A photo is 24 x 16 = 384 pixels: one ray per pixel goes from
+// the eyes through the finder, block by block, until it meets a block, a player or a mob.
+// The finder is a real 3:2 hole in the phone, so the photo shows what is seen through it.
+//   side of the block  top 1.15, side X 0.95, side Z 0.85, bottom 0.70
+//   sky                deep blue at the top -> nearly white at the horizon (angle of the ray)
+//   haze               far blocks fade into the sky: 35 % at 60 blocks
+//   players and mobs   boxes for head, body and legs, cut by the same ray; names -> subjects
+//   glass and water    let the color behind shine through
+// 80 pixels per tick = 5 ticks; brakes for slow moments: CAM_READS_PER_TICK, CAM_MS_PER_TICK.
+//
+// Saved photo (about 0.9 KB): PD(pid).photos <-> player data "phone_photos_hd", JSON list, newest first
+//   { id, w: 24, h: 16, pal: "rrggbbrrggbb..." (palette), px: "aab..." (one letter per pixel = place
+//     in the palette), filter, mode, zoom, subjects: [names], dist: [blocks], pos: [x, y, z], time, fav }
+//
+// For other apps:  getPlayerPhotos(playerId)  buildPhotoRichText(photo)  photoColors(photo)
+//   drawPhoto(ui, photo, x, y, w, opt)  photoCaption(playerId, photo)
+//   openSnsComposerWithPhoto(playerId, photo)  PHOTO_HOOKS { saved, deleted, share }
+// ============================================================================
+var CAM_FILTERS = ["NORMAL", "MONO", "SEPIA", "VIVID", "NIGHT"];
+var CAM_ZOOMS = [1, 1.5, 2, 3, 5];
+var CAM_TIMERS = [0, 3, 5];
+var CAM_SELFIE_FOV = 46;                    // degrees at 1.0x
+
+// ---- Colors ------------------------------------------------------------------------
+function camRgb(hex) { var v = parseInt(hex.slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; }
+function camHex(c) {
+  var r = Math.max(0, Math.min(255, Math.round(c[0]))), g = Math.max(0, Math.min(255, Math.round(c[1]))), b = Math.max(0, Math.min(255, Math.round(c[2])));
+  return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+}
+function camMix(a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
+
+// Dye colors (wool, concrete, clay, glass, carpet ...); longer names first
+var CAM_DYES = [["light blue", "#4fb6e6"], ["light gray", "#a9acb2"], ["light grey", "#a9acb2"], ["white", "#eef0f2"], ["gray", "#5b6066"], ["grey", "#5b6066"],
+  ["black", "#1f1f25"], ["brown", "#7a4c2c"], ["red", "#b7302c"], ["orange", "#f0801e"], ["yellow", "#f5cd2e"], ["lime", "#7dc920"], ["green", "#4d7b26"],
+  ["cyan", "#1c929a"], ["blue", "#3b49b2"], ["purple", "#8035b5"], ["magenta", "#c54dbd"], ["pink", "#f1a1b9"]];
+// Wood: leaves, planks, log
+var CAM_WOODS = {
+  "autumn maple": ["#d9772b", "#b98a54", "#74553a"], "autumn aspen": ["#e2b340", "#d8c48a", "#d9d5c6"], maple: ["#5c9a34", "#b98a54", "#74553a"], pine: ["#2f6a3b", "#7b5733", "#5a4028"],
+  spruce: ["#2f6a3b", "#7b5733", "#5a4028"], plum: ["#80497e", "#8c5663", "#5c3c44"], cedar: ["#3f703c", "#b1643b", "#6e4a34"], aspen: ["#80b24b", "#d8c48a", "#d9d5c6"],
+  jungle: ["#3c8b2b", "#a97948", "#6a5030"], elm: ["#4f8a34", "#9a7048", "#6a4c34"], palm: ["#6fae3a", "#c89a60", "#8a6a48"], pear: ["#8abb48", "#d0a070", "#84603e"],
+  cherry: ["#f2a7c9", "#e1aaa2", "#6b3c3c"], mango: ["#5b9b34", "#d89a4a", "#7a5636"], oak: ["#4f8f35", "#b08a50", "#6b5232"], birch: ["#7dab4a", "#d6c588", "#dcdad0"]
+};
+// Metals and gems: "Block of X", "X Ore", "X Block"
+var CAM_GEMS = [["coal", "#26262a"], ["iron", "#d8d8dc"], ["copper", "#c8744a"], ["gold", "#f5cd3a"], ["diamond", "#5be3e0"], ["emerald", "#2fd062"], ["lapis", "#2c50c9"], ["moonstone", "#8f9cf5"],
+  ["lunite", "#d6dcff"], ["comet", "#6fd3ff"], ["voltite", "#f0e040"], ["uranium", "#66e044"], ["ruby", "#e03050"], ["amethyst", "#9a5fd8"], ["quartz", "#ece6de"], ["titanium", "#9aa4b0"]];
+// Everything else: [part of the name, color, kind]. First match wins, so special names come first.
+// kind: "g" = glows (no shadow), "p" = plant (half see-through), a number = see-through glass / water
+var CAM_BLOCKS = [
+  ["lava", "#f4661c", "g"], ["magma", "#c4501e", "g"], ["fire", "#ff9a2a", "g"], ["torch", "#ffd070", "g"], ["lantern", "#ffd98a", "g"], ["lamp", "#ffe6a8", "g"], ["glow", "#ffe89a", "g"], ["beacon", "#a8f4ff", "g"], ["portal", "#8a3ad8", "g"],
+  ["water", "#2f6fd6", 0.22], ["cloud", "#f7fafc"],
+  ["mossy", "#6f8361"], ["ice", "#a9d2f5"], ["snow", "#f4f8fb"], ["red sandstone", "#ba652f"], ["red sand", "#c36c32"], ["sandstone", "#d9c68f"], ["sand", "#e3d6a3"],
+  ["grass block", "#6fb03f"], ["farmland", "#6b492d"], ["mud", "#5b4537"], ["dirt", "#8b6341"], ["podzol", "#6d4c2a"], ["gravel", "#8d857f"],
+  ["mushroom block", "#b0483a"], ["mushroom", "#b9563f", "p"], ["cactus", "#4d8c3b"], ["pumpkin", "#d9801e"], ["melon", "#6b9b2d"], ["hay", "#cba932"], ["moss", "#64883a"], ["bamboo", "#8fae3c", "p"],
+  ["dandelion", "#f5d63a", "p"], ["poppy", "#d8342c", "p"], ["rose", "#d8342c", "p"], ["tulip", "#e8703a", "p"], ["daisy", "#f2f2ea", "p"], ["orchid", "#4fb6e6", "p"], ["flower", "#e87ab0", "p"], ["sunflower", "#f5c62e", "p"],
+  ["wheat", "#d3b445", "p"], ["seeds", "#6fae3a", "p"], ["crop", "#8aae3c", "p"], ["fern", "#4f8f3a", "p"], ["vine", "#4a8432", "p"], ["grass", "#64a23d", "p"], ["sapling", "#5c9a34", "p"], ["bush", "#4f8a35", "p"], ["kelp", "#3c7a4a", "p"], ["coral", "#e0607a"], ["cobweb", "#e6e9ec", "p"],
+  ["obsidian", "#1d1731"], ["bedrock", "#3b3b40"], ["darkstone", "#4b4b54"], ["blackstone", "#2c2930"], ["yellowstone", "#cbb344"], ["deepslate", "#46464c"], ["andesite", "#8b8d8b"], ["diorite", "#c9c9ca"], ["granite", "#9d6b59"], ["limestone", "#cfc7ae"], ["marble", "#e8e6e2"], ["basalt", "#4a4a50"],
+  ["stone brick", "#7b7c7f"], ["messy stone", "#7d7d80"], ["cobble", "#7d7d80"], ["smooth stone", "#a1a3a7"], ["stone", "#898b8f"], ["rock", "#85868a"], ["brick", "#9b5344"], ["baked clay", "#96603f"], ["terracotta", "#96603f"], ["clay", "#a3a9b5"], ["concrete", "#9c9fa3"],
+  ["bookshelf", "#a07a48"], ["chest", "#a9772f"], ["crate", "#a9803f"], ["barrel", "#8a6238"], ["workbench", "#a06f42"], ["crafting", "#a06f42"], ["furnace", "#6d6d71"], ["anvil", "#48484e"], ["enchanting", "#7a2a3a"], ["board", "#b28c5a"], ["sign", "#b28c5a"], ["ladder", "#a8844e", "p"], ["rail", "#8a7a66", "p"], ["bed", "#c23a3a"], ["tnt", "#d8402c"], ["sponge", "#cdc44a"], ["slime", "#7cc85a"], ["honey", "#eda32a"], ["bone", "#e3dfc8"], ["bread", "#c08a44"], ["cake", "#f3ece2"], ["code", "#3a4a7a"], ["press", "#8a8c90"],
+  ["glass", "#d3ebf5", 0.72], ["wool", "#eceef0"], ["iron bars", "#a8acb2", "p"], ["chain", "#70747c", "p"], ["fence", "#a57c4a"], ["door", "#9a7142"], ["wood", "#a57c4a"], ["log", "#74553a"], ["plank", "#b08a50"], ["leaves", "#4f8f35"], ["leaf", "#4f8f35"]
+];
+var CAM_BLOCK_CACHE = {};
+var CAM_EMPTY = { skip: true };
+// Block name -> { top, side, bottom: [r,g,b], glow, clear: 0..1 (how much of the color behind shows) }, or skip = air
+function camBlock(name) {
+  var c = CAM_BLOCK_CACHE[name];
+  if (c) return c;
+  var n = String(name).toLowerCase(), i, col = null, kind = null, k;
+  if (!n || n === "air" || n.indexOf("invisible") >= 0 || n.indexOf("barrier") >= 0) return (CAM_BLOCK_CACHE[name] = CAM_EMPTY);
+  if (n === "unloaded") return (CAM_BLOCK_CACHE[name] = { unloaded: true });
+  var side = null, bottom = null, dye = null, dyed = /wool|concrete|clay|terracotta|glass|carpet|chalk|paint|bed$|banner|balloon|plastic|tile|neon/.test(n);
+  for (i = 0; dyed && i < CAM_DYES.length && !dye; i++) if (n.indexOf(CAM_DYES[i][0]) >= 0) dye = camRgb(CAM_DYES[i][1]);
+  if (dye) {
+    col = /clay|terracotta/.test(n) ? camMix(dye, camRgb("#96603f"), 0.42) : /concrete/.test(n) ? camMix(dye, [0, 0, 0], 0.06) : dye;
+    if (n.indexOf("glass") >= 0) kind = 0.55;
+    if (n.indexOf("neon") >= 0) kind = "g";
+  }
+  if (!col && (/ ore|^block of| block$|^raw /.test(n))) {
+    for (i = 0; i < CAM_GEMS.length && !col; i++) if (n.indexOf(CAM_GEMS[i][0]) >= 0) {
+      col = camRgb(CAM_GEMS[i][1]);
+      if (n.indexOf(" ore") >= 0) col = camMix(camRgb(n.indexOf("dark") >= 0 ? "#4b4b54" : "#898b8f"), col, 0.42);
+    }
+  }
+  if (!col && /leaves|leaf|plank|log|wood|sapling|door|fence|stairs|slab|trapdoor|bark/.test(n)) {
+    for (k in CAM_WOODS) if (!col && n.indexOf(k) >= 0) {
+      var w = CAM_WOODS[k], leaf = /leaves|leaf|sapling/.test(n), log = /log|bark/.test(n);
+      col = camRgb(leaf ? w[0] : log ? w[2] : w[1]);
+      if (log && n.indexOf("bark") < 0) { side = col; bottom = col = camRgb(w[1]); }
+      if (n.indexOf("sapling") >= 0) kind = "p";
+    }
+  }
+  for (i = 0; !col && i < CAM_BLOCKS.length; i++) if (n.indexOf(CAM_BLOCKS[i][0]) >= 0) { col = camRgb(CAM_BLOCKS[i][1]); kind = CAM_BLOCKS[i][2] || null; }
+  for (i = 0; !col && i < CAM_DYES.length; i++) if (n.indexOf(CAM_DYES[i][0]) >= 0) col = camRgb(CAM_DYES[i][1]);
+  if (!col) {                                                     // unknown block: a calm color of its own (always the same)
+    var h = 7;
+    for (i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) % 9973;
+    col = [120 + h % 50, 116 + (h >> 3) % 46, 108 + (h >> 6) % 50];
+  }
+  if (n.indexOf("grass block") >= 0) { side = [118, 126, 66]; bottom = camRgb("#8b6341"); }
+  c = { top: col, side: side || col, bottom: bottom || col, glow: kind === "g", clear: kind === "p" ? 0.45 : typeof kind === "number" ? kind : 0 };
+  return (CAM_BLOCK_CACHE[name] = c);
+}
+
+// ---- Sky, light, haze ------------------------------------------------------------------
+var CAM_SKY_LOW = [222, 238, 248], CAM_SKY_MID = [128, 186, 238], CAM_SKY_HIGH = [48, 112, 204];
+var CAM_LIGHT = { top: 1.15, bottom: 0.7, x: 0.95, z: 0.85 };      // by the side of the block that was hit
+var CAM_FOG = 0.35;                                                 // part of the sky color at CAM_RANGE
+function camSky(dy) {                                               // dy = height of the direction (-1..1)
+  var a = Math.asin(Math.max(0, Math.min(1, dy))) * 2 / Math.PI;    // 0 = horizon, 1 = straight up
+  return a < 0.3 ? camMix(CAM_SKY_LOW, CAM_SKY_MID, a / 0.3) : camMix(CAM_SKY_MID, CAM_SKY_HIGH, Math.min(1, (a - 0.3) / 0.55));
+}
+function camShadeAt(c, light, t, job) {
+  if (job.flash && t < 10) light += 0.14 * (1 - t / 10);             // the flash reaches near things
+  c = [Math.min(255, c[0] * light), Math.min(255, c[1] * light), Math.min(255, c[2] * light)];
+  return camMix(c, CAM_SKY_LOW, CAM_FOG * Math.min(1, t / job.range));
+}
+
+// ---- Filters (applied to the finished colors, before saving) ---------------------------
+function camFilter(name, c) {
+  var l = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
+  if (name === "MONO") { l = 128 + (l - 128) * 1.12; return [l, l, l]; }
+  if (name === "SEPIA") return [l * 0.98 + 14, l * 0.84 + 6, l * 0.62];          // old paper
+  if (name === "VIVID") { var v = [0, 0, 0]; for (var i = 0; i < 3; i++) v[i] = 128 + (l + (c[i] - l) * 1.65 - 128) * 1.1; return v; }
+  if (name === "NIGHT") return [l * 0.18, 34 + l * 0.86, l * 0.26 + 6];
+  return c;
+}
+
+// ---- Players and mobs as boxes -----------------------------------------------------------
+// part = [center offset forward, center height, half width, half height, half length, color]
+function camHash(s) { var h = 5; s = String(s); for (var i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) % 65521; return h; }
+var CAM_SHIRTS = ["#d84a3a", "#3a7ad8", "#38a858", "#e0a030", "#8a4ac8", "#28a8a8", "#e070a0", "#5a6270", "#c8c8cc", "#384a7a"];
+var CAM_HAIRS = ["#3a2a1e", "#1e1a1a", "#7a5030", "#c89a50", "#5a3428"];
+function camPersonParts(id, face, hair, shirt, legs) {
+  var h = camHash(id);
+  return [[0, 0.36, 0.22, 0.36, 0.14, legs || "#2f3f66"], [0, 1.05, 0.3, 0.34, 0.15, shirt || CAM_SHIRTS[h % CAM_SHIRTS.length]],
+          [0.02, 1.58, 0.23, 0.2, 0.23, face || "#eebd96"], [-0.02, 1.76, 0.25, 0.07, 0.25, hair || CAM_HAIRS[(h >> 4) % CAM_HAIRS.length]]];
+}
+// four-legged: body color, head color, leg color, size, tall
+function camBeastParts(body, head, legs, s) {
+  return [[-0.1 * s, 0.62 * s, 0.28 * s, 0.26 * s, 0.45 * s, body], [0.48 * s, 0.86 * s, 0.2 * s, 0.2 * s, 0.2 * s, head], [0, 0.18 * s, 0.24 * s, 0.18 * s, 0.4 * s, legs]];
+}
+var CAM_MOBS = [            // [part of the type name, parts]
+  ["pig", camBeastParts("#f0a0a8", "#f4b0b6", "#d88890", 0.95)], ["cow", camBeastParts("#5a4030", "#4a3428", "#d8d0c4", 1.25)], ["sheep", camBeastParts("#f0efe8", "#d9c0a4", "#cdb49a", 1.1)],
+  ["horse", camBeastParts("#8a5c34", "#7a5030", "#4a3424", 1.5)], ["deer", camBeastParts("#a8733f", "#a8733f", "#7a5434", 1.35)], ["wolf", camBeastParts("#a8a8ac", "#b8b8bc", "#8a8a90", 0.95)], ["wildcat", camBeastParts("#c89a50", "#d0a45c", "#a87c3c", 0.8)],
+  ["bear", camBeastParts("#5c3e2a", "#5c3e2a", "#46301f", 1.5)], ["stag", camBeastParts("#a8733f", "#a8733f", "#7a5434", 1.4)], ["gorilla", camBeastParts("#2e2e34", "#3a3a40", "#26262c", 1.5)],
+  ["golem", [[0, 0.5, 0.35, 0.5, 0.25, "#77787c"], [0, 1.5, 0.6, 0.55, 0.35, "#8a8c90"], [0.05, 2.3, 0.3, 0.27, 0.3, "#9a9ca0"]]],
+  ["frost", camPersonParts("frost", "#a8d8f0", "#e8f6ff", "#6aa8d0", "#4a7aa8")], ["skeleton", camPersonParts("skeleton", "#e4e2d8", "#d4d2c8", "#c8c6bc", "#b8b6ac")], ["knight", camPersonParts("knight", "#7a9a6a", "#8a8e96", "#8a8e96", "#5a5e66")],
+  ["zombie", camPersonParts("zombie", "#6a9a5a", "#3c5a34", "#3a7a8a", "#3a4a7a")], ["draugr", camPersonParts("draugr", "#7a9a6a", "#4a4a40", "#5a5046", "#46403a")], ["", camBeastParts("#a08468", "#b0947a", "#7a6450", 1.05)]
+];
+function camMobParts(type) { var n = String(type).toLowerCase(); for (var i = 0; i < CAM_MOBS.length; i++) if (n.indexOf(CAM_MOBS[i][0]) >= 0) return CAM_MOBS[i][1]; }
+
+function camPos(id) { return psafe(function () { return api.getPosition(id); }, null); }
+// Everybody near a point: [{ id, name, mob, pos, fwd: [x, z], parts, tall }], nearest first
+function camEntities(center, range, self) {
+  var out = [], i, ids = onlineIds();
+  var add = function (id, mob) {
+    var p = camPos(id);
+    if (!p) return;
+    var dx = p[0] - center[0], dy = p[1] + 0.9 - center[1], dz = p[2] - center[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d > range) return;
+    var f = mob ? null : psafe(function () { return api.getPlayerFacingInfo(id); }, null), fx = 0, fz = 1, l;
+    if (f && f.dir) { l = Math.sqrt(f.dir[0] * f.dir[0] + f.dir[2] * f.dir[2]) || 1; fx = f.dir[0] / l; fz = f.dir[2] / l; }
+    var type = mob ? psafe(function () { return api.getEntityType(id); }, null) : null;
+    var parts = mob ? camMobParts(type || "") : camPersonParts(id), tall = 0;
+    for (var k = 0; k < parts.length; k++) tall = Math.max(tall, parts[k][1] + parts[k][3]);
+    out.push({ id: id, name: mob ? String(type || pname(id)) : pname(id), mob: mob, self: id === self, pos: p, fwd: [fx, fz], parts: parts, tall: tall, dist: d });
+  };
+  for (i = 0; i < ids.length; i++) add(ids[i], false);
+  var mobs = psafe(function () { return api.getMobIds(); }, null) || [];
+  for (i = 0; i < mobs.length && i < 300; i++) add(mobs[i], true);
+  out.sort(function (a, b) { return a.dist - b.dist; });
+  return out;
+}
+// Ray against the boxes of one player / mob: { t, c } or null
+function camHitEntity(e, o, d) {
+  var best = null;
+  for (var i = 0; i < e.parts.length; i++) {
+    var q = e.parts[i], ax = Math.abs(e.fwd[0]) > Math.abs(e.fwd[1]);
+    var t = pRayBox(o, d, [e.pos[0] + e.fwd[0] * q[0], e.pos[1] + q[1], e.pos[2] + e.fwd[1] * q[0]], ax ? q[4] : q[2], q[3], ax ? q[2] : q[4]);
+    if (t >= 0 && (!best || t < best.t)) best = { t: t, part: i, c: q[5], light: i === 0 && !e.mob ? 0.85 : 1 };
+  }
+  // the face is only on the front of the head; from behind there is hair
+  if (best && !e.mob && best.part === 2) {
+    if (d[0] * e.fwd[0] + d[2] * e.fwd[1] > 0.2) best.c = e.parts[3][5];
+    else {                                                            // eyes
+      var hx = o[0] + d[0] * best.t - e.pos[0], hz = o[2] + d[2] * best.t - e.pos[2], hy = o[1] + d[1] * best.t - e.pos[1] - e.parts[2][1];
+      var side = Math.abs(hx * e.fwd[1] - hz * e.fwd[0]), front = hx * e.fwd[0] + hz * e.fwd[1];
+      if (front > 0.18 && side > 0.055 && side < 0.145 && Math.abs(hy - 0.01) < 0.045) best.c = "#2a2a34";
+    }
+  }
+  return best;
+}
+
+// ---- Rays --------------------------------------------------------------------------------
+// Walks from block to block (never skips one, never reads one twice) until something solid.
+// Returns { t, face, block } or { t: range } for the sky; list of see-through blocks in job.pass.
+function camRay(job, o, d, range) {
+  var x = Math.floor(o[0]), y = Math.floor(o[1]), z = Math.floor(o[2]);
+  var sx = d[0] > 0 ? 1 : -1, sy = d[1] > 0 ? 1 : -1, sz = d[2] > 0 ? 1 : -1, INF = 1e9;
+  var ix = Math.abs(d[0]) < 1e-9 ? INF : 1 / Math.abs(d[0]), iy = Math.abs(d[1]) < 1e-9 ? INF : 1 / Math.abs(d[1]), iz = Math.abs(d[2]) < 1e-9 ? INF : 1 / Math.abs(d[2]);
+  var tx = ix === INF ? INF : (sx > 0 ? x + 1 - o[0] : o[0] - x) * ix, ty = iy === INF ? INF : (sy > 0 ? y + 1 - o[1] : o[1] - y) * iy, tz = iz === INF ? INF : (sz > 0 ? z + 1 - o[2] : o[2] - z) * iz;
+  var t = 0, face = "x", last = null, cache = job.cache;
+  job.pass = [];
+  while (true) {
+    if (tx <= ty && tx <= tz) { x += sx; t = tx; tx += ix; face = "x"; }
+    else if (ty <= tz) { y += sy; t = ty; ty += iy; face = sy > 0 ? "bottom" : "top"; }
+    else { z += sz; t = tz; tz += iz; face = "z"; }
+    if (t > range) return { t: range, block: null };
+    var key = (x - job.ox + 200) * 262144 + (y - job.oy + 200) * 512 + (z - job.oz + 200), b = cache[key];
+    if (b === undefined) { job.reads++; b = cache[key] = camBlock(blockAt(x, y, z)); }
+    if (b.skip) { last = null; continue; }
+    if (b.unloaded) return { t: range, block: null };        // not loaded: looks like the sky behind it
+    if (b.clear) {
+      if (b !== last && job.pass.length < 3) job.pass.push([b, face, t]);
+      last = b;
+      continue;
+    }
+    return { t: t, face: face, block: b, at: [x, y, z] };
+  }
+}
+// Blocks of one kind are not all equally bright, so a wall or a hill does not turn into one flat area.
+function camGrain(p, face) {
+  var n = (p[0] * 73 + p[1] * 151 + p[2] * 283 + (p[0] * p[2] + p[1] * 7) * 31) % 17;
+  return 1 + PHONE_CONFIG.CAM_GRAIN * ((n < 0 ? n + 17 : n) / 8 - 1) * (face === "top" ? 0.7 : 1);
+}
+function camBlockColor(b, face, t, job, at) {
+  var c = face === "top" ? b.top : face === "bottom" ? b.bottom : b.side;
+  return b.glow ? camShadeAt(c, 1.15, t * 0.4, job) : camShadeAt(c, CAM_LIGHT[face] * (at ? camGrain(at, face) : 1), t, job);
+}
+// One ray -> color; who = index of the player / mob that was hit, or -1
+function camSample(job, d) {
+  var i, near = null, who = -1;
+  for (i = 0; i < job.ents.length; i++) {
+    if (job.ents[i].hide) continue;
+    var h = camHitEntity(job.ents[i], job.o, d);
+    if (h && (!near || h.t < near.t)) { near = h; who = i; }
+  }
+  var hit = camRay(job, job.o, d, near ? Math.min(job.range, near.t) : job.range), c;
+  if (near && !hit.block) c = camShadeAt(camRgb(near.c), near.light, near.t, job);
+  else { who = -1; c = hit.block ? camBlockColor(hit.block, hit.face, hit.t, job, hit.at) : camSky(d[1]); }
+  for (i = job.pass.length - 1; i >= 0; i--) { var p = job.pass[i]; c = camMix(camBlockColor(p[0], p[1], p[2], job), c, p[0].clear); }
+  return { c: c, who: who };
+}
+
+// ---- One photo ------------------------------------------------------------------------------
+// opt: { o: ray start, at(u, v) -> direction (u, v: -0.5..0.5, v up), locate(pos) -> [u, v], w, h, range, ents, flash }
+function camNewJob(opt) {
+  opt.cache = {}; opt.ox = Math.floor(opt.o[0]); opt.oy = Math.floor(opt.o[1]); opt.oz = Math.floor(opt.o[2]);
+  opt.reads = 0; opt.i = 0; opt.out = []; opt.seen = {}; opt.pass = []; opt.range = Math.min(opt.range, 150);
+  return opt;
+}
+function camNearLimit() { return typeof api.isNearInterrupt === "function" && psafe(function () { return api.isNearInterrupt(); }, false) === true; }
+// Works on the photo for one tick. true = finished: job.out = [r,g,b] per pixel, job.seen = { index: true }
+function camJobStep(job, maxPixels, maxReads, maxMs) {
+  var w = job.w, h = job.h, all = w * h, t0 = Date.now(), r0 = job.reads, end = Math.min(all, job.i + maxPixels), s;
+  while (job.i < end) {
+    var col = job.i % w, row = Math.floor(job.i / w);
+    try { s = camSample(job, job.at((col + 0.5) / w - 0.5, 0.5 - (row + 0.5) / h)); }
+    catch (e) { s = { c: CAM_SKY_LOW, who: -1 }; }                   // one bad pixel must not cost the photo
+    if (s.who >= 0) job.seen[s.who] = true;
+    job.out.push(s.c);
+    job.i++;
+    if (job.i < all && (job.reads - r0 >= maxReads || Date.now() - t0 >= maxMs || (job.i % 16 === 0 && camNearLimit()))) return false;
+  }
+  if (job.i < all) return false;
+  // somebody small and far away can slip between the rays: look at them directly
+  for (var e = 0; job.locate && e < job.ents.length; e++) {
+    var en = job.ents[e];
+    if (en.hide || job.seen[e]) continue;
+    var at = [en.pos[0], en.pos[1] + en.tall * 0.6, en.pos[2]], p = job.locate(at);
+    if (!p || Math.abs(p[0]) >= 0.5 || Math.abs(p[1]) >= 0.5) continue;
+    var q = camSample(job, camDir(job.o, at));
+    if (q.who !== e) continue;                                       // behind a wall
+    job.seen[e] = true;
+    var k = Math.floor((0.5 - p[1]) * h) * w + Math.floor((p[0] + 0.5) * w);
+    job.out[k] = camMix(job.out[k], q.c, 0.7);
+  }
+  return true;
+}
+function camDir(a, b) {
+  var d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) || 1;
+  return [d[0] / l, d[1] / l, d[2] / l];
+}
+// Finished colors -> the photo that is saved (filter applied here)
+function camMakePhoto(job, o) {
+  var rgb = [], names = [], dist = [], i;
+  for (i = 0; i < job.out.length; i++) rgb.push(camFilter(o.filter, job.out[i]));
+  var P = camPack(rgb);
+  var put = function (e) { if (names.length < 8 && names.indexOf(e.name) < 0) { names.push(e.name); dist.push(e.self ? 0 : Math.round(e.dist * 10) / 10); } };
+  if (o.mode === "SELFIE") {                                       // yourself, then friends within 5 blocks
+    for (i = 0; i < job.ents.length; i++) if (job.ents[i].self) put(job.ents[i]);
+    for (i = 0; i < job.ents.length; i++) if (!job.ents[i].mob && job.ents[i].dist <= PHONE_CONFIG.CAM_SELFIE_NEAR) put(job.ents[i]);
+  }
+  for (i = 0; i < job.ents.length; i++) if (job.seen[i]) put(job.ents[i]);
+  return { id: "p_" + o.time, w: job.w, h: job.h, pal: P.pal, px: P.px, filter: o.filter, mode: o.mode, zoom: o.zoom, subjects: names, dist: dist,
+           pos: [Math.round(o.pos[0]), Math.round(o.pos[1]), Math.round(o.pos[2])], time: o.time, fav: false };
+}
+
+// ---- Palette: 384 colors -> at most CAM_PALETTE colors + one letter per pixel ----------------------
+var CAM_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+function camPack(rgb) {
+  var i, k, c, max = Math.max(2, Math.min(64, PHONE_CONFIG.CAM_PALETTE)), box = [[]], same = {};
+  rgb = rgb.map(function (q) { return [0, 1, 2].map(function (n) { return Math.max(0, Math.min(255, Math.round(q[n]))); }); });
+  for (i = 0; i < rgb.length; i++) { k = rgb[i].join(); if (!same[k]) { same[k] = true; box[0].push(rgb[i]); } }
+  // split the group with the widest range of colors until there are enough groups
+  var wide = function (b) {
+    var best = [-1, 0];
+    for (var a = 0; a < 3; a++) {
+      var lo = 255, hi = 0;
+      for (var n = 0; n < b.length; n++) { lo = Math.min(lo, b[n][a]); hi = Math.max(hi, b[n][a]); }
+      if (hi - lo > best[0]) best = [hi - lo, a];
+    }
+    return best;
+  };
+  var W = [wide(box[0])];
+  while (box.length < max) {
+    var at = 0;
+    for (i = 1; i < box.length; i++) if (W[i][0] > W[at][0]) at = i;
+    if (W[at][0] <= 3) break;
+    var ax = W[at][1], b = box[at].sort(function (p, q) { return p[ax] - q[ax]; }), mid = (b[0][ax] + b[b.length - 1][ax]) / 2, n1 = 1;
+    while (n1 < b.length - 1 && b[n1][ax] <= mid) n1++;
+    box[at] = b.slice(0, n1); box.push(b.slice(n1));
+    W[at] = wide(box[at]); W.push(wide(box[box.length - 1]));
+  }
+  var P = box.map(function (g) { var s = [0, 0, 0]; g.forEach(function (q) { s = [s[0] + q[0], s[1] + q[1], s[2] + q[2]]; }); return [s[0] / g.length, s[1] / g.length, s[2] / g.length]; });
+  var pick = [], sum = [];
+  for (k = 0; k < P.length; k++) sum.push([0, 0, 0, 0]);
+  for (i = 0; i < rgb.length; i++) {
+    var best = 0, bd = 1e9;
+    for (k = 0; k < P.length; k++) { var r = rgb[i][0] - P[k][0], g = rgb[i][1] - P[k][1], bl = rgb[i][2] - P[k][2], d = r * r * 0.7 + g * g + bl * bl * 0.5; if (d < bd) { bd = d; best = k; } }
+    pick.push(best); c = sum[best]; c[0] += rgb[i][0]; c[1] += rgb[i][1]; c[2] += rgb[i][2]; c[3]++;
+  }
+  var pal = "", px = "", no = [], used = 0;
+  for (i = 0; i < pick.length; i++) {
+    k = pick[i];
+    if (no[k] === undefined) { c = sum[k]; no[k] = used++; pal += camHex([c[0] / c[3], c[1] / c[3], c[2] / c[3]]).slice(1); }
+    px += CAM_LETTERS.charAt(no[k]);
+  }
+  return { pal: pal, px: px };
+}
+function photoOk(p) {
+  if (!p || !p.id || !(p.w > 0) || !(p.h > 0) || typeof p.pal !== "string" || typeof p.px !== "string" || p.px.length !== p.w * p.h) return false;
+  for (var i = 0; i < p.px.length; i++) if ((CAM_LETTERS.indexOf(p.px.charAt(i)) + 1) * 6 > p.pal.length || CAM_LETTERS.indexOf(p.px.charAt(i)) < 0) return false;
+  p.subjects = p.subjects || []; p.pos = p.pos || [0, 0, 0];
+  return true;
+}
+// All pixels of a photo: ["#rrggbb", ...], row by row from the top left
+function photoColors(photo) {
+  var out = [];
+  for (var i = 0; i < photo.px.length; i++) out.push("#" + photo.pal.substr(CAM_LETTERS.indexOf(photo.px.charAt(i)) * 6, 6));
+  return out;
+}
+
+// ---- Photo as text: h rows of w colored full blocks ------------------------------------------------
+// A letter is about twice as high as wide, so 2 blocks side by side make one square pixel.
+// How the HUD spaces its lines is not documented: every player can choose what looks right.
+var PHOTO_FITS = [{ chars: 2, size: 14 }, { chars: 2, size: 18 }, { chars: 2, size: 10 }, { chars: 1, size: 18 }, { chars: 1, size: 24 }, { chars: 1, size: 12 }, null];   // null = no text photo
+function photoFitNo(pid) {
+  var d = PD(pid);
+  if (d.photoFit === undefined) { var v = dbGetP(pid, PHONE_CONFIG.DB_PHOTO_FIT); d.photoFit = typeof v === "number" && v >= 0 && v < PHOTO_FITS.length ? Math.floor(v) : PHONE_CONFIG.CAM_TEXT_FIT; }
+  return d.photoFit;
+}
+function photoFit(pid) { return PHOTO_FITS[photoFitNo(pid)]; }
+function photoFitSet(pid, n) { PD(pid).photoFit = n; dbSetP(pid, PHONE_CONFIG.DB_PHOTO_FIT, n); PD(pid).hudDirty = true; }
+// Rich text for RightInfoText, messages ...: [{ str, style: { color, fontSize } }]. Neighbours of one color share an entry.
+// opt (optional): { chars: blocks per pixel, size: font size in px }
+function buildPhotoRichText(photo, opt) {
+  opt = opt || PHOTO_FITS[PHONE_CONFIG.CAM_TEXT_FIT] || PHOTO_FITS[0];
+  var C = photoColors(photo), out = [], one = opt.chars === 1 ? "\u2588" : "\u2588\u2588", size = opt.size + "px";
+  for (var y = 0; y < photo.h; y++) for (var x = 0; x < photo.w; x++) {
+    var c = C[y * photo.w + x], last = out[out.length - 1];
+    if (x && last.style.color === c) last.str += one; else out.push({ str: one, style: { color: c, fontSize: size } });
+    if (x === photo.w - 1) out[out.length - 1].str += "\n";
+  }
+  return out;
+}
+
+// ---- Photo store ------------------------------------------------------------------------------
+// PHOTO_HOOKS.saved / .deleted / .share: functions (pid, photo).
+var PHOTO_HOOKS = { saved: [], deleted: [], share: [] };
+function photosOf(pid) {                                           // newest first
+  var d = PD(pid);
+  if (!d.photos) {
+    var raw = dbGetJSON(pid, PHONE_CONFIG.DB_PHOTOS, []), out = [];
+    for (var i = 0; raw && i < raw.length; i++) if (photoOk(raw[i])) out.push(raw[i]);
+    d.photos = out;
+  }
+  return d.photos;
+}
+function getPlayerPhotos(playerId) { return photosOf(playerId).slice(); }
+// Hook for a later SNS app: PHOTO_HOOKS.share.push(fn), or registerApp({ id: "sns", ... }) that reads
+// ui.state.photo. Until then the photo waits in PD(playerId).snsDraft. true = somebody took it.
+function openSnsComposerWithPhoto(playerId, photo) {
+  var ph = PHONES[playerId], d = PD(playerId);
+  if (!photo) return false;
+  d.snsDraft = photo;
+  if (PHOTO_HOOKS.share.length) { photoCall("share", playerId, photo); return true; }
+  if (ph && APP_REGISTRY.sns && d.apps.indexOf("sns") >= 0) { ph.appState.sns = { photo: photo }; phoneOpenApp(playerId, "sns"); return true; }
+  pmsg(playerId, "[SNS] " + tl(playerId, "There is no SNS app yet. The photo is ready to be posted.", "SNS アプリはまだありません。写真は投稿待ちとして選択しました。"), "#8fd0ff");
+  return false;
+}
+function photosSave(pid) {
+  var txt = JSON.stringify(photosOf(pid));
+  try { api.setPlayerDbValue(pid, PHONE_CONFIG.DB_PHOTOS, txt); return true; }
+  catch (e) { PHONE_ERRORS.push("photos: " + String(e && e.message || e)); return false; }
+}
+function photoAdd(pid, photo) {
+  var L = photosOf(pid);
+  if (L.length >= PHONE_CONFIG.CAM_MAX_PHOTOS) return false;
+  L.unshift(photo);
+  if (!photosSave(pid)) { L.shift(); return false; }
+  photoCall("saved", pid, photo);
+  return true;
+}
+function photoDelete(pid, id) {
+  var L = photosOf(pid);
+  for (var i = 0; i < L.length; i++) if (L[i].id === id) { var p = L.splice(i, 1)[0]; photosSave(pid); photoCall("deleted", pid, p); return true; }
+  return false;
+}
+function photoCall(kind, pid, photo) { var H = PHOTO_HOOKS[kind]; for (var i = 0; i < H.length; i++) (function (fn) { psafe(function () { fn(pid, photo); }, null); })(H[i]); }
+// 2026/12/22 18:05 from milliseconds (the game has no "new Date")
+function photoDate(ms) {
+  var min = Math.floor(ms / 60000) + PHONE_CLOCK_UTC_OFFSET * 60, day = Math.floor(min / 1440), z = day + 719468;
+  var era = Math.floor(z / 146097), doe = z - era * 146097, yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  var doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100)), mp = Math.floor((5 * doy + 2) / 153), m = mp < 10 ? mp + 3 : mp - 9;
+  var two = function (n) { return (n < 10 ? "0" : "") + n; };
+  return (yoe + era * 400 + (m <= 2 ? 1 : 0)) + "/" + two(m) + "/" + two(doy - Math.floor((153 * mp + 2) / 5) + 1) + " " + two(Math.floor(min % 1440 / 60)) + ":" + two(min % 60);
+}
+function photoWho(pid, p) {
+  var L = [];
+  for (var i = 0; i < p.subjects.length; i++) L.push(p.subjects[i] + (p.dist && p.dist[i] > 0 ? " (" + p.dist[i] + "m)" : ""));
+  return L.join(", ");
+}
+function photoCaption(pid, p) {
+  return photoDate(p.time) + "  " + p.mode + "  " + camZoomText(p.zoom) + "  " + p.filter + (p.subjects.length ? "  " + tl(pid, "with ", "被写体: ") + p.subjects.join(", ") : "");
+}
+function camZoomText(z) { return (z % 1 ? z : z + ".0") + "x"; }
+
+// ---- Drawing a photo with few boxes --------------------------------------------------------------
+// The picture is cut in two where the colors differ most, again and again, until max rectangles
+// are there. Flat areas stay one box, details get small ones. [{ x, y, w, h, c }] (pixels, y from the top)
+function photoRects(photo, max) {
+  var key = photo.pal + photo.px + max;
+  if (PHOTO_RECTS[key]) return PHOTO_RECTS[key];
+  var C = photoColors(photo), W = photo.w, H = photo.h, w1 = W + 1, S = [], x, y, k, i;
+  for (i = 0; i < w1 * (H + 1); i++) S.push([0, 0, 0, 0]);          // sums over the area left of / above a corner
+  for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+    var c = camRgb(C[y * W + x]), a = S[y * w1 + x], b = S[y * w1 + x + 1], d = S[(y + 1) * w1 + x], q = S[(y + 1) * w1 + x + 1];
+    for (k = 0; k < 3; k++) q[k] = b[k] + d[k] - a[k] + c[k];
+    q[3] = b[3] + d[3] - a[3] + c[0] * c[0] * 0.7 + c[1] * c[1] + c[2] * c[2] * 0.5;
+  }
+  var sum = function (x, y, w, h, k) { return S[(y + h) * w1 + x + w][k] - S[y * w1 + x + w][k] - S[(y + h) * w1 + x][k] + S[y * w1 + x][k]; };
+  var err = function (x, y, w, h) {                                  // how far the area is from one flat color
+    var r = sum(x, y, w, h, 0), g = sum(x, y, w, h, 1), b = sum(x, y, w, h, 2);
+    return sum(x, y, w, h, 3) - (r * r * 0.7 + g * g + b * b * 0.5) / (w * h);
+  };
+  var leaf = function (x, y, w, h) {
+    var L = { x: x, y: y, w: w, h: h, gain: 0 }, e = err(x, y, w, h), g, i;
+    for (i = 1; i < w; i++) { g = e - err(x, y, i, h) - err(x + i, y, w - i, h); if (g > L.gain) { L.gain = g; L.v = i; L.u = 0; } }
+    for (i = 1; i < h; i++) { g = e - err(x, y, w, i) - err(x, y + i, w, h - i); if (g > L.gain) { L.gain = g; L.u = i; L.v = 0; } }
+    return L;
+  };
+  var R = [leaf(0, 0, W, H)];
+  while (R.length < max) {
+    var m = 0;
+    for (i = 1; i < R.length; i++) if (R[i].gain > R[m].gain) m = i;
+    var l = R[m];
+    if (l.gain < 60) break;
+    if (l.v) R.splice(m, 1, leaf(l.x, l.y, l.v, l.h), leaf(l.x + l.v, l.y, l.w - l.v, l.h));
+    else R.splice(m, 1, leaf(l.x, l.y, l.w, l.u), leaf(l.x, l.y + l.u, l.w, l.h - l.u));
+  }
+  for (i = 0; i < R.length; i++) { var r = R[i], n = r.w * r.h; r.c = camHex([sum(r.x, r.y, r.w, r.h, 0) / n, sum(r.x, r.y, r.w, r.h, 1) / n, sum(r.x, r.y, r.w, r.h, 2) / n]); }
+  if (++PHOTO_RECTS_N > 60) { PHOTO_RECTS = {}; PHOTO_RECTS_N = 0; }
+  return (PHOTO_RECTS[key] = R);
+}
+var PHOTO_RECTS = {}, PHOTO_RECTS_N = 0;
+// opt: { max: most boxes, dz: layer, prompt, btn }. Returns the mesh ids.
+function drawPhoto(ui, photo, x, y, w, opt) {
+  opt = opt || {};
+  var s = w / photo.w, h = s * photo.h, R = photoRects(photo, Math.max(1, Math.min(opt.max || 99, ui.meshesLeft()))), ids = [];
+  for (var i = 0; i < R.length; i++) {
+    var r = R[i], id = ui.part(x - w / 2 + (r.x + r.w / 2) * s, y + h / 2 - (r.y + r.h / 2) * s, r.w * s, r.h * s, r.c, opt.dz || 0, 0.006, r.c, opt.prompt, opt.btn);
+    if (id !== null) ids.push(id);
+  }
+  return ids;
+}

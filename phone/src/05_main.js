@@ -54,6 +54,22 @@ function phoneCommand(pid, command) {
         PHONE_CONFIG.FOLLOW_DEAD_DEG + "   (/phone_follow on|off|10-60)");
       return true;
     }
+    case "cam_lens": {                  // how ZOOM magnifies the view: auto | fov | zoom | off
+      if (CAM_LENSES.indexOf(arg) >= 0) {
+        dbSetP(pid, PHONE_CONFIG.DB_CAM_LENS, arg);
+        PD(pid).camLens = arg;
+        if (PHONES[pid] && PHONES[pid].app === "camera") phoneOpenApp(pid, "home");
+      }
+      pmsg(pid, "[CAMERA] lens = " + camLensName(pid) + (camLensName(pid) === "auto" ? " (" + camLensMode(pid) + ")" : "") + "   /cam_lens auto | fov | zoom | off");
+      return true;
+    }
+    case "photo_text": {                // text photo in the HUD: /photo_text <1-7> (7 = off)
+      var fit = parseInt(arg, 10);
+      if (fit >= 1 && fit <= PHOTO_FITS.length) photoFitSet(pid, fit - 1);
+      var F = photoFit(pid);
+      pmsg(pid, "[GALLERY] photo text = " + (photoFitNo(pid) + 1) + (F ? " (" + F.chars + " blocks per pixel, " + F.size + "px)" : " (OFF)") + "   /photo_text 1-" + PHOTO_FITS.length);
+      return true;
+    }
     case "phone_text": {                // name tag labels: /phone_text (fit screen) | on | off | <blocks per px> <up> <method>
       var tc = phoneTextCfg(pid), tk = parseFloat(arg), tu = parseFloat(parts[2]);
       if (arg === "on" || arg === "off") tc.on = arg === "on";
@@ -192,6 +208,7 @@ function savePhoneMeshIds(pid) {
 PHONE_CB.onPlayerJoin = function (playerId) {
   loadPhoneData(playerId);
   cleanOldPhoneMeshes(playerId);
+  camRestoreView(playerId);
   if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN) givePhoneIfMissing(playerId);
   pmsg(playerId, tl(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone. /lang en | jp", "[スマホ] /phone (またはスマホを持って右クリック) で開きます。/lang en で英語表示。"));
   var un = mailUnread(playerId);
@@ -236,6 +253,15 @@ PHONE_CB.onPlayerDamagingMeshEntity = function (playerId, damagedId) {
   if (PMESH[damagedId]) { phoneHandleClick(playerId, damagedId, false); return "preventDamage"; }
 };
 
+// While the camera is in the hands a click is the shutter: nobody gets hit, no block breaks
+function phoneCameraInHand(pid) { var ph = PHONES[pid]; return !!(ph && ph.hollow); }
+PHONE_CB.onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingMob = function (playerId) {
+  if (phoneCameraInHand(playerId)) { phoneHandleClick(playerId, null, false); return "preventDamage"; }
+};
+PHONE_CB.onPlayerAttemptBreakBlock = PHONE_CB.onPlayerAttemptChangeBlock = function (playerId) {
+  if (phoneCameraInHand(playerId)) return "preventChange";
+};
+
 PHONE_CB.onPlayerBoughtShopItem = function (playerId, categoryKey, itemKey) {
   if (itemKey === "lang_en" || itemKey === "lang_jp") { setPlayerLang(playerId, itemKey === "lang_jp" ? "jp" : "en"); return; }
 };
@@ -249,7 +275,7 @@ PHONE_CB.tick = function (ms) {
       _phoneJackpotAt = now;
       setupLangShop();
       var ids = onlineIds();
-      for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
+      for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); camRestoreView(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
     }
     // timed actions of open phones (download animation etc.)
     for (var k in PHONES) {
@@ -257,6 +283,8 @@ PHONE_CB.tick = function (ms) {
       var guard = 0;
       phoneFollow(ph, now);
       if (PHONES[k] !== ph) continue;
+      var fApp = APP_REGISTRY[ph.app];
+      if (fApp && fApp.onFrame) { psafe(function () { fApp.onFrame(ph.pid, makeUI(ph), now); }, null); if (PHONES[k] !== ph) continue; }
       refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
       while (ph.timers.length && guard++ < 10) {
         var idx = -1, at = 1e15;
@@ -278,7 +306,7 @@ PHONE_CB.tick = function (ms) {
       for (var rp in PPD) if (hasPhoneItem(rp) === false) givePhoneItem(rp);
     }
     // remember which meshes exist (so a code reload can clean them up)
-    if (now - (PHONE_CB.lastIdSave || 0) > 3000) { PHONE_CB.lastIdSave = now; for (var sp in PPD) savePhoneMeshIds(sp); }
+    if (now - (PHONE_CB.lastIdSave || 0) > 1000) { PHONE_CB.lastIdSave = now; for (var sp in PPD) savePhoneMeshIds(sp); }
     // slow work: auto close by distance, app onTick, jackpot growth
     if (now - _phoneSlowTick >= 500) {
       _phoneSlowTick = now;

@@ -56,7 +56,36 @@ var PHONE_CONFIG = {
   CLICK_COOLDOWN_MS: 280,
   RAY_MAX_DIST: 4,
 
+  // ---- Camera / Gallery -----------------------------------------------------
+  CAM_COLS: 24,                   // a photo is CAM_COLS x CAM_ROWS pixels (384), one ray each
+  CAM_ROWS: 16,
+  CAM_RANGE: 60,                  // farthest block a photo can show
+  CAM_PIXELS_PER_TICK: 80,        // 384 pixels = 5 ticks (0.25 s)
+  CAM_READS_PER_TICK: 6000,       // brakes: a tick stops earlier after this many api.getBlock calls
+  CAM_MS_PER_TICK: 30,            // or this many ms (the photo then takes a few ticks more)
+  CAM_GRAIN: 0.05,                // blocks differ in brightness by this much (0 = flat areas)
+  CAM_PHONE_SIZE: 1.5,            // the phone is held closer while the camera is open: bigger finder, wider photo
+  CAM_PALETTE: 40,                // colors per saved photo (at most 64)
+  CAM_MAX_PHOTOS: 8,              // photos kept per player
+  CAM_TEXT_FIT: 0,                // text photo in the HUD: number in PHOTO_FITS (each player: VIEW in GALLERY, /photo_text)
+  CAM_SELFIE_NEAR: 5,             // players this near always count as subjects of a selfie
+  // ZOOM magnifies the view: "fov" = client option gameCamera (field of view), "zoom" = api.setCameraZoom,
+  // "off" = the view stays, the frame gets smaller. "auto" = "fov" when the game says its normal
+  // zoom level (client option playerZoom) is 0, because setCameraZoom then moves the camera back.
+  CAM_LENS: "auto",               // each player: /cam_lens
+  CAM_ZOOM_BASE: null,            // normal value for api.setCameraZoom; null = playerZoom of the game, or 1
+  CAM_FOV: 75,                    // normal field of view (degrees), only for the size of the phone in the "fov" lens
+  CAM_SOUND_SHUTTER: "cameraShutter",
+  CAM_SOUND_COUNT: "beep",
+  CAM_SOUND_FOCUS: "uiClick",
+
   // ---- Data -----------------------------------------------------------------
+  DB_PHOTOS: "phone_photos_hd",   // JSON list of photos (03_camera_engine.js)
+  DB_PHOTO_FIT: "phone_photo_fit",
+  DB_CAM_SET: "phone_cam_set",    // filter, timer, flash, grid
+  DB_CAM_VIEW: "phone_cam_view",  // "fov" / "zoom" while the view is magnified (put back on the next join / code change)
+  DB_CAM_LENS: "phone_cam_lens",
+  DB_APPS_VER: "phone_apps_ver",
   DB_COINS: "casino_coins",
   DB_CHIPS: "casino_chips",
   DB_BANK: "phone_bank",
@@ -167,6 +196,7 @@ function dbGetJSON(pid, k, def) {
   return v === null || v === undefined ? def : v;
 }
 
+var APPS_VER = 1;                // 1 = Camera and Gallery
 function defaultApps() {
   var out = [];
   for (var i = 0; i < APP_ORDER.length; i++) if (APP_REGISTRY[APP_ORDER[i]].defaultInstalled) out.push(APP_ORDER[i]);
@@ -181,10 +211,12 @@ function loadPhoneData(pid) {
   var theme = dbGetP(pid, PHONE_CONFIG.DB_THEME);
   var lang = dbGetP(pid, PHONE_CONFIG.DB_LANG);
   var sound = dbGetP(pid, PHONE_CONFIG.DB_SOUND);
-  if (!apps || apps.length === undefined) apps = defaultApps();
+  var fresh = !apps || apps.length === undefined, appsVer = dbGetP(pid, PHONE_CONFIG.DB_APPS_VER) || 0;
+  if (fresh) apps = defaultApps();
   for (var i = 0; i < APP_ORDER.length; i++) {            // core apps can never be missing
     var a = APP_REGISTRY[APP_ORDER[i]];
-    if (a.core && apps.indexOf(a.id) < 0) apps.push(a.id);
+    // since: default apps that came later are added once to phones that already have a list
+    if ((a.core || (!fresh && a.defaultInstalled && a.since > appsVer)) && apps.indexOf(a.id) < 0) apps.push(a.id);
   }
   var isNew = typeof coins !== "number";
   PPD[pid] = {
@@ -216,6 +248,7 @@ function savePhoneData(pid) {
   if (PHONE_HOOKS.ownsCoins) dbSetP(pid, PHONE_CONFIG.DB_COINS, Math.floor(d._coins));
   dbSetP(pid, PHONE_CONFIG.DB_BANK, Math.floor(d.bank));
   dbSetP(pid, PHONE_CONFIG.DB_APPS, JSON.stringify(d.apps));
+  dbSetP(pid, PHONE_CONFIG.DB_APPS_VER, APPS_VER);
   dbSetP(pid, PHONE_CONFIG.DB_THEME, d.theme);
   dbSetP(pid, PHONE_CONFIG.DB_FRAME, d.frame);
   dbSetP(pid, PHONE_CONFIG.DB_SOUND, !!d.sound);

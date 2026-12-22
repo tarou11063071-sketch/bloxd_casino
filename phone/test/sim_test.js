@@ -12,6 +12,7 @@ const given = [];
 const shop = { items: [] };
 const WORLD = new Map();
 const dropped = {};
+const mobs = {}, view = { zoom: {}, cam: {}, calls: [] }; let gameZoom = 0, refuseCamera = false, reads = 0;
 const hud = {}, hudStyled = {}, sounds = [];
 let refuseStyled = false;
 const api = {
@@ -33,15 +34,24 @@ const api = {
   sendMessage(p, t) { chat.push(p + ": " + t); },
   getEntityName(p) { return "Name_" + p; },
   getPlayerIds() { return Object.keys(pos).filter((k) => k[0] === "p"); },
-  getPosition(p) { return pos[p].slice(); },
-  getPlayerFacingInfo(p) { const q = pos[p]; return { camPos: [q[0], q[1] + 1.6, q[2]], dir: facing[p] }; },
+  getPosition(p) { return (pos[p] || mobs[p][1]).slice(); },
+  getPlayerFacingInfo(p) { if (!pos[p]) throw new Error("not a player " + p); const q = pos[p]; return { camPos: [q[0], q[1] + 1.6, q[2]], dir: facing[p] }; },
   getHeldItem(p) { return held[p]; },
+  getMobIds() { return Object.keys(mobs); }, getEntityType(id) { return mobs[id] ? mobs[id][0] : "Player"; },
+  getClientOption(p, k) { return k === "playerZoom" ? gameZoom : null; },
+  setCameraZoom(p, z) { if (typeof z !== "number") throw new Error("bad zoom"); view.zoom[p] = z; view.calls.push(z); }, setCameraDirection(p, d) { facing[p] = d.slice(); },
   setBlock(x, y, z, n) { WORLD.set(x + "," + y + "," + z, n); },
-  getBlock(x, y, z) { const w = WORLD.get(x + "," + y + "," + z); if (w) return w; if (y >= 5) return "Air"; if (x > 10 && x < 20) return "Water"; return z < -10 ? "Sand" : "Grass"; },
+  getBlock(x, y, z) { reads++; const w = WORLD.get(x + "," + y + "," + z); if (w) return w; if (y >= 5) return "Air"; if (x > 10 && x < 20) return "Water"; return z < -10 ? "Sand" : "Grass"; },
   configureShopCategory(c, o) { shop.cat = [c, o]; }, createShopItem(c, k, it) { shop.items.push(k); },
   getItemSlot(p, i) { const mine = given.filter((g) => g[0] === p && !dropped[p]); const g = mine[i]; return g ? { name: g[1], amount: 1, attributes: { customDisplayName: g[2] } } : null; },
   giveItem(p, type, n, attr) { if (type === "Stick") throw new Error("unknown item"); given.push([p, type, attr && attr.customDisplayName]); },
-  setClientOption(p, k, v) { if (k !== "RightInfoText") return;
+  setClientOption(p, k, v) {
+    if (k === "gameCamera") {
+      if (refuseCamera) throw new Error("bad camera");
+      if (v.mode !== "default" && !(v.mode === "follow" && v.target === p && v.anchor === "eye" && v.fov > 1 && v.fov < 170 && v.lookDirection.length === 3)) throw new Error("bad gameCamera " + JSON.stringify(v));
+      view.cam[p] = v; if (v.lookDirection) facing[p] = v.lookDirection.slice();
+    }
+    if (k !== "RightInfoText") return;
     if (typeof v !== "string") {                       // CustomTextStyling: [{ str, style: { color, fontSize, fontWeight } }]
       if (refuseStyled) throw new Error("bad styled text");
       if (!Array.isArray(v) || !v.every((s) => typeof s.str === "string" && /^#[0-9a-f]{6}$/.test(s.style.color) && /^\d+px$/.test(s.style.fontSize))) throw new Error("bad HUD " + JSON.stringify(v));
@@ -92,7 +102,7 @@ check(given.length === 2 && given[0][1] === "Paper" && given[0][2] === "Smartpho
 ctx.playerCommand("p1", "/phone_item"); check(given.length === 2, "/phone_item: already has one");
 dropped.p2 = true; tick(31000); check(given.filter((g) => g[0] === "p2").length === 2, "lost phone is given again");
 dropped.p2 = false;
-check(ctx.PPD.p1.coins === 1000 && ctx.PPD.p1.apps.join() === "map,bank,casino,board,store,settings", "defaults " + ctx.PPD.p1.apps.join());
+check(ctx.PPD.p1.coins === 1000 && ctx.PPD.p1.apps.join() === "map,bank,casino,board,camera,gallery,store,settings", "defaults " + ctx.PPD.p1.apps.join());
 check(ctx.PPD.p1.lang === "jp", "Japanese is the default");
 
 // ---- first open: the text fit screen, once
@@ -223,13 +233,14 @@ press("p1", "[戻る] ホーム");
 // ---- store: install the new apps (home gets a second page)
 ctx.PPD.p1.coins = 100000;
 for (const name of ["マーケット", "ステータス", "DM", "電卓", "BLOZON", "ゲーム"]) {
+  if (!hasPrompt("p1", "[開く] ストア")) press("p1", "[次へ] ページ");       // a new app is shown on its page
   press("p1", "[開く] ストア");
   let guard = 0;
   while (!hasPrompt("p1", "[入手] " + name) && guard++ < 4) press("p1", "[次へ] ページ");
   press("p1", "[入手] " + name);
   check(ctx.PHONES.p1.app === "home" && ctx.PPD.p1.apps.indexOf(ctx.PHONES.p1.appState.home.highlight) >= 0, "installed " + name);
 }
-check(ctx.PPD.p1.apps.length === 12, "12 apps (" + ctx.PPD.p1.apps.length + ")");
+check(ctx.PPD.p1.apps.length === 14, "14 apps (" + ctx.PPD.p1.apps.length + ")");
 ctx.PHONES.p1.appState.home.page = 0; ctx.PHONES.p1.appState.home.highlight = null; ctx.phoneRenderApp(ctx.PHONES.p1); screenCheck("p1", "home p1");
 check(hasPrompt("p1", "[次へ] ページ 1/2"), "home page button");
 press("p1", "[次へ] ページ 1/2"); check(hasPrompt("p1", "[開く] DM") && !hasPrompt("p1", "[開く] 銀行"), "home page 2");
@@ -301,7 +312,7 @@ press("p1", "[戻る] ゲーム"); press("p1", "[遊ぶ] タップラッシュ")
 press("p1", "[戻る] ホーム");
 
 // ---- settings: frame, wallpaper, sound, language (saved)
-press("p1", "[開く] 設定");
+openApp("設定");
 press("p1", "[フレーム] ゴールド");
 check(ctx.PPD.p1.frame === "gold" && meshes.get(ctx.PHONES.p1.chrome[0]).o.diffuseColor.join() === "201,160,70", "gold frame");
 press("p1", "[壁紙] サンセット"); check(ctx.PPD.p1.theme === "#c8502a", "wallpaper");
@@ -312,7 +323,7 @@ press("p1", "[言語] 日本語"); check(ctx.PPD.p1.lang === "jp", "back to Japa
 press("p1", "[戻る] ホーム");
 
 // ---- manage: remove calculator
-press("p1", "[開く] ストア"); press("p1", "[表示] 管理"); press("p1", "[削除] 電卓");
+openApp("ストア"); press("p1", "[表示] 管理"); press("p1", "[削除] 電卓");
 check(ctx.PPD.p1.apps.indexOf("calc") < 0, "calc removed");
 press("p1", "[戻る] ホーム");
 

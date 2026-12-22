@@ -284,5 +284,6 @@ function bsCommand(pid, command) {
   PHONE_CB.onReload = bsLoad;
   PHONE_CB.tick = function (ms) { var r = tick0(ms); bsTick(Date.now()); return r; };
   // slot blocks can not be broken
-  PHONE_CB.onPlayerAttemptBreakBlock = function (pid, x, y, z) { if (bsFind(x, y, z)) return "preventChange"; };
+  var break0 = PHONE_CB.onPlayerAttemptBreakBlock;
+  PHONE_CB.onPlayerAttemptBreakBlock = PHONE_CB.onPlayerAttemptChangeBlock = function (pid, x, y, z) { return bsFind(x, y, z) ? "preventChange" : break0(pid); };
 })();
