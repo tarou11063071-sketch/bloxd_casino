@@ -61,7 +61,7 @@ var PHONE_CONFIG = {
   // The screen gives its own light: nearly the same colors at noon, in the shade and at night
   SCREEN_SUN: 0.3,                // part of a screen color that depends on the light of the world (1 = like any other block)
   SCREEN_GLOW: 0.85,              // part that always glows
-  APP_BACK: 0.34,                 // apps: wallpaper this dark behind the buttons (1 = as bright as on the home screen)
+  APP_BACK: 0.17,                 // apps: wallpaper this dark behind the buttons (1 = as bright as on the home screen)
   SCREEN_LIGHT: 0.9,              // wallpaper glows
   HUD_SCREEN_LINES: 22,           // most lines of button text in the HUD
   // Block letters: words on the screen made of BloxdBlock meshes. The game counts "nearest 100" for every
@@ -148,8 +148,14 @@ var PHONE_CONFIG = {
   // ZOOM magnifies the view: "fov" = client option gameCamera (field of view), "zoom" = api.setCameraZoom,
   // "off" = the view stays, the frame gets smaller. "auto" = "fov" when the game says its normal
   // zoom level (client option playerZoom) is 0, because setCameraZoom then moves the camera back.
-  CAM_STYLE: "view",              // "view" = the whole screen is the camera (03_camera_view.js), "phone" = finder in the phone; each player: /cam_style
+  CAM_STYLE: "hand",              // "hand" = a phone held sideways around the picture (03_camera_hand.js), "view" = the whole screen is the camera, "phone" = finder in the phone; each player: /cam_style
+  CAM_HAND_FILL: 0.73,            // hand: its screen is this part of the height of the view (at CAM_FOV)
+  CAM_HAND_DIST: 0.9,             // blocks in front of the eyes
+  CAM_HAND_NEAR: 0.42,            // x this when a wall is in the way
+  CAM_HAND_LEAD_MS: 100,          // while walking the phone is sent this much ahead
+  CAM_HAND_HELP_MS: 6000,         // the controls are shown this long
   DB_CAM_STYLE: "phone_cam_style",
+  DB_CAM_LEAN: "phone_cam_lean",
   DB_CAM_HINT: "phone_cam_hint",
   CAM_LENS: "auto",               // each player: /cam_lens
   CAM_ZOOM_BASE: null,            // normal value for api.setCameraZoom; null = playerZoom of the game, or 1
@@ -231,8 +237,8 @@ var MAP_SPOTS = [
 
 var PCOL = {
   NOTCH: "#050506", HOME_BAR: "#e8e8ec", CLOSE: "#e03838",
-  PANEL: "#1c2230", GREEN: "#26b45a", ORANGE: "#f08a24", BLUE: "#2a6ae0", RED: "#d83a3a",
-  GOLD: "#e8b923", GREY: "#6a707c", WHITE: "#f0f0f0", PURPLE: "#8a44d8", CYAN: "#22c4d8", DARK: "#161a22"
+  PANEL: "#2b2d34", GREEN: "#25a04a", ORANGE: "#e07a10", BLUE: "#0a6cf0", RED: "#d8302a",
+  GOLD: "#e8b923", GREY: "#5a5d66", WHITE: "#f0f0f0", PURPLE: "#8944c8", CYAN: "#1aa6c8", DARK: "#161a22"
 };
 // Wallpapers (Settings app)
 var THEMES = [

@@ -64,7 +64,7 @@ var PHONE_CONFIG = {
   // The screen gives its own light: nearly the same colors at noon, in the shade and at night
   SCREEN_SUN: 0.3,                // part of a screen color that depends on the light of the world (1 = like any other block)
   SCREEN_GLOW: 0.85,              // part that always glows
-  APP_BACK: 0.34,                 // apps: wallpaper this dark behind the buttons (1 = as bright as on the home screen)
+  APP_BACK: 0.17,                 // apps: wallpaper this dark behind the buttons (1 = as bright as on the home screen)
   SCREEN_LIGHT: 0.9,              // wallpaper glows
   HUD_SCREEN_LINES: 22,           // most lines of button text in the HUD
   // Block letters: words on the screen made of BloxdBlock meshes. The game counts "nearest 100" for every
@@ -151,8 +151,14 @@ var PHONE_CONFIG = {
   // ZOOM magnifies the view: "fov" = client option gameCamera (field of view), "zoom" = api.setCameraZoom,
   // "off" = the view stays, the frame gets smaller. "auto" = "fov" when the game says its normal
   // zoom level (client option playerZoom) is 0, because setCameraZoom then moves the camera back.
-  CAM_STYLE: "view",              // "view" = the whole screen is the camera (03_camera_view.js), "phone" = finder in the phone; each player: /cam_style
+  CAM_STYLE: "hand",              // "hand" = a phone held sideways around the picture (03_camera_hand.js), "view" = the whole screen is the camera, "phone" = finder in the phone; each player: /cam_style
+  CAM_HAND_FILL: 0.73,            // hand: its screen is this part of the height of the view (at CAM_FOV)
+  CAM_HAND_DIST: 0.9,             // blocks in front of the eyes
+  CAM_HAND_NEAR: 0.42,            // x this when a wall is in the way
+  CAM_HAND_LEAD_MS: 100,          // while walking the phone is sent this much ahead
+  CAM_HAND_HELP_MS: 6000,         // the controls are shown this long
   DB_CAM_STYLE: "phone_cam_style",
+  DB_CAM_LEAN: "phone_cam_lean",
   DB_CAM_HINT: "phone_cam_hint",
   CAM_LENS: "auto",               // each player: /cam_lens
   CAM_ZOOM_BASE: null,            // normal value for api.setCameraZoom; null = playerZoom of the game, or 1
@@ -234,8 +240,8 @@ var MAP_SPOTS = [
 
 var PCOL = {
   NOTCH: "#050506", HOME_BAR: "#e8e8ec", CLOSE: "#e03838",
-  PANEL: "#1c2230", GREEN: "#26b45a", ORANGE: "#f08a24", BLUE: "#2a6ae0", RED: "#d83a3a",
-  GOLD: "#e8b923", GREY: "#6a707c", WHITE: "#f0f0f0", PURPLE: "#8a44d8", CYAN: "#22c4d8", DARK: "#161a22"
+  PANEL: "#2b2d34", GREEN: "#25a04a", ORANGE: "#e07a10", BLUE: "#0a6cf0", RED: "#d8302a",
+  GOLD: "#e8b923", GREY: "#5a5d66", WHITE: "#f0f0f0", PURPLE: "#8944c8", CYAN: "#1aa6c8", DARK: "#161a22"
 };
 // Wallpapers (Settings app)
 var THEMES = [
@@ -649,6 +655,7 @@ function phoneFrame(cx, cy, cz, fx, fz) {
   return { ox: cx, oy: cy, oz: cz, Fx: fx, Fz: fz, Rx: -fz, Rz: fx };
 }
 function phoneToWorld(fr, lx, ly, lz) {
+  if (fr.up) { var s = fr.up[0], c = fr.up[1]; return [fr.ox + lx * fr.Rx - ly * s * fr.Fx + lz * c * fr.Fx, fr.oy + ly * c + lz * s, fr.oz + lx * fr.Rz - ly * s * fr.Fz + lz * c * fr.Fz]; }      // leans with the view (camera in the hands)
   return [fr.ox + lx * fr.Rx + lz * fr.Fx, fr.oy + ly, fr.oz + lx * fr.Rz + lz * fr.Fz];
 }
 
@@ -731,9 +738,9 @@ function pMove(ph, id, lx, ly, lz) {
 function pPlace(m, ph) {
   var id = m.id, q = m.isLabel && ph ? labelSpot(m, ph) : [m.wx, m.wy, m.wz], y = PHONE_CONFIG.MESH_ANCHOR === "bottom" && !m.mid ? q[1] - m.h / 2 : q[1];
   psafe(function () { api.setPosition(id, q[0], y, q[2]); }, null);
-  if (!ph || !ph.free || (m.yaw || 0) === ph.yaw || PHONE_TURN_REFUSED) return;
-  m.yaw = ph.yaw;                                          // the mesh turns around its middle, like the phone (only sent when it changed)
-  try { api.setEntityRotation(id, 0, ph.free * ph.yaw, 0); }
+  if (!ph || !ph.free || (m.yaw || 0) === ph.yaw && (m.tilt || 0) === (ph.tilt || 0) || PHONE_TURN_REFUSED) return;
+  m.yaw = ph.yaw; m.tilt = ph.tilt;                                          // the mesh turns around its middle, like the phone (only sent when it changed)
+  try { api.setEntityRotation(id, (ph.lean || 0) * (ph.tilt || 0), ph.free * ph.yaw, 0); }
   catch (e) { PHONE_TURN_REFUSED = true; PHONE_ERRORS.push("phone turn: " + String(e && e.message || e)); }      // phoneFollow builds it again in 4 directions
 }
 
@@ -901,6 +908,7 @@ var WALL_W = 0.664, WALL_H = 1.304;                  // wallpaper
 var Z_SCREEN = 0.035, Z_UI = 0.052;                  // front planes
 var STATUS_Y = 0.585;                                // status bar (top of the screen)
 var NAV_Y = -0.607, NAV_H = 0.068;                   // HOME and CLOSE, at the bottom of every screen
+var NAV_BACK = "#2b2d34", NAV_RED = "#ff7a70";           // calm like the bar of a real phone: only the word CLOSE is red
 // App content area: x -0.28..0.28, y -0.48..0.50
 
 // ---- UI object handed to apps -----------------------------------------------
@@ -915,9 +923,11 @@ function makeUI(ph) {
     button: function (x, y, w, h, color, prompt, btnId, label) {
       color = pFace(color);
       var c = lettersOn(ph.pid) && ph.app !== "games" && phoneBoxes(ph) < 62 && phoneAlone(ph) ? Math.min(0.009, h * 0.15) : 0;      // rounded corners while there is room
-      var id = privateBox(ph, x, y, Z_UI, w, h - c * 2, 0.025, color, prompt, btnId);
+      var cl = ph.caps && !c && !lettersOn(ph.pid) && ph.app !== "games" && !phoneRealText(ph) && phoneAlone(ph) ? Math.min(0.01, h * 0.15) : 0;      // later, when the rest is there
+      var id = privateBox(ph, x, y, Z_UI, w, h - (c || cl) * 2, 0.025, color, prompt, btnId);
       if (id !== null) ph.content.push(id);
-      if (c && id !== null) this.part(x, y, w - c * 2, h, color, 0, 0.025, null, prompt, btnId);
+      if (c && id !== null) PMESH[id].cap = this.part(x, y, w - c * 2, h, color, 0, 0.025, null, prompt, btnId);
+      if (cl && id !== null) ph.caps.push([id, x, y, w - cl * 2, h, color, prompt, btnId]);
       if (label !== null) this.label(x, y, w, h, label || prompt, color);
       if (btnId === "back" || btnId === "tx:back") ph.backAt = [x, y];
       return id;
@@ -968,7 +978,8 @@ function makeUI(ph) {
     zone: function (x, y, w, h, btnId) { ph.zones.push([x, y, w, h, btnId]); },
     move: function (id, x, y) { pMove(ph, id, x, y, PMESH[id] ? PMESH[id].lz / ph.S : Z_UI); },
     remove: function (id) {
-      var i = ph.content.indexOf(id), m = PMESH[id];
+      var i = ph.content.indexOf(id), m = PMESH[id], c = m && m.cap;
+      if (c) { m.cap = null; this.remove(c); }
       if (i >= 0) ph.content.splice(i, 1);
       if (i >= 0 && m && m.name) { ph.nBlocks--; ph.names[m.name]--; if (m.tile) ph.nTiles--; }
       if (i >= 0 && m && m.isLabel && !m.isIcon) ph.nLabels--;
@@ -994,7 +1005,7 @@ function phoneFacing(pid) {
 function openPhone(pid, appId) {
   if (CAM_REAL[pid]) camRealEnd(pid);
   if (CAM_VIEW[pid]) camViewClose(pid);
-  if (appId === "camera" && appOwned(pid, appId) && camStyle(pid) === "view" && !langAsk(pid)) { camViewOpen(pid); return null; }
+  if (appId === "camera" && appOwned(pid, appId) && camStyle(pid) !== "phone" && !langAsk(pid)) { camViewOpen(pid); return null; }
   if (PHONES[pid]) closePhone(pid, true);
   var pos = psafe(function () { return api.getPosition(pid); }, null);
   if (!pos) return null;
@@ -1039,21 +1050,22 @@ function roundBox(ph, add, x, y, z, w, h, d, r, color, glow, few) {
 // HOME and CLOSE: always at the same place, their words come with every screen (phoneNavText). No HOME while the first language question is open
 function buildNav(ph, add) {
   var pid = ph.pid, home = tl(pid, "[HOME] Home screen", "[ホーム] ホーム画面"), close = tl(pid, "[CLOSE] Phone", "[閉じる] スマホ");
-  if (!ph.langThen) add(privateBox(ph, -0.14, NAV_Y, Z_UI, 0.27, NAV_H, 0.02, "#34435f", home, "__home", "#2c3a54"));
-  add(privateBox(ph, 0.14, NAV_Y, Z_UI, 0.27, NAV_H, 0.02, "#b42a2a", close, "__close", "#9c2222"));
+  if (!ph.langThen) add(privateBox(ph, -0.14, NAV_Y, Z_UI, 0.27, NAV_H, 0.02, NAV_BACK, home, "__home", NAV_BACK));
+  add(privateBox(ph, 0.14, NAV_Y, Z_UI, 0.27, NAV_H, 0.02, NAV_BACK, close, "__close", NAV_BACK));
 }
 function phoneRealText(ph) { return !!(APP_REGISTRY[ph.app] && APP_REGISTRY[ph.app].realText); }
+function navLines(ph) { return phoneRealText(ph) || !ph.langThen && ph.max >= 60; }      // text off: these two still have real words, that costs two meshes and not twenty
 function phoneNavText(ph, ui) {
   if (!textOn(ph.pid)) {
-    if (phoneRealText(ph)) { ui.line(-0.14, NAV_Y, 0.038, ui.t("HOME", "ホーム"), "#ffffff"); ui.line(0.14, NAV_Y, 0.038, ui.t("CLOSE", "閉じる"), "#ffffff"); }
+    if (navLines(ph)) { if (!ph.langThen) ui.line(-0.14, NAV_Y, 0.038, ui.t("HOME", "ホーム"), "#ffffff"); ui.line(0.14, NAV_Y, 0.038, ui.t("CLOSE", "閉じる"), NAV_RED); }
     return;
   }
-  if (!ph.langThen) ui.label(-0.14, NAV_Y, 0.27, NAV_H, ui.t("HOME", "ホーム"), "#34435f", "#ffffff"); ui.label(0.14, NAV_Y, 0.27, NAV_H, ui.t("CLOSE", "閉じる"), "#b42a2a", "#ffffff");
+  if (!ph.langThen) ui.label(-0.14, NAV_Y, 0.27, NAV_H, ui.t("HOME", "ホーム"), NAV_BACK, "#ffffff"); ui.label(0.14, NAV_Y, 0.27, NAV_H, ui.t("CLOSE", "閉じる"), NAV_BACK, lettersOn(ph.pid) ? "#ff9a30" : NAV_RED);      // the red blocks are too dark here
 }
-var PHONE_NAV_BOXES = 24;                                    // for the two words below
+var PHONE_NAV_BOXES = 2;                                     // for the two words
 function phoneNavSigns(ph, ui) {                             // no block letters: words made of boxes, when some are left
-  if (textOn(ph.pid) || phoneRealText(ph)) return;
-  ui.sign(0.14, NAV_Y, 0.042, "CLOSE", "#ffffff"); if (!ph.langThen) ui.sign(-0.14, NAV_Y, 0.042, "HOME", "#ffffff");
+  if (textOn(ph.pid) || navLines(ph)) return;
+  ui.sign(0.14, NAV_Y, 0.042, "CLOSE", NAV_RED); if (!ph.langThen) ui.sign(-0.14, NAV_Y, 0.042, "HOME", "#ffffff");
 }
 function buildChrome(ph) {
   var d = PD(ph.pid), theme = d.theme, fr = frameDef(d.frame), pid = ph.pid;
@@ -1147,7 +1159,7 @@ function phoneOpenApp(pid, appId) {
   if (!ph) return;
   if (typeof finishPendingDownload === "function") finishPendingDownload(ph);
   if (appId !== "home" && !appOwned(pid, appId)) appId = "home";
-  if (appId === "camera" && camStyle(pid) === "view") { camViewOpen(pid); return; }      // the phone goes away, the screen is the camera
+  if (appId === "camera" && camStyle(pid) !== "phone") { camViewOpen(pid); return; }      // the phone goes away, the screen is the camera
   if (ph.app !== appId) {
     phoneLeaveApp(ph);
     ph.app = appId;
@@ -1173,14 +1185,15 @@ function phoneRenderApp(ph) {
   var ui = makeUI(ph);
   var app = APP_REGISTRY[ph.app];
   phoneNavText(ph, ui);             // first in line: these two always have their words
-  // status bar: name of the app (without letters: a mark in its color)
-  if (app && lettersOn(ph.pid)) ui.words(-0.305, STATUS_Y, 0.036, appWord(ph.pid, app), "#ffffff", { align: "left", maxW: 0.2, low: true });
-  else if (app && !ph.hollow) ui.part(-0.2, STATUS_Y, 0.07, 0.034, app.iconColor, 0.0, 0.006, app.iconColor);
-  if (ph.app !== "home" && !ph.hollow) { var bk = phoneBack(ph.pid); ui.part(0, -0.008, WALL_W - 0.05, 1.12, bk, -0.0095, 0.005, pShade(bk, PHONE_CONFIG.SCREEN_LIGHT)); }      // calm, dark: buttons and words stand out
+  phoneStatus(ph);
+  if (phoneRoom(ph) > 30 && !ph.langThen) ui.part(0, -0.6475, 0.22, 0.007, "#e8e8ec", 0.004, 0.004, "#e8e8ec");      // the white bar at the bottom edge
+  ph.caps = [];
+  if (ph.app !== "home" && !ph.hollow) { var bk = phoneBack(ph.pid), bg = pShade(bk, PHONE_CONFIG.SCREEN_LIGHT), cr = phoneRoom(ph) > 30 && !ph.langThen; ui.part(0, 0, WALL_W, WALL_H - 0.12, bk, -0.0095, 0.005, bg); if (cr) { ui.part(0, 0, WALL_W - 0.036, WALL_H - 0.036, bk, -0.0095, 0.005, bg); ui.part(0, 0, WALL_W - 0.12, WALL_H, bk, -0.0095, 0.005, bg); } }      // an app fills the screen up to its round corners; dark: buttons and words stand out
   if (ph.app === "home") psafe(function () { renderHome(ph, ui); }, null);
   else psafe(function () { app.render(ph.pid, ui); }, null);
   if (ph.backAt && !phoneRealText(ph)) ui.sign(ph.backAt[0], ph.backAt[1], 0.042, "<", "#ffffff");
   phoneNavSigns(ph, ui);
+  phoneCaps(ph, ui);
   flushLabels(ph);
   ph.infoKey = null; ph.infoIds = null;
   phoneInfoDraw(ph);
@@ -1190,17 +1203,45 @@ function phoneRenderApp(ph) {
   ph.litAt = 0;                     // the edge around the button under the eyes comes back with the next tick
 }
 
+// Status bar: the clock at the left, like on a real phone; drawn again when the minute is over
+function phoneStatus(ph) { ph.statText = phoneClock(ph.pid); ph.statId = ph.max < 60 ? null : drawLabel(ph, -0.215, STATUS_Y, textEm(ph.statText) * 0.042, 0.042, ph.statText, null, "#ffffff", true); }
+function tickStatus(ph) {
+  if (ph.statText === phoneClock(ph.pid)) return;
+  if (ph.statId && PMESH[ph.statId]) makeUI(ph).remove(ph.statId);
+  phoneStatus(ph);
+}
+// Rounded corners of the buttons, all of them or none (block letters: at once in ui.button)
+var CAP_BOXES = 80;
+function phoneCaps(ph, ui) {
+  var L = ph.caps || [], i, q, id;
+  ph.caps = null;
+  if (phoneRealText(ph) || phoneBoxes(ph) + ph.labelReq.length + L.length > CAP_BOXES || phoneRoom(ph) < L.length + 8) return;
+  for (i = 0; i < L.length; i++) {
+    q = L[i];
+    if (!PMESH[q[0]]) continue;
+    id = ui.part(q[1], q[2], q[3], q[4], q[5], 0, 0.025, null, q[6], q[7]);
+    if (id !== null) PMESH[q[0]].cap = id;
+  }
+}
 function phoneBack(pid) { return pShade(PD(pid).theme, PHONE_CONFIG.APP_BACK); }      // color behind the buttons of an app
 
-// ---- Home screen: big clock + 3 x 3 icons per page (base + accent, then icon art) --------------
-var HOME_PER_PAGE = 9, HOME_CLOCK_Y = 0.415;
+// ---- Home screen: date and big clock, 3 x 2 icons per page, dock with 3 apps that is on every page --------------
+var HOME_PER_PAGE = 6, HOME_CLOCK_Y = 0.402, HOME_DOCK = ["sns", "camera", "gallery"];
 function homeApps(pid) {
   var apps = PD(pid).apps, first = [], added = [];           // apps from the Store come after the built-in ones
   for (var i = 0; i < APP_ORDER.length; i++) if (apps.indexOf(APP_ORDER[i]) >= 0) (APP_REGISTRY[APP_ORDER[i]].defaultInstalled ? first : added).push(APP_REGISTRY[APP_ORDER[i]]);
   return first.concat(added);
 }
+function homeGrid(pid) { return homeApps(pid).filter(function (a) { return HOME_DOCK.indexOf(a.id) < 0; }); }      // the pages; the others are in the dock
+function homeDock(pid) { return homeApps(pid).filter(function (a) { return HOME_DOCK.indexOf(a.id) >= 0; }); }
+function homeDate(pid) {
+  var day = Math.floor(zoneMinutes(phoneZone(pid), Date.now()) / 1440), D = dayDate(day), w = (day + 4) % 7;
+  return tl(pid, ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][w] + ", " + ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][D[1] - 1] + " " + D[2],
+    D[1] + "月" + D[2] + "日 " + "日月火水木金土".charAt(w) + "曜日");
+}
 function drawHomeClock(ph) {
   ph.clockText = phoneClock(ph.pid);
+  if (labelsOn(ph.pid)) { var id = drawLabel(ph, 0, HOME_CLOCK_Y, 0.6, 0.145, ph.clockText, null, "#ffffff", true); ph.clockIds = id === null ? [] : [id]; return; }      // one name tag instead of 13 boxes: they go to the icons
   ph.clockIds = drawSign(ph, 0, HOME_CLOCK_Y, 0.1, ph.clockText, "#ffffff", { display: true, dz: 0.006 });
 }
 function tickHomeClock(ph) {                                // once a minute: only the clock is drawn again
@@ -1210,38 +1251,40 @@ function tickHomeClock(ph) {                                // once a minute: on
   drawHomeClock(ph);
 }
 function renderHome(ph, ui) {
-  var pid = ph.pid, list = homeApps(pid), st = ui.state, theme = PD(pid).theme;
+  var pid = ph.pid, all = homeApps(pid), list = homeGrid(pid), dock = homeDock(pid), st = ui.state, theme = PD(pid).theme;
   var pages = Math.max(1, Math.ceil(list.length / HOME_PER_PAGE));
   st.page = Math.min(st.page || 0, pages - 1);
-  var size = 0.15, gapX = 0.205, gapY = 0.215, top = 0.245;
+  var size = 0.155, gapX = 0.205, gapY = 0.24, top = 0.215, dockY = -0.422, dockC = pShade(theme, 0.88), page = list.slice(st.page * HOME_PER_PAGE, (st.page + 1) * HOME_PER_PAGE);
   var newest = st.highlight, names = [], shown = [];
-  if (ui.meshesLeft() >= 60 && phoneAlone(ph) && (lettersOn(pid) || list.length - st.page * HOME_PER_PAGE < 7)) {      // wallpaper: from light to dark. A full page needs the boxes for its icons and names
-    for (var g = 0; g < 7; g++) { var gc = pShade(theme, 1 - g * 0.1); ui.part(0, 0.592 - 0.0846 - g * 0.1691, WALL_W, 0.1692, gc, -0.009, 0.005, pShade(gc, PHONE_CONFIG.SCREEN_LIGHT)); }
+  if (ui.meshesLeft() >= 60 && phoneAlone(ph) && (textOn(pid) || page.length + dock.length < 7)) {      // wallpaper: from light to dark. A full page needs the boxes for its icons and names
+    var gn = labelsOn(pid) ? 4 : 7, gh = 1.184 / gn;                // the top one is the wallpaper itself
+    for (var g = 1; g < gn; g++) { var gc = pShade(theme, 1 - g * 0.6 / (gn - 1)); ui.part(0, 0.592 - gh * (g + 0.5), WALL_W, gh + 0.0001, gc, -0.009, 0.005, pShade(gc, PHONE_CONFIG.SCREEN_LIGHT)); }
     var gl = pShade(theme, 0.4), gw = pShade(gl, PHONE_CONFIG.SCREEN_LIGHT);      // the rounded end at the bottom
     ui.part(0, -0.613, WALL_W - 0.036, 0.042, gl, -0.009, 0.005, gw); ui.part(0, -0.622, WALL_W - 0.12, 0.06, gl, -0.009, 0.005, gw);
   }
-  if (ui.meshesLeft() >= 40) ui.part(0, HOME_CLOCK_Y, 0.5, 0.135, pShade(theme, 0.7), -0.004, 0.008, pShade(theme, 0.5));      // clock widget
-  for (var k = 0; k < HOME_PER_PAGE; k++) {
-    var a = list[st.page * HOME_PER_PAGE + k];
-    if (!a) break;
-    var x = ((k % 3) - 1) * gapX, y = top - Math.floor(k / 3) * gapY;
+  if (ph.max >= 60) ui.line(0, HOME_CLOCK_Y + 0.092, 0.036, homeDate(pid), "#ffffff");
+  if (dock.length && ui.meshesLeft() >= 40) ui.part(0, dockY - 0.022, 0.635, 0.228, dockC, -0.004, 0.006, pShade(dockC, PHONE_CONFIG.SCREEN_LIGHT));
+  for (var k = 0; k < page.length + dock.length; k++) {
+    var inDock = k >= page.length, di = k - page.length, a = inDock ? dock[di] : page[k];
+    var x = inDock ? (di - (dock.length - 1) / 2) * gapX : ((k % 3) - 1) * gapX, y = inDock ? dockY : top - Math.floor(k / 3) * gapY;
     var prompt = tl(pid, "[OPEN] ", "[開く] ") + appName(pid, a);
     if (newest === a.id) ui.block(x, y, size + 0.04, size + 0.04, "#fff4a0", tl(pid, "NEW", "新着"), 0.01, null);
-    var rd = ui.meshesLeft() >= 30 && phoneAlone(ph) ? 0.013 : 0;            // rounded icon
+    var rd = ui.meshesLeft() >= 30 && phoneAlone(ph) ? 0.016 : 0;            // rounded icon
     ui.icon(x, y, size, rd, a.iconColor, prompt, "__app:" + a.id);
-    ui.label(x, y - size / 2 - 0.032, gapX * 0.99, 0.056, textOn(pid) ? appWord(pid, a) : appName(pid, a), theme, "#ffffff", false, [x, y]);
+    ui.label(x, y - size / 2 - 0.032, gapX * 0.99, 0.056, textOn(pid) ? appWord(pid, a) : appName(pid, a), inDock ? dockC : theme, "#ffffff", false, [x, y]);
     var ic = a.icon;
     if (ic) ui.part(x + ic[0] * size, y + ic[1] * size, ic[2] * size, ic[3] * size, ic[4], 0.016, 0.01, pShade(ic[4], 0.7), prompt, "__app:" + a.id);
     shown.push([a, x, y, prompt]);
     names.push(appName(pid, a));
   }
-  if (pages > 1) ui.button(0, -0.44, 0.42, 0.08, PCOL.GREY, tl(pid, "[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "__page", ui.w("NEXT " + (st.page + 1) + "/" + pages, "次へ " + (st.page + 1) + "/" + pages));
+  if (pages > 1) ui.button(0, -0.27, 0.34, 0.07, NAV_BACK, tl(pid, "[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "__page", ui.w("NEXT " + (st.page + 1) + "/" + pages, "次へ " + (st.page + 1) + "/" + pages));
   psafe(function () { drawHomeClock(ph); }, null);         // an error here must not take the rest of the screen away
-  if (pages > 1) ui.sign(0, -0.44, 0.045, (st.page + 1) + "/" + pages + " >", "#ffffff");
+  if (pages > 1) ui.sign(0, -0.27, 0.04, (st.page + 1) + "/" + pages + " >", "#ffffff");
   var spare = lettersOn(pid) || !ph.clockText ? 0 : 14 - signCost(ph.clockText);      // a later time may need more boxes than this one
+  shown = shown.slice(page.length).concat(shown.slice(0, page.length));      // the dock first
   for (var s = 0; s < shown.length; s++) drawIconArt(ui, shown[s][0], shown[s][1], shown[s][2], size, "__app:" + shown[s][0].id, shown[s][3], spare);
   ui.hud([tl(pid, "Home", "ホーム") + "  (" + tl(pid, "page ", "ページ ") + (st.page + 1) + "/" + pages + ")",
-          tl(pid, "Apps: ", "アプリ: ") + list.length, names.join(" / "),
+          tl(pid, "Apps: ", "アプリ: ") + all.length, names.join(" / "),
           tl(pid, "Look at an icon and click it.", "アイコンを見てクリックで開きます。")]);
 }
 
@@ -1265,7 +1308,7 @@ function phonePressBtn(pid, b) {
     phoneOpenApp(pid, "home");
     return true;
   }
-  if (b === "__page") { var hs = ph.appState.home; hs.page = ((hs.page || 0) + 1) % Math.max(1, Math.ceil(homeApps(pid).length / HOME_PER_PAGE)); phoneRenderApp(ph); return true; }
+  if (b === "__page") { var hs = ph.appState.home; hs.page = ((hs.page || 0) + 1) % Math.max(1, Math.ceil(homeGrid(pid).length / HOME_PER_PAGE)); phoneRenderApp(ph); return true; }
   if (b.indexOf("__app:") === 0) { phoneOpenApp(pid, b.slice(6)); return true; }
   var app = APP_REGISTRY[ph.app];
   if (!app || !app.onClick) return true;
@@ -1947,9 +1990,11 @@ function phoneInfo(ph) {
     case "stock": return [coins + "   " + (H.filter(function (q) { return /損益合計|Total P/.test(q); })[0] || "").split("   ")[0]];
     case "mail": return [H[0]];
     case "games": return st.game ? H.slice(1, 4) : [H[1]];
+    case "calc": case "settings": case "store": case "stats": return [appName(pid, APP_REGISTRY[ph.app])];      // title, like the top line of a real app
   }
   return [];
 }
+var PHONE_TITLES = /^(calc|settings|store|stats)$/;
 function phoneInfoDraw(ph) {
   var L, i, k, s, z, key;
   if (phoneHudOn(ph.pid) || ph.hollow) return;
@@ -1963,8 +2008,8 @@ function phoneInfoDraw(ph) {
     if (k !== undefined && (!s || !PMESH[k] || L.length !== ph.infoN)) { makeUI(ph).remove(k); k = undefined; ph.infoIds[i] = undefined; }
     if (!s) continue;
     z = Math.min(L.length > 1 ? 0.036 : 0.042, 0.6 / snsEm(s));
-    if (k !== undefined) labelWrite(ph, k, s, z, "#ffd860");
-    else if ((k = drawLabel(ph, 0, INFO_Y + (L.length > 1 ? 0.024 - i * 0.048 : 0), 0.6, z, s, null, i ? "#ffffff" : "#ffd860", true)) !== null) ph.infoIds[i] = k;
+    if (k !== undefined) labelWrite(ph, k, s, z, i || PHONE_TITLES.test(ph.app) ? "#ffffff" : "#ffd860");
+    else if ((k = drawLabel(ph, 0, INFO_Y + (L.length > 1 ? 0.024 - i * 0.048 : 0), 0.6, z, s, null, i || PHONE_TITLES.test(ph.app) ? "#ffffff" : "#ffd860", true)) !== null) ph.infoIds[i] = k;
   }
   ph.infoN = L.length; ph.infoKey = key;
 }
@@ -3435,6 +3480,244 @@ function drawPhoto(ui, photo, x, y, w, opt) {
   return ids;
 }
 
+// ---------------------------------------------------------------- 03_camera_hand.js
+// ============================================================================
+// 03_camera_hand.js  -  CAMERA in the hands: a phone held sideways, its screen is the finder
+// ----------------------------------------------------------------------------
+// Style "hand" of 03_camera_view.js (the controls are the same: left click = photo, right click = zoom, crouch = menu).
+// A phone made of boxes stands in front of the eyes with a real hole; exactly what is inside the hole gets in the photo.
+//   left strip    front camera, time, FLASH, TIMER, FILTER, photos left
+//   right strip   VIDEO / PHOTO / SELFIE, round shutter (red for videos), the last photo
+//   picture       grid, zoom row, yellow square: the focus after the view rests, or the face of somebody
+// Buttons of the game (client option customButtons, also on touch screens): J photo / video, K selfie, L filter, U flash, O timer, P album, H close.
+// All lengths are tangents: 1 = 45 degrees off the middle of the view, so the phone looks equally big with every lens.
+// V.ph is a small phone object for the mesh functions of 02_phone_os.js; it is not in PHONES. frame.up: it also leans with the eyes.
+// ============================================================================
+var CAM_KEY = "phone_cam_";        // ids of the buttons start with this
+var HAND_L = 0.2, HAND_R = 0.36, HAND_EDGE = 0.055, HAND_RIM = 0.03;      // black strips left / right, black edge above / below, metal
+
+function handHalf() { return Math.tan(PHONE_CONFIG.CAM_FOV * Math.PI / 360) * PHONE_CONFIG.CAM_HAND_FILL; }      // half height of the hole
+function camLean(pid) {            // how the boxes lean when you look up or down: 1, -1 = the other way round, 0 = they stay upright (/cam_tilt)
+  var v = PD(pid).lean;
+  if (v === undefined) { v = dbGetP(pid, PHONE_CONFIG.DB_CAM_LEAN); v = PD(pid).lean = v === -1 || v === 0 ? v : 1; }
+  return v;
+}
+function handSelfieFov() { return 2 * Math.atan(Math.tan(CAM_VIEW_SELFIE_FOV * Math.PI / 360) / PHONE_CONFIG.CAM_HAND_FILL) * 180 / Math.PI; }      // the hole shows CAM_VIEW_SELFIE_FOV of it
+function handSet(ph, eye, dir) {   // the phone in front of the eyes, square to the view
+  var l = Math.sqrt(dir[0] * dir[0] + dir[2] * dir[2]), fx = l > 0.02 ? -dir[0] / l : ph.frame.Fx, fz = l > 0.02 ? -dir[2] / l : ph.frame.Fz, D = ph.D + Z_UI * ph.S, fr = ph.frame;
+  phoneTurnTo(ph, fx, fz);
+  fr.up = [-dir[1], Math.max(l, 0.0001)];                            // sine and cosine of the lean
+  ph.tilt = Math.asin(Math.max(-1, Math.min(1, dir[1])));
+  ph.vec = [dir[0] * D, dir[1] * D, dir[2] * D];
+  fr.ox = eye[0] + ph.vec[0]; fr.oy = eye[1] + ph.vec[1]; fr.oz = eye[2] + ph.vec[2];
+}
+function handLook(V) {             // { eye, dir } of the camera
+  if (V.mode === "SELFIE" && V.stand) return { eye: V.stand.o, dir: V.stand.dir };
+  var info = psafe(function () { return api.getPlayerFacingInfo(V.pid); }, null), p = camPos(V.pid);
+  if (!p) return null;
+  return { eye: (info && info.camPos || [p[0], p[1] + PHONE_CONFIG.EYE_HEIGHT, p[2]]).slice(), dir: camDir([0, 0, 0], info && info.dir || [0, 0, 1]) };
+}
+function handBlocked(ph, eye) {    // something solid where it would be: it comes closer (looks the same)
+  var D = PHONE_CONFIG.CAM_HAND_DIST, h = handHalf(), S = D * ph.k, fr = ph.frame, u = [ph.vec[0], ph.vec[1], ph.vec[2]], l = Math.sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]) || 1;
+  var at = { ox: eye[0] + u[0] / l * D, oy: eye[1] + u[1] / l * D, oz: eye[2] + u[2] / l * D, Fx: fr.Fx, Fz: fr.Fz, Rx: fr.Rx, Rz: fr.Rz, up: fr.up };
+  for (var i = 0; i < 9; i++) {
+    var q = phoneToWorld(at, (i % 3 - 1) * (h * 1.5 + 0.3) * S, (Math.floor(i / 3) - 1) * (h + 0.08) * S, 0), n = blockAt(Math.floor(q[0]), Math.floor(q[1]), Math.floor(q[2]));
+    if (n && !/^air$|water|tall grass|flower|carpet/i.test(n)) return true;
+  }
+  return false;
+}
+function camHandOpen(V) {
+  var L = handLook(V), pid = V.pid, turn = phoneTurn(pid);
+  if (!L || turn === "90") return false;                              // the game turns no meshes here
+  V.ph = { pid: pid, frame: phoneFrame(0, 0, 0, 0, -1), free: turn === "360b" ? -1 : 1, yaw: 0, tilt: 0, vec: [0, 0, 1], S: 1, D: 1, k: 1, lens: 1, big: 1, near: false, nearAt: 0, lean: camLean(pid), app: "camhand", appState: {}, zones: [],
+    nLabels: 0, nBlocks: 0, nTiles: 0, names: {}, words: [], tiles: [], labelReq: [], signRects: [], max: PHONE_CONFIG.MAX_MESHES, chrome: [], content: [], lit: null, timers: [], hud: [], screenText: [] };
+  V.g = {}; V.key = {}; V.rest = Date.now(); V.helpEnd = Date.now() + PHONE_CONFIG.CAM_HAND_HELP_MS; V.at0 = null;
+  phoneMakeRoom(pid);
+  camHandFit(V, L, true);
+  return true;
+}
+function camHandEnd(V) {
+  if (!V.ph) return;
+  clearContent(V.ph); pDeleteList(V.ph.chrome);
+  V.ph = null;
+}
+// Size for the lens and the room in front of the eyes; the meshes are made again when it changed
+function camHandFit(V, L, now) {
+  var ph = V.ph, selfie = V.mode === "SELFIE", k = (selfie ? Math.tan(handSelfieFov() * Math.PI / 360) / Math.tan(PHONE_CONFIG.CAM_FOV * Math.PI / 360) : 1) / (V.lensOn ? V.zoom : 1), D, S;
+  ph.k = k; ph.lens = V.lensOn ? V.zoom : 1;
+  handSet(ph, L.eye, L.dir);
+  if (now || Date.now() - ph.nearAt > (ph.near ? 1000 : 250)) { ph.nearAt = Date.now(); ph.near = handBlocked(ph, L.eye); }
+  D = PHONE_CONFIG.CAM_HAND_DIST * (ph.near ? PHONE_CONFIG.CAM_HAND_NEAR : 1); S = D * k;
+  if (!now && Math.abs(S - ph.S) < 1e-6 && Math.abs(D - ph.D) < 1e-6) return;
+  ph.D = D; ph.S = S;
+  handSet(ph, L.eye, L.dir);
+  clearContent(ph); pDeleteList(ph.chrome); V.g = {}; V.key = {};
+  camHandBody(V);
+}
+
+// ---- The body: metal around black glass around the hole ----
+function camHandBody(V) {
+  var ph = V.ph, pid = V.pid, fr = frameDef(PD(pid).frame), h = handHalf(), w = h * 1.5, i, r = 0.05;
+  var x0 = -w - HAND_L, x1 = w + HAND_R, y1 = h + HAND_EDGE, cx = (x0 + x1) / 2, W = x1 - x0;
+  var box = function (x, y, z, wd, ht, d, c, glow) { var id = privateBox(ph, x, y, z, wd, ht, d, c, null, null, glow); if (id !== null) ph.chrome.push(id); return id; };
+  var metal = pShade(fr.metal, fr.glow), glass = "#07080a", dark = "#020203";
+  ph.inChrome = true; ph.metal = fr.metal; ph.edge = fr.edge;
+  for (i = -1; i <= 1; i += 2) {
+    box(cx, i * (y1 + HAND_RIM / 2), 0.02, W - r * 2, HAND_RIM, 0.06, fr.metal, metal);
+    box(i < 0 ? x0 - HAND_RIM / 2 : x1 + HAND_RIM / 2, 0, 0.02, HAND_RIM, y1 * 2 - r * 2, 0.06, fr.metal, metal);
+    box(x0 + r / 2, i * (y1 - r / 2), 0.02, r + 0.004, r + 0.004, 0.056, fr.metal, metal);                     // rounded corners
+    box(x1 - r / 2, i * (y1 - r / 2), 0.02, r + 0.004, r + 0.004, 0.056, fr.metal, metal);
+    box(cx, i * (h + HAND_EDGE / 2), 0.03, W - r * 2, HAND_EDGE, 0.05, glass, dark);
+  }
+  box(-w - HAND_L / 2, 0, 0.03, HAND_L, y1 * 2 - r * 2, 0.05, glass, dark);
+  box(w + HAND_R / 2, 0, 0.03, HAND_R, y1 * 2 - r * 2, 0.05, glass, dark);
+  box(cx + W * 0.24, y1 + HAND_RIM + 0.008, 0.02, 0.2, 0.018, 0.03, fr.edge, pShade(fr.edge, fr.glow));      // buttons on the edge
+  box(cx - W * 0.2, y1 + HAND_RIM + 0.008, 0.02, 0.28, 0.018, 0.03, fr.edge, pShade(fr.edge, fr.glow));
+  box(x0 + 0.045, 0, Z_UI, 0.045, 0.16, 0.012, "#000000", "#000000"); box(x0 + 0.045, 0.045, Z_UI + 0.008, 0.02, 0.02, 0.006, "#203a70", "#1c3468");      // front camera
+  box(x0 + 0.045, -0.045, Z_UI + 0.008, 0.012, 0.012, 0.006, "#30e070", "#30e070");                                                    // green dot: the camera is on
+  ph.inChrome = false;
+  handPart(V, "grid", function (ui) {
+    for (i = -1; i <= 1; i += 2) { handSoft(V, ui.part(i * w / 3, 0, 0.0035, h * 2, "#ffffff", 0, 0.002, "#ffffff"), 0.3); handSoft(V, ui.part(0, i * h / 3, w * 2, 0.0035, "#ffffff", 0, 0.002, "#ffffff"), 0.3); }
+  });
+}
+function handSoft(V, id, a) { if (id !== null) psafe(function () { api.setOtherEntitySetting(V.pid, id, "opacity", a); }, null); }
+function handPart(V, name, draw) {   // one part of the screen, drawn again alone
+  var ph = V.ph, ui = makeUI(ph), old = V.g[name] || [], n, i;
+  for (i = 0; i < old.length; i++) ui.remove(old[i]);
+  n = ph.content.length;
+  if (draw) draw(ui);
+  flushLabels(ph);
+  V.g[name] = ph.content.slice(n);
+}
+function handIf(V, name, key, draw) { if (V.key[name] === key) return; V.key[name] = key; handPart(V, name, draw); }      // only when it changed
+function handRound(ui, x, y, s, color, dz) {                       // a disc of three boxes
+  ui.part(x, y, s, s * 0.44, color, dz, 0.006, color); ui.part(x, y, s * 0.44, s, color, dz, 0.006, color); ui.part(x, y, s * 0.76, s * 0.76, color, dz, 0.006, color);
+}
+
+// ---- What is on it. Called with every tick, draws only what changed ----
+function camHandDraw(V, now) {
+  var pid = V.pid, set = camSet(pid), video = camVideoOn(pid), R = CAM_REC[pid], on = recActive(pid), selfie = V.mode === "SELFIE", h = handHalf(), w = h * 1.5, sx = w + HAND_R / 2, lx = -w - 0.08, last = photosOf(pid)[0], T = function (en, jp) { return tl(pid, en, jp); };
+  var yellow = "#ffd60a", white = "#ffffff", soft = "#b4b8c0", press = now < (V.press || 0), pop = now < (V.pop || 0), blink = on && Math.floor(now / 500) % 2, i;
+  handIf(V, "shutter", [video, on, press].join(), function (ui) {
+    handRound(ui, sx, 0, 0.23, white, 0); handRound(ui, sx, 0, 0.2, "#07080a", 0.006);
+    if (on) ui.part(sx, 0, 0.085, 0.085, "#ff3b30", 0.012, 0.006, "#ff3b30"); else handRound(ui, sx, 0, press ? 0.13 : 0.165, video ? "#ff3b30" : white, 0.012);
+  });
+  handIf(V, "modes", [video, selfie, on, isJP(pid)].join(), function (ui) {
+    if (on) return;
+    var M = [[T("VIDEO", "ビデオ"), video && !selfie], [T("PHOTO", "写真"), !video && !selfie], [T("SELFIE", "自撮り"), selfie]];
+    for (i = 0; i < 3; i++) ui.line(sx, h - 0.03 - i * 0.085, M[i][1] ? 0.054 : 0.045, M[i][0], M[i][1] ? yellow : white);
+  });
+  handIf(V, "thumb", (last ? last.id : "") + pop + on, function (ui) {
+    if (on) return;
+    var s = pop ? 0.27 : 0.21, y = -h + 0.1;
+    ui.part(sx, y, s + 0.014, s * 2 / 3 + 0.014, white, 0, 0.006, pop ? white : "#c8ccd4");
+    if (last) drawPhoto(ui, last, sx, y, s, { max: 16, dz: 0.008 }); else ui.part(sx, y, s, s * 2 / 3, "#1c1e24", 0.008, 0.006, "#1c1e24");
+  });
+  handIf(V, "zoom", [V.zoom, selfie].join(), function (ui) {
+    if (selfie) return;
+    var y = -h + 0.075, n = CAM_ZOOMS.length;
+    handSoft(V, ui.part(0, y, n * 0.115 + 0.02, 0.09, "#101216", 0, 0.004, "#101216"), 0.5);
+    for (i = 0; i < n; i++) { var me = CAM_ZOOMS[i] === V.zoom; ui.line((i - (n - 1) / 2) * 0.115, y, me ? 0.052 : 0.04, me ? camZoomText(V.zoom) : String(CAM_ZOOMS[i]), me ? yellow : white); }
+  });
+  var L = [[h - 0.02, phoneClock(pid), 0.05, white], [h - 0.135, T("FLASH", "フラッシュ"), 0.029, soft], [h - 0.185, set.flash ? "ON" : "OFF", 0.044, set.flash ? yellow : white], [h - 0.275, T("TIMER", "タイマー"), 0.029, soft], [h - 0.325, set.timer ? set.timer + T("s", "秒") : "OFF", 0.044, set.timer ? yellow : white],
+    [-h + 0.255, T("FILTER", "フィルター"), 0.029, soft], [-h + 0.205, camWord(pid, set.filter), 0.04, set.filter !== "NORMAL" ? yellow : white], [-h + 0.115, T("LEFT", "のこり"), 0.029, soft], [-h + 0.065, camLeftNow(pid) + "/" + camMaxNow(pid), 0.044, camLeftNow(pid) ? white : "#ff6060"]];
+  handIf(V, "info", L.map(function (q) { return q[1]; }).join("|"), function (ui) { for (i = 0; i < L.length; i++) ui.line(lx, L[i][0], Math.min(L[i][2], 0.13 / snsEm(L[i][1])), L[i][1], L[i][3]); });
+  handIf(V, "rec", R ? on ? recPart(R) + "," + blink : "save" : "", function (ui) {
+    if (!R) return;
+    var s = on ? "00:" + two(recPart(R)) : T("SAVING", "保存中");
+    ui.part(0, h - 0.07, 0.3, 0.085, on ? "#e0201c" : "#2c2e34", 0, 0.006, on ? "#e0201c" : "#2c2e34");
+    if (on && !blink) handRound(ui, -0.105, h - 0.07, 0.034, white, 0.006);
+    ui.line(on ? 0.025 : 0, h - 0.07, 0.056, s, white);
+  });
+  handIf(V, "count", V.count ? V.count.n : "", function (ui) { if (V.count) ui.line(0, 0.02, 0.42, String(V.count.n), white); });
+  if (V.say && now >= V.say.until) V.say = null;
+  var say = V.say && !R ? V.say : null, help = now < V.helpEnd && !R && !V.count && !say;
+  handIf(V, "say", say ? say.text : help ? "help" + video + selfie : "", function (ui) {
+    var plate = function (y, wd, ht) { handSoft(V, ui.part(0, y, wd, ht, "#101216", 0, 0.004, "#101216"), 0.62); };      // dark behind the words: readable in front of the sky
+    if (say) { var z = Math.min(0.05, w * 1.8 / snsEm(say.text)); plate(h - 0.075, z * snsEm(say.text) + 0.08, 0.09); ui.line(0, h - 0.075, z, say.text, say.color); return; }
+    if (!help) return;
+    plate(-h + 0.202, 0.95, 0.15);
+    ui.line(0, -h + 0.235, 0.046, T("Left click: " + (video ? "RECORD" : "PHOTO") + "   Right click: " + (selfie ? "BACK" : "ZOOM"), "左クリック: " + (video ? "録画" : "撮影") + "   右クリック: " + (selfie ? "自撮りをやめる" : "ズーム")), white);
+    ui.line(0, -h + 0.165, 0.04, T("Crouch: MENU", "しゃがむ: メニュー"), white);
+  });
+  camHandButtons(V, on || !!R);
+}
+function camHandButtons(V, busy) {
+  var pid = V.pid, B = [], video = camVideoOn(pid), add = function (id, icon, key, en, jp) { B.push({ id: CAM_KEY + id, icon: icon, keycode: "Key" + key, description: tl(pid, en, jp) }); }, k;
+  if (!busy) {
+    add("kind", video ? "camera" : "video", "J", video ? "PHOTO" : "VIDEO", video ? "写真にする" : "ビデオにする"); add("selfie", "camera-rotate", "K", V.mode === "SELFIE" ? "BACK CAMERA" : "SELFIE", V.mode === "SELFIE" ? "外側カメラ" : "自撮り");
+    add("filter", "palette", "L", "FILTER", "フィルター"); add("flash", "bolt", "U", "FLASH", "フラッシュ"); add("timer", "clock", "O", "TIMER", "タイマー"); add("album", "images", "P", "ALBUM", "アルバム"); add("close", "xmark", "H", "CLOSE", "閉じる");
+  }
+  k = JSON.stringify(B);
+  if (V.btns === k) return;
+  V.btns = k;
+  psafe(function () { api.setClientOption(pid, "customButtons", B.length ? B : null); }, null);
+}
+function camHandPress(pid, b, now) {
+  var V = CAM_VIEW[pid], set = camSet(pid);
+  if (!V || !V.ph || CAM_REC[pid] || now - (V.key2 || 0) < 150) return;
+  V.key2 = now; V.count = null;
+  if (b === "close") { camViewClose(pid); return; }
+  if (b === "album") { openPhone(pid, appOwned(pid, "gallery") ? "gallery" : "home"); return; }
+  camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.3, 1.4);
+  if (b === "kind") { PD(pid).camVideo = !camVideoOn(pid); camViewTouch(pid); }
+  else if (b === "selfie") camViewSelfie(V, V.mode !== "SELFIE");
+  else if (b === "filter") set.filter = camNext(CAM_FILTERS, set.filter);
+  else if (b === "flash") set.flash = !set.flash;
+  else if (b === "timer") set.timer = camNext(CAM_TIMERS, set.timer);
+  camSetSave(pid);
+  camHandTick(V, now);
+}
+
+// ---- Every tick: the phone stays in front of the eyes, the focus looks for something ----
+function camHandTick(V, now) {
+  var ph = V.ph, L, p, v, eye, fr, a;
+  if (!ph) return;
+  L = handLook(V);
+  if (!L) return;
+  camHandFit(V, L, false);
+  eye = L.eye;
+  if (V.mode !== "SELFIE") {                                          // meshes arrive later than the player walks: a little ahead
+    p = V.at0; v = p && now > p.t && now - p.t < 200 && camFar(eye, p.p) < 1.5 ? PHONE_CONFIG.CAM_HAND_LEAD_MS / (now - p.t) : 0;
+    V.at0 = { t: now, p: eye.slice() };
+    if (v) eye = [eye[0] + (eye[0] - p.p[0]) * v, eye[1] + (eye[1] - p.p[1]) * v * 0.5, eye[2] + (eye[2] - p.p[2]) * v];
+  }
+  handSet(ph, eye, L.dir);
+  fr = V.sent || [0, 0, 0, 0, 0];                                    // where the meshes are now
+  a = Math.abs(Math.sin((fr[3] - ph.yaw) / 2)) + Math.abs(fr[4] - ph.tilt);
+  if (!V.sent || a > 0.0015 || Math.abs(fr[0] - ph.frame.ox) + Math.abs(fr[1] - ph.frame.oy) + Math.abs(fr[2] - ph.frame.oz) > 0.002 / ph.lens) { V.sent = [ph.frame.ox, ph.frame.oy, ph.frame.oz, ph.yaw, ph.tilt]; pReposition(ph); }
+  if (camAngle(L.dir, V.dir0 || [0, 0, 0]) > 0.8) { V.dir0 = L.dir.slice(); V.rest = now; V.locked = 0; }
+  camHandFocus(V, now);
+  camHandDraw(V, now);
+  refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
+}
+// The yellow square: on the face nearest to the middle, else in the middle for a moment after the view rests
+function camHandFocus(V, now) {
+  var h = handHalf(), w = h * 1.5, S, i, best = null, job, s;
+  if (V.mode !== "SELFIE" && now - (V.scan || 0) >= 200) {
+    V.scan = now; S = camViewSees(V, 32);
+    for (i = 0; S && i < S.ents.length; i++) {
+      var e = S.ents[i], c = camPos(e.id), q;
+      if (e.self || !c) continue;
+      c = [c[0], c[1] + e.tall * 0.86, c[2]]; q = S.v.locate(c);
+      if (!q || Math.abs(q[0]) > 0.46 || Math.abs(q[1]) > 0.44) continue;
+      if (!best || Math.abs(q[0]) + Math.abs(q[1]) < best.n) best = { n: Math.abs(q[0]) + Math.abs(q[1]), c: c, id: e.id, name: e.name, x: q[0] * w * 2, y: q[1] * h * 2, s: Math.max(0.09, Math.min(0.5, 0.75 * q[2] * w * 2)), d: camFar(S.v.o, c), o: S.v.o };
+    }
+    if (best) { job = { cache: {}, ox: Math.floor(best.o[0]), oy: Math.floor(best.o[1]), oz: Math.floor(best.o[2]), reads: 0 }; if (camRay(job, best.o, camDir(best.o, best.c), Math.max(0.1, best.d - 0.4)).block) best = null; }
+    if (best && (!V.face2 || V.face2.id !== best.id)) camSound(V.pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.15, 1.7);
+    V.face2 = best;
+  } else if (V.mode === "SELFIE") V.face2 = null;
+  best = V.count ? null : V.face2;                                   // the big number is in front
+  if (best) { handIf(V, "focus", [best.id, Math.round(best.x * 60), Math.round(best.y * 60), Math.round(best.s * 25)].join(), function (ui) { handSquare(ui, best.x, best.y, best.s); ui.line(best.x, best.y - best.s / 2 - 0.035, 0.036, best.name, "#ffd60a"); }); return; }
+  if (!V.locked && now - V.rest > 250) V.locked = now;
+  s = !V.locked || V.count || now - V.locked > 1300 ? 0 : now - V.locked < 60 ? 0.36 : now - V.locked < 120 ? 0.3 : 0.25;
+  handIf(V, "focus", s, function (ui) { if (s) { handSquare(ui, 0, 0, s); ui.part(s / 2 + 0.03, 0, 0.004, s, "#ffd60a", 0.004, 0.003, "#ffd60a"); handRound(ui, s / 2 + 0.03, 0, 0.03, "#ffd60a", 0.006); } });      // the line with the sun: brightness
+}
+function handSquare(ui, x, y, s) {
+  var t = 0.006, c = "#ffd60a", i;
+  for (i = -1; i <= 1; i += 2) { ui.part(x, y + i * s / 2, s + t, t, c, 0.004, 0.003, c); ui.part(x + i * s / 2, y, t, s, c, 0.004, 0.003, c); }
+}
+
 // ---------------------------------------------------------------- 03_camera_real.js
 // ============================================================================
 // 03_camera_real.js  -  REAL PHOTO: the game itself draws the picture
@@ -3770,6 +4053,7 @@ function camJobsTick(now) {
 function camJobShow(pid, photo, now) {
   if (CAM_VIEW[pid]) {
     var n = photosOf(pid).length + "/" + PHONE_CONFIG.CAM_MAX_PHOTOS;
+    if (photo) CAM_VIEW[pid].pop = now + 220;
     if (photo) camViewSay(CAM_VIEW[pid], "SAVED (" + n + ")  Crouch > ALBUM", "保存しました (" + n + ")  しゃがむ > アルバム で見られます", "#80ff90", 2500);
     else camViewSay(CAM_VIEW[pid], "Could not be saved", "保存できませんでした", "#ff8080", 2500);
     return;
@@ -4390,10 +4674,11 @@ registerApp({
 // On touch screens a button PHOTO appears (client option touchscreenActionButton), a tap zooms.
 // Getting hurt ends it, so the hands are free. Zoom, texts and tint come back on every way out,
 // also after the code was replaced (DB_CAM_VIEW and DB_CAM_HINT).
-// The finder inside the phone (03_camera_ui.js) is still there: /cam_style phone
+// Style "hand" (the normal one): a phone held sideways is around the picture (03_camera_hand.js). "view": only the picture and text.
+// The finder inside the phone (03_camera_ui.js) is still there: /cam_style hand | view | phone
 // ============================================================================
 var CAM_VIEW = {};                 // player id -> { pid, camMode, lensOn, zoom, mode, at, low, hp, count, text, was, ... }
-var CAM_STYLES = ["view", "phone"], CAM_VIEW_TEXTS = ["middleTextLower", "touchscreenActionButton", "middleTextTop"];
+var CAM_STYLES = ["hand", "view", "phone"], CAM_VIEW_TEXTS = ["middleTextLower", "touchscreenActionButton", "middleTextTop", "customButtons"];
 var CAM_VIEW_SELFIE_FOV = 60;
 
 function camStyle(pid) {
@@ -4412,12 +4697,14 @@ function camViewOpen(pid, opt) {
   psafe(function () { api.setCameraZoom(pid, camZoomBase(pid)); }, null);      // first person
   for (var i = 0; i < CAM_VIEW_TEXTS.length; i++) (function (k) { V.was[k] = psafe(function () { return api.getClientOption(pid, k); }, null); })(CAM_VIEW_TEXTS[i]);
   dbSetP(pid, PHONE_CONFIG.DB_CAM_HINT, true);
-  psafe(function () { api.setClientOption(pid, "touchscreenActionButton", camVideoOn(pid) ? tl(pid, "RECORD", "録画") : tl(pid, "PHOTO", "撮影")); }, null);
+  camViewTouch(pid);
   if (opt.selfie) camViewSelfie(V, true);
   else if (opt.zoom > 1) camViewZoom(V, opt.zoom);
+  if (camStyle(pid) === "hand") psafe(function () { if (camHandOpen(V)) camHandTick(V, now); }, null);
   camViewText(V, now);
   return V;
 }
+function camViewTouch(pid) { psafe(function () { api.setClientOption(pid, "touchscreenActionButton", camVideoOn(pid) ? tl(pid, "RECORD", "録画") : tl(pid, "PHOTO", "撮影")); }, null); }
 function camCrouch(pid) { return typeof api.isPlayerCrouching === "function" && psafe(function () { return api.isPlayerCrouching(pid); }, false) === true; }
 function camViewClose(pid) {
   var V = CAM_VIEW[pid];
@@ -4425,6 +4712,7 @@ function camViewClose(pid) {
   delete CAM_VIEW[pid];
   recStop(pid);                                                      // the video ends here; what is there gets saved
   if (V.flash) camViewTint(V, false);
+  camHandEnd(V);
   camResetView(pid);
   for (var i = 0; i < CAM_VIEW_TEXTS.length; i++) camViewOption(pid, CAM_VIEW_TEXTS[i], V.was[CAM_VIEW_TEXTS[i]]);
   dbSetP(pid, PHONE_CONFIG.DB_CAM_HINT, "");
@@ -4443,7 +4731,8 @@ function camViewMenu(pid) { var V = CAM_VIEW[pid], z = V ? V.zoom : 1; camViewCl
 // ---- Text at the bottom of the screen: the three controls and what is set ----
 function camViewText(V, now) {
   var pid = V.pid, set = camSet(pid), jp = isJP(pid), max = camMaxNow(pid), video = camVideoOn(pid), R = CAM_REC[pid], head, color = "#ffffff";
-  camViewTop(V, video, R);
+  camViewTop(V, video && (!V.ph || recShown(pid)), R);
+  if (V.ph) { camHandDraw(V, now); return; }                       // everything is on the phone in the hands
   if (V.say && now >= V.say.until) V.say = null;
   if (R) { head = recActive(pid) ? tl(pid, "RECORDING   (click = stop)", "録画しています   (クリックで終わり)") : tl(pid, "Saving the video ...", "動画を保存しています ..."); color = recActive(pid) ? "#ff6060" : "#80ff90"; }
   else if (V.count) { head = video ? tl(pid, "VIDEO IN ", "録画まで ") + V.count.n + tl(pid, "   (click = stop)", "   (クリックで中止)") : tl(pid, "PHOTO IN ", "撮影まで ") + V.count.n + tl(pid, "   (click = stop)", "   (クリックで中止)"); color = "#ffd83a"; }
@@ -4499,7 +4788,7 @@ function camViewStand(V, p, blend) {
   }
   var o = [e[0] + V.face[0] * far, e[1] + 0.08, e[2] + V.face[1] * far], dir = camDir(o, [e[0], e[1] - 0.12, e[2]]);
   dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "fov");
-  if (!psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "fixed", position: o.slice(), lookDirection: dir.slice(), fov: CAM_VIEW_SELFIE_FOV, blendInMs: blend }); return true; }, false)) { camResetView(pid); return false; }
+  if (!psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "fixed", position: o.slice(), lookDirection: dir.slice(), fov: V.ph || camStyle(pid) === "hand" ? Math.round(handSelfieFov() * 10) / 10 : CAM_VIEW_SELFIE_FOV, blendInMs: blend }); return true; }, false)) { camResetView(pid); return false; }
   V.stand = { p: p.slice(), o: o, dir: dir };
   return true;
 }
@@ -4520,7 +4809,7 @@ function camViewSees(V, range) {
   if (selfie) v = camLookView(V.stand.o, V.stand.dir, 2 * Math.tan(CAM_VIEW_SELFIE_FOV * Math.PI / 360));
   else {
     if (!info || !info.dir || !p) return null;
-    v = camLookView((info.camPos || [p[0], p[1] + PHONE_CONFIG.EYE_HEIGHT, p[2]]).slice(), camDir([0, 0, 0], info.dir), 2 * Math.tan(PHONE_CONFIG.CAM_FOV * Math.PI / 360) / V.zoom);
+    v = camLookView((info.camPos || [p[0], p[1] + PHONE_CONFIG.EYE_HEIGHT, p[2]]).slice(), camDir([0, 0, 0], info.dir), 2 * (V.ph ? handHalf() : Math.tan(PHONE_CONFIG.CAM_FOV * Math.PI / 360)) / V.zoom);
   }
   var ents = camEntities(v.o, range, pid);
   for (var i = 0; i < ents.length; i++) if (ents[i].self) { if (selfie) ents[i].fwd = V.face.slice(); else ents[i].hide = true; }
@@ -4538,6 +4827,7 @@ function camViewTake(V, now) {
   var job = camNewJob({ o: v.o, at: v.at, locate: v.locate, w: PHONE_CONFIG.CAM_COLS, h: PHONE_CONFIG.CAM_ROWS, range: PHONE_CONFIG.CAM_RANGE, ents: ents, flash: set.flash });
   camJobAdd(pid, job, { filter: set.filter, mode: V.mode, zoom: V.zoom, pos: S.p, time: now, real: camRealShot(v) });
   camSound(pid, PHONE_CONFIG.CAM_SOUND_SHUTTER, 1, 1);
+  V.press = now + 160;
   camViewTint(V, true, set.flash ? [1, 1, 1, 0.55] : [0, 0, 0, 0.6], now);
   camViewSay(V, "PHOTO!  saving ...", "撮影しました  保存中 ...", "#80ff90", 6000);
 }
@@ -4573,6 +4863,7 @@ function camViewTick(now) {
     V.low = low;
     if (V.flash && now >= V.flash.end) camViewTint(V, false);
     if (V.stand && camFar(p, V.stand.p) > 0.2 && !camViewStand(V, p, 120)) { V.mode = "PHOTO"; V.stand = null; }
+    if (V.ph) psafe(function () { camHandTick(V, now); }, null);
     if (V.count) {
       var n = Math.ceil((V.count.end - now) / 1000);
       if (n <= 0) { V.count = null; camViewTake(V, now); }
@@ -4684,7 +4975,7 @@ registerApp({
     ui.button(0.142, -0.335, 0.276, 0.115, "#1f8a48", t("[MENU] Save, post, favorite, delete, camera", "[MENU] 保存・投稿・お気に入り・削除・カメラ"), "menu", t("MENU", "メニュー"));
     if (boxes) { ui.sign(-0.142, -0.205, 0.05, "<", "#ffffff"); ui.sign(0.142, -0.205, 0.05, ">", "#ffffff"); ui.sign(0, -0.075, 0.05, why ? "FAR" : "REAL", "#ffffff"); ui.sign(0.142, -0.335, 0.05, "MENU", "#ffffff"); }
     else ui.words(0, 0.475, 0.04, (i + 1) + "/" + L.length, "#ffd83a");
-    drawPhoto(ui, p, 0, y, w, { tiles: PHONES[pid], keep: why ? 80 : 110, dz: 0.008, prompt: why ? E.join("  ") : big, btn: "photo", max: ui.meshesLeft() - (boxes && ui.meshesLeft() > 52 ? PHONE_NAV_BOXES : 0) });
+    drawPhoto(ui, p, 0, y, w, { tiles: PHONES[pid], keep: why ? 80 : 110, dz: 0.008, prompt: why ? E.join("  ") : big, btn: "photo", max: phoneRoomFor(PHONES[pid], PHONES[pid].labelReq.length + (labelsOn(pid) ? 6 : 1)) - (boxes && ui.meshesLeft() > 52 ? PHONE_NAV_BOXES : 0) });
     ui.hud(this.lines(pid, i, L.length, E), p);
   },
   videoButton: function (pid, ui, x, y, w) {
@@ -4708,7 +4999,7 @@ registerApp({
       for (k = 0; k < 3; k++) ui.words(0, 0.132 - k * 0.062, 0.042, S[k], k ? "#ffffff" : "#ffd83a", { maxW: 0.54 });
     } else if (textOn(pid)) for (k = 0; k < Math.min(4, E.length); k++) ui.label(0, 0.142 - k * 0.05, 0.56, 0.046, E[k], phoneBack(pid), "#ffffff");
     ui.block(0, 0.325, 0.436, 0.296, p.fav ? gold : "#e8ecf2", E.join("  "), 0.012, null);
-    drawPhoto(ui, p, 0, 0.325, 0.42, { tiles: PHONES[pid], keep: 220, dz: 0.008, prompt: E.join("  "), max: ui.meshesLeft() - (!textOn(pid) && ui.meshesLeft() > 52 ? PHONE_NAV_BOXES : 0) });
+    drawPhoto(ui, p, 0, 0.325, 0.42, { tiles: PHONES[pid], keep: 220, dz: 0.008, prompt: E.join("  "), max: phoneRoomFor(PHONES[pid], PHONES[pid].labelReq.length + (labelsOn(pid) ? 7 : 1)) - (!textOn(pid) && ui.meshesLeft() > 52 ? PHONE_NAV_BOXES : 0) });
     ui.hud(this.lines(pid, i, n, E), p);
   },
   lines: function (pid, i, n, E) { return [tl(pid, "Photo ", "写真 ") + (i + 1) + "/" + n].concat(E); },
@@ -6937,7 +7228,7 @@ registerApp({
         if (ph) {
           ph.appState.home = ph.appState.home || {};
           ph.appState.home.highlight = id;
-          var idx = homeApps(pid).indexOf(a);
+          var idx = homeGrid(pid).indexOf(a);
           ph.appState.home.page = idx >= 0 ? Math.floor(idx / HOME_PER_PAGE) : 0;
           phoneOpenApp(pid, "home");
         }
@@ -8202,9 +8493,14 @@ function phoneCommand(pid, command) {
         PHONE_CONFIG.FOLLOW_DEAD_DEG + "   (/phone_follow on|off|10-60)");
       return true;
     }
-    case "cam_style": {                 // view = the whole screen is the camera, phone = finder in the phone
+    case "cam_tilt": {                  // camera in the hands: how its boxes lean when you look up or down
+      if (arg === "1" || arg === "-1" || arg === "0") { PD(pid).lean = Number(arg); dbSetP(pid, PHONE_CONFIG.DB_CAM_LEAN, Number(arg)); if (CAM_VIEW[pid]) camViewClose(pid); }
+      pmsg(pid, "[CAMERA] tilt = " + camLean(pid) + tl(pid, "   /cam_tilt 1 | -1 | 0", "   /cam_tilt 1 | -1 | 0   (上や下を向いたときに枠がバラバラに見えるときは -1 か 0)"));
+      return true;
+    }
+    case "cam_style": {                 // hand = a phone around the picture, view = the whole screen, phone = finder in the phone
       if (CAM_STYLES.indexOf(arg) >= 0) { camStyleSet(pid, arg); if (CAM_VIEW[pid]) camViewClose(pid); if (PHONES[pid] && PHONES[pid].app === "camera") phoneOpenApp(pid, "home"); }
-      pmsg(pid, "[CAMERA] style = " + camStyle(pid) + "   /cam_style view | phone");
+      pmsg(pid, "[CAMERA] style = " + camStyle(pid) + "   /cam_style hand | view | phone");
       return true;
     }
     case "cam_lens": {                  // how ZOOM magnifies the view: auto | fov | zoom | off
@@ -8379,7 +8675,7 @@ function cleanOldPhoneMeshes(pid) {
   return list.length;
 }
 function savePhoneMeshIds(pid) {
-  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []) : CAM_REAL[pid] ? CAM_REAL[pid].ids.concat(CAM_REAL[pid].old ? CAM_REAL[pid].old.ids : []) : [];
+  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []) : CAM_REAL[pid] ? CAM_REAL[pid].ids.concat(CAM_REAL[pid].old ? CAM_REAL[pid].old.ids : []) : CAM_VIEW[pid] && CAM_VIEW[pid].ph ? CAM_VIEW[pid].ph.chrome.concat(CAM_VIEW[pid].ph.content) : [];
   var txt = JSON.stringify(ids);
   if (PD(pid).savedMeshIds === txt) return;
   PD(pid).savedMeshIds = txt;
@@ -8454,6 +8750,7 @@ PHONE_CB.onTouchscreenActionButton = function (playerId, touchDown) {
 // Buttons on a real picture (03_real_ui.js)
 PHONE_CB.onPlayerPressedButton = function (playerId, buttonId) {
   if (String(buttonId).indexOf(REAL_BTN) === 0) psafe(function () { realPress(playerId, String(buttonId).slice(REAL_BTN.length), Date.now()); }, null);
+  if (String(buttonId).indexOf(CAM_KEY) === 0) psafe(function () { camHandPress(playerId, String(buttonId).slice(CAM_KEY.length), Date.now()); }, null);
 };
 
 // While the camera is in the hands a click is the shutter: nobody gets hit, no block breaks
@@ -8533,6 +8830,7 @@ PHONE_CB.tick = function (ms) {
           }
         }
         tickHomeClock(p2);
+        tickStatus(p2);
         var app = APP_REGISTRY[p2.app];
         if (app && app.onTick) { var ui = makeUI(p2); psafe(function () { app.onTick(p2.pid, ui, now); }, null); }
       }

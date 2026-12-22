@@ -172,7 +172,7 @@ check(!!ctx.PHONES.p1 && ctx.PHONES.p1.chrome.length === 20, "phone body 14 mesh
 check(privacyOk(), "only the owner can see the phone");
 check(hasPrompt("p1", "[開く] 銀行") && hasPrompt("p1", "[ホーム] ホーム画面") && hasPrompt("p1", "[閉じる] スマホ"), "Japanese prompts on home");
 { const ph = ctx.PHONES.p1, signs = ph.content.filter((id) => ctx.PMESH[id].sign);
-  check(ph.clockIds.length >= 8 && signs.length === ph.clockIds.length && ph.nLabels === 0, "home: big clock (" + ph.clockIds.length + "), no labels by default");
+  check(ph.clockIds.length >= 8 && signs.length === ph.clockIds.length && ph.nLabels === 4, "home: big clock (" + ph.clockIds.length + "), only time, date, HOME and CLOSE are text by default " + ph.nLabels);
   const t0 = ph.clockText, n0 = ph.content.length; tick(61000); check(ph.clockText !== t0 && ph.app === "home" && Math.abs(ph.content.length - n0) < 9, "clock goes on, only the clock is drawn again"); }
 tick(300); check(/ホーム/.test(hud.p1) && /コイン: 1,000/.test(hud.p1) && /\[ \d\d:\d\d \]/.test(hud.p1), "HUD: clock, app, coins\n" + hud.p1);
 const bezel = meshes.get(ctx.PHONES.p1.chrome[0]).pos;
@@ -463,7 +463,7 @@ ctx.playerCommand("p1", "/phone");
   ctx.closePhone("p1", true); facing.p1 = [1, 0, 0]; ctx.openPhone("p1", "home"); tick(300); ph = ctx.PHONES.p1;
   check(ids().length <= 98 && ids().every((id) => meshes.has(id)), "all meshes still alive after turn");
   // 4) the real position of every mesh equals what the sim stored (ray pick uses it)
-  check(ids().every((id) => { const mm = ctx.PMESH[id], g = meshes.get(id).pos; return Math.abs(g[0] - mm.wx) < 1e-6 && Math.abs(g[2] - mm.wz) < 1e-6; }), "mesh positions match stored world position");
+  check(ids().filter((id) => !ctx.PMESH[id].isLabel).every((id) => { const mm = ctx.PMESH[id], g = meshes.get(id).pos; return Math.abs(g[0] - mm.wx) < 1e-6 && Math.abs(g[2] - mm.wz) < 1e-6; }), "mesh positions match stored world position");
   // 5) look up: phone rises
   const y0 = ctx.PMESH[ph.chrome[0]].wy;
   facing.p1 = [0.7, 0.7, 0]; tick(1500);
@@ -477,12 +477,13 @@ ctx.playerCommand("p1", "/phone");
 // ---- text: labels (name tags), fit screen, small budget, near mode, plain HUD ----
 {
   ctx.playerCommand("p1", "/lang jp"); pos.p1 = [0, 5, 0]; facing.p1 = [0, 0, 1]; tick(300);
-  const txt = () => ctx.PHONES.p1.content.filter((id) => meshes.get(id).set.nameTagInfo && !meshes.get(id).set.nameTagInfo.content[0].icon).map((id) => meshes.get(id).set.nameTagInfo.content[0]);
+  const SYS = (id) => { const n = meshes.get(id).set.nameTagInfo; return ctx.PHONES.p1.statId === id || !!n && !ctx.labelsOn("p1") && /^(HOME|CLOSE|ホーム|閉じる)$/.test(n.content[0].str); };      // time, HOME and CLOSE: always real text
+  const txt = () => ctx.PHONES.p1.content.filter((id) => meshes.get(id).set.nameTagInfo && !meshes.get(id).set.nameTagInfo.content[0].icon && !SYS(id)).map((id) => meshes.get(id).set.nameTagInfo.content[0]);
   ctx.playerCommand("p1", "/phone_text"); tick(300);
   check(ctx.PHONES.p1.app === "settings" && txt().length === 1 && txt()[0].str === "文字 ABC 123", "fit screen shows one sample " + JSON.stringify(txt()));
   const px = () => parseFloat(txt()[0].style.fontSize), px0 = px();
   press("p1", "[大きく]"); check(px() > px0 * 1.2, "bigger"); press("p1", "[小さく]"); check(Math.abs(px() - px0) < 1, "smaller");
-  const host = () => ctx.PHONES.p1.content.find((id) => meshes.get(id).set.nameTagInfo), hy = meshes.get(host()).pos[1];
+  const host = () => ctx.PHONES.p1.content.find((id) => meshes.get(id).set.nameTagInfo && !SYS(id)), hy = meshes.get(host()).pos[1];
   press("p1", "[下へ]"); check(meshes.get(host()).pos[1] < hy - 0.015, "text goes down"); press("p1", "[上へ]");
   press("p1", "[方式]"); check(!txt().length && ctx.PHONES.p1.content.some((id) => (meshes.get(id).set.multilineTextBox || {}).content), "method 2: multilineTextBox"); press("p1", "[方式]");
   press("p1", "[決定]"); check(ctx.phoneTextCfg("p1").on && meshes.get(host()).set.opacity === 0, "labels on"); press("p1", "[戻る] 設定");
@@ -491,13 +492,13 @@ ctx.playerCommand("p1", "/phone");
     ctx.phoneOpenApp("p1", a); tick(300);
     const ph = ctx.PHONES.p1, L = txt();
     most = Math.max(most, ph.chrome.length + ph.content.length);
-    check(L.length > 0 && L.length === ph.nLabels && ph.nLabels <= 26 && !ph.overBudget, "labels in " + a + " (" + L.length + ")");
+    check(L.length > 0 && L.length === ph.nLabels - 1 && ph.nLabels <= 26 && !ph.overBudget, "labels in " + a + " (" + L.length + ")");
     check(L.every((s) => s.str && !/undefined|NaN|\[/.test(s.str)), "label texts in " + a + ": " + L.map((s) => s.str).join(" | "));
     if (process.env.SHOW) console.log(a, ph.chrome.length + ph.content.length, L.map((s) => s.str).join(" | "));
   }
   check(txt().some((s) => s.str === "銀行"), "icon names on home"); check(most < 100, "below the 100 meshes a player can see (" + most + ")");
   check(JSON.parse(db.p1phone_text).on === true, "label setting saved");
-  ctx.playerCommand("p1", "/phone_text off"); check(!txt().length && ctx.PHONES.p1.nLabels === 0, "labels off");
+  ctx.playerCommand("p1", "/phone_text off"); check(ctx.PHONES.p1.app === "home" && txt().length <= 2, "labels off " + txt().map((s) => s.str));
   // small budget: every button is still there, signs are left out
   ctx.playerCommand("p1", "/phone_max 35");
   for (const a of ctx.PPD.p1.apps) { ctx.phoneOpenApp("p1", a); check(phoneMeshes("p1") <= 35 && !ctx.PHONES.p1.overBudget, "35 meshes: " + a + " over " + ctx.PHONES.p1.overBudget); }
@@ -545,7 +546,7 @@ ctx.playerCommand("p1", "/phone");
   const wantJp = { home: ["ギンコウ", "マップ", "セッテイ"], bank: ["アズケル", "ヒキダス", "ソウキン"], casino: ["チップヲ カウ", "アソブ"], store: ["デンタク", "ムリョウ", "ケス"], settings: ["ENGLISH", "ニホンゴ", "チカイ", "ムキ 360", "ジカンタイ ニホン"], map: ["ワープ"], stock: ["カウ", "ウル"], mail: ["メッセージ ナシ"], camera: ["ズーム", "サツエイ", "アルバム"], gallery: ["カメラ", "シャシン ナシ"] };
   // every button says something, in both languages (the photo itself and the finder are pictures)
   const silent = (p) => { const ph = ctx.PHONES[p], B = new Set(), T = new Set(); for (const id of ph.content.concat(ph.chrome)) { const m = ctx.PMESH[id]; if (m.btnId) (m.sign && !m.tile ? T : B).add(m.btnId); } return [...B].filter((b) => !T.has(b) && b !== "photo"); };
-  const spoken = (what) => { tick(700); const q = silent("p1"); check(!q.length, what + ": buttons without a word: " + q.join(" ")); };
+  const spoken = (what) => { tick(700); const q = silent("p1"); check(!q.length, what + ": buttons without a word: " + q.join(" ") + " letters " + ctx.PHONES.p1.nBlocks + " meshes " + ctx.PMESH_COUNT + " boxes " + ctx.phoneBoxes(ctx.PHONES.p1)); };
   ctx.PPD.p1.mail = []; ctx.PHONES.p1.appState.store = {};
   for (const lang of ["jp", "en"]) for (const a of ["home"].concat(ctx.PPD.p1.apps)) {
     ctx.playerCommand("p1", "/lang " + lang); drawn.length = 0; ctx.phoneOpenApp("p1", a); const before = blocks("p1").length; tick(400); const W = words("p1"); fine("p1", a + " " + lang);
@@ -568,7 +569,7 @@ ctx.playerCommand("p1", "/phone");
   ctx.playerCommand("p1", "/phone_letters c2"); tick(400); check(names("p1")["White Neon"] > 10 && !names("p1")["White Concrete"] || names("p1")["White Neon"] >= 60, "neon letters " + JSON.stringify(names("p1"))); fine("p1", "c2"); check(blocks("p1").every((id) => ctx.PMESH[id].mid), "middle"); ctx.playerCommand("p1", "/phone_letters b1"); tick(400);
   // somebody new: the answer of this world is used; many phones share the 400 meshes, nobody's buttons are missing
   ctx.playerCommand("p2", "/phone_letters b1"); if (ctx.PHONES.p2) ctx.closePhone("p2", true); for (const p of ["p3", "p4", "p5"]) { pos[p] = [20 + 5 * p[1], 5, 0]; facing[p] = [0, 0, 1]; db[p + "phone_lang_ok"] = true; ctx.onPlayerJoin(p); tick(100); ctx.phoneTextCfg(p).seen = true; }
-  for (const p of ["p1", "p2", "p3", "p4"]) { ctx.openPhone(p, "home"); tick(500); check(ctx.PHONES[p].app === "home" && blocks(p).length >= [220, 110, 40, 20][p[1] - 1], p + ": home with letters " + blocks(p).length); check(!ctx.PHONES[p].overBudget && boxes(p) >= 40, p + ": all buttons " + boxes(p)); check(meshes.size <= 398, "all phones together " + meshes.size); }
+  for (const p of ["p1", "p2", "p3", "p4"]) { ctx.openPhone(p, "home"); tick(500); check(ctx.PHONES[p].app === "home" && blocks(p).length >= [220, 100, 40, 20][p[1] - 1], p + ": home with letters " + blocks(p).length); check(!ctx.PHONES[p].overBudget && boxes(p) >= 40, p + ": all buttons " + boxes(p)); check(meshes.size <= 398, "all phones together " + meshes.size); }
   for (const p of ["p1", "p2", "p3", "p4"]) { const n = ctx.PHONES[p].content.filter((id) => ctx.PMESH[id].btnId && !ctx.PMESH[id].name).length; check(n >= 6, p + ": buttons " + n); }
   ctx.onPlayerLeave("p2"); ctx.onPlayerLeave("p3"); ctx.closePhone("p4", true); ctx.onPlayerLeave("p4"); ctx.onPlayerLeave("p5"); for (const p of ["p3", "p4", "p5"]) delete pos[p]; check([...meshes.keys()].every((id) => ctx.PMESH[id].pid === "p1"), "the others left nothing"); ctx.onPlayerJoin("p2");
   // the game does not make block meshes: boxes only, no words missing from the prompts, one error

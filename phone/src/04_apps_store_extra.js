@@ -117,7 +117,7 @@ registerApp({
         if (ph) {
           ph.appState.home = ph.appState.home || {};
           ph.appState.home.highlight = id;
-          var idx = homeApps(pid).indexOf(a);
+          var idx = homeGrid(pid).indexOf(a);
           ph.appState.home.page = idx >= 0 ? Math.floor(idx / HOME_PER_PAGE) : 0;
           phoneOpenApp(pid, "home");
         }

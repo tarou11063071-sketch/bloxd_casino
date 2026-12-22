@@ -475,9 +475,11 @@ function phoneInfo(ph) {
     case "stock": return [coins + "   " + (H.filter(function (q) { return /損益合計|Total P/.test(q); })[0] || "").split("   ")[0]];
     case "mail": return [H[0]];
     case "games": return st.game ? H.slice(1, 4) : [H[1]];
+    case "calc": case "settings": case "store": case "stats": return [appName(pid, APP_REGISTRY[ph.app])];      // title, like the top line of a real app
   }
   return [];
 }
+var PHONE_TITLES = /^(calc|settings|store|stats)$/;
 function phoneInfoDraw(ph) {
   var L, i, k, s, z, key;
   if (phoneHudOn(ph.pid) || ph.hollow) return;
@@ -491,8 +493,8 @@ function phoneInfoDraw(ph) {
     if (k !== undefined && (!s || !PMESH[k] || L.length !== ph.infoN)) { makeUI(ph).remove(k); k = undefined; ph.infoIds[i] = undefined; }
     if (!s) continue;
     z = Math.min(L.length > 1 ? 0.036 : 0.042, 0.6 / snsEm(s));
-    if (k !== undefined) labelWrite(ph, k, s, z, "#ffd860");
-    else if ((k = drawLabel(ph, 0, INFO_Y + (L.length > 1 ? 0.024 - i * 0.048 : 0), 0.6, z, s, null, i ? "#ffffff" : "#ffd860", true)) !== null) ph.infoIds[i] = k;
+    if (k !== undefined) labelWrite(ph, k, s, z, i || PHONE_TITLES.test(ph.app) ? "#ffffff" : "#ffd860");
+    else if ((k = drawLabel(ph, 0, INFO_Y + (L.length > 1 ? 0.024 - i * 0.048 : 0), 0.6, z, s, null, i || PHONE_TITLES.test(ph.app) ? "#ffffff" : "#ffd860", true)) !== null) ph.infoIds[i] = k;
   }
   ph.infoN = L.length; ph.infoKey = key;
 }

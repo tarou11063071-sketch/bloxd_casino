@@ -57,6 +57,7 @@ function camJobsTick(now) {
 function camJobShow(pid, photo, now) {
   if (CAM_VIEW[pid]) {
     var n = photosOf(pid).length + "/" + PHONE_CONFIG.CAM_MAX_PHOTOS;
+    if (photo) CAM_VIEW[pid].pop = now + 220;
     if (photo) camViewSay(CAM_VIEW[pid], "SAVED (" + n + ")  Crouch > ALBUM", "保存しました (" + n + ")  しゃがむ > アルバム で見られます", "#80ff90", 2500);
     else camViewSay(CAM_VIEW[pid], "Could not be saved", "保存できませんでした", "#ff8080", 2500);
     return;

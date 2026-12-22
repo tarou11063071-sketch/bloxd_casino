@@ -9,10 +9,11 @@
 // On touch screens a button PHOTO appears (client option touchscreenActionButton), a tap zooms.
 // Getting hurt ends it, so the hands are free. Zoom, texts and tint come back on every way out,
 // also after the code was replaced (DB_CAM_VIEW and DB_CAM_HINT).
-// The finder inside the phone (03_camera_ui.js) is still there: /cam_style phone
+// Style "hand" (the normal one): a phone held sideways is around the picture (03_camera_hand.js). "view": only the picture and text.
+// The finder inside the phone (03_camera_ui.js) is still there: /cam_style hand | view | phone
 // ============================================================================
 var CAM_VIEW = {};                 // player id -> { pid, camMode, lensOn, zoom, mode, at, low, hp, count, text, was, ... }
-var CAM_STYLES = ["view", "phone"], CAM_VIEW_TEXTS = ["middleTextLower", "touchscreenActionButton", "middleTextTop"];
+var CAM_STYLES = ["hand", "view", "phone"], CAM_VIEW_TEXTS = ["middleTextLower", "touchscreenActionButton", "middleTextTop", "customButtons"];
 var CAM_VIEW_SELFIE_FOV = 60;
 
 function camStyle(pid) {
@@ -31,12 +32,14 @@ function camViewOpen(pid, opt) {
   psafe(function () { api.setCameraZoom(pid, camZoomBase(pid)); }, null);      // first person
   for (var i = 0; i < CAM_VIEW_TEXTS.length; i++) (function (k) { V.was[k] = psafe(function () { return api.getClientOption(pid, k); }, null); })(CAM_VIEW_TEXTS[i]);
   dbSetP(pid, PHONE_CONFIG.DB_CAM_HINT, true);
-  psafe(function () { api.setClientOption(pid, "touchscreenActionButton", camVideoOn(pid) ? tl(pid, "RECORD", "録画") : tl(pid, "PHOTO", "撮影")); }, null);
+  camViewTouch(pid);
   if (opt.selfie) camViewSelfie(V, true);
   else if (opt.zoom > 1) camViewZoom(V, opt.zoom);
+  if (camStyle(pid) === "hand") psafe(function () { if (camHandOpen(V)) camHandTick(V, now); }, null);
   camViewText(V, now);
   return V;
 }
+function camViewTouch(pid) { psafe(function () { api.setClientOption(pid, "touchscreenActionButton", camVideoOn(pid) ? tl(pid, "RECORD", "録画") : tl(pid, "PHOTO", "撮影")); }, null); }
 function camCrouch(pid) { return typeof api.isPlayerCrouching === "function" && psafe(function () { return api.isPlayerCrouching(pid); }, false) === true; }
 function camViewClose(pid) {
   var V = CAM_VIEW[pid];
@@ -44,6 +47,7 @@ function camViewClose(pid) {
   delete CAM_VIEW[pid];
   recStop(pid);                                                      // the video ends here; what is there gets saved
   if (V.flash) camViewTint(V, false);
+  camHandEnd(V);
   camResetView(pid);
   for (var i = 0; i < CAM_VIEW_TEXTS.length; i++) camViewOption(pid, CAM_VIEW_TEXTS[i], V.was[CAM_VIEW_TEXTS[i]]);
   dbSetP(pid, PHONE_CONFIG.DB_CAM_HINT, "");
@@ -62,7 +66,8 @@ function camViewMenu(pid) { var V = CAM_VIEW[pid], z = V ? V.zoom : 1; camViewCl
 // ---- Text at the bottom of the screen: the three controls and what is set ----
 function camViewText(V, now) {
   var pid = V.pid, set = camSet(pid), jp = isJP(pid), max = camMaxNow(pid), video = camVideoOn(pid), R = CAM_REC[pid], head, color = "#ffffff";
-  camViewTop(V, video, R);
+  camViewTop(V, video && (!V.ph || recShown(pid)), R);
+  if (V.ph) { camHandDraw(V, now); return; }                       // everything is on the phone in the hands
   if (V.say && now >= V.say.until) V.say = null;
   if (R) { head = recActive(pid) ? tl(pid, "RECORDING   (click = stop)", "録画しています   (クリックで終わり)") : tl(pid, "Saving the video ...", "動画を保存しています ..."); color = recActive(pid) ? "#ff6060" : "#80ff90"; }
   else if (V.count) { head = video ? tl(pid, "VIDEO IN ", "録画まで ") + V.count.n + tl(pid, "   (click = stop)", "   (クリックで中止)") : tl(pid, "PHOTO IN ", "撮影まで ") + V.count.n + tl(pid, "   (click = stop)", "   (クリックで中止)"); color = "#ffd83a"; }
@@ -118,7 +123,7 @@ function camViewStand(V, p, blend) {
   }
   var o = [e[0] + V.face[0] * far, e[1] + 0.08, e[2] + V.face[1] * far], dir = camDir(o, [e[0], e[1] - 0.12, e[2]]);
   dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "fov");
-  if (!psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "fixed", position: o.slice(), lookDirection: dir.slice(), fov: CAM_VIEW_SELFIE_FOV, blendInMs: blend }); return true; }, false)) { camResetView(pid); return false; }
+  if (!psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "fixed", position: o.slice(), lookDirection: dir.slice(), fov: V.ph || camStyle(pid) === "hand" ? Math.round(handSelfieFov() * 10) / 10 : CAM_VIEW_SELFIE_FOV, blendInMs: blend }); return true; }, false)) { camResetView(pid); return false; }
   V.stand = { p: p.slice(), o: o, dir: dir };
   return true;
 }
@@ -139,7 +144,7 @@ function camViewSees(V, range) {
   if (selfie) v = camLookView(V.stand.o, V.stand.dir, 2 * Math.tan(CAM_VIEW_SELFIE_FOV * Math.PI / 360));
   else {
     if (!info || !info.dir || !p) return null;
-    v = camLookView((info.camPos || [p[0], p[1] + PHONE_CONFIG.EYE_HEIGHT, p[2]]).slice(), camDir([0, 0, 0], info.dir), 2 * Math.tan(PHONE_CONFIG.CAM_FOV * Math.PI / 360) / V.zoom);
+    v = camLookView((info.camPos || [p[0], p[1] + PHONE_CONFIG.EYE_HEIGHT, p[2]]).slice(), camDir([0, 0, 0], info.dir), 2 * (V.ph ? handHalf() : Math.tan(PHONE_CONFIG.CAM_FOV * Math.PI / 360)) / V.zoom);
   }
   var ents = camEntities(v.o, range, pid);
   for (var i = 0; i < ents.length; i++) if (ents[i].self) { if (selfie) ents[i].fwd = V.face.slice(); else ents[i].hide = true; }
@@ -157,6 +162,7 @@ function camViewTake(V, now) {
   var job = camNewJob({ o: v.o, at: v.at, locate: v.locate, w: PHONE_CONFIG.CAM_COLS, h: PHONE_CONFIG.CAM_ROWS, range: PHONE_CONFIG.CAM_RANGE, ents: ents, flash: set.flash });
   camJobAdd(pid, job, { filter: set.filter, mode: V.mode, zoom: V.zoom, pos: S.p, time: now, real: camRealShot(v) });
   camSound(pid, PHONE_CONFIG.CAM_SOUND_SHUTTER, 1, 1);
+  V.press = now + 160;
   camViewTint(V, true, set.flash ? [1, 1, 1, 0.55] : [0, 0, 0, 0.6], now);
   camViewSay(V, "PHOTO!  saving ...", "撮影しました  保存中 ...", "#80ff90", 6000);
 }
@@ -192,6 +198,7 @@ function camViewTick(now) {
     V.low = low;
     if (V.flash && now >= V.flash.end) camViewTint(V, false);
     if (V.stand && camFar(p, V.stand.p) > 0.2 && !camViewStand(V, p, 120)) { V.mode = "PHOTO"; V.stand = null; }
+    if (V.ph) psafe(function () { camHandTick(V, now); }, null);
     if (V.count) {
       var n = Math.ceil((V.count.end - now) / 1000);
       if (n <= 0) { V.count = null; camViewTake(V, now); }

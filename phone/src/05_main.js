@@ -77,9 +77,14 @@ function phoneCommand(pid, command) {
         PHONE_CONFIG.FOLLOW_DEAD_DEG + "   (/phone_follow on|off|10-60)");
       return true;
     }
-    case "cam_style": {                 // view = the whole screen is the camera, phone = finder in the phone
+    case "cam_tilt": {                  // camera in the hands: how its boxes lean when you look up or down
+      if (arg === "1" || arg === "-1" || arg === "0") { PD(pid).lean = Number(arg); dbSetP(pid, PHONE_CONFIG.DB_CAM_LEAN, Number(arg)); if (CAM_VIEW[pid]) camViewClose(pid); }
+      pmsg(pid, "[CAMERA] tilt = " + camLean(pid) + tl(pid, "   /cam_tilt 1 | -1 | 0", "   /cam_tilt 1 | -1 | 0   (上や下を向いたときに枠がバラバラに見えるときは -1 か 0)"));
+      return true;
+    }
+    case "cam_style": {                 // hand = a phone around the picture, view = the whole screen, phone = finder in the phone
       if (CAM_STYLES.indexOf(arg) >= 0) { camStyleSet(pid, arg); if (CAM_VIEW[pid]) camViewClose(pid); if (PHONES[pid] && PHONES[pid].app === "camera") phoneOpenApp(pid, "home"); }
-      pmsg(pid, "[CAMERA] style = " + camStyle(pid) + "   /cam_style view | phone");
+      pmsg(pid, "[CAMERA] style = " + camStyle(pid) + "   /cam_style hand | view | phone");
       return true;
     }
     case "cam_lens": {                  // how ZOOM magnifies the view: auto | fov | zoom | off
@@ -254,7 +259,7 @@ function cleanOldPhoneMeshes(pid) {
   return list.length;
 }
 function savePhoneMeshIds(pid) {
-  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []) : CAM_REAL[pid] ? CAM_REAL[pid].ids.concat(CAM_REAL[pid].old ? CAM_REAL[pid].old.ids : []) : [];
+  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []) : CAM_REAL[pid] ? CAM_REAL[pid].ids.concat(CAM_REAL[pid].old ? CAM_REAL[pid].old.ids : []) : CAM_VIEW[pid] && CAM_VIEW[pid].ph ? CAM_VIEW[pid].ph.chrome.concat(CAM_VIEW[pid].ph.content) : [];
   var txt = JSON.stringify(ids);
   if (PD(pid).savedMeshIds === txt) return;
   PD(pid).savedMeshIds = txt;
@@ -329,6 +334,7 @@ PHONE_CB.onTouchscreenActionButton = function (playerId, touchDown) {
 // Buttons on a real picture (03_real_ui.js)
 PHONE_CB.onPlayerPressedButton = function (playerId, buttonId) {
   if (String(buttonId).indexOf(REAL_BTN) === 0) psafe(function () { realPress(playerId, String(buttonId).slice(REAL_BTN.length), Date.now()); }, null);
+  if (String(buttonId).indexOf(CAM_KEY) === 0) psafe(function () { camHandPress(playerId, String(buttonId).slice(CAM_KEY.length), Date.now()); }, null);
 };
 
 // While the camera is in the hands a click is the shutter: nobody gets hit, no block breaks
@@ -408,6 +414,7 @@ PHONE_CB.tick = function (ms) {
           }
         }
         tickHomeClock(p2);
+        tickStatus(p2);
         var app = APP_REGISTRY[p2.app];
         if (app && app.onTick) { var ui = makeUI(p2); psafe(function () { app.onTick(p2.pid, ui, now); }, null); }
       }

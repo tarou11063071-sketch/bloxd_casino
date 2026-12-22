@@ -22,7 +22,7 @@ const api = {
   removeItemName(p, n, a) { if (noRemove) throw new Error("locked"); inv[n] = Math.max(0, (inv[n] || 0) - a); }
 };
 let ctx;
-const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.HUD_TEXT = true; return ctx; };
+const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.HUD_TEXT = true; ctx.PHONE_CONFIG.CAM_STYLE = "view"; return ctx; };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
 const ph = () => ctx.PHONES.p1, press = (b) => { tick(350); check(ph() && ph().content.concat(ph().chrome).some((id) => ctx.PMESH[id].btnId === b), "button " + b + " in " + (ph() && ph().app)); ctx.phonePressBtn("p1", b); };
@@ -84,7 +84,7 @@ inv["Gold Coin"] = 50000; tick(600); press("buy"); check(inv["Iron Sword"] === 1
 refuse["Iron Sword"] = true; press("buy"); check(inv["Gold Coin"] === 48500, "refused: refund"); refuse = {};
 press("list"); ph().appState.blozon.cat = 2; press("see:0"); MAX = 4; { const real = api.giveItem; api.giveItem = (p, n, a) => { if (n === "Gold Coin") { inv[n] += a; return a; } return real(p, n, a); }; press("buy"); api.giveItem = real; }
 check(inv["Iron Bar"] === 4 && inv["Gold Coin"] === 48500 - 600, "4 of 10 fit: 60 % back " + inv["Gold Coin"]); MAX = 100000;
-ctx.phoneTextCfg("p1").on = false; ctx.phoneRenderApp(ph()); check(tags().length === 1 && tags()[0].c.icon === "Iron Bar", "picture without screen text too");
+ctx.phoneTextCfg("p1").on = false; ctx.phoneRenderApp(ph()); check(tags().length === 4 && tags().some((t) => t.c.icon === "Iron Bar"), "picture without screen text too");
 ctx.closePhone("p1", true);
 
 // ---- 4) camera in full view
