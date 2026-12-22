@@ -8,7 +8,7 @@
 // ============================================================================
 // Data of a photo as lines of text
 function photoExif(pid, p) {
-  return [photoDate(p.time) + "   " + p.mode + (p.fav ? "   [FAV]" : ""),
+  return [phoneDate(p.time, pid) + "   " + p.mode + (p.fav ? "   [FAV]" : ""),
           "ZOOM: " + camZoomText(p.zoom) + "   FILTER: " + p.filter,
           tl(pid, "Place: ", "座標: ") + "X " + p.pos[0] + "  Y " + p.pos[1] + "  Z " + p.pos[2],
           tl(pid, "People: ", "写っている人: ") + (photoWho(pid, p) || tl(pid, "none", "なし"))];
@@ -62,7 +62,7 @@ registerApp({
     b("album", PCOL.GREY, t("[BACK] Photo", "[戻る] 写真"), t("BACK", "戻る"), "<");
     if (!textOn(pid)) for (k = 0; k < B.length; k++) ui.sign(B[k][0], B[k][1], 0.045, B[k][2], labelColor(pFace(B[k][3])));
     if (lettersOn(pid)) {                                                               // block letters: short, big
-      var S = [photoDate(p.time).slice(5), camZoomText(p.zoom) + " " + camWord(pid, p.filter), "X" + p.pos[0] + " Y" + p.pos[1] + " Z" + p.pos[2]];
+      var S = [phoneDate(p.time, pid).slice(5), camZoomText(p.zoom) + " " + camWord(pid, p.filter), "X" + p.pos[0] + " Y" + p.pos[1] + " Z" + p.pos[2]];
       for (k = 0; k < 3; k++) ui.words(0, 0.132 - k * 0.062, 0.042, S[k], k ? "#ffffff" : "#ffd83a", { maxW: 0.54 });
     } else if (textOn(pid)) for (k = 0; k < Math.min(4, E.length); k++) ui.label(0, 0.142 - k * 0.05, 0.56, 0.046, E[k], phoneBack(pid), "#ffffff");
     ui.block(0, 0.325, 0.436, 0.296, p.fav ? gold : "#e8ecf2", E.join("  "), 0.012, null);

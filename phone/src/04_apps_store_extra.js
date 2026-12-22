@@ -198,6 +198,8 @@ function openTextFit(pid) {
     "[スマホ] 最初に1回だけ文字を合わせます: + と - で大きさ、矢印で高さを変えて、見本の文字を白い枠の中に入れたら OK を押してください。"), "#ffd060");
 }
 
+function zoneName(pid, z) { return isJP(pid) ? z.jp + " (" + z.cityJp + ")" : z.name + " (" + z.city + ")"; }
+
 // The very first screen: English or Japanese. It is made of boxes only: which block letters can be read is asked after it.
 var LANG_SIGN = [                 // "nihongo" in kanji: [x, y (from the top), w, h, ink (1 = letter, 0 = hole)], 9 rows high
   [0, 0, 6, 9, 1], [0.9, 0.9, 4.2, 2.7, 0], [0.9, 4.6, 4.2, 3.4, 0],
@@ -218,6 +220,7 @@ function langDone(pid) {                                     // chosen: go on wh
   var ph = PHONES[pid], then = ph.langThen || "home";
   ph.appState.settings.view = null; ph.langThen = null;
   pmsg(pid, tl(pid, "[PHONE] Language: English  (change it: Settings, or /lang jp)", "[スマホ] 言語: 日本語  (変更: 設定、または /lang en)"), "#80ff90");
+  if (!isJP(pid) && phoneZone(pid).id === "jp" && !PD(pid).zone) pmsg(pid, "[PHONE] The clock shows the time in Japan. Change it: Settings > TIME ZONE", "#ffd060");
   PD(pid).hudDirty = true;
   clearContent(ph); pDeleteList(ph.chrome); buildChrome(ph);
   if (letterAsk(pid) && then === "home") openLetterCheck(pid); else phoneOpenApp(pid, then);
@@ -238,11 +241,11 @@ function openLetterCheck(pid) {
 registerApp({
   id: "settings", name: "Settings", jp: "設定", iconColor: "#5a606c", icon: [0, 0, 0.46, 0.46, "#d0d4dc"],
   defaultInstalled: true, price: 0, core: true,
-  description: "Language, sound, letters, distance, colors.", descJp: "言語・通知音・文字・近さ・色。",
+  description: "Language, time zone, sound, letters, distance, colors.", descJp: "言語・時間帯・通知音・文字・近さ・色。",
   render: function (pid, ui) {
-    var V = { text: this.textRender, letters: this.letterRender, lang: this.langRender, frame: this.colorRender, wall: this.colorRender }[ui.state.view];
+    var V = { text: this.textRender, letters: this.letterRender, lang: this.langRender, frame: this.colorRender, wall: this.colorRender, zone: this.zoneRender }[ui.state.view];
     if (V) { V.call(this, pid, ui); return; }
-    var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme), L = -0.14, R = 0.14, W = 0.27, H = 0.108, y = [0.415, 0.28, 0.145, 0.01, -0.125];
+    var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme), L = -0.14, R = 0.14, W = 0.27, H = 0.108, y = [0.415, 0.28, 0.145, 0.01, -0.125, -0.26], z = phoneZone(pid);
     ui.block(jp ? R : L, y[0], W + 0.02, H + 0.02, "#ffffff", null, 0.01);                       // the language that is on
     ui.button(L, y[0], W, H, PCOL.BLUE, "[LANGUAGE] English", "lang:en", ui.w("ENGLISH"));
     ui.button(R, y[0], W, H, PCOL.RED, "[言語] 日本語", "lang:jp", ui.w("ニホンゴ"));
@@ -255,10 +258,11 @@ registerApp({
     ui.button(0, y[3], 0.55, H, PCOL.PURPLE, t("[TURN] ", "[向き] ") + tw + t(" (click = next)", " (クリックで切替)"), "turn", t("TURN ", "向き ") + tn);
     ui.button(L, y[4], W, H, "#4a5262", t("[FRAME] Color of the body: ", "[フレーム] 本体の色: ") + (jp ? fr.jp : fr.name), "view:frame", t("FRAME", "フレーム"));
     ui.button(R, y[4], W, H, th.color, t("[WALLPAPER] ", "[壁紙] ") + (jp ? th.jp : th.name), "view:wall", t("WALLPAPER", "壁紙"));
+    ui.button(0, y[5], 0.55, H, "#1f7a8c", t("[TIME ZONE] ", "[時間帯] ") + zoneName(pid, z), "view:zone", t("TIME ZONE ", "時間帯 ") + (ui.w(z.word, z.wordJp) || (jp ? z.jp : z.name)));
     ui.sign(L, y[0], 0.05, "EN", "#ffffff"); ui.sign(R, y[0], 0.05, "JP", "#ffffff"); ui.sign(L, y[1], 0.045, d.sound ? "ON" : "OFF", "#ffffff"); ui.sign(R, y[1], 0.045, "TEXT", "#0a3038");
-    ui.sign(0, y[2], 0.05, "NEAR", "#ffffff"); ui.sign(0, y[3], 0.05, tn.slice(0, 3), "#ffffff"); ui.sign(L, y[4], 0.045, "BODY", "#ffffff"); ui.sign(R, y[4], 0.045, "WALL", "#ffffff");
+    ui.sign(0, y[2], 0.05, "NEAR", "#ffffff"); ui.sign(0, y[3], 0.05, tn.slice(0, 3), "#ffffff"); ui.sign(L, y[4], 0.045, "BODY", "#ffffff"); ui.sign(R, y[4], 0.045, "WALL", "#ffffff"); ui.sign(0, y[5], 0.05, "TIME", "#ffffff", { must: true });
     ui.hud([t("Language: English", "言語: 日本語"), t("Notification sound: ", "通知音: ") + (d.sound ? "ON" : "OFF"),
-            t("Distance: ", "スマホの近さ: ") + dn + " (" + phoneDist(pid) + ")", t("Turns with your view: ", "視線に合わせた向き: ") + tw, t("Letters: ", "画面の文字: ") + (labelsOn(pid) ? t("name tags", "名札の文字") : lettersOn(pid) ? t("blocks", "ブロックの文字") : t("few", "少なめ")),
+            t("Time zone: ", "時間帯: ") + zoneName(pid, z), t("Distance: ", "スマホの近さ: ") + dn + " (" + phoneDist(pid) + ")", t("Turns with your view: ", "視線に合わせた向き: ") + tw, t("Letters: ", "画面の文字: ") + (labelsOn(pid) ? t("name tags", "名札の文字") : lettersOn(pid) ? t("blocks", "ブロックの文字") : t("few", "少なめ")),
             t("Frame: ", "フレーム: ") + (jp ? fr.jp : fr.name), t("Wallpaper: ", "壁紙: ") + (jp ? th.jp : th.name), t("Saved automatically.", "設定は自動で保存されます。")]);
   },
   // Six big buttons in the color they stand for: body or wallpaper
@@ -275,6 +279,31 @@ registerApp({
     for (var k = 0; k < L.length; k++) ui.sign(k % 2 ? 0.14 : -0.14, 0.325 - Math.floor(k / 2) * 0.15, 0.045, L[k].name.toUpperCase().slice(0, 5), "#ffffff", { maxW: 0.24 });
     ui.hud([wall ? t("Wallpaper", "壁紙") : t("Frame color", "フレームの色"), t("Click a color.", "好きな色をクリックしてください。")]);
   },
+  // Japan and English-speaking countries: the clock, posts and photos show the time there
+  zoneRender: function (pid, ui) {
+    var t = ui.t, jp = isJP(pid), now = phoneZone(pid), i, x, y, z;
+    ui.block(0, 0.45, 0.55, 0.075, "#262a34", t("Time zone", "時間帯"), 0.01);
+    for (i = 0; i < TIME_ZONES.length; i++) {
+      z = TIME_ZONES[i]; x = i % 2 ? 0.14 : -0.14; y = 0.335 - Math.floor(i / 2) * 0.13;
+      if (z === now) ui.block(x, y, 0.288, 0.126, "#ffffff", null, 0.01);
+      ui.button(x, y, 0.27, 0.108, z === now ? PCOL.GREEN : "#1f5a78", t("[TIME ZONE] ", "[時間帯] ") + zoneName(pid, z), "zone:" + z.id, ui.w(z.word, z.wordJp) || (jp ? z.jp : z.name));
+    }
+    ui.button(0, -0.33, 0.55, 0.1, PCOL.GREY, t("[BACK] Settings", "[戻る] 設定"), "view:", t("BACK", "戻る"));
+    ui.sign(0, -0.33, 0.05, "<", "#ffffff");
+    for (i = 0; i < TIME_ZONES.length; i++) ui.sign(i % 2 ? 0.14 : -0.14, 0.335 - Math.floor(i / 2) * 0.13, 0.05, TIME_ZONES[i].sign, "#ffffff", { must: true });
+    this.zoneHud(pid, ui);
+  },
+  zoneHud: function (pid, ui) {                              // the time in every zone, new once a minute
+    var t = ui.t, L = [t("Time zone: the clock, posts and photos", "時間帯: 時計・投稿・写真の時刻に使います")], ink = {}, now = Date.now();
+    for (var i = 0; i < TIME_ZONES.length; i++) {
+      var z = TIME_ZONES[i], s = zoneClock(z, now) + "  " + zoneName(pid, z);
+      L.push(s); if (z === phoneZone(pid)) ink[s] = ["#80ff90", 17];
+    }
+    L.push(t("Summer time is switched automatically.", "夏時間は自動で切り替わります。"));
+    ui.state.zoneAt = Math.floor(now / 60000);
+    ui.hud(L, null, ink);
+  },
+  onTick: function (pid, ui) { if (ui.state.view === "zone" && ui.state.zoneAt !== Math.floor(Date.now() / 60000)) this.zoneHud(pid, ui); },
   // First start: two big buttons, each in its own language
   langRender: function (pid, ui) {
     var D = { display: true, boxes: true, must: true }, px = 0.011, x0 = -14.6 * px, top = -0.02 + 4.5 * px, i, q;
@@ -380,6 +409,13 @@ registerApp({
     if (btn.indexOf("tx:") === 0) return this.textClick(pid, btn.slice(3), ui);
     var d = PD(pid), t = ui.t;
     if (btn === "lang:en" || btn === "lang:jp") { setPlayerLang(pid, btn.slice(5)); return false; }
+    if (btn.indexOf("zone:") === 0) {
+      var z = zoneDef(btn.slice(5));
+      if (!z) return false;
+      phoneZoneSet(pid, z.id);
+      ui.toast(t("Time zone: ", "時間帯: ") + zoneName(pid, z) + "   " + phoneClock(pid), "#80ff90");
+      return true;
+    }
     if (btn === "sound") { d.sound = !d.sound; markDirty(pid); pSound(pid); return true; }
     if (btn.indexOf("frame:") === 0) {
       var f = FRAMES[Number(btn.slice(6))];

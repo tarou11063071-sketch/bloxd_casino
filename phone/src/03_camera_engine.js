@@ -649,21 +649,13 @@ function photoDelete(pid, id) {
   return false;
 }
 function photoCall(kind, pid, photo) { var H = PHOTO_HOOKS[kind]; for (var i = 0; i < H.length; i++) (function (fn) { psafe(function () { fn(pid, photo); }, null); })(H[i]); }
-// 2026/12/22 18:05 from milliseconds (the game has no "new Date")
-function photoDate(ms) {
-  var min = Math.floor(ms / 60000) + PHONE_CLOCK_UTC_OFFSET * 60, day = Math.floor(min / 1440), z = day + 719468;
-  var era = Math.floor(z / 146097), doe = z - era * 146097, yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
-  var doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100)), mp = Math.floor((5 * doy + 2) / 153), m = mp < 10 ? mp + 3 : mp - 9;
-  var two = function (n) { return (n < 10 ? "0" : "") + n; };
-  return (yoe + era * 400 + (m <= 2 ? 1 : 0)) + "/" + two(m) + "/" + two(doy - Math.floor((153 * mp + 2) / 5) + 1) + " " + two(Math.floor(min % 1440 / 60)) + ":" + two(min % 60);
-}
 function photoWho(pid, p) {
   var L = [];
   for (var i = 0; i < p.subjects.length; i++) L.push(p.subjects[i] + (p.dist && p.dist[i] > 0 ? " (" + p.dist[i] + "m)" : ""));
   return L.join(", ");
 }
 function photoCaption(pid, p) {
-  return photoDate(p.time) + "  " + p.mode + "  " + camZoomText(p.zoom) + "  " + p.filter + (p.subjects.length ? "  " + tl(pid, "with ", "被写体: ") + p.subjects.join(", ") : "");
+  return phoneDate(p.time, pid) + "  " + p.mode + "  " + camZoomText(p.zoom) + "  " + p.filter + (p.subjects.length ? "  " + tl(pid, "with ", "被写体: ") + p.subjects.join(", ") : "");
 }
 function camZoomText(z) { return (z % 1 ? z : z + ".0") + "x"; }
 

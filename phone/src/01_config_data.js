@@ -76,6 +76,8 @@ var PHONE_CONFIG = {
   DB_LETTERS: "phone_letters",    // player data and world data: "off" or place + material, e.g. "b1"
   DB_DIST: "phone_dist2",         // phone_dist: distances of the older version (moved closer once)
   DB_DIST_OLD: "phone_dist",
+  DB_ZONE: "phone_zone",          // time zone of the player
+  TIME_ZONE: "jp",                // id of TIME_ZONES for players who did not choose one
   DB_LANG_OK: "phone_lang_ok",    // the language was chosen (first start)
   DB_TURN: "phone_turn",
 
@@ -175,7 +177,7 @@ var PHONE_CONFIG = {
   BOARD_POST_COOLDOWN_MS: 5000,
   BOARD_PRESETS: [["Hello everyone!", "みなさん、こんにちは!", "HELLO", "コンニチハ"], ["Anyone up for the casino?", "誰かカジノ行かない?", "CASINO", "カジノ イク?"],
                   ["Looking for a team", "チームメンバー募集中", "TEAM", "チーム ボシュウ"], ["GG - thanks!", "GG! ありがとう!", "GG", "アリガトウ"]],   // English, Japanese, short words for the buttons
-  // ---- SNS "BLOXGRAM" (03_sns.js) -----------------------------------------------
+  // ---- SNS (03_sns.js) -----------------------------------------------
   SNS_MAX_POSTS: 40,              // the oldest post goes when there are more
   SNS_MAX_REPLIES: 20,            // per post
   SNS_POST_COOLDOWN_MS: 15000,
@@ -222,6 +224,23 @@ var FRAMES = [
   { id: "neon", name: "Neon Blue", jp: "ネオンブルー", metal: "#1aa0ff", edge: "#90e0ff", glow: 1.0 },
   { id: "pink", name: "Neon Pink", jp: "ネオンピンク", metal: "#ff3ca8", edge: "#ffb0dc", glow: 1.0 }
 ];
+// Time zones of Settings. utc: hours from UTC in winter. summer (clocks one hour ahead), in the time without that hour:
+// [first month, which Sunday (-1 = last), hour,  last month, which Sunday, hour]. sign: short name made of boxes, word / wordJp: short
+// name for block letters
+var SUMMER_US = [3, 2, 2, 11, 1, 1], SUMMER_EU = [3, -1, 1, 10, -1, 1], SUMMER_AU = [10, 1, 2, 4, 1, 2], SUMMER_NZ = [9, -1, 2, 4, 1, 2];
+var TIME_ZONES = [
+  { id: "jp", name: "Japan", jp: "日本", city: "Tokyo", cityJp: "東京", utc: 9, sign: "JP", word: "JAPAN", wordJp: "ニホン" },
+  { id: "uk", name: "UK", jp: "イギリス", city: "London", cityJp: "ロンドン", utc: 0, summer: SUMMER_EU, sign: "UK", word: "UK", wordJp: "イギリス" },
+  { id: "us_e", name: "US East", jp: "アメリカ東部", city: "New York", cityJp: "ニューヨーク", utc: -5, summer: SUMMER_US, sign: "NY", word: "NEW YORK", wordJp: "ニューヨーク" },
+  { id: "us_c", name: "US Central", jp: "アメリカ中部", city: "Chicago", cityJp: "シカゴ", utc: -6, summer: SUMMER_US, sign: "CH", word: "CHICAGO", wordJp: "シカゴ" },
+  { id: "us_m", name: "US Mountain", jp: "アメリカ山岳部", city: "Denver", cityJp: "デンバー", utc: -7, summer: SUMMER_US, sign: "DE", word: "DENVER", wordJp: "デンバー" },
+  { id: "us_p", name: "US Pacific", jp: "アメリカ西部", city: "Los Angeles", cityJp: "ロサンゼルス", utc: -8, summer: SUMMER_US, sign: "LA", word: "L.A.", wordJp: "ロス" },
+  { id: "ca", name: "Canada", jp: "カナダ", city: "Toronto", cityJp: "トロント", utc: -5, summer: SUMMER_US, sign: "CA", word: "CANADA", wordJp: "カナダ" },
+  { id: "ie", name: "Ireland", jp: "アイルランド", city: "Dublin", cityJp: "ダブリン", utc: 0, summer: SUMMER_EU, sign: "IE", word: "IRELAND", wordJp: "アイルランド" },
+  { id: "au", name: "Australia", jp: "オーストラリア", city: "Sydney", cityJp: "シドニー", utc: 10, summer: SUMMER_AU, sign: "AU", word: "SYDNEY", wordJp: "シドニー" },
+  { id: "nz", name: "New Zealand", jp: "ニュージーランド", city: "Auckland", cityJp: "オークランド", utc: 12, summer: SUMMER_NZ, sign: "NZ", word: "NZ", wordJp: "NZ" }
+];
+function zoneDef(id) { for (var i = 0; i < TIME_ZONES.length; i++) if (TIME_ZONES[i].id === id) return TIME_ZONES[i]; return null; }
 function frameDef(id) { for (var i = 0; i < FRAMES.length; i++) if (FRAMES[i].id === id) return FRAMES[i]; return FRAMES[0]; }
 function themeDef(color) { for (var i = 0; i < THEMES.length; i++) if (THEMES[i].color === color) return THEMES[i]; return THEMES[0]; }
 

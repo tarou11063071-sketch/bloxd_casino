@@ -79,6 +79,8 @@ var PHONE_CONFIG = {
   DB_LETTERS: "phone_letters",    // player data and world data: "off" or place + material, e.g. "b1"
   DB_DIST: "phone_dist2",         // phone_dist: distances of the older version (moved closer once)
   DB_DIST_OLD: "phone_dist",
+  DB_ZONE: "phone_zone",          // time zone of the player
+  TIME_ZONE: "jp",                // id of TIME_ZONES for players who did not choose one
   DB_LANG_OK: "phone_lang_ok",    // the language was chosen (first start)
   DB_TURN: "phone_turn",
 
@@ -178,7 +180,7 @@ var PHONE_CONFIG = {
   BOARD_POST_COOLDOWN_MS: 5000,
   BOARD_PRESETS: [["Hello everyone!", "みなさん、こんにちは!", "HELLO", "コンニチハ"], ["Anyone up for the casino?", "誰かカジノ行かない?", "CASINO", "カジノ イク?"],
                   ["Looking for a team", "チームメンバー募集中", "TEAM", "チーム ボシュウ"], ["GG - thanks!", "GG! ありがとう!", "GG", "アリガトウ"]],   // English, Japanese, short words for the buttons
-  // ---- SNS "BLOXGRAM" (03_sns.js) -----------------------------------------------
+  // ---- SNS (03_sns.js) -----------------------------------------------
   SNS_MAX_POSTS: 40,              // the oldest post goes when there are more
   SNS_MAX_REPLIES: 20,            // per post
   SNS_POST_COOLDOWN_MS: 15000,
@@ -225,6 +227,23 @@ var FRAMES = [
   { id: "neon", name: "Neon Blue", jp: "ネオンブルー", metal: "#1aa0ff", edge: "#90e0ff", glow: 1.0 },
   { id: "pink", name: "Neon Pink", jp: "ネオンピンク", metal: "#ff3ca8", edge: "#ffb0dc", glow: 1.0 }
 ];
+// Time zones of Settings. utc: hours from UTC in winter. summer (clocks one hour ahead), in the time without that hour:
+// [first month, which Sunday (-1 = last), hour,  last month, which Sunday, hour]. sign: short name made of boxes, word / wordJp: short
+// name for block letters
+var SUMMER_US = [3, 2, 2, 11, 1, 1], SUMMER_EU = [3, -1, 1, 10, -1, 1], SUMMER_AU = [10, 1, 2, 4, 1, 2], SUMMER_NZ = [9, -1, 2, 4, 1, 2];
+var TIME_ZONES = [
+  { id: "jp", name: "Japan", jp: "日本", city: "Tokyo", cityJp: "東京", utc: 9, sign: "JP", word: "JAPAN", wordJp: "ニホン" },
+  { id: "uk", name: "UK", jp: "イギリス", city: "London", cityJp: "ロンドン", utc: 0, summer: SUMMER_EU, sign: "UK", word: "UK", wordJp: "イギリス" },
+  { id: "us_e", name: "US East", jp: "アメリカ東部", city: "New York", cityJp: "ニューヨーク", utc: -5, summer: SUMMER_US, sign: "NY", word: "NEW YORK", wordJp: "ニューヨーク" },
+  { id: "us_c", name: "US Central", jp: "アメリカ中部", city: "Chicago", cityJp: "シカゴ", utc: -6, summer: SUMMER_US, sign: "CH", word: "CHICAGO", wordJp: "シカゴ" },
+  { id: "us_m", name: "US Mountain", jp: "アメリカ山岳部", city: "Denver", cityJp: "デンバー", utc: -7, summer: SUMMER_US, sign: "DE", word: "DENVER", wordJp: "デンバー" },
+  { id: "us_p", name: "US Pacific", jp: "アメリカ西部", city: "Los Angeles", cityJp: "ロサンゼルス", utc: -8, summer: SUMMER_US, sign: "LA", word: "L.A.", wordJp: "ロス" },
+  { id: "ca", name: "Canada", jp: "カナダ", city: "Toronto", cityJp: "トロント", utc: -5, summer: SUMMER_US, sign: "CA", word: "CANADA", wordJp: "カナダ" },
+  { id: "ie", name: "Ireland", jp: "アイルランド", city: "Dublin", cityJp: "ダブリン", utc: 0, summer: SUMMER_EU, sign: "IE", word: "IRELAND", wordJp: "アイルランド" },
+  { id: "au", name: "Australia", jp: "オーストラリア", city: "Sydney", cityJp: "シドニー", utc: 10, summer: SUMMER_AU, sign: "AU", word: "SYDNEY", wordJp: "シドニー" },
+  { id: "nz", name: "New Zealand", jp: "ニュージーランド", city: "Auckland", cityJp: "オークランド", utc: 12, summer: SUMMER_NZ, sign: "NZ", word: "NZ", wordJp: "NZ" }
+];
+function zoneDef(id) { for (var i = 0; i < TIME_ZONES.length; i++) if (TIME_ZONES[i].id === id) return TIME_ZONES[i]; return null; }
 function frameDef(id) { for (var i = 0; i < FRAMES.length; i++) if (FRAMES[i].id === id) return FRAMES[i]; return FRAMES[0]; }
 function themeDef(color) { for (var i = 0; i < THEMES.length; i++) if (THEMES[i].color === color) return THEMES[i]; return THEMES[0]; }
 
@@ -522,7 +541,7 @@ var FONT7 = {
 
 // Kanji words of the screens in katakana (longest first when they are replaced). A word with a kanji that is not here is shown in English
 var KANA_WORDS = {
-  "銀行": "ギンコウ", "設定": "セッテイ", "掲示板": "ケイジバン", "電卓": "デンタク", "数当て": "カズアテ", "閉じる": "トジル", "戻る": "モドル", "開く": "ヒラク", "次へ": "ツギヘ", "前へ": "マエヘ",
+  "時間帯": "ジカンタイ", "銀行": "ギンコウ", "設定": "セッテイ", "掲示板": "ケイジバン", "電卓": "デンタク", "数当て": "カズアテ", "閉じる": "トジル", "戻る": "モドル", "開く": "ヒラク", "次へ": "ツギヘ", "前へ": "マエヘ",
   "預ける": "アズケル", "引き出す": "ヒキダス", "全部": "ゼンブ", "送金": "ソウキン", "送り先": "オクリサキ", "金額": "キンガク", "目的地": "モクテキチ", "広場": "ヒロバ", "現在地を登録": "バショヲ トウロク", "現在地": "ゲンザイチ",
   "登録": "トウロク", "遊ぶ": "アソブ", "投稿": "トウコウ", "更新": "コウシン", "取消": "ヤメル", "書き込み": "カキコミ", "書く": "カク", "入手": "ニュウシュ", "削除": "サクジョ", "表示": "ヒョウジ", "管理": "カンリ", "言語": "ゲンゴ",
   "日本語": "ニホンゴ", "通知音": "ツウチオン", "音": "オト", "文字": "モジ", "画面": "ガメン", "近さ": "チカサ", "近い": "チカイ", "遠い": "トオイ", "向き": "ムキ", "壁紙": "カベガミ", "色": "イロ", "本体": "ホンタイ", "撮影": "サツエイ", "止める": "トメル",
@@ -1154,11 +1173,11 @@ function homeApps(pid) {
   return first.concat(added);
 }
 function drawHomeClock(ph) {
-  ph.clockText = phoneClock();
+  ph.clockText = phoneClock(ph.pid);
   ph.clockIds = drawSign(ph, 0, HOME_CLOCK_Y, 0.1, ph.clockText, "#ffffff", { display: true, dz: 0.006 });
 }
 function tickHomeClock(ph) {                                // once a minute: only the clock is drawn again
-  if (ph.app !== "home" || !ph.clockIds || ph.clockText === phoneClock()) return;
+  if (ph.app !== "home" || !ph.clockIds || ph.clockText === phoneClock(ph.pid)) return;
   var ui = makeUI(ph);
   for (var i = 0; i < ph.clockIds.length; i++) ui.remove(ph.clockIds[i]);
   drawHomeClock(ph);
@@ -1347,19 +1366,44 @@ function phoneHandleClick(pid, targetId, altClick) {
 }
 
 // ---- HUD ----------------------------------------------------------------------
-var PHONE_CLOCK_UTC_OFFSET = 9;           // status bar clock (hours from UTC; 9 = Japan)
-function phoneClock() {
-  // the game has Date.now() only: "new Date" throws "Date is not a constructor"
-  var min = Math.floor(Date.now() / 60000) + PHONE_CLOCK_UTC_OFFSET * 60;
-  var h = Math.floor(min / 60) % 24, m = min % 60;
-  return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
+// The time in the zone of the player (Settings > TIME ZONE). All of it is calculated from Date.now():
+// the game has nothing else, "new Date" throws "Date is not a constructor".
+function phoneZone(pid) {
+  var d = pid ? PD(pid) : {};
+  if (pid && d.zone === undefined) { var v = dbGetP(pid, PHONE_CONFIG.DB_ZONE); d.zone = zoneDef(v) ? v : ""; }      // "" = not chosen yet
+  return zoneDef(d.zone) || zoneDef(PHONE_CONFIG.TIME_ZONE) || TIME_ZONES[0];
+}
+function phoneZoneSet(pid, id) { PD(pid).zone = id; dbSetP(pid, PHONE_CONFIG.DB_ZONE, id); PD(pid).hudDirty = true; }
+function dayDate(day) {                                      // days since 1970-01-01 -> [year, month, day]
+  var z = day + 719468, era = Math.floor(z / 146097), doe = z - era * 146097, yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  var doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100)), mp = Math.floor((5 * doy + 2) / 153), m = mp < 10 ? mp + 3 : mp - 9;
+  return [yoe + era * 400 + (m <= 2 ? 1 : 0), m, doy - Math.floor((153 * mp + 2) / 5) + 1];
+}
+function sundayOf(day, D, n) {                               // the n-th Sunday (-1 = the last one) in the month of that day, as day of the month
+  var first = (7 - (((day - D[2] + 1 + 4) % 7) + 7) % 7) % 7 + 1;      // 1970-01-01 was a Thursday (4)
+  return n > 0 ? first + (n - 1) * 7 : first + (first + 28 <= (D[1] === 4 || D[1] === 6 || D[1] === 9 || D[1] === 11 ? 30 : 31) ? 28 : 21);
+}
+function zoneMinutes(zone, ms) {                             // minutes since 1970 on the clocks there
+  var min = Math.floor(ms / 60000) + zone.utc * 60, S = zone.summer;
+  if (!S) return min;
+  var day = Math.floor(min / 1440), D = dayDate(day), h = D[2] * 24 + Math.floor(min / 60) - day * 24;      // hours in this month
+  var after = function (i) { return D[1] > S[i] || D[1] === S[i] && h >= sundayOf(day, D, S[i + 1]) * 24 + S[i + 2]; };
+  var on = S[0] < S[3] ? after(0) && !after(3) : after(0) || !after(3);      // in the south summer goes over New Year
+  return min + (on ? 60 : 0);
+}
+function two(n) { return (n < 10 ? "0" : "") + n; }
+function zoneClock(zone, ms) { var min = zoneMinutes(zone, ms); return two(Math.floor(min / 60) % 24) + ":" + two(min % 60); }
+function phoneClock(pid) { return zoneClock(phoneZone(pid), Date.now()); }
+function phoneDate(ms, pid) {                                // 2026/12/22 18:05
+  var min = zoneMinutes(phoneZone(pid), ms), D = dayDate(Math.floor(min / 1440));
+  return D[0] + "/" + two(D[1]) + "/" + two(D[2]) + " " + two(Math.floor(min / 60) % 24) + ":" + two(min % 60);
 }
 function phoneHudText(pid) {
   var d = PD(pid), ph = PHONES[pid];
   var lines = [];
   if (ph) {
     var name = ph.app === "home" ? tl(pid, "Home", "ホーム") : appName(pid, APP_REGISTRY[ph.app]);
-    lines.push("[ " + phoneClock() + " ]  " + name + "   " + tl(pid, "BAT", "電池") + " ||||");
+    lines.push("[ " + phoneClock(pid) + " ]  " + name + "   " + tl(pid, "BAT", "電池") + " ||||");
     lines.push(tl(pid, "Coins: ", "コイン: ") + pfmt(d.coins) + "   " + tl(pid, "Bank: ", "銀行: ") + pfmt(d.bank));
     lines.push("----------");
     if (ph.hudPhoto) lines.length = 1;                       // room for the photo (it comes after the first line)
@@ -3276,21 +3320,13 @@ function photoDelete(pid, id) {
   return false;
 }
 function photoCall(kind, pid, photo) { var H = PHOTO_HOOKS[kind]; for (var i = 0; i < H.length; i++) (function (fn) { psafe(function () { fn(pid, photo); }, null); })(H[i]); }
-// 2026/12/22 18:05 from milliseconds (the game has no "new Date")
-function photoDate(ms) {
-  var min = Math.floor(ms / 60000) + PHONE_CLOCK_UTC_OFFSET * 60, day = Math.floor(min / 1440), z = day + 719468;
-  var era = Math.floor(z / 146097), doe = z - era * 146097, yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
-  var doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100)), mp = Math.floor((5 * doy + 2) / 153), m = mp < 10 ? mp + 3 : mp - 9;
-  var two = function (n) { return (n < 10 ? "0" : "") + n; };
-  return (yoe + era * 400 + (m <= 2 ? 1 : 0)) + "/" + two(m) + "/" + two(doy - Math.floor((153 * mp + 2) / 5) + 1) + " " + two(Math.floor(min % 1440 / 60)) + ":" + two(min % 60);
-}
 function photoWho(pid, p) {
   var L = [];
   for (var i = 0; i < p.subjects.length; i++) L.push(p.subjects[i] + (p.dist && p.dist[i] > 0 ? " (" + p.dist[i] + "m)" : ""));
   return L.join(", ");
 }
 function photoCaption(pid, p) {
-  return photoDate(p.time) + "  " + p.mode + "  " + camZoomText(p.zoom) + "  " + p.filter + (p.subjects.length ? "  " + tl(pid, "with ", "被写体: ") + p.subjects.join(", ") : "");
+  return phoneDate(p.time, pid) + "  " + p.mode + "  " + camZoomText(p.zoom) + "  " + p.filter + (p.subjects.length ? "  " + tl(pid, "with ", "被写体: ") + p.subjects.join(", ") : "");
 }
 function camZoomText(z) { return (z % 1 ? z : z + ".0") + "x"; }
 
@@ -4473,7 +4509,7 @@ APP_REGISTRY.cammenu = {
 // ============================================================================
 // Data of a photo as lines of text
 function photoExif(pid, p) {
-  return [photoDate(p.time) + "   " + p.mode + (p.fav ? "   [FAV]" : ""),
+  return [phoneDate(p.time, pid) + "   " + p.mode + (p.fav ? "   [FAV]" : ""),
           "ZOOM: " + camZoomText(p.zoom) + "   FILTER: " + p.filter,
           tl(pid, "Place: ", "座標: ") + "X " + p.pos[0] + "  Y " + p.pos[1] + "  Z " + p.pos[2],
           tl(pid, "People: ", "写っている人: ") + (photoWho(pid, p) || tl(pid, "none", "なし"))];
@@ -4527,7 +4563,7 @@ registerApp({
     b("album", PCOL.GREY, t("[BACK] Photo", "[戻る] 写真"), t("BACK", "戻る"), "<");
     if (!textOn(pid)) for (k = 0; k < B.length; k++) ui.sign(B[k][0], B[k][1], 0.045, B[k][2], labelColor(pFace(B[k][3])));
     if (lettersOn(pid)) {                                                               // block letters: short, big
-      var S = [photoDate(p.time).slice(5), camZoomText(p.zoom) + " " + camWord(pid, p.filter), "X" + p.pos[0] + " Y" + p.pos[1] + " Z" + p.pos[2]];
+      var S = [phoneDate(p.time, pid).slice(5), camZoomText(p.zoom) + " " + camWord(pid, p.filter), "X" + p.pos[0] + " Y" + p.pos[1] + " Z" + p.pos[2]];
       for (k = 0; k < 3; k++) ui.words(0, 0.132 - k * 0.062, 0.042, S[k], k ? "#ffffff" : "#ffd83a", { maxW: 0.54 });
     } else if (textOn(pid)) for (k = 0; k < Math.min(4, E.length); k++) ui.label(0, 0.142 - k * 0.05, 0.56, 0.046, E[k], phoneBack(pid), "#ffffff");
     ui.block(0, 0.325, 0.436, 0.296, p.fav ? gold : "#e8ecf2", E.join("  "), 0.012, null);
@@ -4865,7 +4901,7 @@ function photoFileClear(pid) {
 
 // ---------------------------------------------------------------- 03_sns.js
 // ============================================================================
-// 03_sns.js  -  SNS "BLOXGRAM": posts, photos of the CAMERA, likes, replies
+// 03_sns.js  -  SNS: posts, photos of the CAMERA, likes, replies
 // ----------------------------------------------------------------------------
 //   feed      one post fills the screen. UP / DOWN = one post further, NEW (newest first) / HOT (most likes)
 //   thread    REPLY: the post in short, its replies (own UP / DOWN), + WRITE REPLY, DELETE
@@ -4936,7 +4972,7 @@ function snsFit(text, n) {                                   // at most n lines,
   if (L.length > n) { L.length = n; L[n - 1] = snsCut(L[n - 1], SNS_EM - 0.56).replace(/\.+$/, "") + ".."; }
   return L;
 }
-function snsDate(ms) { return typeof photoDate === "function" ? photoDate(ms).slice(5) : phoneClock(); }
+function snsDate(ms, pid) { return phoneDate(ms, pid).slice(5); }      // in the time zone of the reader
 
 // ---- Photos of the camera app (everything works without it) ---------------------------
 function snsPhotos(pid) { return typeof getPlayerPhotos === "function" ? psafe(function () { return getPlayerPhotos(pid); }, []) || [] : []; }
@@ -5188,8 +5224,8 @@ function snsPhoto(pid, ui, photo, x, y, h, labels, prompt, btn) {
   room = phoneRoomFor(ph, labels + 1);
   psafe(function () { drawPhoto(ui, photo, x, y, w, { tiles: ph, keep: ui.state.full ? 150 : 30, dz: 0.008, prompt: prompt, btn: btn, max: Math.max(1, room) }); }, null);
 }
-function snsTags(p) {                                        // date and tags of a post
-  var s = snsDate(p.time), T = p.text.match(/[#＃][^\s#＃]+/g) || [], i;
+function snsTags(p, pid) {                                        // date and tags of a post
+  var s = snsDate(p.time, pid), T = p.text.match(/[#＃][^\s#＃]+/g) || [], i;
   if (p.photo) { s += "  #PHOTO"; if (p.photo.filter && p.photo.filter !== "NORMAL") s += " #" + p.photo.filter; }
   for (i = 0; i < T.length && i < 3; i++) if (snsEm(s + " " + T[i]) < 17) s += " " + T[i];
   return s;
@@ -5198,7 +5234,7 @@ function snsHudText(L, ink, text, color) { var W = snsWrap(text, 24, 48); for (v
 
 registerApp({
   id: "sns", name: "SNS", jp: "SNS", word: "SNS", wordJp: "SNS", iconColor: "#d6336c", icon: [0, 0.03, 0.72, 0.5, "#ffffff"], defaultInstalled: true, price: 0, core: true, closer: true, realText: true,
-  description: "BLOXGRAM: posts, photos, likes, replies.", descJp: "BLOXGRAM: 投稿・写真・いいね・返信。",
+  description: "Posts, photos, likes, replies.", descJp: "投稿・写真・いいね・返信。",
   onEnter: function (ph) {
     var d = PD(ph.pid), photo = d.snsDraft, keep = d.snsKeep;
     d.snsDraft = null; d.snsKeep = null;
@@ -5264,7 +5300,7 @@ registerApp({
       y = top - ph - 0.026;
     } else if (p.pic) { snsLine(ui, SNS_X0, top - 0.02, 0.032, ui.t("(The photo could not be saved.)", "(写真は保存できませんでした)"), SNSC.dim); y = top - 0.05; }
     snsText(ui, lines, y, lines.length < 2 ? 0.056 : lines.length < 3 ? 0.048 : 0.042);
-    snsLine(ui, SNS_X0, -0.204, 0.031, snsTags(p), SNSC.dim);
+    snsLine(ui, SNS_X0, -0.204, 0.031, snsTags(p, pid), SNSC.dim);
   },
   acts: function (pid, ui, p) {                              // LIKE, REPLY and, on the own post, DELETE
     var st = ui.state, t = ui.t, who = snsWho(pid), mine = p.by === who, liked = p.likes.indexOf(who) >= 0, n = snsLikes(p), w = mine ? 0.186 : 0.274, y = -0.272, h = 0.086, x = SNS_X0 - 0.004 + w / 2, sure = st.sure === "p" + p.id;
@@ -5275,10 +5311,10 @@ registerApp({
     if (mine) snsBtn(ui, x + w / 2 + 0.086, y, 0.156, h, sure ? "#e02828" : SNSC.del, sure ? "#ffffff" : SNSC.delInk, sure ? "SURE?" : "DELETE", "", sure ? t("[DELETE] Click again to delete", "[DELETE] もう一度クリックで削除") : t("[DELETE] Your post", "[DELETE] 自分の投稿を削除"), "del");
   },
   feedHud: function (pid, ui, p, i, n) {
-    var t = ui.t, L = ["BLOXGRAM   " + (ui.state.tab === "hot" ? t("HOT", "HOT 人気") : t("NEW", "NEW 新着")) + "   POST " + (p ? i + 1 : 0) + " / " + n], ink = {}, B = PHONE_CONFIG.SNS_BONUS, a, b;
+    var t = ui.t, L = [(ui.state.tab === "hot" ? t("HOT", "HOT 人気") : t("NEW", "NEW 新着")) + "   POST " + (p ? i + 1 : 0) + " / " + n], ink = {}, B = PHONE_CONFIG.SNS_BONUS, a, b;
     ink[L[0]] = [SNSC.dim, 15];
     if (p) {
-      L.push(a = p.name + "   " + snsDate(p.time)); ink[a] = [SNSC.name, 18];
+      L.push(a = p.name + "   " + snsDate(p.time, pid)); ink[a] = [SNSC.name, 18];
       snsHudText(L, ink, p.text, SNSC.body);
       L.push(b = "LIKE " + snsLikes(p) + "   REPLY " + p.replies.length); ink[b] = [SNSC.like, 17];
       if (p.by === snsWho(pid) && p.paid < B.length) L.push(t("Ad revenue at " + B[p.paid][0] + " likes: +" + B[p.paid][1], "いいね " + B[p.paid][0] + " 件で広告収入 +" + B[p.paid][1]));
@@ -5321,15 +5357,15 @@ registerApp({
         for (q = 0; q < L.length; q++) snsLine(ui, SNS_X0, top - 0.092 - q * 0.0475, size, L[q], SNSC.body);
         left -= L.length + 1 + (mine ? 1 : 0);
         if (mine) snsBtn(ui, 0.196, top - 0.038, 0.144, 0.06, sure ? "#e02828" : SNSC.del, sure ? "#ffffff" : SNSC.delInk, sure ? "SURE?" : "DELETE", "", sure ? t("[DELETE] Click again to delete", "[DELETE] もう一度クリックで削除") : t("[DELETE] This reply", "[DELETE] この返信を削除"), "rdel:" + r.id);
-        if (left > 6 && L.length < 5) { left--; snsLine(ui, SNS_X1, top - 0.282, 0.028, snsDate(r.time), SNSC.dim, "right"); }
+        if (left > 6 && L.length < 5) { left--; snsLine(ui, SNS_X1, top - 0.282, 0.028, snsDate(r.time, pid), SNSC.dim, "right"); }
       }
     });
     var L = ["REPLY " + (n ? i + 1 : 0) + " / " + n], ink = {}, a;
     ink[L[0]] = [SNSC.dim, 15];
-    L.push(a = p.name + "   " + snsDate(p.time)); ink[a] = [SNSC.name, 18];
+    L.push(a = p.name + "   " + snsDate(p.time, pid)); ink[a] = [SNSC.name, 18];
     snsHudText(L, ink, p.text || t("(photo)", "(写真)"), SNSC.body);
     L.push("--------");
-    for (var k = 0; k < 2 && R[i + k]; k++) { L.push(a = R[i + k].name + "  " + snsDate(R[i + k].time)); ink[a] = [SNSC.rname, 17]; snsHudText(L, ink, R[i + k].text, SNSC.body); }
+    for (var k = 0; k < 2 && R[i + k]; k++) { L.push(a = R[i + k].name + "  " + snsDate(R[i + k].time, pid)); ink[a] = [SNSC.rname, 17]; snsHudText(L, ink, R[i + k].text, SNSC.body); }
     if (!n) L.push(t("No replies yet.", "まだ返信がありません。"));
     ui.hud(L, null, ink);
   },
@@ -5363,11 +5399,11 @@ registerApp({
       snsBtn(ui, -0.147, -0.03, 0.276, 0.09, SNSC.btn, "#ffffff", "PREV", "前へ", t("[PREV] Newer photo", "[PREV] 前の写真"), "newer");
       snsBtn(ui, 0.147, -0.03, 0.276, 0.09, SNSC.btn, "#ffffff", "NEXT", "次へ", t("[NEXT] Older photo", "[NEXT] 次の写真"), "older");
     }
-    snsLine(ui, 0, 0.052, 0.03, snsCut(snsDate(p.time) + (p.filter ? "  #" + p.filter : ""), 18), SNSC.dim, "center");
+    snsLine(ui, 0, 0.052, 0.03, snsCut(snsDate(p.time, pid) + (p.filter ? "  #" + p.filter : ""), 18), SNSC.dim, "center");
     snsBtn(ui, 0, -0.17, 0.57, 0.135, "#b32860", "#ffffff", "WRITE CAPTION", "文を付ける", t("[WRITE CAPTION] Type a text in the chat, then it is posted", "[WRITE CAPTION] チャットに文を入力して、写真と一緒に投稿する"), "cap");
     snsBtn(ui, 0, -0.315, 0.57, 0.115, SNSC.post, "#ffffff", "PHOTO ONLY", "写真だけ投稿", t("[PHOTO ONLY] Post it without a text", "[PHOTO ONLY] 文なしで、すぐに投稿する"), "only");
     snsPhoto(pid, ui, p, 0, 0.27, 0.37, 18, t("This photo", "この写真"), null);
-    var L = [t("Post this photo", "この写真を投稿"), snsDate(p.time)], ink = {};
+    var L = [t("Post this photo", "この写真を投稿"), snsDate(p.time, pid)], ink = {};
     ink[L[0]] = [SNSC.name, 18];
     ui.hud(L, snsHudPhoto(p), ink);
   },
@@ -5665,6 +5701,8 @@ function openTextFit(pid) {
     "[スマホ] 最初に1回だけ文字を合わせます: + と - で大きさ、矢印で高さを変えて、見本の文字を白い枠の中に入れたら OK を押してください。"), "#ffd060");
 }
 
+function zoneName(pid, z) { return isJP(pid) ? z.jp + " (" + z.cityJp + ")" : z.name + " (" + z.city + ")"; }
+
 // The very first screen: English or Japanese. It is made of boxes only: which block letters can be read is asked after it.
 var LANG_SIGN = [                 // "nihongo" in kanji: [x, y (from the top), w, h, ink (1 = letter, 0 = hole)], 9 rows high
   [0, 0, 6, 9, 1], [0.9, 0.9, 4.2, 2.7, 0], [0.9, 4.6, 4.2, 3.4, 0],
@@ -5685,6 +5723,7 @@ function langDone(pid) {                                     // chosen: go on wh
   var ph = PHONES[pid], then = ph.langThen || "home";
   ph.appState.settings.view = null; ph.langThen = null;
   pmsg(pid, tl(pid, "[PHONE] Language: English  (change it: Settings, or /lang jp)", "[スマホ] 言語: 日本語  (変更: 設定、または /lang en)"), "#80ff90");
+  if (!isJP(pid) && phoneZone(pid).id === "jp" && !PD(pid).zone) pmsg(pid, "[PHONE] The clock shows the time in Japan. Change it: Settings > TIME ZONE", "#ffd060");
   PD(pid).hudDirty = true;
   clearContent(ph); pDeleteList(ph.chrome); buildChrome(ph);
   if (letterAsk(pid) && then === "home") openLetterCheck(pid); else phoneOpenApp(pid, then);
@@ -5705,11 +5744,11 @@ function openLetterCheck(pid) {
 registerApp({
   id: "settings", name: "Settings", jp: "設定", iconColor: "#5a606c", icon: [0, 0, 0.46, 0.46, "#d0d4dc"],
   defaultInstalled: true, price: 0, core: true,
-  description: "Language, sound, letters, distance, colors.", descJp: "言語・通知音・文字・近さ・色。",
+  description: "Language, time zone, sound, letters, distance, colors.", descJp: "言語・時間帯・通知音・文字・近さ・色。",
   render: function (pid, ui) {
-    var V = { text: this.textRender, letters: this.letterRender, lang: this.langRender, frame: this.colorRender, wall: this.colorRender }[ui.state.view];
+    var V = { text: this.textRender, letters: this.letterRender, lang: this.langRender, frame: this.colorRender, wall: this.colorRender, zone: this.zoneRender }[ui.state.view];
     if (V) { V.call(this, pid, ui); return; }
-    var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme), L = -0.14, R = 0.14, W = 0.27, H = 0.108, y = [0.415, 0.28, 0.145, 0.01, -0.125];
+    var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme), L = -0.14, R = 0.14, W = 0.27, H = 0.108, y = [0.415, 0.28, 0.145, 0.01, -0.125, -0.26], z = phoneZone(pid);
     ui.block(jp ? R : L, y[0], W + 0.02, H + 0.02, "#ffffff", null, 0.01);                       // the language that is on
     ui.button(L, y[0], W, H, PCOL.BLUE, "[LANGUAGE] English", "lang:en", ui.w("ENGLISH"));
     ui.button(R, y[0], W, H, PCOL.RED, "[言語] 日本語", "lang:jp", ui.w("ニホンゴ"));
@@ -5722,10 +5761,11 @@ registerApp({
     ui.button(0, y[3], 0.55, H, PCOL.PURPLE, t("[TURN] ", "[向き] ") + tw + t(" (click = next)", " (クリックで切替)"), "turn", t("TURN ", "向き ") + tn);
     ui.button(L, y[4], W, H, "#4a5262", t("[FRAME] Color of the body: ", "[フレーム] 本体の色: ") + (jp ? fr.jp : fr.name), "view:frame", t("FRAME", "フレーム"));
     ui.button(R, y[4], W, H, th.color, t("[WALLPAPER] ", "[壁紙] ") + (jp ? th.jp : th.name), "view:wall", t("WALLPAPER", "壁紙"));
+    ui.button(0, y[5], 0.55, H, "#1f7a8c", t("[TIME ZONE] ", "[時間帯] ") + zoneName(pid, z), "view:zone", t("TIME ZONE ", "時間帯 ") + (ui.w(z.word, z.wordJp) || (jp ? z.jp : z.name)));
     ui.sign(L, y[0], 0.05, "EN", "#ffffff"); ui.sign(R, y[0], 0.05, "JP", "#ffffff"); ui.sign(L, y[1], 0.045, d.sound ? "ON" : "OFF", "#ffffff"); ui.sign(R, y[1], 0.045, "TEXT", "#0a3038");
-    ui.sign(0, y[2], 0.05, "NEAR", "#ffffff"); ui.sign(0, y[3], 0.05, tn.slice(0, 3), "#ffffff"); ui.sign(L, y[4], 0.045, "BODY", "#ffffff"); ui.sign(R, y[4], 0.045, "WALL", "#ffffff");
+    ui.sign(0, y[2], 0.05, "NEAR", "#ffffff"); ui.sign(0, y[3], 0.05, tn.slice(0, 3), "#ffffff"); ui.sign(L, y[4], 0.045, "BODY", "#ffffff"); ui.sign(R, y[4], 0.045, "WALL", "#ffffff"); ui.sign(0, y[5], 0.05, "TIME", "#ffffff", { must: true });
     ui.hud([t("Language: English", "言語: 日本語"), t("Notification sound: ", "通知音: ") + (d.sound ? "ON" : "OFF"),
-            t("Distance: ", "スマホの近さ: ") + dn + " (" + phoneDist(pid) + ")", t("Turns with your view: ", "視線に合わせた向き: ") + tw, t("Letters: ", "画面の文字: ") + (labelsOn(pid) ? t("name tags", "名札の文字") : lettersOn(pid) ? t("blocks", "ブロックの文字") : t("few", "少なめ")),
+            t("Time zone: ", "時間帯: ") + zoneName(pid, z), t("Distance: ", "スマホの近さ: ") + dn + " (" + phoneDist(pid) + ")", t("Turns with your view: ", "視線に合わせた向き: ") + tw, t("Letters: ", "画面の文字: ") + (labelsOn(pid) ? t("name tags", "名札の文字") : lettersOn(pid) ? t("blocks", "ブロックの文字") : t("few", "少なめ")),
             t("Frame: ", "フレーム: ") + (jp ? fr.jp : fr.name), t("Wallpaper: ", "壁紙: ") + (jp ? th.jp : th.name), t("Saved automatically.", "設定は自動で保存されます。")]);
   },
   // Six big buttons in the color they stand for: body or wallpaper
@@ -5742,6 +5782,31 @@ registerApp({
     for (var k = 0; k < L.length; k++) ui.sign(k % 2 ? 0.14 : -0.14, 0.325 - Math.floor(k / 2) * 0.15, 0.045, L[k].name.toUpperCase().slice(0, 5), "#ffffff", { maxW: 0.24 });
     ui.hud([wall ? t("Wallpaper", "壁紙") : t("Frame color", "フレームの色"), t("Click a color.", "好きな色をクリックしてください。")]);
   },
+  // Japan and English-speaking countries: the clock, posts and photos show the time there
+  zoneRender: function (pid, ui) {
+    var t = ui.t, jp = isJP(pid), now = phoneZone(pid), i, x, y, z;
+    ui.block(0, 0.45, 0.55, 0.075, "#262a34", t("Time zone", "時間帯"), 0.01);
+    for (i = 0; i < TIME_ZONES.length; i++) {
+      z = TIME_ZONES[i]; x = i % 2 ? 0.14 : -0.14; y = 0.335 - Math.floor(i / 2) * 0.13;
+      if (z === now) ui.block(x, y, 0.288, 0.126, "#ffffff", null, 0.01);
+      ui.button(x, y, 0.27, 0.108, z === now ? PCOL.GREEN : "#1f5a78", t("[TIME ZONE] ", "[時間帯] ") + zoneName(pid, z), "zone:" + z.id, ui.w(z.word, z.wordJp) || (jp ? z.jp : z.name));
+    }
+    ui.button(0, -0.33, 0.55, 0.1, PCOL.GREY, t("[BACK] Settings", "[戻る] 設定"), "view:", t("BACK", "戻る"));
+    ui.sign(0, -0.33, 0.05, "<", "#ffffff");
+    for (i = 0; i < TIME_ZONES.length; i++) ui.sign(i % 2 ? 0.14 : -0.14, 0.335 - Math.floor(i / 2) * 0.13, 0.05, TIME_ZONES[i].sign, "#ffffff", { must: true });
+    this.zoneHud(pid, ui);
+  },
+  zoneHud: function (pid, ui) {                              // the time in every zone, new once a minute
+    var t = ui.t, L = [t("Time zone: the clock, posts and photos", "時間帯: 時計・投稿・写真の時刻に使います")], ink = {}, now = Date.now();
+    for (var i = 0; i < TIME_ZONES.length; i++) {
+      var z = TIME_ZONES[i], s = zoneClock(z, now) + "  " + zoneName(pid, z);
+      L.push(s); if (z === phoneZone(pid)) ink[s] = ["#80ff90", 17];
+    }
+    L.push(t("Summer time is switched automatically.", "夏時間は自動で切り替わります。"));
+    ui.state.zoneAt = Math.floor(now / 60000);
+    ui.hud(L, null, ink);
+  },
+  onTick: function (pid, ui) { if (ui.state.view === "zone" && ui.state.zoneAt !== Math.floor(Date.now() / 60000)) this.zoneHud(pid, ui); },
   // First start: two big buttons, each in its own language
   langRender: function (pid, ui) {
     var D = { display: true, boxes: true, must: true }, px = 0.011, x0 = -14.6 * px, top = -0.02 + 4.5 * px, i, q;
@@ -5847,6 +5912,13 @@ registerApp({
     if (btn.indexOf("tx:") === 0) return this.textClick(pid, btn.slice(3), ui);
     var d = PD(pid), t = ui.t;
     if (btn === "lang:en" || btn === "lang:jp") { setPlayerLang(pid, btn.slice(5)); return false; }
+    if (btn.indexOf("zone:") === 0) {
+      var z = zoneDef(btn.slice(5));
+      if (!z) return false;
+      phoneZoneSet(pid, z.id);
+      ui.toast(t("Time zone: ", "時間帯: ") + zoneName(pid, z) + "   " + phoneClock(pid), "#80ff90");
+      return true;
+    }
     if (btn === "sound") { d.sound = !d.sound; markDirty(pid); pSound(pid); return true; }
     if (btn.indexOf("frame:") === 0) {
       var f = FRAMES[Number(btn.slice(6))];

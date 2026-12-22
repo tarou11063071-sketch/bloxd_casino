@@ -615,11 +615,11 @@ function homeApps(pid) {
   return first.concat(added);
 }
 function drawHomeClock(ph) {
-  ph.clockText = phoneClock();
+  ph.clockText = phoneClock(ph.pid);
   ph.clockIds = drawSign(ph, 0, HOME_CLOCK_Y, 0.1, ph.clockText, "#ffffff", { display: true, dz: 0.006 });
 }
 function tickHomeClock(ph) {                                // once a minute: only the clock is drawn again
-  if (ph.app !== "home" || !ph.clockIds || ph.clockText === phoneClock()) return;
+  if (ph.app !== "home" || !ph.clockIds || ph.clockText === phoneClock(ph.pid)) return;
   var ui = makeUI(ph);
   for (var i = 0; i < ph.clockIds.length; i++) ui.remove(ph.clockIds[i]);
   drawHomeClock(ph);
@@ -808,19 +808,44 @@ function phoneHandleClick(pid, targetId, altClick) {
 }
 
 // ---- HUD ----------------------------------------------------------------------
-var PHONE_CLOCK_UTC_OFFSET = 9;           // status bar clock (hours from UTC; 9 = Japan)
-function phoneClock() {
-  // the game has Date.now() only: "new Date" throws "Date is not a constructor"
-  var min = Math.floor(Date.now() / 60000) + PHONE_CLOCK_UTC_OFFSET * 60;
-  var h = Math.floor(min / 60) % 24, m = min % 60;
-  return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
+// The time in the zone of the player (Settings > TIME ZONE). All of it is calculated from Date.now():
+// the game has nothing else, "new Date" throws "Date is not a constructor".
+function phoneZone(pid) {
+  var d = pid ? PD(pid) : {};
+  if (pid && d.zone === undefined) { var v = dbGetP(pid, PHONE_CONFIG.DB_ZONE); d.zone = zoneDef(v) ? v : ""; }      // "" = not chosen yet
+  return zoneDef(d.zone) || zoneDef(PHONE_CONFIG.TIME_ZONE) || TIME_ZONES[0];
+}
+function phoneZoneSet(pid, id) { PD(pid).zone = id; dbSetP(pid, PHONE_CONFIG.DB_ZONE, id); PD(pid).hudDirty = true; }
+function dayDate(day) {                                      // days since 1970-01-01 -> [year, month, day]
+  var z = day + 719468, era = Math.floor(z / 146097), doe = z - era * 146097, yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  var doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100)), mp = Math.floor((5 * doy + 2) / 153), m = mp < 10 ? mp + 3 : mp - 9;
+  return [yoe + era * 400 + (m <= 2 ? 1 : 0), m, doy - Math.floor((153 * mp + 2) / 5) + 1];
+}
+function sundayOf(day, D, n) {                               // the n-th Sunday (-1 = the last one) in the month of that day, as day of the month
+  var first = (7 - (((day - D[2] + 1 + 4) % 7) + 7) % 7) % 7 + 1;      // 1970-01-01 was a Thursday (4)
+  return n > 0 ? first + (n - 1) * 7 : first + (first + 28 <= (D[1] === 4 || D[1] === 6 || D[1] === 9 || D[1] === 11 ? 30 : 31) ? 28 : 21);
+}
+function zoneMinutes(zone, ms) {                             // minutes since 1970 on the clocks there
+  var min = Math.floor(ms / 60000) + zone.utc * 60, S = zone.summer;
+  if (!S) return min;
+  var day = Math.floor(min / 1440), D = dayDate(day), h = D[2] * 24 + Math.floor(min / 60) - day * 24;      // hours in this month
+  var after = function (i) { return D[1] > S[i] || D[1] === S[i] && h >= sundayOf(day, D, S[i + 1]) * 24 + S[i + 2]; };
+  var on = S[0] < S[3] ? after(0) && !after(3) : after(0) || !after(3);      // in the south summer goes over New Year
+  return min + (on ? 60 : 0);
+}
+function two(n) { return (n < 10 ? "0" : "") + n; }
+function zoneClock(zone, ms) { var min = zoneMinutes(zone, ms); return two(Math.floor(min / 60) % 24) + ":" + two(min % 60); }
+function phoneClock(pid) { return zoneClock(phoneZone(pid), Date.now()); }
+function phoneDate(ms, pid) {                                // 2026/12/22 18:05
+  var min = zoneMinutes(phoneZone(pid), ms), D = dayDate(Math.floor(min / 1440));
+  return D[0] + "/" + two(D[1]) + "/" + two(D[2]) + " " + two(Math.floor(min / 60) % 24) + ":" + two(min % 60);
 }
 function phoneHudText(pid) {
   var d = PD(pid), ph = PHONES[pid];
   var lines = [];
   if (ph) {
     var name = ph.app === "home" ? tl(pid, "Home", "ホーム") : appName(pid, APP_REGISTRY[ph.app]);
-    lines.push("[ " + phoneClock() + " ]  " + name + "   " + tl(pid, "BAT", "電池") + " ||||");
+    lines.push("[ " + phoneClock(pid) + " ]  " + name + "   " + tl(pid, "BAT", "電池") + " ||||");
     lines.push(tl(pid, "Coins: ", "コイン: ") + pfmt(d.coins) + "   " + tl(pid, "Bank: ", "銀行: ") + pfmt(d.bank));
     lines.push("----------");
     if (ph.hudPhoto) lines.length = 1;                       // room for the photo (it comes after the first line)

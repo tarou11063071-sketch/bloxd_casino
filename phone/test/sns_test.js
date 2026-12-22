@@ -1,4 +1,4 @@
-// phone/test/sns_test.js - SNS "BLOXGRAM": posts, photos, likes, replies, scrolling, saving, meshes.
+// phone/test/sns_test.js - SNS: posts, photos, likes, replies, scrolling, saving, meshes.
 //   node build.js && node test/sns_test.js        (FILE=... tests another file, for example the min file)
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const code = fs.readFileSync(process.env.FILE || path.join(__dirname, "..", "dist_world_code.js"), "utf8");
@@ -173,7 +173,7 @@ ctx.openPhone("p1", "sns"); check(sees("POST 1 / 40"), "40 posts"); healthy("p1"
 
 // ---- 10) without the camera app, without player ids ---------------------------------------------------------------------------------------
 {
-  const e0 = errors.length, keep = {}; for (const k of ["getPlayerPhotos", "buildPhotoRichText", "drawPhoto", "openRealPhoto", "realPhotoWhyNot", "photoOk", "photoDate", "photoSmall"]) { keep[k] = ctx[k]; ctx[k] = undefined; }
+  const e0 = errors.length, keep = {}; for (const k of ["getPlayerPhotos", "buildPhotoRichText", "drawPhoto", "openRealPhoto", "realPhotoWhyNot", "photoOk", "photoSmall"]) { keep[k] = ctx[k]; ctx[k] = undefined; }
   ctx.openPhone("p1", "sns"); press("down"); press("down"); check(sees("(写真)"), "no camera app: an empty frame"); ctx.APP_REGISTRY.sns.onClick("p1", "photo", ctx.makeUI(ph())); press("post"); n = chat.length; press("pick"); check(S().view === "compose" && says(/写真がまだありません/, n), "no camera app: said"); tick(16000); press("text"); type("p1", "カメラなし"); check(ctx.snsStore().posts[0].text === "カメラなし" && errors.length === e0, "no camera app: no error " + errors.slice(e0).join()); Object.assign(ctx, keep);
   D().snsId = undefined; noDbId = true; check(ctx.snsWho("p1") === "p1", "no permanent id: the player id"); noDbId = false; D().snsId = undefined; errors = errors.filter((e) => !/no id/.test(e));
 }

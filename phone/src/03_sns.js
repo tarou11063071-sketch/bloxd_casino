@@ -1,5 +1,5 @@
 // ============================================================================
-// 03_sns.js  -  SNS "BLOXGRAM": posts, photos of the CAMERA, likes, replies
+// 03_sns.js  -  SNS: posts, photos of the CAMERA, likes, replies
 // ----------------------------------------------------------------------------
 //   feed      one post fills the screen. UP / DOWN = one post further, NEW (newest first) / HOT (most likes)
 //   thread    REPLY: the post in short, its replies (own UP / DOWN), + WRITE REPLY, DELETE
@@ -70,7 +70,7 @@ function snsFit(text, n) {                                   // at most n lines,
   if (L.length > n) { L.length = n; L[n - 1] = snsCut(L[n - 1], SNS_EM - 0.56).replace(/\.+$/, "") + ".."; }
   return L;
 }
-function snsDate(ms) { return typeof photoDate === "function" ? photoDate(ms).slice(5) : phoneClock(); }
+function snsDate(ms, pid) { return phoneDate(ms, pid).slice(5); }      // in the time zone of the reader
 
 // ---- Photos of the camera app (everything works without it) ---------------------------
 function snsPhotos(pid) { return typeof getPlayerPhotos === "function" ? psafe(function () { return getPlayerPhotos(pid); }, []) || [] : []; }
@@ -322,8 +322,8 @@ function snsPhoto(pid, ui, photo, x, y, h, labels, prompt, btn) {
   room = phoneRoomFor(ph, labels + 1);
   psafe(function () { drawPhoto(ui, photo, x, y, w, { tiles: ph, keep: ui.state.full ? 150 : 30, dz: 0.008, prompt: prompt, btn: btn, max: Math.max(1, room) }); }, null);
 }
-function snsTags(p) {                                        // date and tags of a post
-  var s = snsDate(p.time), T = p.text.match(/[#＃][^\s#＃]+/g) || [], i;
+function snsTags(p, pid) {                                        // date and tags of a post
+  var s = snsDate(p.time, pid), T = p.text.match(/[#＃][^\s#＃]+/g) || [], i;
   if (p.photo) { s += "  #PHOTO"; if (p.photo.filter && p.photo.filter !== "NORMAL") s += " #" + p.photo.filter; }
   for (i = 0; i < T.length && i < 3; i++) if (snsEm(s + " " + T[i]) < 17) s += " " + T[i];
   return s;
@@ -332,7 +332,7 @@ function snsHudText(L, ink, text, color) { var W = snsWrap(text, 24, 48); for (v
 
 registerApp({
   id: "sns", name: "SNS", jp: "SNS", word: "SNS", wordJp: "SNS", iconColor: "#d6336c", icon: [0, 0.03, 0.72, 0.5, "#ffffff"], defaultInstalled: true, price: 0, core: true, closer: true, realText: true,
-  description: "BLOXGRAM: posts, photos, likes, replies.", descJp: "BLOXGRAM: 投稿・写真・いいね・返信。",
+  description: "Posts, photos, likes, replies.", descJp: "投稿・写真・いいね・返信。",
   onEnter: function (ph) {
     var d = PD(ph.pid), photo = d.snsDraft, keep = d.snsKeep;
     d.snsDraft = null; d.snsKeep = null;
@@ -398,7 +398,7 @@ registerApp({
       y = top - ph - 0.026;
     } else if (p.pic) { snsLine(ui, SNS_X0, top - 0.02, 0.032, ui.t("(The photo could not be saved.)", "(写真は保存できませんでした)"), SNSC.dim); y = top - 0.05; }
     snsText(ui, lines, y, lines.length < 2 ? 0.056 : lines.length < 3 ? 0.048 : 0.042);
-    snsLine(ui, SNS_X0, -0.204, 0.031, snsTags(p), SNSC.dim);
+    snsLine(ui, SNS_X0, -0.204, 0.031, snsTags(p, pid), SNSC.dim);
   },
   acts: function (pid, ui, p) {                              // LIKE, REPLY and, on the own post, DELETE
     var st = ui.state, t = ui.t, who = snsWho(pid), mine = p.by === who, liked = p.likes.indexOf(who) >= 0, n = snsLikes(p), w = mine ? 0.186 : 0.274, y = -0.272, h = 0.086, x = SNS_X0 - 0.004 + w / 2, sure = st.sure === "p" + p.id;
@@ -409,10 +409,10 @@ registerApp({
     if (mine) snsBtn(ui, x + w / 2 + 0.086, y, 0.156, h, sure ? "#e02828" : SNSC.del, sure ? "#ffffff" : SNSC.delInk, sure ? "SURE?" : "DELETE", "", sure ? t("[DELETE] Click again to delete", "[DELETE] もう一度クリックで削除") : t("[DELETE] Your post", "[DELETE] 自分の投稿を削除"), "del");
   },
   feedHud: function (pid, ui, p, i, n) {
-    var t = ui.t, L = ["BLOXGRAM   " + (ui.state.tab === "hot" ? t("HOT", "HOT 人気") : t("NEW", "NEW 新着")) + "   POST " + (p ? i + 1 : 0) + " / " + n], ink = {}, B = PHONE_CONFIG.SNS_BONUS, a, b;
+    var t = ui.t, L = [(ui.state.tab === "hot" ? t("HOT", "HOT 人気") : t("NEW", "NEW 新着")) + "   POST " + (p ? i + 1 : 0) + " / " + n], ink = {}, B = PHONE_CONFIG.SNS_BONUS, a, b;
     ink[L[0]] = [SNSC.dim, 15];
     if (p) {
-      L.push(a = p.name + "   " + snsDate(p.time)); ink[a] = [SNSC.name, 18];
+      L.push(a = p.name + "   " + snsDate(p.time, pid)); ink[a] = [SNSC.name, 18];
       snsHudText(L, ink, p.text, SNSC.body);
       L.push(b = "LIKE " + snsLikes(p) + "   REPLY " + p.replies.length); ink[b] = [SNSC.like, 17];
       if (p.by === snsWho(pid) && p.paid < B.length) L.push(t("Ad revenue at " + B[p.paid][0] + " likes: +" + B[p.paid][1], "いいね " + B[p.paid][0] + " 件で広告収入 +" + B[p.paid][1]));
@@ -455,15 +455,15 @@ registerApp({
         for (q = 0; q < L.length; q++) snsLine(ui, SNS_X0, top - 0.092 - q * 0.0475, size, L[q], SNSC.body);
         left -= L.length + 1 + (mine ? 1 : 0);
         if (mine) snsBtn(ui, 0.196, top - 0.038, 0.144, 0.06, sure ? "#e02828" : SNSC.del, sure ? "#ffffff" : SNSC.delInk, sure ? "SURE?" : "DELETE", "", sure ? t("[DELETE] Click again to delete", "[DELETE] もう一度クリックで削除") : t("[DELETE] This reply", "[DELETE] この返信を削除"), "rdel:" + r.id);
-        if (left > 6 && L.length < 5) { left--; snsLine(ui, SNS_X1, top - 0.282, 0.028, snsDate(r.time), SNSC.dim, "right"); }
+        if (left > 6 && L.length < 5) { left--; snsLine(ui, SNS_X1, top - 0.282, 0.028, snsDate(r.time, pid), SNSC.dim, "right"); }
       }
     });
     var L = ["REPLY " + (n ? i + 1 : 0) + " / " + n], ink = {}, a;
     ink[L[0]] = [SNSC.dim, 15];
-    L.push(a = p.name + "   " + snsDate(p.time)); ink[a] = [SNSC.name, 18];
+    L.push(a = p.name + "   " + snsDate(p.time, pid)); ink[a] = [SNSC.name, 18];
     snsHudText(L, ink, p.text || t("(photo)", "(写真)"), SNSC.body);
     L.push("--------");
-    for (var k = 0; k < 2 && R[i + k]; k++) { L.push(a = R[i + k].name + "  " + snsDate(R[i + k].time)); ink[a] = [SNSC.rname, 17]; snsHudText(L, ink, R[i + k].text, SNSC.body); }
+    for (var k = 0; k < 2 && R[i + k]; k++) { L.push(a = R[i + k].name + "  " + snsDate(R[i + k].time, pid)); ink[a] = [SNSC.rname, 17]; snsHudText(L, ink, R[i + k].text, SNSC.body); }
     if (!n) L.push(t("No replies yet.", "まだ返信がありません。"));
     ui.hud(L, null, ink);
   },
@@ -497,11 +497,11 @@ registerApp({
       snsBtn(ui, -0.147, -0.03, 0.276, 0.09, SNSC.btn, "#ffffff", "PREV", "前へ", t("[PREV] Newer photo", "[PREV] 前の写真"), "newer");
       snsBtn(ui, 0.147, -0.03, 0.276, 0.09, SNSC.btn, "#ffffff", "NEXT", "次へ", t("[NEXT] Older photo", "[NEXT] 次の写真"), "older");
     }
-    snsLine(ui, 0, 0.052, 0.03, snsCut(snsDate(p.time) + (p.filter ? "  #" + p.filter : ""), 18), SNSC.dim, "center");
+    snsLine(ui, 0, 0.052, 0.03, snsCut(snsDate(p.time, pid) + (p.filter ? "  #" + p.filter : ""), 18), SNSC.dim, "center");
     snsBtn(ui, 0, -0.17, 0.57, 0.135, "#b32860", "#ffffff", "WRITE CAPTION", "文を付ける", t("[WRITE CAPTION] Type a text in the chat, then it is posted", "[WRITE CAPTION] チャットに文を入力して、写真と一緒に投稿する"), "cap");
     snsBtn(ui, 0, -0.315, 0.57, 0.115, SNSC.post, "#ffffff", "PHOTO ONLY", "写真だけ投稿", t("[PHOTO ONLY] Post it without a text", "[PHOTO ONLY] 文なしで、すぐに投稿する"), "only");
     snsPhoto(pid, ui, p, 0, 0.27, 0.37, 18, t("This photo", "この写真"), null);
-    var L = [t("Post this photo", "この写真を投稿"), snsDate(p.time)], ink = {};
+    var L = [t("Post this photo", "この写真を投稿"), snsDate(p.time, pid)], ink = {};
     ink[L[0]] = [SNSC.name, 18];
     ui.hud(L, snsHudPhoto(p), ink);
   },
