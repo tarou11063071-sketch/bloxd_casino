@@ -18,12 +18,14 @@ async function buildOne(title, files, outFile) {
   try {
     const terser = require("terser");
     // toplevel:false keeps global names (callbacks, api) intact; locals are shortened
-    const r = await terser.minify(out, { compress: { passes: 2 }, mangle: true, format: { comments: false } });
+    const r = await terser.minify(out, { compress: { passes: 2 }, mangle: true, format: { comments: false, max_line_len: 300 } });      // short lines: one huge line is easily cut off when it is copied
     min = r.code + "\n";
   } catch (e) {
     if (e && e.code !== "MODULE_NOT_FOUND") throw e;
     min = out.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//")).join("\n") + "\n";
   }
+  // whoever copies the file can see where it starts and ends
+  min = "// START - Bloxd.io World Code: " + title + ". Copy everything down to the line END.\n" + min + "// END - " + title + "\n";
   const minFile = outFile.replace(/\.js$/, ".min.js");
   fs.writeFileSync(minFile, min);
 
@@ -31,7 +33,16 @@ async function buildOne(title, files, outFile) {
   for (const [name, src] of [[outFile, out], [minFile, min]]) {
     try { new vm.Script(src, { filename: path.basename(name) }); }
     catch (e) { console.error("[ERROR] syntax in " + path.basename(name) + ": " + e.message); errors++; }
+    // World Code can also be read as a module (import / export), so check that way of parsing too
+    let acorn = null;
+    try { acorn = require("acorn"); } catch (e) {}
+    for (const sourceType of acorn ? ["script", "module"] : []) {
+      try { acorn.parse(src, { ecmaVersion: 2020, sourceType }); }
+      catch (e) { console.error("[ERROR] syntax (" + sourceType + ") in " + path.basename(name) + ": " + e.message); errors++; }
+    }
   }
+  const longest = Math.max(...min.split("\n").map((l) => l.length));
+  if (longest > 4000) { console.error("[ERROR] line of " + longest + " characters in " + path.basename(minFile)); errors++; }
   // the same top-level name in two modules would silently replace one of them
   const seen = {};
   out.split("\n").forEach((line, i) => {

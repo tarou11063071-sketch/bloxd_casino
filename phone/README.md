@@ -3,6 +3,8 @@
 開いた本人にだけ見える3Dスマホです（他のプレイヤーには見えません）。表示は日本語が標準で、`/lang en` で英語になります。
 
 - `node build.js` → `dist_world_code.js`（と短い版 `dist_world_code.min.js`）を World Code に貼り付け
+  - 貼るのは URL ではなく、開いた先のコード全部です。`// START` の行から最後の `// END` の行まで入っているか確かめてください
+  - `SyntaxError: Unexpected token (line 1)` は、URL の文字だけを貼ったか、コピーが途中で切れたときに出ます
 - `npm test` → ビルド・構文チェック・模擬APIでの動作テスト
 
 ## 画面の文字
