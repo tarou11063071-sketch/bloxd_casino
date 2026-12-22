@@ -170,28 +170,32 @@ function drawItemIcon(ph, x, y, size, item) {
 // One label: a tiny hidden mesh below the text; its name tag (only for the owner) is the text.
 function drawLabel(ph, x, y, w, h, text, bg, color, raw) {      // raw: the text as it is, letters h high
   if (ph.nLabels >= PHONE_CONFIG.MAX_LABELS || phoneBoxes(ph) >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
-  var cfg = phoneTextCfg(ph.pid), L = raw ? { str: String(text), size: h } : labelText(text, w, h), S = ph.S;
+  var cfg = phoneTextCfg(ph.pid), L = raw ? { str: String(text), size: h } : labelText(text, w, h);
   if (!L.str) return null;
   var id = labelHost(ph, x, y);
   if (id === null) return null;
-  var px = Math.max(3, Math.min(300, Math.round(L.size * S / cfg.k * 10) / 10));
+  labelWrite(ph, id, L.str, L.size, color);
+  if (cfg.mode !== 2) psafe(function () { api.setOtherEntitySetting(ph.pid, id, "opacity", 0); }, null);   // hides the mesh, not its name tag
+  return id;
+}
+// The text of a label, also a new one for a label that is there (size: height of the letters)
+function labelWrite(ph, id, str, size, color) {
+  var cfg = phoneTextCfg(ph.pid), px = Math.max(3, Math.min(300, Math.round(size * ph.S / cfg.k * 10) / 10));
   if (cfg.mode === 2) {                                   // its text is hidden together with the mesh, so no opacity 0 here
     psafe(function () {
       api.setOtherEntitySetting(ph.pid, id, "multilineTextBox", {
-        content: [{ str: L.str, style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }],
+        content: [{ str: str, style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }],
         backgroundColor: "transparent", animateIn: false, visibleThroughWalls: true
       });
     }, null);
-    return id;
+    return;
   }
   psafe(function () {
     api.setOtherEntitySetting(ph.pid, id, "nameTagInfo", {
       backgroundColor: "transparent",
-      content: [{ str: L.str, style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }]
+      content: [{ str: str, style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }]
     });
   }, null);
-  psafe(function () { api.setOtherEntitySetting(ph.pid, id, "opacity", 0); }, null);   // hides the mesh, not its name tag
-  return id;
 }
 // after a screen is drawn: labels for everything that asked for one
 function flushLabels(ph, from) {                             // from: words in line before this one stay as they are

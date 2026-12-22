@@ -275,6 +275,7 @@ PHONE_CB.onPlayerLeave = function (playerId) {
   camRealEnd(playerId);
   closePhone(playerId, true);
   camJobsEnd(playerId);
+  recEnd(playerId);
   photoFileClear(playerId);
   delete PENDING_CHAT[playerId];
   delete PENDING_REOPEN[playerId];
@@ -349,6 +350,7 @@ PHONE_CB.tick = function (ms) {
     camViewTick(now);
     camRealTick(now);
     camJobsTick(now);
+    recTick(now);
     photoFilesTick();
     // timed actions of open phones (download animation etc.)
     for (var k in PHONES) {
@@ -358,6 +360,7 @@ PHONE_CB.tick = function (ms) {
       if (PHONES[k] !== ph) continue;
       var fApp = APP_REGISTRY[ph.app];
       if (fApp && fApp.onFrame) { psafe(function () { fApp.onFrame(ph.pid, makeUI(ph), now); }, null); if (PHONES[k] !== ph) continue; }
+      vpTick(ph, now);
       letterTick(ph);
       phoneLight(ph, now);
       refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
@@ -421,6 +424,7 @@ PHONE_CB.onClose = function () {
   for (var v in CAM_REAL) camRealEnd(CAM_REAL[v].pid);
   for (var k in PHONES) closePhone(PHONES[k].pid, true);
   for (var j in CAM_JOBS) camJobsEnd(CAM_JOBS[j].pid);
+  for (var q in CAM_REC) recEnd(CAM_REC[q].pid);
   for (var p in PPD) savePhoneData(PPD[p].pid);
   psafe(function () { snsFlush(0); }, null);
 };

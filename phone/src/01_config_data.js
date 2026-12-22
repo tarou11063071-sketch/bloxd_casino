@@ -120,6 +120,17 @@ var PHONE_CONFIG = {
   CAM_PHONE_SIZE: 1.2,            // the phone looks this much bigger while the camera is open (at DISTANCE 1.15): bigger finder, wider photo
   CAM_PALETTE: 64,                // colors per saved photo (at most 64)
   CAM_MAX_PHOTOS: 8,              // photos kept per player
+  // VIDEO (03_video.js): a row of small photos
+  CAM_VIDEO_FRAMES: 6,            // frames per video (2 - 12)
+  CAM_VIDEO_INTERVAL_MS: 500,     // time between two frames (400 - 600)
+  CAM_VIDEO_COLS: 36,             // pixels per frame: 36 x 24 = 864 rays, a quarter of a photo
+  CAM_VIDEO_ROWS: 24,
+  CAM_VIDEO_RANGE: 48,            // farthest block a video can show
+  CAM_VIDEO_PIXELS_PER_TICK: 110, // a frame takes about 8 ticks, so the colors are ready when the next frame is taken
+  CAM_VIDEO_READS_PER_TICK: 4000, // brakes for one tick, like CAM_READS_PER_TICK and CAM_MS_PER_TICK
+  CAM_VIDEO_MS_PER_TICK: 14,
+  CAM_MAX_VIDEOS: 4,              // videos kept per player
+  CAM_SLIDE_MS: 1000,             // SLIDESHOW: time for each photo
   CAM_TEXT_MERGE: 20,             // neighbors in the text photo that differ less share one color (0 = exact)
   CAM_TEXT_FIT: 8,                // text photo in the HUD: number in PHOTO_FITS, 8 = none (each player: /photo_text). The lines of
                                   // the HUD are 1.6 letters high, so rows of small blocks have dark gaps between them
@@ -139,6 +150,7 @@ var PHONE_CONFIG = {
 
   // ---- Data -----------------------------------------------------------------
   DB_PHOTO: "phone_photo_",       // + 0 ... 7: one photo each (03_camera_engine.js)
+  DB_VIDEO: "phone_video_",       // + 0 ... 3: one video each (03_video.js)
   DB_PHOTOS: "phone_photos_hd",   // JSON list of photos of older versions
   DB_PHOTO_FIT: "phone_photo_fit4",
   DB_PHOTO_REAL: "phone_photo_real",
@@ -186,6 +198,11 @@ var PHONE_CONFIG = {
   SNS_REPLY_MAX: 75,              // letters of a reply (5 lines)
   SNS_BONUS: [[3, 50], [5, 100], [10, 300]],      // likes -> Coins for the author, paid into the bank once per post
   SNS_BONUS_DAY_MAX: 1000,        // most Coins per author and day (Coins of the bank become real Gold Coins)
+  SNS_MAX_VIDEOS: 15,             // posts with a video: the oldest one goes when there are more
+  SNS_VIEW_MS: 1000,              // a post that is on the screen this long counts as seen: IMP +1, once per player and post
+  SNS_VIEW_KEEP: 300,             // players that are remembered per post
+  SNS_IMP_BONUS: [[10, 30], [30, 100], [100, 300]],      // IMP -> Coins for the author, paid into the bank once per post
+  SNS_IMP_DAY_MAX: 500,           // most Coins for IMP per author and day (likes have their own limit)
   SNS_PHOTO_TEXT: 0,              // photo of a post in the right HUD: number of PHOTO_FITS, null = only on the phone (each player: /photo_text)
   DB_SNS_POST: "phone_sns_post_", // + 0 ... 39, saved for the world (lobby): text, likes, replies
   DB_SNS_PHOTO: "phone_sns_photo_",

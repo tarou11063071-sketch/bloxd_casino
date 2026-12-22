@@ -28,7 +28,7 @@ function registerApp(def) {
   APP_REGISTRY[def.id] = def;
   APP_ORDER.push(def.id);
 }
-function appOwned(pid, id) { var a = APP_REGISTRY[id]; return !!a && PD(pid).apps.indexOf(a.part || id) >= 0; }      // part: a screen that belongs to another app
+function appOwned(pid, id) { var a = APP_REGISTRY[id], L = a && PD(pid).apps; return !!a && (L.indexOf(a.part || id) >= 0 || !!a.part2 && L.indexOf(a.part2) >= 0); }      // part: a screen that belongs to another app
 function appName(pid, a) { return a ? (a.jp ? tl(pid, a.name, a.jp) : a.name) : ""; }
 function appWord(pid, a) { return isJP(pid) ? a.wordJp || a.jp || a.name : a.word || a.name; }
 function appDesc(pid, a) { return isJP(pid) ? (a.descJp || a.description || "") : (a.description || ""); }
@@ -292,7 +292,7 @@ function pDeleteList(list) {
   list.length = 0;
 }
 
-function clearContent(ph) { phoneUnlight(ph); ph.words = []; pDeleteList(ph.content); ph.nLabels = 0; ph.nBlocks = 0; ph.nTiles = 0; ph.tiles = []; ph.names = {}; }
+function clearContent(ph) { phoneUnlight(ph); ph.vp = null; ph.words = []; pDeleteList(ph.content); ph.nLabels = 0; ph.nBlocks = 0; ph.nTiles = 0; ph.tiles = []; ph.names = {}; }
 
 // Something solid where the phone would be? Then it comes closer and gets smaller (same look).
 function phoneBlocked(ph, eye) {
@@ -596,7 +596,7 @@ function phoneRenderApp(ph) {
   if (ph.app !== "home" && !ph.hollow) { var bk = phoneBack(ph.pid); ui.part(0, -0.008, WALL_W - 0.05, 1.12, bk, -0.0095, 0.005, pShade(bk, PHONE_CONFIG.SCREEN_LIGHT)); }      // calm, dark: buttons and words stand out
   if (ph.app === "home") psafe(function () { renderHome(ph, ui); }, null);
   else psafe(function () { app.render(ph.pid, ui); }, null);
-  if (ph.backAt) ui.sign(ph.backAt[0], ph.backAt[1], 0.042, "<", "#ffffff");
+  if (ph.backAt && !phoneRealText(ph)) ui.sign(ph.backAt[0], ph.backAt[1], 0.042, "<", "#ffffff");
   phoneNavSigns(ph, ui);
   flushLabels(ph);
   letterTick(ph);
@@ -752,6 +752,7 @@ function phoneLight(ph, now) {
   if (!PHONE_CONFIG.LIGHT_MS || now - ph.litAt < PHONE_CONFIG.LIGHT_MS) return;
   ph.litAt = now;
   var id = phonePick(ph.pid), b = id === null ? null : PMESH[id].btnId;
+  if (b === "vpic") b = null;       // the picture of a video is no button to look at
   if (b === ph.litBtn) return;
   phoneUnlight(ph);
   ph.litBtn = b;

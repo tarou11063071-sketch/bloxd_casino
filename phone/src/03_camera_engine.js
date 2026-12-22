@@ -391,7 +391,7 @@ function camJobStep(job, maxPixels, maxReads, maxMs) {
     var col = job.i % w, row = Math.floor(job.i / w);
     try { s = camSample(job, job.at((col + 0.5) / w - 0.5, 0.5 - (row + 0.5) / h)); }
     catch (e) { s = { c: CAM_SKY_LOW, who: -1 }; }                   // one bad pixel must not cost the photo
-    if (s.who >= 0) job.seen[s.who] = true;
+    if (s.who >= 0) { job.seen[s.who] = true; if (job.quick) camSpot(job, s.who, col, row); }
     job.out.push(s.c);
     job.i++;
     if (job.i < all && (job.reads - r0 >= maxReads || Date.now() - t0 >= maxMs || (job.i % 16 === 0 && camNearLimit()))) return false;
@@ -412,10 +412,16 @@ function camJobStep(job, maxPixels, maxReads, maxMs) {
   }
   return true;
 }
+// Video: the area of the frame where somebody is, so the small picture on the phone can show people best. job.spots: who -> [x0, y0, x1, y1]
+function camSpot(job, who, x, y) {
+  var S = job.spots || (job.spots = {}), q = S[who];
+  if (!q) S[who] = [x, y, x + 1, y + 1];
+  else { q[0] = Math.min(q[0], x); q[2] = Math.max(q[2], x + 1); q[3] = y + 1; }
+}
 // Pixels that differ much from a neighbor get two rays more: smooth edges
 function camSmooth(job, t0, r0, maxPixels, maxReads, maxMs) {
   var w = job.w, h = job.h, C = job.out, i, k, x, y;
-  if (job.live || !PHONE_CONFIG.CAM_SMOOTH) return true;
+  if (job.live || job.quick || !PHONE_CONFIG.CAM_SMOOTH) return true;
   if (!job.edges) {
     job.edges = []; job.e = 0; job.first = C.slice();
     for (i = 0; i < w * h; i++) {
