@@ -15,6 +15,10 @@
 var TRK_CAM = [100, 100, 100, 2000, 2000, 10], TRK_WHO = [100, 100, 100, 100, 1];      // x, y, z, heading, up / down, field of view; x, y, z, heading, flags (1 = there, 2 = the arm swings)
 var TRK_JUMP = 3;                  // blocks from one sample to the next: more is a warp, not a step
 var MOVIE_PATHS = [[50, "linear"], [100, "linear"], [100, null]], MOVIE_PATH = 0;      // ms between two points of the way, easing. The next one is tried when the game refuses it, after the last one the camera glides from place to place
+// "frames": real photos one after another (the camera stands at every frame), "smooth": the camera flies
+function movieFlow(pid) { var d = PD(pid); if (!d.movieFlow) { var s = dbGetP(pid, PHONE_CONFIG.DB_MOVIE_FLOW); d.movieFlow = s === "frames" || s === "smooth" ? s : PHONE_CONFIG.CAM_MOVIE_FLOW; } return d.movieFlow; }
+function movieFlowSet(pid, s) { PD(pid).movieFlow = s; dbSetP(pid, PHONE_CONFIG.DB_MOVIE_FLOW, s); }
+function movieStep() { return 1000 / PHONE_CONFIG.CAM_MOVIE_FPS; }     // ms of the video per frame
 var MOVIE_NO_ANIM = false;         // the game refused the animation of arms and legs
 
 // ---- Numbers <-> text --------------------------------------------------------------------------------
@@ -167,12 +171,12 @@ function openRealVideo(pid, v, opt) {
   if (realVideoWhyNot(pid, v)) return false;
   var M = vidTrack(v), c = M.cam[0], d = PD(pid);
   opt = opt || {};
-  opt.movie = M; opt.ms = Math.max(PHONE_CONFIG.CAM_REAL_MS, M.dur * 2);
+  opt.movie = M; opt.ms = Math.max(opt.ms || PHONE_CONFIG.CAM_REAL_MS, M.dur * 2);
   if (!openRealPhoto(pid, { id: v.id, filter: v.filter, mode: v.mode, real: { o: c.slice(0, 3), d: movieDir(c), f: c[5], who: [] } }, opt)) return false;
   if (!d.movieHint) { d.movieHint = true; camSay(pid, "Click = back, right click = pause", "クリック = 戻る、右クリック = 一時停止", "#80d8ff"); }
   return true;
 }
-function movieStart(V, now, hold) { V.movie = V.opt.movie; V.rate = PD(V.pid).vidRate === 2 ? 2 : 1; V.t0 = now + CAM_REAL_FADE + hold; V.pause = null; V.cast = []; V.glide = 0; }
+function movieStart(V, now, hold) { V.movie = V.opt.movie; V.rate = PD(V.pid).vidRate === 2 ? 2 : 1; V.t0 = now + CAM_REAL_FADE + hold; V.cast = []; V.glide = 0; V.frames = movieFlow(V.pid) === "frames"; V.k = 0; V.sec = 0; }
 function movieTime(V, now) { return Math.max(0, Math.min(V.movie.dur, (now - V.t0) * V.rate)); }
 // The people and mobs of the video, only for the viewer (the screen is dark)
 function movieCast(V) {
@@ -236,17 +240,42 @@ function movieTick(V, now) {
   if (V.pause !== null) return;
   t = (now - V.t0) * V.rate;
   if (t >= M.dur) { movieGo(V, 0, now); t = 0; }                      // from the start again
-  else if (MOVIE_PATH >= MOVIE_PATHS.length && now - V.glide >= 100) { V.glide = now; psafe(function () { movieStill(pid, M, Math.min(M.dur, Math.max(0, t) + 100 * V.rate), { blendInMs: 100 }); }, null); }
+  else if (!V.frames && MOVIE_PATH >= MOVIE_PATHS.length && now - V.glide >= 100) { V.glide = now; psafe(function () { movieStill(pid, M, Math.min(M.dur, Math.max(0, t) + 100 * V.rate), { blendInMs: 100, hideHud: !realUiOn(V) }); }, null); }
+  V.sec = Math.max(0, t);
+  if (V.frames) {                                                    // the next real photo
+    var k = Math.floor(V.sec / movieStep() + 0.001);
+    if (k === V.k) return;
+    V.k = k; t = k * movieStep(); V.sec = t;
+    psafe(function () { movieStill(pid, M, t, { blendInMs: 0, hideHud: !realUiOn(V) }); }, null);
+  }
   movieScene(V, Math.max(0, Math.min(M.dur, t + (t > 0 ? PHONE_CONFIG.CAM_MOVIE_LEAD_MS * V.rate : 0))), now);
 }
 function movieGo(V, from, now) {                                     // the camera on its way, from this time of the video on
   V.t0 = now - from / V.rate;
-  psafe(function () { movieStill(V.pid, V.movie, from, { blendInMs: 0 }); movieSend(V.pid, V.movie, from, V.rate, 0, { blendInMs: 0 }); }, null);      // the same way twice does nothing, so another camera comes first
+  if (V.frames) { V.k = -1; return; }                                // the next tick shows the frame
+  var o = { blendInMs: 0, hideHud: !realUiOn(V) };
+  psafe(function () { movieStill(V.pid, V.movie, from, o); movieSend(V.pid, V.movie, from, V.rate, 0, o); }, null);      // the same way twice does nothing, so another camera comes first
 }
 function moviePause(V, now) {
   if (V.pause !== null) { var t = V.pause; V.pause = null; V.until += now - V.stopped; movieGo(V, t, now); return; }
-  V.pause = movieTime(V, now); V.stopped = now;
-  psafe(function () { movieStill(V.pid, V.movie, V.pause, { blendInMs: 0 }); }, null);
+  V.pause = V.frames ? Math.max(0, V.k) * movieStep() : movieTime(V, now); V.stopped = now;
+  if (V.ui) V.ui.now = true;
+  movieShow(V, now);
+}
+function movieShow(V, now) {                                         // the frame where it stands
+  psafe(function () { movieStill(V.pid, V.movie, V.pause, { blendInMs: 0, hideHud: !realUiOn(V) }); }, null);
   movieScene(V, V.pause, now);
   for (var i = 0; i < V.cast.length; i++) if (!V.cast[i].w.m) movieAnim(V.cast[i], "", V.rate);
+}
+function movieOne(V, dir, now) {                                     // one frame on or back, only while it stands
+  if (V.pause === null) return;
+  var n = Math.floor(V.movie.dur / movieStep() + 0.001) + 1, k = (Math.round(V.pause / movieStep()) + dir + n) % n;
+  V.pause = Math.min(V.movie.dur, k * movieStep());
+  movieShow(V, now);
+}
+function movieFlowSwitch(V, now) {
+  V.frames = !V.frames;
+  movieFlowSet(V.pid, V.frames ? "frames" : "smooth");
+  realNote(V, V.frames ? tl(V.pid, "FRAMES: real photos one after another", "FRAMES: 本物の写真をコマで再生") : tl(V.pid, "SMOOTH: without steps", "SMOOTH: なめらかに再生"));
+  if (V.pause === null) movieGo(V, movieTime(V, now), now);
 }

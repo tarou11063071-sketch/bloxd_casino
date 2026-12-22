@@ -20,7 +20,7 @@ const api = {
 };
 // the clock runs while the code works, so the limits per tick are tested too
 const now = () => clock + (performance.now() - t0), ctx = { api, Math, Date: { now }, console: { log: (t) => logs.push(t) }, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) };
-vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.CAM_STYLE = "phone";
+vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.HUD_TEXT = true; ctx.PHONE_CONFIG.CAM_STYLE = "phone";
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 let slow = 0;
 const tick = (n) => { for (let i = 0; i < n; i++) { clock += 50; t0 = performance.now(); ctx.tick(50); slow = Math.max(slow, performance.now() - t0); clock += performance.now() - t0; t0 = performance.now(); } };

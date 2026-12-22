@@ -459,6 +459,43 @@ function letterGive() {                                       // no mesh left fo
 }
 
 // ---- 3) HUD ----------------------------------------------------------------------
+function phoneHudOn(pid) { var d = PD(pid); if (d.hudText === undefined) { var s = dbGetP(pid, PHONE_CONFIG.DB_HUD_TEXT); d.hudText = s === "on" ? true : s === "off" ? false : PHONE_CONFIG.HUD_TEXT; } return d.hudText; }
+function phoneHudSet(pid, on) { PD(pid).hudText = on; PD(pid).hudGone = false; PD(pid).hudPhotoKey = null; dbSetP(pid, PHONE_CONFIG.DB_HUD_TEXT, on ? "on" : "off"); PD(pid).hudDirty = true; if (PHONES[pid]) phoneRenderApp(PHONES[pid]); }
+// The box at the side stays empty: what was there goes once
+function phoneHudGone(pid) { var d = PD(pid); if (d.hudGone) return; d.hudGone = true; psafe(function () { api.setClientOption(pid, "RightInfoText", ""); }, null); }
+// Without the text at the side: one or two lines at the top of the screen, for the apps whose numbers and results are nowhere else
+var INFO_Y = 0.506;
+function phoneInfo(ph) {
+  var pid = ph.pid, d = PD(pid), H = ph.hud || [], coins = tl(pid, "Coins ", "コイン ") + pfmt(d.coins), st = ph.appState[ph.app] || {};
+  switch (ph.app) {
+    case "map": return [H[0]];
+    case "bank": return [tl(pid, "Wallet ", "財布 ") + pfmt(d.coins)];
+    case "casino": return [st.view && st.view !== "main" ? coins : coins + tl(pid, "   Chips ", "   チップ ") + pfmt(PHONE_HOOKS.getChips(pid))];
+    case "blozon": return [coins];
+    case "stock": return [coins + "   " + (H.filter(function (q) { return /損益合計|Total P/.test(q); })[0] || "").split("   ")[0]];
+    case "mail": return [H[0]];
+    case "games": return st.game ? H.slice(1, 4) : [H[1]];
+  }
+  return [];
+}
+function phoneInfoDraw(ph) {
+  var L, i, k, s, z, key;
+  if (phoneHudOn(ph.pid) || ph.hollow) return;
+  L = (psafe(function () { return phoneInfo(ph); }, null) || []).filter(function (q) { return !!q; });
+  if (L.length > 2) L = [L[0], L.slice(1).join("   ")];
+  key = L.join("\n");
+  if (key === ph.infoKey) return;
+  if (!ph.infoIds) ph.infoIds = [];
+  for (i = 0; i < Math.max(L.length, ph.infoIds.length); i++) {
+    s = String(L[i] || "").replace(/\s+$/, ""); k = ph.infoIds[i];
+    if (k !== undefined && (!s || !PMESH[k] || L.length !== ph.infoN)) { makeUI(ph).remove(k); k = undefined; ph.infoIds[i] = undefined; }
+    if (!s) continue;
+    z = Math.min(L.length > 1 ? 0.036 : 0.042, 0.6 / snsEm(s));
+    if (k !== undefined) labelWrite(ph, k, s, z, "#ffd860");
+    else if ((k = drawLabel(ph, 0, INFO_Y + (L.length > 1 ? 0.024 - i * 0.048 : 0), 0.6, z, s, null, i ? "#ffffff" : "#ffd860", true)) !== null) ph.infoIds[i] = k;
+  }
+  ph.infoN = L.length; ph.infoKey = key;
+}
 var PHONE_HUD_STYLED = true;                               // set to false when the game refuses styled text
 function hudLine(str, color, size, bold) {
   return { str: str + "\n", style: { color: color, fontSize: size + "px", fontWeight: bold ? "700" : "400" } };
@@ -524,7 +561,6 @@ var APP_ART = {
   map: [[0, 0.08, 0.14, 0.14, "#ffffff"], [0, -0.2, 0.1, 0.24, "#ff3838"]],
   bank: [[0, 0.24, 0.72, 0.14, "#f0d060"], [0, -0.3, 0.74, 0.12, "#f0d060"], [0, -0.02, 0.14, 0.3, "#1f8a48"]],
   casino: [[-0.14, 0.14, 0.12, 0.12, "#8a1424"], [0.14, -0.14, 0.12, 0.12, "#8a1424"], [0, 0, 0.12, 0.12, "#8a1424"]],
-  board: [[0, 0.16, 0.4, 0.07, "#d86a20"], [0, 0, 0.4, 0.07, "#d86a20"], [-0.06, -0.16, 0.28, 0.07, "#d86a20"]],
   store: [[0, 0.24, 0.26, 0.14, "#ffffff"], [0, 0.22, 0.14, 0.1, "#1f6ad8"]],
   settings: [[0, 0, 0.7, 0.16, "#d0d4dc"], [0, 0, 0.16, 0.7, "#d0d4dc"], [0, 0, 0.2, 0.2, "#5a606c"]],
   stock: [[-0.1, -0.12, 0.16, 0.34, "#30e070"], [-0.3, -0.2, 0.14, 0.18, "#ff5050"]],

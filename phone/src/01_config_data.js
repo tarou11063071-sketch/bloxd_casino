@@ -49,6 +49,8 @@ var PHONE_CONFIG = {
   LABEL_K: 0.005,                 // blocks per font px (guess: fit it with /phone_text)
   LABEL_UP: 0.455,                // blocks from the mesh up to its name tag (measured in game screenshots)
   LABEL_FRONT: 0.05,              // the text stands this far in front of its button, on the line to the eyes
+  HUD_TEXT: false,                // text at the side of the screen (app, coins, list of the buttons). false = off, the phone shows what one needs (each player: /phone_hud on | off)
+  DB_HUD_TEXT: "phone_hud_text",
   HUD_COLORS: true,               // colored right HUD
   VIS_REFRESH_PER_TICK: 4,        // meshes per tick that get 'visible for the owner' sent again
   BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
@@ -123,6 +125,9 @@ var PHONE_CONFIG = {
   // REAL VIDEO (03_movie.js): the game plays the video in full screen
   CAM_TRACK_MS: 100,              // where the camera and everybody is: one note every ... ms
   CAM_MOVIE_LEAD_MS: 100,         // people are sent this much ahead, because they reach the player later than the camera
+  CAM_MOVIE_FLOW: "frames",       // a real video is: "frames" = real photos one after another, "smooth" = one flight without steps (each player: button O, /video_play)
+  CAM_MOVIE_FPS: 10,              // real photos per second in "frames" (the track has 10)
+  DB_MOVIE_FLOW: "phone_movie_flow",
   CAM_MOVIE_WALK: true,           // arms and legs move (api.animateEntity)
   // VIDEO (03_video.js): the picture on the phone, a row of small photos
   CAM_VIDEO_SECONDS: 8,           // longest video (2 - 12)
@@ -190,10 +195,6 @@ var PHONE_CONFIG = {
     { min: 0, name: "MEMBER" }, { min: 5000, name: "BRONZE" }, { min: 20000, name: "SILVER" },
     { min: 50000, name: "GOLD" }, { min: 200000, name: "PLATINUM" }
   ],
-  BOARD_MAX_POSTS: 50,
-  BOARD_POST_COOLDOWN_MS: 5000,
-  BOARD_PRESETS: [["Hello everyone!", "みなさん、こんにちは!", "HELLO", "コンニチハ"], ["Anyone up for the casino?", "誰かカジノ行かない?", "CASINO", "カジノ イク?"],
-                  ["Looking for a team", "チームメンバー募集中", "TEAM", "チーム ボシュウ"], ["GG - thanks!", "GG! ありがとう!", "GG", "アリガトウ"]],   // English, Japanese, short words for the buttons
   // ---- SNS (03_sns.js) -----------------------------------------------
   SNS_MAX_POSTS: 40,              // the oldest post goes when there are more
   SNS_MAX_REPLIES: 20,            // per post
@@ -204,6 +205,8 @@ var PHONE_CONFIG = {
   SNS_BONUS: [[3, 50], [5, 100], [10, 300]],      // likes -> Coins for the author, paid into the bank once per post
   SNS_BONUS_DAY_MAX: 1000,        // most Coins per author and day (Coins of the bank become real Gold Coins)
   SNS_MAX_VIDEOS: 15,             // posts with a video: the oldest one goes when there are more
+  SNS_REAL_MS: 180000,            // longest look at real pictures of posts without a button (the phone opens again)
+  SNS_REAL_AFTER_POST: true,      // a photo / video that was just posted is shown for real at once
   SNS_VIEW_MS: 1000,              // a post that is on the screen this long counts as seen: IMP +1, once per player and post
   SNS_VIEW_KEEP: 300,             // players that are remembered per post
   SNS_IMP_BONUS: [[10, 30], [30, 100], [100, 300]],      // IMP -> Coins for the author, paid into the bank once per post
@@ -333,6 +336,7 @@ function loadPhoneData(pid) {
   var sound = dbGetP(pid, PHONE_CONFIG.DB_SOUND);
   var fresh = !apps || apps.length === undefined, appsVer = dbGetP(pid, PHONE_CONFIG.DB_APPS_VER) || 0;
   if (fresh) apps = defaultApps();
+  apps = apps.filter(function (id) { return id !== "board"; });      // the board app is gone, older phones still have it in their list
   for (var i = 0; i < APP_ORDER.length; i++) {            // core apps can never be missing
     var a = APP_REGISTRY[APP_ORDER[i]];
     // since: default apps that came later are added once to phones that already have a list
@@ -490,8 +494,7 @@ function statGame(pid, bet, payout) {
 
 // ---- Server-wide data (memory; resets when the world code restarts) ---------
 var SERVER_DATA = {
-  jackpot: PHONE_CONFIG.JACKPOT_START,
-  board: []            // [{ author, text, time }]  newest first
+  jackpot: PHONE_CONFIG.JACKPOT_START
 };
 
 // Hooks so other scripts can plug in their own values

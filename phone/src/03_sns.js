@@ -313,7 +313,7 @@ function snsChat(pid, w, message) {                          // the chat line th
   if (word === "cancel" || word === "キャンセル") { PENDING_CHAT[pid] = w; snsStop(pid); if (st) phoneRenderApp(ph); return; }
   if (w.sns === "post") {
     done = snsPost(pid, message, w.photo);
-    if (done && st) { st.view = "feed"; st.tab = "new"; st.cur = done.id; st.photo = null; }
+    if (done && st) { st.view = "feed"; st.tab = "new"; st.cur = done.id; st.photo = null; if (snsRealAfter(pid, done)) return; }
   } else {
     var p = snsGet(w.post);
     if (!p) { snsSay(pid, "That post was deleted.", "その投稿は削除されました。", "#ff8080"); if (st) { st.view = "feed"; phoneRenderApp(ph); } return; }
@@ -373,14 +373,15 @@ function snsMove(ui, up, down, en, jp) {                     // UP and DOWN; gre
   });
 }
 // A photo with a white edge. h: height, labels: texts that are still to come
-function snsPhoto(pid, ui, photo, x, y, h, labels, prompt, btn) {
-  var ph = PHONES[pid], w = h * photo.w / photo.h, room;
+function snsPhoto(pid, ui, photo, x, y, h, labels, prompt, btn) {      // btn: a click shows it for real, a strip on the picture says so
+  var ph = PHONES[pid], w = h * photo.w / photo.h, room, strip = btn ? psafe(function () { return realStrip(ui, x, y, w, h, photo, btn, false); }, 0) : 0;
   if (typeof drawPhoto !== "function") {                                         // no camera app: an empty frame that says so
     snsBox(ui, x, y, w + 0.014, h + 0.014, SNSC.reply); ui.line(x, y, 0.036, ui.t("(PHOTO)", "(写真)"), SNSC.dim); return;
   }
   snsBox(ui, x, y, w + 0.014, h + 0.014, "#e8ecf2");
-  room = phoneRoomFor(ph, labels + 1);
+  room = phoneRoomFor(ph, labels + 1 + strip) - strip;
   psafe(function () { drawPhoto(ui, photo, x, y, w, { tiles: ph, keep: ui.state.full ? 150 : 30, dz: 0.008, prompt: prompt, btn: btn, max: Math.max(1, room) }); }, null);
+  if (strip) realStrip(ui, x, y, w, h, photo, btn, true);
 }
 function snsTags(p, pid) {                                        // date and tags of a post
   var s = snsDate(p.time, pid), T = p.text.match(/[#＃][^\s#＃]+/g) || [], i;
@@ -594,7 +595,7 @@ registerApp({
     snsLine(ui, 0, 0.052, 0.03, snsCut(snsDate(p.time, pid) + (p.filter ? "  #" + p.filter : ""), 18), SNSC.dim, "center");
     snsBtn(ui, 0, -0.17, 0.57, 0.135, "#b32860", "#ffffff", "WRITE CAPTION", "文を付ける", t("[WRITE CAPTION] Type a text in the chat, then it is posted", "[WRITE CAPTION] チャットに文を入力して、写真と一緒に投稿する"), "cap");
     snsBtn(ui, 0, -0.315, 0.57, 0.115, SNSC.post, "#ffffff", "PHOTO ONLY", "写真だけ投稿", t("[PHOTO ONLY] Post it without a text", "[PHOTO ONLY] 文なしで、すぐに投稿する"), "only");
-    snsPhoto(pid, ui, p, 0, 0.27, 0.37, 18, t("This photo", "この写真"), null);
+    snsPhoto(pid, ui, p, 0, 0.27, 0.37, 18, (typeof realPhotoWhyNot === "function" ? realPhotoWhyNot(pid, p) : null) || t("[REAL PHOTO] This is what you post", "[REAL PHOTO] 投稿する本物の写真を見る"), "photo");
     var L = [t("Post this photo", "この写真を投稿"), snsDate(p.time, pid)], ink = {};
     ink[L[0]] = [SNSC.name, 18];
     ui.hud(L, snsHudPhoto(p), ink);
@@ -664,8 +665,7 @@ registerApp({
       if (btn === "photo" && p.photo && typeof openRealPhoto === "function") {
         var why = realPhotoWhyNot(pid, p.photo);
         if (why) { pmsg(pid, "[SNS] " + why, "#ffb060"); return false; }
-        PD(pid).snsKeep = { view: "feed", tab: st.tab, idx: st.idx, cur: st.cur };
-        openRealPhoto(pid, p.photo, { back: "sns" });
+        snsRealFeed(pid, st);
         return false;
       }
       if (btn === "del" && p.by === snsWho(pid)) {
@@ -717,8 +717,14 @@ registerApp({
     if (btn === "slides") { PD(pid).vidShow = { make: true }; ui.open("video"); return false; }
     if (st.view !== "photo" && st.view !== "video" || !st.photo) return false;
     if (btn === "newer" || btn === "older") { L = this.choice(pid, st); st.photo = L.L[(L.i + (btn === "older" ? 1 : L.L.length - 1)) % L.L.length]; return true; }
+    if (btn === "photo") {                                    // look at it before it is posted
+      if ((i = realPhotoWhyNot(pid, st.photo))) { pmsg(pid, "[SNS] " + i, "#ffb060"); return false; }
+      PD(pid).snsKeep = { view: "photo", tab: st.tab, idx: st.idx, cur: st.cur, photo: st.photo, direct: st.direct };
+      openRealPhoto(pid, st.photo, { back: "sns" });
+      return false;
+    }
     if (btn === "cap") return snsAsk(pid, { sns: "post", photo: st.photo });
-    if (btn === "only") { p = snsPost(pid, "", st.photo); if (p) { st.view = "feed"; st.tab = "new"; st.cur = p.id; st.photo = null; } return !!p; }
+    if (btn === "only") { p = snsPost(pid, "", st.photo); if (p) { st.view = "feed"; st.tab = "new"; st.cur = p.id; st.photo = null; } return !!p && !snsRealAfter(pid, p); }
     return false;
   }
 });

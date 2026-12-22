@@ -252,7 +252,7 @@ function recDone(R, now) {
   else camSay(pid, "The video could not be saved in the album. You can still post it now.", "動画をアルバムに保存できませんでした。今なら投稿はできます。", "#ff8080");
   if (!here) return;
   PD(pid).vidShow = { id: ok ? v.id : null, draft: ok ? null : v };
-  if (full) return;                                                  // the phone opens with it after the full screen
+  if (full) { F.opt.own = v; if (F.ui) F.ui.now = true; return; }    // the phone opens with it after the full screen
   if (wait) APP_REGISTRY.video.onEnter(ph);                          // SAVING ... is on the screen: the same app starts again with the video
   if (V) openPhone(pid, "video"); else phoneOpenApp(pid, "video");
 }
@@ -394,11 +394,7 @@ function vpStart(ui, v, x, y, h, o) {
   var badge = ui.part(x - w / 2 + 0.058, y + h / 2 - 0.028, 0.108, 0.044, "#e01e1e", 0.021, 0.006, "#e01e1e");
   if (badge !== null) ui.line(x - w / 2 + 0.058, y + h / 2 - 0.028, 0.029, "[VIDEO]", "#ffffff", "center", snsEm("[VIDEO]"));
   if (vp.back === null) { ph.vp = null; return null; }
-  if (o.full && !realVideoWhyNot(ui.pid, v)) {                       // near the place: a click on the picture is the full screen
-    ui.part(x + w / 2 - 0.067, y - h / 2 + 0.031, 0.126, 0.052, "#1f6fe0", 0.021, 0.006, "#1f6fe0", ui.t("[FULL SCREEN] Watch the real video", "[FULL SCREEN] 本物の画面で動画を見る"), "vfull");
-    var word = ui.t("FULL", "全画面"); ui.line(x + w / 2 - 0.067, y - h / 2 + 0.031, Math.min(0.036, 0.118 / snsEm(word)), word, "#ffffff", "center", snsEm(word));
-    o.max--;
-  }
+  if (o.full) o.max -= realStrip(ui, x, y, w, h, v, "vfull", true);     // near the place: a click on the picture is the real video
   vp.max = Math.max(1, o.max - 3);      // 2 are made here, 1 is the edge around the button under the eyes
   vp.plan = vidPart(v, vp.max, 0);
   if (o.prog) { vp.prog = drawLabel(ph, x, o.prog[1], 0.2, o.prog[2], vpBar(vp), null, "#ffffff", true); vpText(ph, vp); }
@@ -476,9 +472,10 @@ function vpButtons(ui, x, y, h, w1, w2) {
 // Full screen (03_movie.js); afterwards the same screen of the phone is there again
 function vpWatch(pid, v) {
   var ph = PHONES[pid], app = ph.app, d = PD(pid), st = ph.appState[app] || {};
+  if (app === "sns" && st.view === "feed") return snsRealFeed(pid, st);      // the post stays on the screen
   if (app === "sns") d.snsKeep = { view: st.view, tab: st.tab, idx: st.idx, cur: st.cur, photo: st.photo, direct: st.direct };
   else d.vidShow = { id: st.draft ? null : v.id, draft: st.draft };
-  return openRealVideo(pid, v, { back: app });
+  return openRealVideo(pid, v, { back: app, own: app === "video" ? v : null });
 }
 // What a click on the picture does
 function vpPrompt(ui, v) { var why = realVideoWhyNot(ui.pid, v); return why ? ui.t("[PAUSE / PLAY]  ", "[PAUSE / PLAY] 一時停止・再生  ") + why : ui.t("[FULL SCREEN] Watch the real video", "[FULL SCREEN] 本物の画面で動画を見る"); }

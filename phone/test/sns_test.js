@@ -25,7 +25,7 @@ const api = {
 const acc = (p) => p.split("_")[0];                        // p2_b: the same account after joining again
 let ctx;
 process.on("uncaughtException", (e) => { console.log("STOPPED: " + e.stack.split("\n").slice(0, 4).join("\n") + "\n" + [...new Set(errors)].slice(0, 40).join("\n")); process.exit(1); });
-const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); };
+const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.HUD_TEXT = true; ctx.PHONE_CONFIG.SNS_REAL_AFTER_POST = false; };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
 const ph = (p) => ctx.PHONES[p || "p1"], S = (p) => ph(p).appState.sns, D = (p) => ctx.PPD[p || "p1"];
@@ -67,10 +67,10 @@ boot();
 }
 
 // ---- 2) on every phone from the start -----------------------------------------------------------------
-db.p2phone_apps = JSON.stringify(["map", "bank", "casino", "board", "store", "settings"]); db.p2phone_apps_ver = 1;      // a phone of the version before
+db.p2phone_apps = JSON.stringify(["map", "bank", "casino", "store", "settings"]); db.p2phone_apps_ver = 1;      // a phone of the version before
 for (const p of ["p1", "p2", "p3", "p4"]) join(p, { lang: p === "p3" ? "en" : "jp" });
 check(["p1", "p2"].every((p) => D(p).apps.includes("sns")) && ctx.APP_REGISTRY.sns.core && ctx.APP_REGISTRY.sns.defaultInstalled, "new and old phones have it");
-ctx.openPhone("p1", "home"); tick(300); check(has("__app:sns") && sees("SNS") && ["マップ", "銀行", "カジノ", "掲示板", "カメラ", "アルバム", "ストア", "設定"].every((n) => sees(n)), "icon and all names on the first page " + text().join("|")); healthy("p1", "home");
+ctx.openPhone("p1", "home"); tick(300); check(has("__app:sns") && sees("SNS") && ["マップ", "銀行", "カジノ", "カメラ", "アルバム", "ストア", "設定"].every((n) => sees(n)), "icon and all names on the first page " + text().join("|")); healthy("p1", "home");
 press("__app:sns"); check(ph().app === "sns" && S().view === "feed" && sees("まだ投稿がありません") && sees("POST 0 / 0"), "empty timeline " + text().join("|"));
 
 // ---- 3) a post through the chat --------------------------------------------------------------------------

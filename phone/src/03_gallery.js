@@ -131,6 +131,7 @@ registerApp({
     if (btn === "shot") {
       var no = realPhotoWhyNot(pid, p);
       if (no) { pmsg(pid, "[SAVE] " + no, "#ffb060"); return true; }
+      if (!phoneHudOn(pid)) pmsg(pid, "[SAVE] " + ui.t("The picture fills the screen: press Win + PrintScreen (Mac: Command + Shift + 3, phone / tablet: power + volume). Click = back", "写真だけの画面になります。Windows: Win + PrintScreen、Mac: Command + Shift + 3、スマホ・タブレット: 電源 + 音量ボタン。クリック = 戻る"), "#8fd0ff");
       openRealPhoto(pid, p, { back: "gallery", shot: true, ms: PHONE_CONFIG.CAM_SHOT_MS });
       return false;
     }
@@ -140,7 +141,10 @@ registerApp({
       return true;
     }
     if (btn === "stop") { photoFileClear(pid); return true; }
-    if (btn === "copy") { photoFileShow(pid); return false; }
+    if (btn === "copy") {
+      if (!phoneHudOn(pid)) pmsg(pid, "[SAVE] " + ui.t("Copy all the text, paste it into the address bar of a new browser tab, press Enter. Then right click the picture: save", "文字を全部コピーして、ブラウザの新しいタブのアドレス欄に貼って Enter。出てきた写真を右クリックして保存"), "#8fd0ff");
+      photoFileShow(pid); return false;
+    }
     if (btn === "newer" || btn === "older") { st.id = L[(i + (btn === "older" ? 1 : L.length - 1)) % L.length].id; return true; }
     if (btn === "fav") { p.fav = !p.fav; photosSave(pid, p); return true; }
     if (btn === "sns") { psafe(function () { openSnsComposerWithPhoto(pid, p); }, null); return false; }

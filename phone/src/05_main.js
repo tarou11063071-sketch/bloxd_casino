@@ -96,6 +96,11 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[CAMERA] real photo = " + (camRealOn(pid) ? "ON" : CAM_REAL_REFUSED ? "OFF (the game refused it: /phone_errors)" : "OFF") + "   /photo_real on | off");
       return true;
     }
+    case "video_play": {                // real videos: frames = real photos one after another, smooth = without steps
+      if (arg === "frames" || arg === "smooth") movieFlowSet(pid, arg);
+      pmsg(pid, "[VIDEO] " + movieFlow(pid) + (movieFlow(pid) === "frames" ? tl(pid, " = real photos one after another", " = 本物の写真をコマで再生") : tl(pid, " = without steps", " = なめらかに再生")) + "   /video_play frames | smooth");
+      return true;
+    }
     case "photo_text": {                // text photo in the HUD: /photo_text <1-9> (9 = off)
       var fit = parseInt(arg, 10);
       if (fit >= 1 && fit <= PHOTO_FITS.length) photoFitSet(pid, fit - 1);
@@ -130,11 +135,10 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[PHONE] " + tl(pid, "screen text ", "画面の文字 ") + (tc.on ? "ON" : "OFF") + "  /phone_text " + tc.k + " " + tc.up + " " + tc.mode);
       return true;
     }
-    case "phone_hud":                   // colored / plain right HUD
-      PHONE_CONFIG.HUD_COLORS = arg !== "plain";
-      PHONE_HUD_STYLED = true;
-      PD(pid).hudDirty = true;
-      pmsg(pid, "[PHONE] HUD " + (PHONE_CONFIG.HUD_COLORS ? "color" : "plain") + "   (/phone_hud color|plain)");
+    case "phone_hud":                   // text at the side of the screen: on | off, color | plain
+      if (arg === "on" || arg === "off") phoneHudSet(pid, arg === "on");
+      else if (arg) { PHONE_CONFIG.HUD_COLORS = arg !== "plain"; PHONE_HUD_STYLED = true; PD(pid).hudDirty = true; }
+      pmsg(pid, "[PHONE] " + tl(pid, "text at the side ", "画面の横の文字 ") + (phoneHudOn(pid) ? "ON" : "OFF") + "   (/phone_hud on | off | color | plain)");
       return true;
     case "phone_max": {
       var n = parseInt(arg, 10);
@@ -250,7 +254,7 @@ function cleanOldPhoneMeshes(pid) {
   return list.length;
 }
 function savePhoneMeshIds(pid) {
-  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []) : CAM_REAL[pid] ? CAM_REAL[pid].ids : [];
+  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []) : CAM_REAL[pid] ? CAM_REAL[pid].ids.concat(CAM_REAL[pid].old ? CAM_REAL[pid].old.ids : []) : [];
   var txt = JSON.stringify(ids);
   if (PD(pid).savedMeshIds === txt) return;
   PD(pid).savedMeshIds = txt;
@@ -287,16 +291,15 @@ PHONE_CB.playerCommand = function (playerId, command) {
   return phoneCommand(playerId, command);
 };
 
-// Board / Mail / SNS "WRITE": the next chat line becomes a post / message and is not sent to chat
+// Mail / SNS "WRITE": the next chat line becomes a post / message and is not sent to chat
 PHONE_CB.onPlayerChat = function (playerId, message) {
   var w = PENDING_CHAT[playerId];
   if (w) {
     delete PENDING_CHAT[playerId];
-    if (w === "board") boardPost(playerId, message);
-    else if (w.sns) { psafe(function () { snsChat(playerId, w, message); }, null); return false; }
+    if (w.sns) { psafe(function () { snsChat(playerId, w, message); }, null); return false; }
     else if (w.mailTo !== undefined) mailSend(playerId, w.mailTo, message);
     var ph = PHONES[playerId];
-    if (ph && (ph.app === "board" || ph.app === "mail")) phoneRenderApp(ph);
+    if (ph && ph.app === "mail") phoneRenderApp(ph);
     return false;
   }
 };
@@ -321,6 +324,11 @@ PHONE_CB.onPlayerDamagingMeshEntity = function (playerId, damagedId) {
 // Touch screens: the button PHOTO of the full view camera (called for down and up)
 PHONE_CB.onTouchscreenActionButton = function (playerId, touchDown) {
   if (touchDown && CAM_VIEW[playerId]) phoneHandleClick(playerId, null, false);
+};
+
+// Buttons on a real picture (03_real_ui.js)
+PHONE_CB.onPlayerPressedButton = function (playerId, buttonId) {
+  if (String(buttonId).indexOf(REAL_BTN) === 0) psafe(function () { realPress(playerId, String(buttonId).slice(REAL_BTN.length), Date.now()); }, null);
 };
 
 // While the camera is in the hands a click is the shutter: nobody gets hit, no block breaks

@@ -52,6 +52,8 @@ var PHONE_CONFIG = {
   LABEL_K: 0.005,                 // blocks per font px (guess: fit it with /phone_text)
   LABEL_UP: 0.455,                // blocks from the mesh up to its name tag (measured in game screenshots)
   LABEL_FRONT: 0.05,              // the text stands this far in front of its button, on the line to the eyes
+  HUD_TEXT: false,                // text at the side of the screen (app, coins, list of the buttons). false = off, the phone shows what one needs (each player: /phone_hud on | off)
+  DB_HUD_TEXT: "phone_hud_text",
   HUD_COLORS: true,               // colored right HUD
   VIS_REFRESH_PER_TICK: 4,        // meshes per tick that get 'visible for the owner' sent again
   BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
@@ -126,6 +128,9 @@ var PHONE_CONFIG = {
   // REAL VIDEO (03_movie.js): the game plays the video in full screen
   CAM_TRACK_MS: 100,              // where the camera and everybody is: one note every ... ms
   CAM_MOVIE_LEAD_MS: 100,         // people are sent this much ahead, because they reach the player later than the camera
+  CAM_MOVIE_FLOW: "frames",       // a real video is: "frames" = real photos one after another, "smooth" = one flight without steps (each player: button O, /video_play)
+  CAM_MOVIE_FPS: 10,              // real photos per second in "frames" (the track has 10)
+  DB_MOVIE_FLOW: "phone_movie_flow",
   CAM_MOVIE_WALK: true,           // arms and legs move (api.animateEntity)
   // VIDEO (03_video.js): the picture on the phone, a row of small photos
   CAM_VIDEO_SECONDS: 8,           // longest video (2 - 12)
@@ -193,10 +198,6 @@ var PHONE_CONFIG = {
     { min: 0, name: "MEMBER" }, { min: 5000, name: "BRONZE" }, { min: 20000, name: "SILVER" },
     { min: 50000, name: "GOLD" }, { min: 200000, name: "PLATINUM" }
   ],
-  BOARD_MAX_POSTS: 50,
-  BOARD_POST_COOLDOWN_MS: 5000,
-  BOARD_PRESETS: [["Hello everyone!", "みなさん、こんにちは!", "HELLO", "コンニチハ"], ["Anyone up for the casino?", "誰かカジノ行かない?", "CASINO", "カジノ イク?"],
-                  ["Looking for a team", "チームメンバー募集中", "TEAM", "チーム ボシュウ"], ["GG - thanks!", "GG! ありがとう!", "GG", "アリガトウ"]],   // English, Japanese, short words for the buttons
   // ---- SNS (03_sns.js) -----------------------------------------------
   SNS_MAX_POSTS: 40,              // the oldest post goes when there are more
   SNS_MAX_REPLIES: 20,            // per post
@@ -207,6 +208,8 @@ var PHONE_CONFIG = {
   SNS_BONUS: [[3, 50], [5, 100], [10, 300]],      // likes -> Coins for the author, paid into the bank once per post
   SNS_BONUS_DAY_MAX: 1000,        // most Coins per author and day (Coins of the bank become real Gold Coins)
   SNS_MAX_VIDEOS: 15,             // posts with a video: the oldest one goes when there are more
+  SNS_REAL_MS: 180000,            // longest look at real pictures of posts without a button (the phone opens again)
+  SNS_REAL_AFTER_POST: true,      // a photo / video that was just posted is shown for real at once
   SNS_VIEW_MS: 1000,              // a post that is on the screen this long counts as seen: IMP +1, once per player and post
   SNS_VIEW_KEEP: 300,             // players that are remembered per post
   SNS_IMP_BONUS: [[10, 30], [30, 100], [100, 300]],      // IMP -> Coins for the author, paid into the bank once per post
@@ -336,6 +339,7 @@ function loadPhoneData(pid) {
   var sound = dbGetP(pid, PHONE_CONFIG.DB_SOUND);
   var fresh = !apps || apps.length === undefined, appsVer = dbGetP(pid, PHONE_CONFIG.DB_APPS_VER) || 0;
   if (fresh) apps = defaultApps();
+  apps = apps.filter(function (id) { return id !== "board"; });      // the board app is gone, older phones still have it in their list
   for (var i = 0; i < APP_ORDER.length; i++) {            // core apps can never be missing
     var a = APP_REGISTRY[APP_ORDER[i]];
     // since: default apps that came later are added once to phones that already have a list
@@ -493,8 +497,7 @@ function statGame(pid, bet, payout) {
 
 // ---- Server-wide data (memory; resets when the world code restarts) ---------
 var SERVER_DATA = {
-  jackpot: PHONE_CONFIG.JACKPOT_START,
-  board: []            // [{ author, text, time }]  newest first
+  jackpot: PHONE_CONFIG.JACKPOT_START
 };
 
 // Hooks so other scripts can plug in their own values
@@ -563,7 +566,7 @@ var FONT7 = {
 
 // Kanji words of the screens in katakana (longest first when they are replaced). A word with a kanji that is not here is shown in English
 var KANA_WORDS = {
-  "時間帯": "ジカンタイ", "銀行": "ギンコウ", "設定": "セッテイ", "掲示板": "ケイジバン", "電卓": "デンタク", "数当て": "カズアテ", "閉じる": "トジル", "戻る": "モドル", "開く": "ヒラク", "次へ": "ツギヘ", "前へ": "マエヘ",
+  "時間帯": "ジカンタイ", "銀行": "ギンコウ", "設定": "セッテイ", "電卓": "デンタク", "数当て": "カズアテ", "閉じる": "トジル", "戻る": "モドル", "開く": "ヒラク", "次へ": "ツギヘ", "前へ": "マエヘ",
   "預ける": "アズケル", "引き出す": "ヒキダス", "全部": "ゼンブ", "送金": "ソウキン", "送り先": "オクリサキ", "金額": "キンガク", "目的地": "モクテキチ", "広場": "ヒロバ", "現在地を登録": "バショヲ トウロク", "現在地": "ゲンザイチ",
   "登録": "トウロク", "遊ぶ": "アソブ", "投稿": "トウコウ", "更新": "コウシン", "取消": "ヤメル", "書き込み": "カキコミ", "書く": "カク", "入手": "ニュウシュ", "削除": "サクジョ", "表示": "ヒョウジ", "管理": "カンリ", "言語": "ゲンゴ",
   "日本語": "ニホンゴ", "通知音": "ツウチオン", "音": "オト", "文字": "モジ", "画面": "ガメン", "近さ": "チカサ", "近い": "チカイ", "遠い": "トオイ", "向き": "ムキ", "壁紙": "カベガミ", "色": "イロ", "本体": "ホンタイ", "撮影": "サツエイ", "止める": "トメル",
@@ -1179,6 +1182,8 @@ function phoneRenderApp(ph) {
   if (ph.backAt && !phoneRealText(ph)) ui.sign(ph.backAt[0], ph.backAt[1], 0.042, "<", "#ffffff");
   phoneNavSigns(ph, ui);
   flushLabels(ph);
+  ph.infoKey = null; ph.infoIds = null;
+  phoneInfoDraw(ph);
   letterTick(ph);
   TL_LOG = null;
   PD(ph.pid).hudDirty = true;
@@ -1455,6 +1460,8 @@ function flushPhoneHud(now) {
     var d = PPD[k];
     if (!d.hudDirty) continue;
     d.hudDirty = false;
+    if (PHONES[d.pid]) phoneInfoDraw(PHONES[d.pid]);
+    if (!phoneHudOn(d.pid)) { phoneHudGone(d.pid); continue; }
     var txt = psafe(function () { return phoneHudText(d.pid); }, null);
     if (txt === null) continue;
     if (txt === "" && !PHONE_CONFIG.SHOW_HUD_WHEN_CLOSED) continue;
@@ -1924,6 +1931,43 @@ function letterGive() {                                       // no mesh left fo
 }
 
 // ---- 3) HUD ----------------------------------------------------------------------
+function phoneHudOn(pid) { var d = PD(pid); if (d.hudText === undefined) { var s = dbGetP(pid, PHONE_CONFIG.DB_HUD_TEXT); d.hudText = s === "on" ? true : s === "off" ? false : PHONE_CONFIG.HUD_TEXT; } return d.hudText; }
+function phoneHudSet(pid, on) { PD(pid).hudText = on; PD(pid).hudGone = false; PD(pid).hudPhotoKey = null; dbSetP(pid, PHONE_CONFIG.DB_HUD_TEXT, on ? "on" : "off"); PD(pid).hudDirty = true; if (PHONES[pid]) phoneRenderApp(PHONES[pid]); }
+// The box at the side stays empty: what was there goes once
+function phoneHudGone(pid) { var d = PD(pid); if (d.hudGone) return; d.hudGone = true; psafe(function () { api.setClientOption(pid, "RightInfoText", ""); }, null); }
+// Without the text at the side: one or two lines at the top of the screen, for the apps whose numbers and results are nowhere else
+var INFO_Y = 0.506;
+function phoneInfo(ph) {
+  var pid = ph.pid, d = PD(pid), H = ph.hud || [], coins = tl(pid, "Coins ", "コイン ") + pfmt(d.coins), st = ph.appState[ph.app] || {};
+  switch (ph.app) {
+    case "map": return [H[0]];
+    case "bank": return [tl(pid, "Wallet ", "財布 ") + pfmt(d.coins)];
+    case "casino": return [st.view && st.view !== "main" ? coins : coins + tl(pid, "   Chips ", "   チップ ") + pfmt(PHONE_HOOKS.getChips(pid))];
+    case "blozon": return [coins];
+    case "stock": return [coins + "   " + (H.filter(function (q) { return /損益合計|Total P/.test(q); })[0] || "").split("   ")[0]];
+    case "mail": return [H[0]];
+    case "games": return st.game ? H.slice(1, 4) : [H[1]];
+  }
+  return [];
+}
+function phoneInfoDraw(ph) {
+  var L, i, k, s, z, key;
+  if (phoneHudOn(ph.pid) || ph.hollow) return;
+  L = (psafe(function () { return phoneInfo(ph); }, null) || []).filter(function (q) { return !!q; });
+  if (L.length > 2) L = [L[0], L.slice(1).join("   ")];
+  key = L.join("\n");
+  if (key === ph.infoKey) return;
+  if (!ph.infoIds) ph.infoIds = [];
+  for (i = 0; i < Math.max(L.length, ph.infoIds.length); i++) {
+    s = String(L[i] || "").replace(/\s+$/, ""); k = ph.infoIds[i];
+    if (k !== undefined && (!s || !PMESH[k] || L.length !== ph.infoN)) { makeUI(ph).remove(k); k = undefined; ph.infoIds[i] = undefined; }
+    if (!s) continue;
+    z = Math.min(L.length > 1 ? 0.036 : 0.042, 0.6 / snsEm(s));
+    if (k !== undefined) labelWrite(ph, k, s, z, "#ffd860");
+    else if ((k = drawLabel(ph, 0, INFO_Y + (L.length > 1 ? 0.024 - i * 0.048 : 0), 0.6, z, s, null, i ? "#ffffff" : "#ffd860", true)) !== null) ph.infoIds[i] = k;
+  }
+  ph.infoN = L.length; ph.infoKey = key;
+}
 var PHONE_HUD_STYLED = true;                               // set to false when the game refuses styled text
 function hudLine(str, color, size, bold) {
   return { str: str + "\n", style: { color: color, fontSize: size + "px", fontWeight: bold ? "700" : "400" } };
@@ -1989,7 +2033,6 @@ var APP_ART = {
   map: [[0, 0.08, 0.14, 0.14, "#ffffff"], [0, -0.2, 0.1, 0.24, "#ff3838"]],
   bank: [[0, 0.24, 0.72, 0.14, "#f0d060"], [0, -0.3, 0.74, 0.12, "#f0d060"], [0, -0.02, 0.14, 0.3, "#1f8a48"]],
   casino: [[-0.14, 0.14, 0.12, 0.12, "#8a1424"], [0.14, -0.14, 0.12, 0.12, "#8a1424"], [0, 0, 0.12, 0.12, "#8a1424"]],
-  board: [[0, 0.16, 0.4, 0.07, "#d86a20"], [0, 0, 0.4, 0.07, "#d86a20"], [-0.06, -0.16, 0.28, 0.07, "#d86a20"]],
   store: [[0, 0.24, 0.26, 0.14, "#ffffff"], [0, 0.22, 0.14, 0.1, "#1f6ad8"]],
   settings: [[0, 0, 0.7, 0.16, "#d0d4dc"], [0, 0, 0.16, 0.7, "#d0d4dc"], [0, 0, 0.2, 0.2, "#5a606c"]],
   stock: [[-0.1, -0.12, 0.16, 0.34, "#30e070"], [-0.3, -0.2, 0.14, 0.18, "#ff5050"]],
@@ -2010,7 +2053,7 @@ function drawIconArt(ui, a, x, y, size, btnId, prompt, spare) {
 
 // ---------------------------------------------------------------- 03_apps_core.js
 // ============================================================================
-// 03_apps_core.js  -  Core apps: Map (mini map) / Bank / Casino / Board
+// 03_apps_core.js  -  Core apps: Map (mini map) / Bank / Casino
 // ============================================================================
 
 // Re-open a phone after a teleport (the phone must move with the player)
@@ -2201,7 +2244,7 @@ registerApp({
     st.tipId = ui.part(mp.x + fd[0] * cs * 0.42, mp.y - fd[1] * cs * 0.42, cs * 0.22, cs * 0.22, "#ffe040", 0.04, 0.012, "#ffe040");
     // buttons
     var tgt = targets[st.target % targets.length];
-    ui.button(-0.15, -0.205, 0.27, 0.095, tgt.color, t("[TARGET] ", "[目的地] ") + tgt.name + t(" (click = next)", " (クリックで切替)"), "target", ui.w("TO " + tgt.name, tgt.name + "ヘ"));
+    ui.button(-0.15, -0.205, 0.27, 0.095, pLum(tgt.color) > 170 ? "#6a7480" : tgt.color, t("[TARGET] ", "[目的地] ") + tgt.name + t(" (click = next)", " (クリックで切替)"), "target", ui.w("TO " + tgt.name, tgt.name + "ヘ"));
     ui.button(0.15, -0.205, 0.27, 0.095, PCOL.PURPLE, t("[WARP] ", "[ワープ] ") + tgt.name, "warp", ui.w("WARP", "ワープ"));
     ui.button(-0.15, -0.32, 0.27, 0.095, PCOL.GREY, t("[ZOOM] 1 cell = ", "[ズーム] 1マス = ") + bpc + t(" blocks", "ブロック"), "zoom", ui.w("ZOOM X" + bpc, "ズーム X" + bpc));
     ui.button(0.15, -0.32, 0.27, 0.095, "#c04890", t("[PIN] Save this place", "[ピン] 現在地を登録"), "pin", ui.w("SAVE PIN", "ピン トウロク"));
@@ -2465,11 +2508,8 @@ registerApp({
   onTick: function (pid, ui) { this.hudLines(pid, ui); }
 });
 
-// ============================================================================
-// BOARD  (shared message board)
-// ============================================================================
-var BOARD_LAST_POST = {};     // pid -> time
-var PENDING_CHAT = {};        // pid -> "board" | { mailTo } while waiting for typed text
+// ---- For apps where people write (DM, SNS) ----
+var PENDING_CHAT = {};        // pid -> { mailTo } | { sns } while waiting for typed text
 
 function cleanText(t) {
   t = String(t || "");
@@ -2478,78 +2518,12 @@ function cleanText(t) {
   return t.slice(0, 80);
 }
 
-function boardPost(pid, text) {
-  var now = Date.now();
-  text = cleanText(text);
-  if (!text) { pmsg(pid, tl(pid, "[BOARD] Empty message.", "[掲示板] 内容が空です。"), "#ff8080"); return false; }
-  if (now - (BOARD_LAST_POST[pid] || 0) < PHONE_CONFIG.BOARD_POST_COOLDOWN_MS) { pmsg(pid, tl(pid, "[BOARD] Please wait a few seconds.", "[掲示板] 数秒待ってください。"), "#ff8080"); return false; }
-  BOARD_LAST_POST[pid] = now;
-  SERVER_DATA.board.unshift({ author: pname(pid), text: text, time: now });
-  if (SERVER_DATA.board.length > PHONE_CONFIG.BOARD_MAX_POSTS) SERVER_DATA.board.length = PHONE_CONFIG.BOARD_MAX_POSTS;
-  pmsg(pid, tl(pid, "[BOARD] Posted.", "[掲示板] 投稿しました。"), "#80ff90");
-  for (var k in PHONES) {                    // refresh everyone reading the first page
-    var ph = PHONES[k];
-    if (ph.app === "board" && !(ph.appState.board && ph.appState.board.page)) phoneRenderApp(ph);
-  }
-  return true;
-}
-
 function authorColor(name) {
   var h = 0;
   for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) & 0xffff;
   var pal = ["#3a6ae0", "#2aa060", "#c06a20", "#a03ab0", "#20a0b0", "#b03a4a"];
   return pal[h % pal.length];
 }
-
-registerApp({
-  id: "board", name: "Board", jp: "掲示板", iconColor: "#d86a20", icon: [0, 0, 0.56, 0.66, "#fafafa"], defaultInstalled: true, price: 0, core: true,
-  description: "Server message board.", descJp: "サーバーの掲示板。",
-  render: function (pid, ui) {
-    var st = ui.state, t = ui.t;
-    if (!st.page) st.page = 0;
-    var posts = SERVER_DATA.board, start = st.page * 5;
-    for (var i = 0; i < 5; i++) {
-      var p = posts[start + i], y = 0.4 - i * 0.1;
-      if (p) { ui.block(0.02, y, 0.5, 0.08, "#f4f0e6", p.author + ": " + p.text, 0.012); ui.part(-0.25, y, 0.03, 0.08, authorColor(p.author), 0.0, 0.016); }
-      else ui.block(0, y, 0.54, 0.08, "#2a3040", t("(empty)", "(なし)"), 0.008, i ? undefined : ui.w("NO POSTS YET", "トウコウ ナシ"));
-    }
-    var pr = PHONE_CONFIG.BOARD_PRESETS;
-    for (var k = 0; k < pr.length && k < 4; k++) {
-      ui.button((k % 2 ? 0.14 : -0.14), -0.13 - Math.floor(k / 2) * 0.105, 0.27, 0.092, PCOL.BLUE, t("[POST] ", "[投稿] ") + t(pr[k][0], pr[k][1]), "preset:" + k, ui.w(pr[k][2], pr[k][3]));
-    }
-    ui.button(-0.188, -0.345, 0.174, 0.092, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev", t("PREV", "前へ"));
-    ui.button(0, -0.345, 0.174, 0.092, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next", t("NEXT", "次へ"));
-    ui.button(0.188, -0.345, 0.174, 0.092, PCOL.CYAN, t("[REFRESH]", "[更新]"), "refresh", ui.w("RELOAD", "更新"));
-    ui.button(0, -0.452, 0.55, 0.092, PENDING_CHAT[pid] ? PCOL.RED : PCOL.GREEN,
-      PENDING_CHAT[pid] ? t("[CANCEL] Writing", "[取消] 書き込み") : t("[WRITE] Type your post in chat", "[書く] チャットに入力して投稿"), "write", PENDING_CHAT[pid] ? t("CANCEL", "取消") : t("WRITE", "書く"));
-    ui.sign(-0.188, -0.345, 0.045, "<", "#ffffff"); ui.sign(0, -0.345, 0.045, ">", "#ffffff");
-    for (var w = 0; w < pr.length && w < 4; w++) if (pr[w][2]) ui.sign(w % 2 ? 0.14 : -0.14, -0.13 - Math.floor(w / 2) * 0.105, 0.04, pr[w][2], "#ffffff", { maxW: 0.22 });
-    ui.sign(0.188, -0.345, 0.04, "NEW", "#0a3038", { maxW: 0.1 });
-    ui.sign(0, -0.452, 0.045, PENDING_CHAT[pid] ? "x" : "+", "#ffffff");
-    this.hudLines(pid, ui);
-  },
-  hudLines: function (pid, ui) {
-    var posts = SERVER_DATA.board, st = ui.state, t = ui.t;
-    var L = [t("Page ", "ページ ") + (st.page + 1) + "/" + Math.max(1, Math.ceil(posts.length / 5))];
-    for (var i = 0; i < 5; i++) { var p = posts[st.page * 5 + i]; if (p) L.push(p.author + ": " + p.text); }
-    if (!posts.length) L.push(t("No posts yet.", "まだ投稿はありません。"));
-    if (PENDING_CHAT[pid]) L.push(t("[ Type your post in chat ]", "[ チャットに投稿内容を入力してください ]"));
-    ui.hud(L);
-  },
-  onClick: function (pid, btn, ui) {
-    var st = ui.state, t = ui.t, maxPage = Math.max(0, Math.ceil(SERVER_DATA.board.length / 5) - 1);
-    if (btn.indexOf("preset:") === 0) { var pr = PHONE_CONFIG.BOARD_PRESETS[Number(btn.slice(7))]; boardPost(pid, t(pr[0], pr[1])); st.page = 0; return true; }
-    if (btn === "prev") { st.page = Math.max(0, st.page - 1); return true; }
-    if (btn === "next") { st.page = Math.min(maxPage, st.page + 1); return true; }
-    if (btn === "refresh") return true;
-    if (btn === "write") {
-      if (PENDING_CHAT[pid]) { delete PENDING_CHAT[pid]; ui.toast(t("Write cancelled.", "書き込みを取り消しました。")); }
-      else { PENDING_CHAT[pid] = "board"; ui.toast(t("Type your post in chat now (it is not sent to chat).", "チャットに入力した内容が投稿されます (チャットには流れません)。"), "#ffd060"); }
-      return true;
-    }
-    return false;
-  }
-});
 
 // ---------------------------------------------------------------- 03_camera_blocks.js
 // ============================================================================
@@ -3539,33 +3513,38 @@ function realPhotoWhyNot(pid, photo) {
 // opt: { live: the place as it is now, shot: for a screenshot (no black bars), ms, back: app that opens again, cam: { zoom, mode }, color: of the fade }
 function openRealPhoto(pid, photo, opt) {
   opt = opt || {};
-  if (CAM_REAL[pid]) camRealEnd(pid);
+  var old = CAM_REAL[pid] || null;                                   // from post to post: the old picture stays until the fade covers it
+  if (old && !(opt.sns && old.opt.sns && old.step === 1)) { camRealEnd(pid); old = null; }
   if (!opt.movie && realPhotoWhyNot(pid, photo)) return false;        // a video was checked by openRealVideo
   var r = photo.real, now = Date.now(), f = Math.atan(Math.tan(r.f * Math.PI / 360) * (opt.shot ? 1 : PHONE_CONFIG.CAM_REAL_WIDER)) * 360 / Math.PI;
   var from = camPos(pid), far = !!from && (opt.movie ? movieReach(opt.movie, from) : camFar(from, r.o)) > PHONE_CONFIG.CAM_REAL_LOAD, chunks = null, hold = far ? PHONE_CONFIG.CAM_REAL_LOAD_MS : 200;
   closePhone(pid, true);                                             // also ends the zoom lens
   dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "real");
-  if (far) {                                                         // the world around the player, 4 chunks wide (default: 2)
+  if (old && old.chunks) { chunks = old.chunks; old.chunks = null; }
+  else if (far) {                                                    // the world around the player, 4 chunks wide (default: 2)
     chunks = [psafe(function () { return api.getClientOption(pid, "minChunkAddDist"); }, null)];
     psafe(function () { api.setClientOption(pid, "minChunkAddDist", [4, 4]); }, null);
   }
   var fade = { colour: opt.color || "#000000", outMs: CAM_REAL_FADE, holdMs: hold, inMs: 350 };
   try {
-    if (opt.movie) movieSend(pid, opt.movie, 0, PD(pid).vidRate === 2 ? 2 : 1, hold + 100, { transition: fade });
+    if (opt.movie && movieFlow(pid) === "frames") movieStill(pid, opt.movie, 0, { transition: fade, hideHud: !opt.hud });
+    else if (opt.movie) movieSend(pid, opt.movie, 0, PD(pid).vidRate === 2 ? 2 : 1, hold + 100, { transition: fade, hideHud: !opt.hud });
     else api.setClientOption(pid, "gameCamera", {
-      mode: "fixed", position: r.o.slice(), lookDirection: r.d.slice(), fov: Math.max(1, Math.min(120, camRound(f, 10))), letterbox: !opt.shot, hideHud: true,
+      mode: "fixed", position: r.o.slice(), lookDirection: r.d.slice(), fov: Math.max(1, Math.min(120, camRound(f, 10))), letterbox: !opt.shot, hideHud: !opt.hud,
       transition: fade
     });
   } catch (e) {
     CAM_REAL_REFUSED = true;
     PHONE_ERRORS.push("real photo: " + String(e && e.message || e));
+    if (old) camRealEnd(pid);
     camResetView(pid);
     if (chunks) camChunksBack(pid, chunks[0]);
     camRealBack(pid, opt);
     return false;
   }
   var hp = camHealth(pid);
-  CAM_REAL[pid] = { pid: pid, photo: photo, live: !!opt.live, opt: opt, at: now, cut: now + CAM_REAL_FADE + 50, until: now + (opt.ms || PHONE_CONFIG.CAM_REAL_MS), from: from, hp: hp, chunks: chunks, ids: [], hidden: [], step: 0 };
+  CAM_REAL[pid] = { pid: pid, photo: photo, live: !!opt.live, opt: opt, at: now, cut: now + CAM_REAL_FADE + 50, until: now + (opt.ms || PHONE_CONFIG.CAM_REAL_MS), from: old ? old.from : from, hp: hp, chunks: chunks, ids: [], hidden: [], step: 0, old: old, ui: old ? old.ui : null, pause: null };
+  if (old) { old.ui = null; if (CAM_REAL[pid].ui) CAM_REAL[pid].ui.now = true; }
   if (opt.movie) movieStart(CAM_REAL[pid], now, hold + 100);
   return true;
 }
@@ -3575,6 +3554,7 @@ function camHealth(pid) { return typeof api.getHealth === "function" ? psafe(fun
 function camRealStage(V) {
   var pid = V.pid, r = V.photo.real, tint = CAM_TINTS[V.photo.filter], selfie = V.photo.mode === "SELFIE", i;
   V.step = 1;
+  if (V.old) { camRealClean(V.old); V.old = null; dbSetP(pid, "phone_mesh_ids", "[]"); }
   if (tint) {
     V.tint = [psafe(function () { return api.getClientOption(pid, "cameraTint"); }, null)];
     psafe(function () { api.setClientOption(pid, "cameraTint", tint.slice()); }, null);
@@ -3665,6 +3645,14 @@ function camRealEnd(pid, again) {
   if (!V) return;
   delete CAM_REAL[pid];
   if (V.step !== 2) psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
+  realUiEnd(V);
+  camRealClean(V);
+  if (V.old) camRealClean(V.old);
+  dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "");
+  if (again) camRealBack(pid, V.opt, V.photo);
+}
+function camRealClean(V) {                                           // light, colors, people: as before
+  var pid = V.pid;
   if (V.tint) psafe(function () { api.setClientOption(pid, "cameraTint", V.tint[0] || null); }, null);
   for (var s = 0; V.scene && s < V.scene.length; s++) camSceneBack(pid, V.scene[s][0], V.scene[s][1]);
   if (V.chunks) camChunksBack(pid, V.chunks[0]);
@@ -3673,8 +3661,6 @@ function camRealEnd(pid, again) {
   for (i = 0; i < L.length; i++) here[L[i]] = true;
   for (i = 0; i < V.hidden.length; i++) if (here[V.hidden[i][0]]) (function (q) { psafe(function () { api.setOtherEntitySetting(pid, q[0], q[1], q[2]); }, null); })(V.hidden[i]);
   if (V.ids.length) { pDeleteList(V.ids); dbSetP(pid, "phone_mesh_ids", "[]"); }
-  dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "");
-  if (again) camRealBack(pid, V.opt, V.photo);
 }
 function camChunksBack(pid, was) { psafe(function () { api.setClientOption(pid, "minChunkAddDist", was && was.length === 2 ? [was[0], was[1]] : [2, 2]); }, null); }
 function camSceneBack(pid, key, was) { psafe(function () { api.setClientOption(pid, key, was === null || was === undefined ? (key === "skyBox" ? "default" : null) : was); }, null); }
@@ -3685,6 +3671,7 @@ function camRealRestore(pid) {
   if (PHONE_CONFIG.CAM_REAL_LIGHT) psafe(function () { api.setClientOption(pid, "lightingOverride", null); }, null);
   for (var k in CAM_SCENES.SUNSET) camSceneBack(pid, k, null);
   camChunksBack(pid, null);
+  realUiOff(pid, null, "");
   var L = onlineIds().concat(psafe(function () { return api.getMobIds(); }, null) || []);
   for (var i = 0; i < L.length; i++) (function (id) { psafe(function () { api.setOtherEntitySetting(pid, id, id === pid ? "opacity" : "canSee", id === pid ? 1 : true); }, null); })(L[i]);
 }
@@ -3719,7 +3706,7 @@ function camRealTick(now) {
     V.hp = hp;
     var low = typeof api.isPlayerCrouching === "function" && psafe(function () { return api.isPlayerCrouching(pid); }, false) === true;
     if (now >= V.until || low && now - V.at > 700 || !p || V.from && camFar(p, V.from) > 0.8) camRealClose(pid);
-    else if (V.movie) movieTick(V, now);
+    else { if (V.movie) movieTick(V, now); realUiTick(V, now); }
   }
 }
 
@@ -4778,6 +4765,7 @@ registerApp({
     if (btn === "shot") {
       var no = realPhotoWhyNot(pid, p);
       if (no) { pmsg(pid, "[SAVE] " + no, "#ffb060"); return true; }
+      if (!phoneHudOn(pid)) pmsg(pid, "[SAVE] " + ui.t("The picture fills the screen: press Win + PrintScreen (Mac: Command + Shift + 3, phone / tablet: power + volume). Click = back", "写真だけの画面になります。Windows: Win + PrintScreen、Mac: Command + Shift + 3、スマホ・タブレット: 電源 + 音量ボタン。クリック = 戻る"), "#8fd0ff");
       openRealPhoto(pid, p, { back: "gallery", shot: true, ms: PHONE_CONFIG.CAM_SHOT_MS });
       return false;
     }
@@ -4787,7 +4775,10 @@ registerApp({
       return true;
     }
     if (btn === "stop") { photoFileClear(pid); return true; }
-    if (btn === "copy") { photoFileShow(pid); return false; }
+    if (btn === "copy") {
+      if (!phoneHudOn(pid)) pmsg(pid, "[SAVE] " + ui.t("Copy all the text, paste it into the address bar of a new browser tab, press Enter. Then right click the picture: save", "文字を全部コピーして、ブラウザの新しいタブのアドレス欄に貼って Enter。出てきた写真を右クリックして保存"), "#8fd0ff");
+      photoFileShow(pid); return false;
+    }
     if (btn === "newer" || btn === "older") { st.id = L[(i + (btn === "older" ? 1 : L.length - 1)) % L.length].id; return true; }
     if (btn === "fav") { p.fav = !p.fav; photosSave(pid, p); return true; }
     if (btn === "sns") { psafe(function () { openSnsComposerWithPhoto(pid, p); }, null); return false; }
@@ -4821,6 +4812,10 @@ registerApp({
 var TRK_CAM = [100, 100, 100, 2000, 2000, 10], TRK_WHO = [100, 100, 100, 100, 1];      // x, y, z, heading, up / down, field of view; x, y, z, heading, flags (1 = there, 2 = the arm swings)
 var TRK_JUMP = 3;                  // blocks from one sample to the next: more is a warp, not a step
 var MOVIE_PATHS = [[50, "linear"], [100, "linear"], [100, null]], MOVIE_PATH = 0;      // ms between two points of the way, easing. The next one is tried when the game refuses it, after the last one the camera glides from place to place
+// "frames": real photos one after another (the camera stands at every frame), "smooth": the camera flies
+function movieFlow(pid) { var d = PD(pid); if (!d.movieFlow) { var s = dbGetP(pid, PHONE_CONFIG.DB_MOVIE_FLOW); d.movieFlow = s === "frames" || s === "smooth" ? s : PHONE_CONFIG.CAM_MOVIE_FLOW; } return d.movieFlow; }
+function movieFlowSet(pid, s) { PD(pid).movieFlow = s; dbSetP(pid, PHONE_CONFIG.DB_MOVIE_FLOW, s); }
+function movieStep() { return 1000 / PHONE_CONFIG.CAM_MOVIE_FPS; }     // ms of the video per frame
 var MOVIE_NO_ANIM = false;         // the game refused the animation of arms and legs
 
 // ---- Numbers <-> text --------------------------------------------------------------------------------
@@ -4973,12 +4968,12 @@ function openRealVideo(pid, v, opt) {
   if (realVideoWhyNot(pid, v)) return false;
   var M = vidTrack(v), c = M.cam[0], d = PD(pid);
   opt = opt || {};
-  opt.movie = M; opt.ms = Math.max(PHONE_CONFIG.CAM_REAL_MS, M.dur * 2);
+  opt.movie = M; opt.ms = Math.max(opt.ms || PHONE_CONFIG.CAM_REAL_MS, M.dur * 2);
   if (!openRealPhoto(pid, { id: v.id, filter: v.filter, mode: v.mode, real: { o: c.slice(0, 3), d: movieDir(c), f: c[5], who: [] } }, opt)) return false;
   if (!d.movieHint) { d.movieHint = true; camSay(pid, "Click = back, right click = pause", "クリック = 戻る、右クリック = 一時停止", "#80d8ff"); }
   return true;
 }
-function movieStart(V, now, hold) { V.movie = V.opt.movie; V.rate = PD(V.pid).vidRate === 2 ? 2 : 1; V.t0 = now + CAM_REAL_FADE + hold; V.pause = null; V.cast = []; V.glide = 0; }
+function movieStart(V, now, hold) { V.movie = V.opt.movie; V.rate = PD(V.pid).vidRate === 2 ? 2 : 1; V.t0 = now + CAM_REAL_FADE + hold; V.cast = []; V.glide = 0; V.frames = movieFlow(V.pid) === "frames"; V.k = 0; V.sec = 0; }
 function movieTime(V, now) { return Math.max(0, Math.min(V.movie.dur, (now - V.t0) * V.rate)); }
 // The people and mobs of the video, only for the viewer (the screen is dark)
 function movieCast(V) {
@@ -5042,19 +5037,44 @@ function movieTick(V, now) {
   if (V.pause !== null) return;
   t = (now - V.t0) * V.rate;
   if (t >= M.dur) { movieGo(V, 0, now); t = 0; }                      // from the start again
-  else if (MOVIE_PATH >= MOVIE_PATHS.length && now - V.glide >= 100) { V.glide = now; psafe(function () { movieStill(pid, M, Math.min(M.dur, Math.max(0, t) + 100 * V.rate), { blendInMs: 100 }); }, null); }
+  else if (!V.frames && MOVIE_PATH >= MOVIE_PATHS.length && now - V.glide >= 100) { V.glide = now; psafe(function () { movieStill(pid, M, Math.min(M.dur, Math.max(0, t) + 100 * V.rate), { blendInMs: 100, hideHud: !realUiOn(V) }); }, null); }
+  V.sec = Math.max(0, t);
+  if (V.frames) {                                                    // the next real photo
+    var k = Math.floor(V.sec / movieStep() + 0.001);
+    if (k === V.k) return;
+    V.k = k; t = k * movieStep(); V.sec = t;
+    psafe(function () { movieStill(pid, M, t, { blendInMs: 0, hideHud: !realUiOn(V) }); }, null);
+  }
   movieScene(V, Math.max(0, Math.min(M.dur, t + (t > 0 ? PHONE_CONFIG.CAM_MOVIE_LEAD_MS * V.rate : 0))), now);
 }
 function movieGo(V, from, now) {                                     // the camera on its way, from this time of the video on
   V.t0 = now - from / V.rate;
-  psafe(function () { movieStill(V.pid, V.movie, from, { blendInMs: 0 }); movieSend(V.pid, V.movie, from, V.rate, 0, { blendInMs: 0 }); }, null);      // the same way twice does nothing, so another camera comes first
+  if (V.frames) { V.k = -1; return; }                                // the next tick shows the frame
+  var o = { blendInMs: 0, hideHud: !realUiOn(V) };
+  psafe(function () { movieStill(V.pid, V.movie, from, o); movieSend(V.pid, V.movie, from, V.rate, 0, o); }, null);      // the same way twice does nothing, so another camera comes first
 }
 function moviePause(V, now) {
   if (V.pause !== null) { var t = V.pause; V.pause = null; V.until += now - V.stopped; movieGo(V, t, now); return; }
-  V.pause = movieTime(V, now); V.stopped = now;
-  psafe(function () { movieStill(V.pid, V.movie, V.pause, { blendInMs: 0 }); }, null);
+  V.pause = V.frames ? Math.max(0, V.k) * movieStep() : movieTime(V, now); V.stopped = now;
+  if (V.ui) V.ui.now = true;
+  movieShow(V, now);
+}
+function movieShow(V, now) {                                         // the frame where it stands
+  psafe(function () { movieStill(V.pid, V.movie, V.pause, { blendInMs: 0, hideHud: !realUiOn(V) }); }, null);
   movieScene(V, V.pause, now);
   for (var i = 0; i < V.cast.length; i++) if (!V.cast[i].w.m) movieAnim(V.cast[i], "", V.rate);
+}
+function movieOne(V, dir, now) {                                     // one frame on or back, only while it stands
+  if (V.pause === null) return;
+  var n = Math.floor(V.movie.dur / movieStep() + 0.001) + 1, k = (Math.round(V.pause / movieStep()) + dir + n) % n;
+  V.pause = Math.min(V.movie.dur, k * movieStep());
+  movieShow(V, now);
+}
+function movieFlowSwitch(V, now) {
+  V.frames = !V.frames;
+  movieFlowSet(V.pid, V.frames ? "frames" : "smooth");
+  realNote(V, V.frames ? tl(V.pid, "FRAMES: real photos one after another", "FRAMES: 本物の写真をコマで再生") : tl(V.pid, "SMOOTH: without steps", "SMOOTH: なめらかに再生"));
+  if (V.pause === null) movieGo(V, movieTime(V, now), now);
 }
 
 // ---------------------------------------------------------------- 03_photo_file.js
@@ -5306,6 +5326,136 @@ function photoFileClear(pid) {
   var F = PHOTO_FILES[pid];
   delete PHOTO_FILES[pid];
   if (F && F.shown) psafe(function () { api.resetShopItemForPlayer(pid, PHOTO_FILE_SHOP, PHOTO_FILE_ITEM); }, null);
+}
+
+// ---------------------------------------------------------------- 03_real_ui.js
+// ============================================================================
+// 03_real_ui.js  -  SNS with the REAL pictures, and the buttons on a real video
+// ----------------------------------------------------------------------------
+// A post with a photo or a video opens as the game itself draws it (03_camera_real.js, 03_movie.js). The post stays on
+// the screen with it: name, text, IMP / LIKE / REPLY small at the top, buttons of the game (client option
+// customButtons, also on touch screens) for the previous / next post, LIKE and REPLY. So one goes from picture to
+// picture without the phone. Posts whose place is too far away are skipped: they are only on the phone.
+// Videos: real photos one after another, CAM_MOVIE_FPS a second ("frames"), or one smooth flight ("smooth").
+//   P = pause, then J / K = one frame back / on, O = frames / smooth.   Own videos show the buttons while they stand still.
+//   snsRealOpen(playerId, post, { tab, order: [post ids] })   true = it opened
+// ============================================================================
+var REAL_BTN = "phone_real_";      // ids of the buttons start with this
+
+function realMedia(p) { return p ? p.photo || snsVideo(p) || null : null; }
+function realWhyNot(pid, x) { if (typeof realPhotoWhyNot !== "function") return "no camera"; return snsIsVideo(x) ? realVideoWhyNot(pid, x) : realPhotoWhyNot(pid, x); }
+function snsRealOpen(pid, p, o) {
+  var x = realMedia(p), opt;
+  if (!x || realWhyNot(pid, x)) return false;
+  o = o || {};
+  PD(pid).snsKeep = { view: "feed", tab: o.tab || "new", idx: 0, cur: p.id };      // the phone opens at this post afterwards
+  opt = { back: "sns", hud: true, ms: PHONE_CONFIG.SNS_REAL_MS, sns: { id: p.id, tab: o.tab || "new", order: o.order || snsList(o.tab || "new").map(function (q) { return q.id; }), counted: false } };
+  return snsIsVideo(x) ? openRealVideo(pid, x, opt) : openRealPhoto(pid, x, opt);
+}
+function snsRealFeed(pid, st) { return snsRealOpen(pid, snsGet(st.cur), { tab: st.tab, order: snsTabList(st).map(function (q) { return q.id; }) }); }
+function snsRealAfter(pid, p) { return !!(p && PHONE_CONFIG.SNS_REAL_AFTER_POST && realMedia(p)) && snsRealOpen(pid, p); }      // just posted: this is how it looks
+// The next post that can be shown for real. dir: 1 = older, -1 = newer
+function snsRealMove(V, dir) {
+  var s = V.opt.sns, L = s.order, i = L.indexOf(s.id), far = 0, p, x;
+  for (i += dir; i >= 0 && i < L.length; i += dir) {
+    p = snsGet(L[i]); x = realMedia(p);
+    if (x && !realWhyNot(V.pid, x)) return snsRealOpen(V.pid, p, s);
+    if (x) far++;
+  }
+  realNote(V, tl(V.pid, "No more real pictures here", "この先に、ここで見られる写真はありません") + (far ? tl(V.pid, " (" + far + " too far away)", "（遠い投稿 " + far + " 件）") : ""));
+  return false;
+}
+function realNote(V, text) { V.note = { text: text, until: Date.now() + 2500 }; }
+
+// ---- What is on the screen while a real picture is open -----------------------------------------------
+function realUiOn(V) { return !!V.opt.hud || !!V.movie && V.pause !== null; }
+function realButtons(V) {
+  var pid = V.pid, L = [], stop = V.movie && V.pause !== null, p = V.opt.sns ? snsGet(V.opt.sns.id) : null, add = function (id, icon, key, en, jp) { L.push({ id: REAL_BTN + id, icon: icon, keycode: "Key" + key, description: tl(pid, en, en + " " + jp) }); };
+  if (stop) { add("back1", "backward-step", "J", "FRAME -1", "1コマ戻る"); add("next1", "forward-step", "K", "FRAME +1", "1コマ進む"); }
+  else if (p) { add("prev", "arrow-left", "J", "PREV", "前の投稿"); add("next", "arrow-right", "K", "NEXT", "次の投稿"); }
+  if (V.movie) { add("pause", stop ? "play" : "pause", "P", stop ? "PLAY" : "PAUSE", stop ? "再生" : "一時停止"); add("flow", "film", "O", V.frames ? "SMOOTH" : "FRAMES", V.frames ? "なめらかにする" : "コマで見る"); }
+  if (p) {
+    if (p.likes.indexOf(snsWho(pid)) >= 0) add("like", "heart", "L", "UNLIKE", "いいねを取り消す"); else add("like", "heart", "L", "LIKE", "いいね");
+    add("reply", "comment", "U", "REPLY", "返信");
+  } else if (V.opt.own) add("post", "paper-plane", "L", "POST TO SNS", "SNSに投稿する");
+  return L;
+}
+function realTop(V) {                                                // [head, color]
+  var pid = V.pid, s = V.opt.sns, M = V.movie, out = "", all, k;
+  if (V.note && Date.now() < V.note.until) return [V.note.text, "#ffd860"];
+  if (s) out = "SNS  POST " + (s.order.indexOf(s.id) + 1) + " / " + s.order.length + "   ";
+  if (!M) return [out + tl(pid, "[PHOTO]   click = back", "[PHOTO]   クリック = 戻る"), "#ffffff"];
+  all = Math.floor(M.dur / movieStep()) + 1; k = Math.min(all, Math.round((V.pause !== null ? V.pause : V.sec || 0) / movieStep()) + 1);
+  return [out + "[VIDEO] " + recBar(Math.ceil(8 * k / all), 8) + (V.pause !== null ? tl(pid, "  PAUSE  FRAME ", "  PAUSE 一時停止  コマ ") + k + " / " + all : "  " + Math.floor((k - 1) * movieStep() / 1000 + 1) + "s"), V.pause !== null ? "#ffd860" : "#ffffff"];
+}
+function realText(V) {                                               // under it, small: name, text (3 lines at most), counts
+  var pid = V.pid, p = V.opt.sns ? snsGet(V.opt.sns.id) : null, L = [], W, i, add = function (s, color, px) { L.push({ str: "\n" + s, style: { color: color, fontSize: px + "px", fontWeight: "700" } }); };
+  if (!p) return [];
+  add(p.name + "   IMP " + p.impressions + "   LIKE " + snsLikes(p) + (p.likes.indexOf(snsWho(pid)) >= 0 ? tl(pid, " (you too)", " (済)") : "") + "   REPLY " + p.replies.length, SNSC.name, 15);
+  W = snsWrap(p.text, 48, 96);
+  for (i = 0; i < W.length && i < 3; i++) if (W[i]) add(W[i], "#ffffff", 16);
+  return L;
+}
+function realSet(V, key, val, plain) {                               // only what changed; plain: when the game refuses the colors
+  var pid = V.pid, k = JSON.stringify(val);
+  if (V.ui.sent[key] === k) return;
+  V.ui.sent[key] = k;
+  try { api.setClientOption(pid, key, val); }
+  catch (e) { PHONE_ERRORS.push("real picture " + key + ": " + String(e && e.message || e)); if (plain !== undefined) psafe(function () { api.setClientOption(pid, key, plain); }, null); }
+}
+function realUiTick(V, now) {
+  var pid = V.pid, s = V.opt.sns, p = s ? snsGet(s.id) : null, T, R;
+  if (s && !p) { camRealClose(pid); return; }                        // deleted meanwhile
+  if (s && !s.counted && now - V.cut >= PHONE_CONFIG.SNS_VIEW_MS) { s.counted = true; snsSeen(pid, p); }
+  if (!realUiOn(V)) { realUiEnd(V); return; }
+  if (!V.ui) V.ui = { sent: {}, at: 0, was: [psafe(function () { return api.getClientOption(pid, "customButtons"); }, null), psafe(function () { return api.getClientOption(pid, "middleTextTop"); }, null)] };
+  if (now < V.ui.at && !V.ui.now) return;
+  V.ui.at = now + 500; V.ui.now = false;
+  realSet(V, "customButtons", realButtons(V));
+  T = realTop(V); R = [{ str: T[0], style: { color: T[1], fontSize: "18px", fontWeight: "700" } }].concat(realText(V));
+  realSet(V, "middleTextTop", R, R.map(function (q) { return q.str; }).join(""));
+}
+function realUiEnd(V) {
+  var pid = V.pid, U = V.ui;
+  if (!U) return;
+  V.ui = null;
+  realUiOff(pid, U.was[0], U.was[1]);
+}
+function realUiOff(pid, buttons, top) {
+  psafe(function () { api.setClientOption(pid, "customButtons", buttons && buttons.length ? buttons : null); }, null);
+  psafe(function () { api.setClientOption(pid, "middleTextTop", top || ""); }, null);
+}
+
+// ---- Buttons --------------------------------------------------------------------------------------------
+// called by PHONE_CB.onPlayerPressedButton
+function realPress(pid, b, now) {
+  var V = CAM_REAL[pid], p, d = PD(pid);
+  if (!V || V.step !== 1 || !V.ui || now - (V.tap2 || 0) < 150) return;
+  V.tap2 = now; V.ui.now = true; V.until = Math.max(V.until, now + PHONE_CONFIG.CAM_REAL_MS);
+  p = V.opt.sns ? snsGet(V.opt.sns.id) : null;
+  if (b === "prev" || b === "next") { if (p) snsRealMove(V, b === "next" ? 1 : -1); }
+  else if (b === "like") { if (p) snsLike(pid, p); }
+  else if (b === "reply") { if (p) { d.snsKeep = { view: "thread", tab: V.opt.sns.tab, idx: 0, cur: p.id, post: p.id, rep: 0 }; camRealClose(pid); } }
+  else if (b === "post") { if (V.opt.own) { d.snsKeep = null; d.snsDraft = V.opt.own; V.opt.back = "sns"; camRealClose(pid); } }
+  else if (!V.movie) return;
+  else if (b === "pause") moviePause(V, now);
+  else if (b === "flow") movieFlowSwitch(V, now);
+  else if (b === "back1") movieOne(V, -1, now);
+  else if (b === "next1") movieOne(V, 1, now);
+}
+
+// ---- On the phone: a strip on the picture says that it can be seen for real, or how far it is -----------
+// Returns how many boxes and labels it needs (0 or 1 each); draw = false only counts
+function realStrip(ui, x, y, w, h, m, btn, draw) {
+  var pid = ui.pid, why = realWhyNot(pid, m), vid = snsIsVideo(m), o = vid ? (vidTrack(m) || { cam: [null] }).cam[0] : camRealOk(m.real) ? m.real.o : null, p, s, em, z, ww;
+  if (why && (!o || !camRealOn(pid))) return 0;                      // old picture: nothing to promise
+  if (!draw) return 1;
+  p = why ? camPos(pid) : null;
+  s = why ? ui.t("FAR ", "遠い ") + (p ? Math.round(vid ? movieReach(vidTrack(m), p) : camFar(p, o)) : "?") + "m" : vid ? ui.t("REAL VIDEO", "本物の動画を見る") : ui.t("REAL PHOTO", "本物の写真を見る");
+  em = snsEm(s); z = Math.min(0.038, (w - 0.045) / em); ww = em * z + 0.03;
+  ui.part(x + w / 2 - ww / 2 - 0.004, y - h / 2 + 0.031, ww, 0.054, why ? "#3a4250" : "#1f6fe0", 0.021, 0.006, why ? "#3a4250" : "#1f6fe0", why ? null : vid ? ui.t("[REAL VIDEO] Real photos, frame by frame", "[REAL VIDEO] 本物の写真のコマで動画を見る") : ui.t("[REAL PHOTO] The game's own picture", "[REAL PHOTO] 本物の写真を全画面で見る"), why ? null : btn);
+  ui.line(x + w / 2 - ww / 2 - 0.004, y - h / 2 + 0.031, z, s, "#ffffff", "center", em);
+  return 1;
 }
 
 // ---------------------------------------------------------------- 03_sns.js
@@ -5624,7 +5774,7 @@ function snsChat(pid, w, message) {                          // the chat line th
   if (word === "cancel" || word === "キャンセル") { PENDING_CHAT[pid] = w; snsStop(pid); if (st) phoneRenderApp(ph); return; }
   if (w.sns === "post") {
     done = snsPost(pid, message, w.photo);
-    if (done && st) { st.view = "feed"; st.tab = "new"; st.cur = done.id; st.photo = null; }
+    if (done && st) { st.view = "feed"; st.tab = "new"; st.cur = done.id; st.photo = null; if (snsRealAfter(pid, done)) return; }
   } else {
     var p = snsGet(w.post);
     if (!p) { snsSay(pid, "That post was deleted.", "その投稿は削除されました。", "#ff8080"); if (st) { st.view = "feed"; phoneRenderApp(ph); } return; }
@@ -5684,14 +5834,15 @@ function snsMove(ui, up, down, en, jp) {                     // UP and DOWN; gre
   });
 }
 // A photo with a white edge. h: height, labels: texts that are still to come
-function snsPhoto(pid, ui, photo, x, y, h, labels, prompt, btn) {
-  var ph = PHONES[pid], w = h * photo.w / photo.h, room;
+function snsPhoto(pid, ui, photo, x, y, h, labels, prompt, btn) {      // btn: a click shows it for real, a strip on the picture says so
+  var ph = PHONES[pid], w = h * photo.w / photo.h, room, strip = btn ? psafe(function () { return realStrip(ui, x, y, w, h, photo, btn, false); }, 0) : 0;
   if (typeof drawPhoto !== "function") {                                         // no camera app: an empty frame that says so
     snsBox(ui, x, y, w + 0.014, h + 0.014, SNSC.reply); ui.line(x, y, 0.036, ui.t("(PHOTO)", "(写真)"), SNSC.dim); return;
   }
   snsBox(ui, x, y, w + 0.014, h + 0.014, "#e8ecf2");
-  room = phoneRoomFor(ph, labels + 1);
+  room = phoneRoomFor(ph, labels + 1 + strip) - strip;
   psafe(function () { drawPhoto(ui, photo, x, y, w, { tiles: ph, keep: ui.state.full ? 150 : 30, dz: 0.008, prompt: prompt, btn: btn, max: Math.max(1, room) }); }, null);
+  if (strip) realStrip(ui, x, y, w, h, photo, btn, true);
 }
 function snsTags(p, pid) {                                        // date and tags of a post
   var s = snsDate(p.time, pid), T = p.text.match(/[#＃][^\s#＃]+/g) || [], i;
@@ -5905,7 +6056,7 @@ registerApp({
     snsLine(ui, 0, 0.052, 0.03, snsCut(snsDate(p.time, pid) + (p.filter ? "  #" + p.filter : ""), 18), SNSC.dim, "center");
     snsBtn(ui, 0, -0.17, 0.57, 0.135, "#b32860", "#ffffff", "WRITE CAPTION", "文を付ける", t("[WRITE CAPTION] Type a text in the chat, then it is posted", "[WRITE CAPTION] チャットに文を入力して、写真と一緒に投稿する"), "cap");
     snsBtn(ui, 0, -0.315, 0.57, 0.115, SNSC.post, "#ffffff", "PHOTO ONLY", "写真だけ投稿", t("[PHOTO ONLY] Post it without a text", "[PHOTO ONLY] 文なしで、すぐに投稿する"), "only");
-    snsPhoto(pid, ui, p, 0, 0.27, 0.37, 18, t("This photo", "この写真"), null);
+    snsPhoto(pid, ui, p, 0, 0.27, 0.37, 18, (typeof realPhotoWhyNot === "function" ? realPhotoWhyNot(pid, p) : null) || t("[REAL PHOTO] This is what you post", "[REAL PHOTO] 投稿する本物の写真を見る"), "photo");
     var L = [t("Post this photo", "この写真を投稿"), snsDate(p.time, pid)], ink = {};
     ink[L[0]] = [SNSC.name, 18];
     ui.hud(L, snsHudPhoto(p), ink);
@@ -5975,8 +6126,7 @@ registerApp({
       if (btn === "photo" && p.photo && typeof openRealPhoto === "function") {
         var why = realPhotoWhyNot(pid, p.photo);
         if (why) { pmsg(pid, "[SNS] " + why, "#ffb060"); return false; }
-        PD(pid).snsKeep = { view: "feed", tab: st.tab, idx: st.idx, cur: st.cur };
-        openRealPhoto(pid, p.photo, { back: "sns" });
+        snsRealFeed(pid, st);
         return false;
       }
       if (btn === "del" && p.by === snsWho(pid)) {
@@ -6028,8 +6178,14 @@ registerApp({
     if (btn === "slides") { PD(pid).vidShow = { make: true }; ui.open("video"); return false; }
     if (st.view !== "photo" && st.view !== "video" || !st.photo) return false;
     if (btn === "newer" || btn === "older") { L = this.choice(pid, st); st.photo = L.L[(L.i + (btn === "older" ? 1 : L.L.length - 1)) % L.L.length]; return true; }
+    if (btn === "photo") {                                    // look at it before it is posted
+      if ((i = realPhotoWhyNot(pid, st.photo))) { pmsg(pid, "[SNS] " + i, "#ffb060"); return false; }
+      PD(pid).snsKeep = { view: "photo", tab: st.tab, idx: st.idx, cur: st.cur, photo: st.photo, direct: st.direct };
+      openRealPhoto(pid, st.photo, { back: "sns" });
+      return false;
+    }
     if (btn === "cap") return snsAsk(pid, { sns: "post", photo: st.photo });
-    if (btn === "only") { p = snsPost(pid, "", st.photo); if (p) { st.view = "feed"; st.tab = "new"; st.cur = p.id; st.photo = null; } return !!p; }
+    if (btn === "only") { p = snsPost(pid, "", st.photo); if (p) { st.view = "feed"; st.tab = "new"; st.cur = p.id; st.photo = null; } return !!p && !snsRealAfter(pid, p); }
     return false;
   }
 });
@@ -6289,7 +6445,7 @@ function recDone(R, now) {
   else camSay(pid, "The video could not be saved in the album. You can still post it now.", "動画をアルバムに保存できませんでした。今なら投稿はできます。", "#ff8080");
   if (!here) return;
   PD(pid).vidShow = { id: ok ? v.id : null, draft: ok ? null : v };
-  if (full) return;                                                  // the phone opens with it after the full screen
+  if (full) { F.opt.own = v; if (F.ui) F.ui.now = true; return; }    // the phone opens with it after the full screen
   if (wait) APP_REGISTRY.video.onEnter(ph);                          // SAVING ... is on the screen: the same app starts again with the video
   if (V) openPhone(pid, "video"); else phoneOpenApp(pid, "video");
 }
@@ -6431,11 +6587,7 @@ function vpStart(ui, v, x, y, h, o) {
   var badge = ui.part(x - w / 2 + 0.058, y + h / 2 - 0.028, 0.108, 0.044, "#e01e1e", 0.021, 0.006, "#e01e1e");
   if (badge !== null) ui.line(x - w / 2 + 0.058, y + h / 2 - 0.028, 0.029, "[VIDEO]", "#ffffff", "center", snsEm("[VIDEO]"));
   if (vp.back === null) { ph.vp = null; return null; }
-  if (o.full && !realVideoWhyNot(ui.pid, v)) {                       // near the place: a click on the picture is the full screen
-    ui.part(x + w / 2 - 0.067, y - h / 2 + 0.031, 0.126, 0.052, "#1f6fe0", 0.021, 0.006, "#1f6fe0", ui.t("[FULL SCREEN] Watch the real video", "[FULL SCREEN] 本物の画面で動画を見る"), "vfull");
-    var word = ui.t("FULL", "全画面"); ui.line(x + w / 2 - 0.067, y - h / 2 + 0.031, Math.min(0.036, 0.118 / snsEm(word)), word, "#ffffff", "center", snsEm(word));
-    o.max--;
-  }
+  if (o.full) o.max -= realStrip(ui, x, y, w, h, v, "vfull", true);     // near the place: a click on the picture is the real video
   vp.max = Math.max(1, o.max - 3);      // 2 are made here, 1 is the edge around the button under the eyes
   vp.plan = vidPart(v, vp.max, 0);
   if (o.prog) { vp.prog = drawLabel(ph, x, o.prog[1], 0.2, o.prog[2], vpBar(vp), null, "#ffffff", true); vpText(ph, vp); }
@@ -6513,9 +6665,10 @@ function vpButtons(ui, x, y, h, w1, w2) {
 // Full screen (03_movie.js); afterwards the same screen of the phone is there again
 function vpWatch(pid, v) {
   var ph = PHONES[pid], app = ph.app, d = PD(pid), st = ph.appState[app] || {};
+  if (app === "sns" && st.view === "feed") return snsRealFeed(pid, st);      // the post stays on the screen
   if (app === "sns") d.snsKeep = { view: st.view, tab: st.tab, idx: st.idx, cur: st.cur, photo: st.photo, direct: st.direct };
   else d.vidShow = { id: st.draft ? null : v.id, draft: st.draft };
-  return openRealVideo(pid, v, { back: app });
+  return openRealVideo(pid, v, { back: app, own: app === "video" ? v : null });
 }
 // What a click on the picture does
 function vpPrompt(ui, v) { var why = realVideoWhyNot(ui.pid, v); return why ? ui.t("[PAUSE / PLAY]  ", "[PAUSE / PLAY] 一時停止・再生  ") + why : ui.t("[FULL SCREEN] Watch the real video", "[FULL SCREEN] 本物の画面で動画を見る"); }
@@ -7926,7 +8079,7 @@ registerApp({
     markDirty(pid);
     for (var i = 0; i < 4; i++) {
       var m = box[st.page * 4 + i], y = 0.41 - i * 0.1;
-      if (m) { ui.block(0.02, y, 0.5, 0.085, "#eef4fa", m.from + ": " + m.text, 0.012); ui.part(-0.25, y, 0.03, 0.085, authorColor(m.from), 0.0, 0.016); }
+      if (m) { ui.block(0.02, y, 0.5, 0.085, "#24466a", m.from + ": " + m.text, 0.012); ui.part(-0.25, y, 0.03, 0.085, authorColor(m.from), 0.0, 0.016); }
       else ui.block(0, y, 0.54, 0.085, "#2a3040", t("(no mail)", "(メッセージなし)"), 0.008, i ? undefined : ui.w("NO MAIL", "メッセージ ナシ"));
     }
     ui.button(-0.14, 0.0, 0.27, 0.088, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev", t("PREV", "前へ"));
@@ -8068,6 +8221,11 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[CAMERA] real photo = " + (camRealOn(pid) ? "ON" : CAM_REAL_REFUSED ? "OFF (the game refused it: /phone_errors)" : "OFF") + "   /photo_real on | off");
       return true;
     }
+    case "video_play": {                // real videos: frames = real photos one after another, smooth = without steps
+      if (arg === "frames" || arg === "smooth") movieFlowSet(pid, arg);
+      pmsg(pid, "[VIDEO] " + movieFlow(pid) + (movieFlow(pid) === "frames" ? tl(pid, " = real photos one after another", " = 本物の写真をコマで再生") : tl(pid, " = without steps", " = なめらかに再生")) + "   /video_play frames | smooth");
+      return true;
+    }
     case "photo_text": {                // text photo in the HUD: /photo_text <1-9> (9 = off)
       var fit = parseInt(arg, 10);
       if (fit >= 1 && fit <= PHOTO_FITS.length) photoFitSet(pid, fit - 1);
@@ -8102,11 +8260,10 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[PHONE] " + tl(pid, "screen text ", "画面の文字 ") + (tc.on ? "ON" : "OFF") + "  /phone_text " + tc.k + " " + tc.up + " " + tc.mode);
       return true;
     }
-    case "phone_hud":                   // colored / plain right HUD
-      PHONE_CONFIG.HUD_COLORS = arg !== "plain";
-      PHONE_HUD_STYLED = true;
-      PD(pid).hudDirty = true;
-      pmsg(pid, "[PHONE] HUD " + (PHONE_CONFIG.HUD_COLORS ? "color" : "plain") + "   (/phone_hud color|plain)");
+    case "phone_hud":                   // text at the side of the screen: on | off, color | plain
+      if (arg === "on" || arg === "off") phoneHudSet(pid, arg === "on");
+      else if (arg) { PHONE_CONFIG.HUD_COLORS = arg !== "plain"; PHONE_HUD_STYLED = true; PD(pid).hudDirty = true; }
+      pmsg(pid, "[PHONE] " + tl(pid, "text at the side ", "画面の横の文字 ") + (phoneHudOn(pid) ? "ON" : "OFF") + "   (/phone_hud on | off | color | plain)");
       return true;
     case "phone_max": {
       var n = parseInt(arg, 10);
@@ -8222,7 +8379,7 @@ function cleanOldPhoneMeshes(pid) {
   return list.length;
 }
 function savePhoneMeshIds(pid) {
-  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []) : CAM_REAL[pid] ? CAM_REAL[pid].ids : [];
+  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []) : CAM_REAL[pid] ? CAM_REAL[pid].ids.concat(CAM_REAL[pid].old ? CAM_REAL[pid].old.ids : []) : [];
   var txt = JSON.stringify(ids);
   if (PD(pid).savedMeshIds === txt) return;
   PD(pid).savedMeshIds = txt;
@@ -8259,16 +8416,15 @@ PHONE_CB.playerCommand = function (playerId, command) {
   return phoneCommand(playerId, command);
 };
 
-// Board / Mail / SNS "WRITE": the next chat line becomes a post / message and is not sent to chat
+// Mail / SNS "WRITE": the next chat line becomes a post / message and is not sent to chat
 PHONE_CB.onPlayerChat = function (playerId, message) {
   var w = PENDING_CHAT[playerId];
   if (w) {
     delete PENDING_CHAT[playerId];
-    if (w === "board") boardPost(playerId, message);
-    else if (w.sns) { psafe(function () { snsChat(playerId, w, message); }, null); return false; }
+    if (w.sns) { psafe(function () { snsChat(playerId, w, message); }, null); return false; }
     else if (w.mailTo !== undefined) mailSend(playerId, w.mailTo, message);
     var ph = PHONES[playerId];
-    if (ph && (ph.app === "board" || ph.app === "mail")) phoneRenderApp(ph);
+    if (ph && ph.app === "mail") phoneRenderApp(ph);
     return false;
   }
 };
@@ -8293,6 +8449,11 @@ PHONE_CB.onPlayerDamagingMeshEntity = function (playerId, damagedId) {
 // Touch screens: the button PHOTO of the full view camera (called for down and up)
 PHONE_CB.onTouchscreenActionButton = function (playerId, touchDown) {
   if (touchDown && CAM_VIEW[playerId]) phoneHandleClick(playerId, null, false);
+};
+
+// Buttons on a real picture (03_real_ui.js)
+PHONE_CB.onPlayerPressedButton = function (playerId, buttonId) {
+  if (String(buttonId).indexOf(REAL_BTN) === 0) psafe(function () { realPress(playerId, String(buttonId).slice(REAL_BTN.length), Date.now()); }, null);
 };
 
 // While the camera is in the hands a click is the shutter: nobody gets hit, no block breaks
@@ -8711,3 +8872,4 @@ onPlayerAttemptChangeBlock = PHONE_CB.onPlayerAttemptChangeBlock;
 onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingOtherPlayer;
 onPlayerDamagingMob = PHONE_CB.onPlayerDamagingMob;
 onTouchscreenActionButton = PHONE_CB.onTouchscreenActionButton;
+onPlayerPressedButton = PHONE_CB.onPlayerPressedButton;

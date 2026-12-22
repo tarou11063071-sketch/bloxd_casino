@@ -1,5 +1,5 @@
 // ============================================================================
-// 03_apps_core.js  -  Core apps: Map (mini map) / Bank / Casino / Board
+// 03_apps_core.js  -  Core apps: Map (mini map) / Bank / Casino
 // ============================================================================
 
 // Re-open a phone after a teleport (the phone must move with the player)
@@ -190,7 +190,7 @@ registerApp({
     st.tipId = ui.part(mp.x + fd[0] * cs * 0.42, mp.y - fd[1] * cs * 0.42, cs * 0.22, cs * 0.22, "#ffe040", 0.04, 0.012, "#ffe040");
     // buttons
     var tgt = targets[st.target % targets.length];
-    ui.button(-0.15, -0.205, 0.27, 0.095, tgt.color, t("[TARGET] ", "[目的地] ") + tgt.name + t(" (click = next)", " (クリックで切替)"), "target", ui.w("TO " + tgt.name, tgt.name + "ヘ"));
+    ui.button(-0.15, -0.205, 0.27, 0.095, pLum(tgt.color) > 170 ? "#6a7480" : tgt.color, t("[TARGET] ", "[目的地] ") + tgt.name + t(" (click = next)", " (クリックで切替)"), "target", ui.w("TO " + tgt.name, tgt.name + "ヘ"));
     ui.button(0.15, -0.205, 0.27, 0.095, PCOL.PURPLE, t("[WARP] ", "[ワープ] ") + tgt.name, "warp", ui.w("WARP", "ワープ"));
     ui.button(-0.15, -0.32, 0.27, 0.095, PCOL.GREY, t("[ZOOM] 1 cell = ", "[ズーム] 1マス = ") + bpc + t(" blocks", "ブロック"), "zoom", ui.w("ZOOM X" + bpc, "ズーム X" + bpc));
     ui.button(0.15, -0.32, 0.27, 0.095, "#c04890", t("[PIN] Save this place", "[ピン] 現在地を登録"), "pin", ui.w("SAVE PIN", "ピン トウロク"));
@@ -454,11 +454,8 @@ registerApp({
   onTick: function (pid, ui) { this.hudLines(pid, ui); }
 });
 
-// ============================================================================
-// BOARD  (shared message board)
-// ============================================================================
-var BOARD_LAST_POST = {};     // pid -> time
-var PENDING_CHAT = {};        // pid -> "board" | { mailTo } while waiting for typed text
+// ---- For apps where people write (DM, SNS) ----
+var PENDING_CHAT = {};        // pid -> { mailTo } | { sns } while waiting for typed text
 
 function cleanText(t) {
   t = String(t || "");
@@ -467,75 +464,9 @@ function cleanText(t) {
   return t.slice(0, 80);
 }
 
-function boardPost(pid, text) {
-  var now = Date.now();
-  text = cleanText(text);
-  if (!text) { pmsg(pid, tl(pid, "[BOARD] Empty message.", "[掲示板] 内容が空です。"), "#ff8080"); return false; }
-  if (now - (BOARD_LAST_POST[pid] || 0) < PHONE_CONFIG.BOARD_POST_COOLDOWN_MS) { pmsg(pid, tl(pid, "[BOARD] Please wait a few seconds.", "[掲示板] 数秒待ってください。"), "#ff8080"); return false; }
-  BOARD_LAST_POST[pid] = now;
-  SERVER_DATA.board.unshift({ author: pname(pid), text: text, time: now });
-  if (SERVER_DATA.board.length > PHONE_CONFIG.BOARD_MAX_POSTS) SERVER_DATA.board.length = PHONE_CONFIG.BOARD_MAX_POSTS;
-  pmsg(pid, tl(pid, "[BOARD] Posted.", "[掲示板] 投稿しました。"), "#80ff90");
-  for (var k in PHONES) {                    // refresh everyone reading the first page
-    var ph = PHONES[k];
-    if (ph.app === "board" && !(ph.appState.board && ph.appState.board.page)) phoneRenderApp(ph);
-  }
-  return true;
-}
-
 function authorColor(name) {
   var h = 0;
   for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) & 0xffff;
   var pal = ["#3a6ae0", "#2aa060", "#c06a20", "#a03ab0", "#20a0b0", "#b03a4a"];
   return pal[h % pal.length];
 }
-
-registerApp({
-  id: "board", name: "Board", jp: "掲示板", iconColor: "#d86a20", icon: [0, 0, 0.56, 0.66, "#fafafa"], defaultInstalled: true, price: 0, core: true,
-  description: "Server message board.", descJp: "サーバーの掲示板。",
-  render: function (pid, ui) {
-    var st = ui.state, t = ui.t;
-    if (!st.page) st.page = 0;
-    var posts = SERVER_DATA.board, start = st.page * 5;
-    for (var i = 0; i < 5; i++) {
-      var p = posts[start + i], y = 0.4 - i * 0.1;
-      if (p) { ui.block(0.02, y, 0.5, 0.08, "#f4f0e6", p.author + ": " + p.text, 0.012); ui.part(-0.25, y, 0.03, 0.08, authorColor(p.author), 0.0, 0.016); }
-      else ui.block(0, y, 0.54, 0.08, "#2a3040", t("(empty)", "(なし)"), 0.008, i ? undefined : ui.w("NO POSTS YET", "トウコウ ナシ"));
-    }
-    var pr = PHONE_CONFIG.BOARD_PRESETS;
-    for (var k = 0; k < pr.length && k < 4; k++) {
-      ui.button((k % 2 ? 0.14 : -0.14), -0.13 - Math.floor(k / 2) * 0.105, 0.27, 0.092, PCOL.BLUE, t("[POST] ", "[投稿] ") + t(pr[k][0], pr[k][1]), "preset:" + k, ui.w(pr[k][2], pr[k][3]));
-    }
-    ui.button(-0.188, -0.345, 0.174, 0.092, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev", t("PREV", "前へ"));
-    ui.button(0, -0.345, 0.174, 0.092, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next", t("NEXT", "次へ"));
-    ui.button(0.188, -0.345, 0.174, 0.092, PCOL.CYAN, t("[REFRESH]", "[更新]"), "refresh", ui.w("RELOAD", "更新"));
-    ui.button(0, -0.452, 0.55, 0.092, PENDING_CHAT[pid] ? PCOL.RED : PCOL.GREEN,
-      PENDING_CHAT[pid] ? t("[CANCEL] Writing", "[取消] 書き込み") : t("[WRITE] Type your post in chat", "[書く] チャットに入力して投稿"), "write", PENDING_CHAT[pid] ? t("CANCEL", "取消") : t("WRITE", "書く"));
-    ui.sign(-0.188, -0.345, 0.045, "<", "#ffffff"); ui.sign(0, -0.345, 0.045, ">", "#ffffff");
-    for (var w = 0; w < pr.length && w < 4; w++) if (pr[w][2]) ui.sign(w % 2 ? 0.14 : -0.14, -0.13 - Math.floor(w / 2) * 0.105, 0.04, pr[w][2], "#ffffff", { maxW: 0.22 });
-    ui.sign(0.188, -0.345, 0.04, "NEW", "#0a3038", { maxW: 0.1 });
-    ui.sign(0, -0.452, 0.045, PENDING_CHAT[pid] ? "x" : "+", "#ffffff");
-    this.hudLines(pid, ui);
-  },
-  hudLines: function (pid, ui) {
-    var posts = SERVER_DATA.board, st = ui.state, t = ui.t;
-    var L = [t("Page ", "ページ ") + (st.page + 1) + "/" + Math.max(1, Math.ceil(posts.length / 5))];
-    for (var i = 0; i < 5; i++) { var p = posts[st.page * 5 + i]; if (p) L.push(p.author + ": " + p.text); }
-    if (!posts.length) L.push(t("No posts yet.", "まだ投稿はありません。"));
-    if (PENDING_CHAT[pid]) L.push(t("[ Type your post in chat ]", "[ チャットに投稿内容を入力してください ]"));
-    ui.hud(L);
-  },
-  onClick: function (pid, btn, ui) {
-    var st = ui.state, t = ui.t, maxPage = Math.max(0, Math.ceil(SERVER_DATA.board.length / 5) - 1);
-    if (btn.indexOf("preset:") === 0) { var pr = PHONE_CONFIG.BOARD_PRESETS[Number(btn.slice(7))]; boardPost(pid, t(pr[0], pr[1])); st.page = 0; return true; }
-    if (btn === "prev") { st.page = Math.max(0, st.page - 1); return true; }
-    if (btn === "next") { st.page = Math.min(maxPage, st.page + 1); return true; }
-    if (btn === "refresh") return true;
-    if (btn === "write") {
-      if (PENDING_CHAT[pid]) { delete PENDING_CHAT[pid]; ui.toast(t("Write cancelled.", "書き込みを取り消しました。")); }
-      else { PENDING_CHAT[pid] = "board"; ui.toast(t("Type your post in chat now (it is not sent to chat).", "チャットに入力した内容が投稿されます (チャットには流れません)。"), "#ffd060"); }
-      return true;
-    }
-    return false;
-  }
-});

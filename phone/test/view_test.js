@@ -22,7 +22,7 @@ const api = {
   removeItemName(p, n, a) { if (noRemove) throw new Error("locked"); inv[n] = Math.max(0, (inv[n] || 0) - a); }
 };
 let ctx;
-const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); return ctx; };
+const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.HUD_TEXT = true; return ctx; };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
 const ph = () => ctx.PHONES.p1, press = (b) => { tick(350); check(ph() && ph().content.concat(ph().chrome).some((id) => ctx.PMESH[id].btnId === b), "button " + b + " in " + (ph() && ph().app)); ctx.phonePressBtn("p1", b); };

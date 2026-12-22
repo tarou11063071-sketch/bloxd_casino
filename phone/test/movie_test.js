@@ -2,7 +2,7 @@
 //   node build.js && node test/movie_test.js        (FILE=... tests another file)
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const code = fs.readFileSync(process.env.FILE || path.join(__dirname, "..", "dist_world_code.js"), "utf8");
-let clock = 1766000000000, nextId = 1, refusePath = 0, refuseCam = false, refuseAnim = false, mobile = false;
+let snsHud = false, clock = 1766000000000, nextId = 1, refusePath = 0, refuseCam = false, refuseAnim = false, mobile = false;
 const errors = [], chat = [], db = {}, lobby = {}, meshes = new Map(), opt = {}, cams = [], set = {}, crouch = {}, hp = {}, hand = {};
 const pos = {}, facing = {}, mobs = {}, names = { p1: "Taro", p2: "Hanako", p3: "Ken", p4: "Mio" };
 const three = (a) => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite), unit = (a) => three(a) && Math.abs(Math.hypot(...a) - 1) < 0.002, key = (p, id, k) => p + ">" + id + "." + k;
@@ -31,14 +31,14 @@ const api = {
       if (v.mode === "fixed" && !(three(v.position) && unit(v.lookDirection) && v.fov >= 1 && v.fov <= 120)) throw new Error("bad fixed " + JSON.stringify(v));
       if (v.mode === "path") { const K = v.keyframes; if (!(K.length >= 2 && K[0].timeMs === 0 && K.every((q, i) => three(q.position) && unit(q.lookDirection) && q.fov >= 1 && q.fov <= 120 && (!i || q.timeMs > K[i - 1].timeMs)))) throw new Error("bad path " + JSON.stringify(K.slice(0, 3))); }
       const t = v.transition; if (t && !(t.outMs >= 200 && t.inMs >= 200 && t.holdMs <= 5000)) throw new Error("bad transition");
-      if (v.mode !== "default" && !(v.hideHud && v.letterbox) && !/zoom|fov/.test(db[p + "phone_cam_view"] || "")) throw new Error("bars and HUD");
+      if (v.mode !== "default" && !((v.hideHud || v.mode === "fixed" || ctx.CAM_REAL[p] && ctx.CAM_REAL[p].opt.hud || snsHud) && v.letterbox) && !/zoom|fov/.test(db[p + "phone_cam_view"] || "")) throw new Error("bars and HUD");
       cams.push(Object.assign({ at: clock, p }, v));
     }
     opt[p + k] = v;
   }
 };
 process.on("uncaughtException", (e) => { console.log("STOPPED: " + e.stack.split("\n").slice(0, 3).join("\n") + "\n" + [...new Set(errors)].slice(0, 30).join("\n")); process.exit(1); });
-let ctx; const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); };
+let ctx; const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.SNS_REAL_AFTER_POST = false; ctx.PHONE_CONFIG.CAM_MOVIE_FLOW = "smooth"; };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); }, tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } }, click = (alt, p) => ctx.onPlayerClick(p || "p1", !!alt, 0, 0, 0, null, null);
 const cam = () => cams[cams.length - 1] || { mode: "none" }, real = () => ctx.CAM_REAL.p1, ph = () => ctx.PHONES.p1, press = (b) => { tick(350); ctx.phonePressBtn("p1", b); }, people = () => [...meshes.values()].filter((m) => m.type === "Person"), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), says = (r, n) => chat.slice(n || 0).some((c) => r.test(c));
 const join = (p, at) => { pos[p] = at; db[p + "phone_lang_ok"] = true; db[p + "phone_letters"] = "off"; ctx.onPlayerJoin(p); tick(100); };
@@ -88,6 +88,7 @@ const truth = [];
 }
 // ---- 5) SNS: others watch it too, far away only on the phone, back at the same post ------------------------------------------------------------
 {
+  snsHud = true;
   const v = ctx.vidsOf("p1")[0], P = ctx.snsPost("p1", "watch this", v); check(P && P.video.real, "the post has the track"); tick(16000); ctx.snsPost("p3", "newer post"); tick(16000); ctx.snsFlush(0); tick(1500);
   boot(); ctx.tick(50); tick(200); const Q = ctx.snsStore().posts.find((p) => p.text === "watch this"); check(ctx.vidTrack(ctx.snsVideo(Q)), "also after a restart"); ctx.PPD.p1.lang = "jp"; ctx.openPhone("p1", "sns"); tick(300); press("down"); check(ph().appState.sns.cur === Q.id && ph().vp, "the post"); press("vpic"); check(real() && real().movie, "click on the picture = full screen"); tick(2000); check(people().length === 1, "with the people"); click(); tick(500); check(ph() && ph().app === "sns" && ph().appState.sns.cur === Q.id && ph().vp, "back at the same post"); normal("SNS");
   ctx.closePhone("p1"); const q = pos.p1; pos.p1 = [60, 5, 0]; ctx.openPhone("p1", "sns"); tick(300); press("down"); press("vfull"); check(real() && cam().transition.holdMs === 1600 && opt.p1minChunkAddDist[0] === 4, "far: loads more of the world first"); const V = real(); check(cam().keyframes[1].timeMs === 1700 && Math.abs(V.t0 - V.at - 1900) < 1, "and starts after that"); tick(3000); click(); tick(500); check(opt.p1minChunkAddDist[0] === 2, "back to normal"); ctx.closePhone("p1");

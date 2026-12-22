@@ -11,7 +11,7 @@ const api = {
   getPosition: (p) => pos[p].slice(), getPlayerFacingInfo: (p) => ({ camPos: [pos[p][0], 6.6, 0.5], dir: [0, 0, 1] }), getHeldItem: () => null, setBlock() {}, configureShopCategory() {}, createShopItem() {}, getItemSlot: () => ({ name: "Smartphone" }), getBlock: (x, y) => (y >= 5 ? "Air" : "Grass Block"), getMobIds: () => [],
   getHealth: () => 100, isPlayerCrouching: () => false, getClientOption: () => null, setCameraZoom() {}, setCameraDirection() {}, setClientOption(p, k, v) { if (k === "RightInfoText") hud[p] = v; }, playSound() {}, getEntityType: () => "Player", getPlayerCosmetic: () => null
 };
-let ctx; const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); };
+let ctx; const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.HUD_TEXT = true; };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
 const all = (p) => ctx.PHONES[p].content.concat(ctx.PHONES[p].chrome).map((id) => ctx.PMESH[id]);

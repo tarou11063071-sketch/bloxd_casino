@@ -599,6 +599,8 @@ function phoneRenderApp(ph) {
   if (ph.backAt && !phoneRealText(ph)) ui.sign(ph.backAt[0], ph.backAt[1], 0.042, "<", "#ffffff");
   phoneNavSigns(ph, ui);
   flushLabels(ph);
+  ph.infoKey = null; ph.infoIds = null;
+  phoneInfoDraw(ph);
   letterTick(ph);
   TL_LOG = null;
   PD(ph.pid).hudDirty = true;
@@ -875,6 +877,8 @@ function flushPhoneHud(now) {
     var d = PPD[k];
     if (!d.hudDirty) continue;
     d.hudDirty = false;
+    if (PHONES[d.pid]) phoneInfoDraw(PHONES[d.pid]);
+    if (!phoneHudOn(d.pid)) { phoneHudGone(d.pid); continue; }
     var txt = psafe(function () { return phoneHudText(d.pid); }, null);
     if (txt === null) continue;
     if (txt === "" && !PHONE_CONFIG.SHOW_HUD_WHEN_CLOSED) continue;
