@@ -151,7 +151,7 @@ db.p1phone_letters = "off"; ctx.PPD.p1.letters = undefined; ctx.phoneTextCfg("p1
 }
 // ---- open: body, privacy, Japanese prompts, HUD
 ctx.playerCommand("p1", "/phone"); screenCheck("p1", "open");
-check(!!ctx.PHONES.p1 && ctx.PHONES.p1.chrome.length === 16, "phone body 10 meshes + 6 details (" + ctx.PHONES.p1.chrome.length + ")");
+check(!!ctx.PHONES.p1 && ctx.PHONES.p1.chrome.length === 20, "phone body 14 meshes (rounded) + 6 details (" + ctx.PHONES.p1.chrome.length + ")");
 check(privacyOk(), "only the owner can see the phone");
 check(hasPrompt("p1", "[開く] 銀行") && hasPrompt("p1", "[戻る] ホーム") && hasPrompt("p1", "[閉じる] スマホ"), "Japanese prompts on home");
 { const ph = ctx.PHONES.p1, signs = ph.content.filter((id) => ctx.PMESH[id].sign);

@@ -147,10 +147,10 @@ check(size()[0] < 5000 && saved()[0].id === P.id, "saved with " + size() + " cha
 {
   clear(); const spread = (c) => Math.max(...c) - Math.min(...c), avg = (p) => { let s = 0; for (const c of ctx.photoColors(p)) s += spread(rgb(c)); return s / ctx.photoColors(p).length; };
   snap(); const base = avg(last()); tick(5000);
-  for (const f of ["MONO", "SEPIA", "VIVID", "NIGHT"]) {
+  for (const f of ["MONO", "SEPIA", "VIVID", "SUNSET", "NIGHT"]) {
     press("filter"); snap(); const p = last(), C = ctx.photoColors(p).map(rgb); check(p.filter === f, "filter " + f);
     if (f === "MONO") check(C.every((c) => spread(c) <= 1), "MONO is gray"); if (f === "SEPIA") check(C.every((c) => c[0] >= c[1] && c[1] > c[2]), "SEPIA is brown");
-    if (f === "VIVID") check(avg(p) > base * 1.2, "VIVID " + avg(p).toFixed(0) + " > " + base.toFixed(0)); if (f === "NIGHT") check(C.every((c) => c[1] > c[0] && c[1] > c[2]), "NIGHT is green");
+    if (f === "VIVID") check(avg(p) > base * 1.2, "VIVID " + avg(p).toFixed(0) + " > " + base.toFixed(0)); if (f === "SUNSET") check(C.reduce((n, c) => n + c[0] - c[2], 0) / C.length > 20, "SUNSET is warm"); if (f === "NIGHT") check(C.every((c) => c[1] > c[0] && c[1] > c[2]), "NIGHT is green");
     tick(5000);
   }
   press("filter"); check(JSON.parse(db.p1phone_cam_set).filter === "NORMAL", "settings saved");
@@ -158,7 +158,7 @@ check(size()[0] < 5000 && saved()[0].id === P.id, "saved with " + size() + " cha
 
 // ---- timer, cancel, flash off, grid
 {
-  clear(); press("timer"); press("flash"); press("grid"); check(st().g.finder.length === 12, "3 x 3 guide lines"); sounds.length = 0; tick(300); ctx.phonePressBtn("p1", "shutter");
+  clear(); press("timer"); press("flash"); press("grid"); check(st().g.finder.length === 12, "3 x 3 guide lines " + st().g.finder.length + " " + JSON.stringify(ctx.camSet("p1"))); sounds.length = 0; tick(300); ctx.phonePressBtn("p1", "shutter");
   const seen = []; for (let i = 0; i < 100 && !ctx.photosOf("p1").length; i++) { tick(50); if (st().count && seen[seen.length - 1] !== st().count.n) seen.push(st().count.n); }
   check(seen.join() === "3,2,1" && sounds.filter((s) => s === "beep").length === 3 && ctx.photosOf("p1").length === 1, "3, 2, 1, photo: " + seen); check(!st().plate, "no flash when it is off"); tick(5000);
   press("shutter"); tick(1100); check(st().count && st().count.n === 2, "counting"); press("shutter"); tick(4000); check(!st().count && ctx.photosOf("p1").length === 1 && chat.some((c) => /TIMER CANCELED/.test(c)), "timer canceled");
@@ -264,7 +264,12 @@ facing.p1 = [0, 0, 1]; tick(1500);
   const blocks = () => ids().filter((id) => meshes.get(id).kind === "BloxdBlock"), sound = (w) => { const n = {}; for (const id of blocks()) { const b = meshes.get(id).o.blockName; n[b] = (n[b] || 0) + 1; } check(blocks().length === ctx.PHONES.p1.nBlocks && blocks().length <= 300 && Object.values(n).every((v) => v <= 100) && meshes.size <= 398 && meshes.size === ctx.PMESH_COUNT && count() <= 98 && !ctx.PHONES.p1.overBudget, w + ": letters " + blocks().length + " boxes " + count() + " " + JSON.stringify(n)); };
   ctx.openPhone("p1", "camera"); tick(1500); sound("camera"); check(blocks().length > 100, "camera words " + blocks().length); for (const b of ["zoom", "filter", "timer", "timer", "timer", "flash", "flash", "grid", "grid"]) { press(b); tick(300); sound("after " + b); }
   toZoom(1); press("shutter"); tick(300); check(st().job, "CAPTURING"); sound("capturing"); tick(2000); check(st().review, "finished"); sound("review"); tick(3000); sound("camera again"); const n0 = blocks().length; press("filter"); press("filter"); press("filter"); press("filter"); press("filter"); tick(400); check(Math.abs(blocks().length - n0) < 40, "no letters pile up " + n0 + " -> " + blocks().length);
-  press("mode"); tick(3000); sound("selfie"); press("mode"); tick(1500); press("gallery"); tick(500); sound("gallery"); check(blocks().length > 80, "gallery words " + blocks().length); press("fav"); tick(300); press("delete"); tick(300); sound("gallery buttons"); press("delete"); tick(300); sound("empty album"); ctx.closePhone("p1", true); check(!meshes.size && ctx.PMESH_COUNT === 0, "nothing left " + meshes.size);
+  press("mode"); tick(3000); sound("selfie"); press("mode"); tick(1500); press("gallery"); tick(500); sound("gallery"); check(blocks().some((id) => ctx.PMESH[id].btnId === "camera"), "the CAMERA button has a text"); check(blocks().length > 80, "gallery words " + blocks().length);
+  // photo from pieces of real blocks: many, in front of the photo only, a click on one = click on the photo, off = gone
+  const tiles = () => blocks().filter((id) => ctx.PMESH[id].tile), T = tiles(), ph = ctx.PHONES.p1; check(T.length > 60 && T.length === ph.nTiles && T.length <= 170, "photo pieces " + T.length + " / " + ph.nTiles);
+  check(T.every((id) => { const m = ctx.PMESH[id], S = ph.S; return Math.abs(m.lx) + m.lw / 2 <= 0.281 * S && Math.abs(m.ly - 0.26 * S) + m.h / 2 <= 0.188 * S && m.btnId === "real" && !!meshes.get(id).set.interactionPrompt; }), "pieces stay inside the photo and can be clicked");
+  const F = ctx.photoFine(ctx.photosOf("p1").find((p) => p.id === ph.appState.gallery.id) || ctx.photosOf("p1")[0], 60, 170), names = new Set(fs.readFileSync(__dirname + "/../../phone/src/03_camera_engine.js", "utf8").match(/PHOTO_TILE_NAMES = \[([^\]]*)\]/)[1].match(/"[^"]+"/g).map((q) => q.slice(1, -1))); check(F.every((q) => names.has(q.name)), "known blocks only");
+  ctx.playerCommand("p1", "/photo_tiles off"); tick(500); check(!tiles().length && ph.nTiles === 0, "/photo_tiles off"); sound("gallery without pieces"); ctx.playerCommand("p1", "/photo_tiles on"); tick(500); check(tiles().length === T.length, "/photo_tiles on"); press("fav"); tick(300); press("delete"); tick(300); sound("gallery buttons"); press("delete"); tick(300); sound("empty album"); ctx.closePhone("p1", true); check(!meshes.size && ctx.PMESH_COUNT === 0, "nothing left " + meshes.size);
 }
 check(most <= 98, "meshes per phone " + most);
 check(![...chat, ...Object.values(hud)].some((l) => /\p{Extended_Pictographic}/u.test(l)), "no emoji");

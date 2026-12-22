@@ -85,6 +85,11 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[GALLERY] photo text = " + (photoFitNo(pid) + 1) + (F ? " (" + F.chars + " blocks per pixel, " + F.size + "px, " + F.cols + " x " + Math.round(F.cols * 2 / 3) + ")" : " (OFF)") + "   /photo_text 1-" + PHOTO_FITS.length);
       return true;
     }
+    case "photo_tiles": {               // GALLERY: photo on the phone with pieces of real blocks
+      if (arg === "on" || arg === "off") { PD(pid).tiles = arg === "on"; dbSetP(pid, PHONE_CONFIG.DB_TILES, arg); if (PHONES[pid] && PHONES[pid].app === "gallery") phoneRenderApp(PHONES[pid]); }
+      pmsg(pid, "[GALLERY] photo tiles = " + (photoTilesOn(pid) ? "on" : "off") + "   (/photo_tiles on | off)");
+      return true;
+    }
     case "phone_text": {                // name tag labels: /phone_text (fit screen) | on | off | <blocks per px> <up> <method>
       var tc = phoneTextCfg(pid), tk = parseFloat(arg), tu = parseFloat(parts[2]);
       if (arg === "on" || arg === "off") tc.on = arg === "on";

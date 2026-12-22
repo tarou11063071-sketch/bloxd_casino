@@ -248,7 +248,7 @@ function pDeleteList(list) {
   list.length = 0;
 }
 
-function clearContent(ph) { ph.words = []; pDeleteList(ph.content); ph.nLabels = 0; ph.nBlocks = 0; ph.names = {}; }
+function clearContent(ph) { ph.words = []; pDeleteList(ph.content); ph.nLabels = 0; ph.nBlocks = 0; ph.nTiles = 0; ph.tiles = []; ph.names = {}; }
 
 // Something solid where the phone would be? Then it comes closer and gets smaller (same look).
 function phoneBlocked(ph, eye) {
@@ -270,8 +270,9 @@ function setPhoneNear(ph, near) {
 // ---- Geometry (local units, phone center = 0,0) -----------------------------
 var PH_W = 0.72, PH_H = 1.36, PH_D = 0.06;          // body
 var SC_W = 0.62, SC_H = 1.18;                        // screen
+var WALL_W = 0.664, WALL_H = 1.304;                  // wallpaper
 var Z_SCREEN = 0.035, Z_UI = 0.052;                  // front planes
-var STATUS_Y = 0.555;                                // status bar (top of the screen)
+var STATUS_Y = 0.585;                                // status bar (top of the screen)
 // App content area: x -0.28..0.28, y -0.48..0.50
 
 // ---- UI object handed to apps -----------------------------------------------
@@ -284,10 +285,18 @@ function makeUI(ph) {
     // clickable box: base + lighter top edge is drawn by the caller when wanted
     // label: text of the name tag label (left out = made from the prompt, null = none)
     button: function (x, y, w, h, color, prompt, btnId, label) {
-      var id = privateBox(ph, x, y, Z_UI, w, h, 0.025, color, prompt, btnId, pShade(color, 0.75));
+      var c = lettersOn(ph.pid) && ph.app !== "games" && phoneBoxes(ph) < 62 && phoneAlone(ph) ? Math.min(0.009, h * 0.15) : 0;      // rounded corners while there is room
+      var id = privateBox(ph, x, y, Z_UI, w, h - c * 2, 0.025, color, prompt, btnId, pShade(color, 0.75));
       if (id !== null) ph.content.push(id);
+      if (c && id !== null) this.part(x, y, w - c * 2, h, color, 0, 0.025, pShade(color, 0.75), prompt, btnId);
       if (label !== null) this.label(x, y, w, h, label || prompt, color);
       if (btnId === "back" || btnId === "tx:back") ph.backAt = [x, y];
+      return id;
+    },
+    icon: function (x, y, size, r, color, prompt, btnId) {
+      var id = privateBox(ph, x, y, Z_UI, size, size - r * 2, 0.025, color, prompt, btnId, pShade(color, 0.75));
+      if (id !== null) ph.content.push(id);
+      if (r) this.part(x, y, size - r * 2, size, color, 0, 0.025, pShade(color, 0.75), prompt, btnId);
       return id;
     },
     // decoration; prompt (optional) shows text when looked at
@@ -317,7 +326,7 @@ function makeUI(ph) {
     remove: function (id) {
       var i = ph.content.indexOf(id), m = PMESH[id];
       if (i >= 0) ph.content.splice(i, 1);
-      if (i >= 0 && m && m.name) { ph.nBlocks--; ph.names[m.name]--; }
+      if (i >= 0 && m && m.name) { ph.nBlocks--; ph.names[m.name]--; if (m.tile) ph.nTiles--; }
       if (i >= 0 && m && m.isLabel) ph.nLabels--;
       pDelete(id);
     },
@@ -352,7 +361,7 @@ function openPhone(pid, appId) {
     pid: pid, frame: phoneFrame(cx, cy, cz, -fi.f[0], -fi.f[1]), origin: [pos[0], pos[1], pos[2]],
     vec: [fi.f[0] * D, PHONE_CONFIG.Y_OFFSET, fi.f[1] * D],   // phone center - eyes
     axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, S: PHONE_CONFIG.SCALE, big: 1, lens: 1, zones: [],
-    nLabels: 0, nBlocks: 0, names: {}, words: [], labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
+    nLabels: 0, nBlocks: 0, nTiles: 0, names: {}, words: [], tiles: [], labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
     chrome: [], content: [], app: "home", appState: {}, timers: [], hud: [], screenText: []
   };
   phoneMakeRoom(pid);
@@ -371,6 +380,15 @@ function openPhone(pid, appId) {
 // Phone body: 10 meshes, + 6 details (signal bars, battery case, lens, volume button) when there is room
 //   metal frame (back + sides), black glass front, glowing wallpaper, status bar,
 //   dynamic island, speaker slit, battery, side button, home bar, close button
+// Decoration (rounded corners, wallpaper from light to dark) only while nobody else has a phone open: all phones share the 400 meshes
+function phoneAlone(ph) { for (var p in PHONES) if (p !== String(ph.pid)) return false; return true; }
+// Rounded corners made of boxes: r = radius. few: one plain box
+function roundBox(ph, add, x, y, z, w, h, d, r, color, glow, few) {
+  add(privateBox(ph, x, y, z, w, few ? h : h - r * 2, d, color, null, null, glow));
+  if (few) return;
+  add(privateBox(ph, x, y, z, w - r * 0.6, h - r * 0.6, d, color, null, null, glow));
+  add(privateBox(ph, x, y, z, w - r * 2, h, d, color, null, null, glow));
+}
 function buildChrome(ph) {
   var d = PD(ph.pid), theme = d.theme, fr = frameDef(d.frame), pid = ph.pid;
   var add = function (id) { if (id !== null) ph.chrome.push(id); return id; };
@@ -381,15 +399,14 @@ function buildChrome(ph) {
   ph.bodyS = ph.S;
   ph.hollow = !!(APP_REGISTRY[ph.app] && APP_REGISTRY[ph.app].hollow);
   if (ph.hollow) { buildHollowBody(ph, add, fr, bd); ph.inChrome = false; return; }
-  add(privateBox(ph, 0, 0, PH_D / 2 - bd / 2, PH_W, PH_H, bd, fr.metal, null, null, pShade(fr.metal, fr.glow)));                // metal frame
-  add(privateBox(ph, 0, 0, PH_D / 2 + 0.002, PH_W - 0.035, PH_H - 0.035, 0.008, "#07080a", null, null, "#020203"));             // glass front
-  add(privateBox(ph, 0, 0, Z_SCREEN, SC_W, SC_H, 0.012, theme, null, null, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT)));        // wallpaper
-  add(privateBox(ph, 0, STATUS_Y, Z_SCREEN + 0.008, SC_W, 0.07, 0.006, pShade(theme, 0.35), null, null, pShade(theme, 0.3)));  // status bar
+  var few = ph.max < 60 || !phoneAlone(ph);
+  roundBox(ph, add, 0, 0, PH_D / 2 - bd / 2, PH_W, PH_H, bd, 0.09, fr.metal, pShade(fr.metal, fr.glow), few);                   // metal frame
+  roundBox(ph, add, 0, 0, PH_D / 2 + 0.002, PH_W - 0.022, PH_H - 0.022, 0.008, 0.08, "#07080a", "#020203", few);                // glass front
+  roundBox(ph, add, 0, 0, Z_SCREEN, WALL_W, WALL_H, 0.012, 0.06, theme, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT), few);         // wallpaper, almost up to the edge
   add(privateBox(ph, 0, STATUS_Y, Z_UI, 0.17, 0.045, 0.016, PCOL.NOTCH, tl(pid, "Camera", "カメラ"), null, "#000000"));      // dynamic island
-  add(privateBox(ph, 0, 0.632, Z_SCREEN + 0.004, 0.12, 0.012, 0.006, "#303238", null, null, "#101012"));                       // speaker slit
   add(privateBox(ph, 0.235, STATUS_Y, Z_UI, 0.07, 0.03, 0.012, "#40e070", tl(pid, "Battery 100%", "バッテリー 100%"), null, "#30c060"));
   add(privateBox(ph, PH_W / 2 + 0.01, 0.22, 0, 0.022, 0.16, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));           // side button
-  add(privateBox(ph, 0, -0.55, Z_UI, 0.24, 0.026, 0.018, PCOL.HOME_BAR, tl(pid, "[BACK] Home", "[戻る] ホーム"), "__home", "#c8c8cc"));
+  add(privateBox(ph, 0, -0.6, Z_UI, 0.24, 0.024, 0.014, PCOL.HOME_BAR, tl(pid, "[BACK] Home", "[戻る] ホーム"), "__home", "#c8c8cc"));
   add(privateBox(ph, -0.235, STATUS_Y, Z_UI, 0.065, 0.045, 0.02, PCOL.CLOSE, tl(pid, "[CLOSE] Phone", "[閉じる] スマホ"), "__close", "#a02020"));
   if (ph.max >= 60) {
     for (var sb = 0; sb < 3; sb++) add(privateBox(ph, 0.125 + sb * 0.019, STATUS_Y - 0.012 + sb * 0.005, Z_UI, 0.012, 0.012 + sb * 0.01, 0.012, "#f0f0f4", null, null, "#e0e0e4"));   // signal
@@ -403,14 +420,16 @@ function buildChrome(ph) {
 // Camera body: 4 metal bars and 4 black glass bars around a real hole (the finder)
 var CAM_W = 0.56, CAM_H = CAM_W * 2 / 3, CAM_Y = 0.198;      // finder 3:2 like the photo (48 x 32), center y
 function buildHollowBody(ph, add, fr, bd) {
-  var pid = ph.pid, h2 = CAM_W / 2, top = CAM_Y + CAM_H / 2, bot = CAM_Y - CAM_H / 2, i, gx = PH_W / 2 - 0.0175, gy = PH_H / 2 - 0.0175;
+  var pid = ph.pid, h2 = CAM_W / 2, top = CAM_Y + CAM_H / 2, bot = CAM_Y - CAM_H / 2, i, gx = PH_W / 2 - 0.011, gy = PH_H / 2 - 0.011;
   var metal = function (x, y, w, h) { add(privateBox(ph, x, y, PH_D / 2 - bd / 2, w, h, bd, fr.metal, null, null, pShade(fr.metal, fr.glow))); };
   var glass = function (x, y, w, h) { add(privateBox(ph, x, y, PH_D / 2 + 0.002, w, h, 0.008, "#07080a", null, null, "#020203")); };
-  metal(0, (top + PH_H / 2) / 2, PH_W, PH_H / 2 - top);
-  metal(0, (bot - PH_H / 2) / 2, PH_W, PH_H / 2 + bot);
+  var rc = ph.max < 60 || !lettersOn(pid) || !phoneAlone(ph) ? 0 : 0.045, tp = PH_H / 2 - rc, gt = gy - rc;
+  metal(0, (top + tp) / 2, PH_W, tp - top);
+  metal(0, (bot - tp) / 2, PH_W, tp + bot);
+  if (rc) for (i = -1; i <= 1; i += 2) { metal(0, i * (tp + rc / 2), PH_W - rc * 2, rc); glass(0, i * (gt + rc / 2), gx * 2 - rc * 2, rc); }
   for (i = -1; i <= 1; i += 2) metal(i * (h2 + PH_W / 2) / 2, CAM_Y, PH_W / 2 - h2, CAM_H);
-  glass(0, (top + gy) / 2, gx * 2, gy - top);
-  glass(0, (bot - gy) / 2, gx * 2, gy + bot);
+  glass(0, (top + gt) / 2, gx * 2, gt - top);
+  glass(0, (bot - gt) / 2, gx * 2, gt + bot);
   for (i = -1; i <= 1; i += 2) glass(i * (h2 + gx) / 2, CAM_Y, gx - h2, CAM_H);
   add(privateBox(ph, 0, STATUS_Y, Z_UI, 0.17, 0.045, 0.016, "#101216", null, null, "#000000"));                                    // island
   add(privateBox(ph, 0, -0.55, Z_UI, 0.24, 0.026, 0.018, PCOL.HOME_BAR, tl(pid, "[HOME] Home screen", "[ホーム] ホーム画面"), "__home", "#c8c8cc"));
@@ -522,14 +541,20 @@ function renderHome(ph, ui) {
   st.page = Math.min(st.page || 0, pages - 1);
   var size = 0.145, gapX = 0.19, gapY = 0.215, top = 0.245;
   var newest = st.highlight, names = [], shown = [];
-  if (ui.meshesLeft() >= 40) ui.part(0, HOME_CLOCK_Y, 0.5, 0.135, pShade(theme, 0.7), -0.008, 0.008, pShade(theme, 0.5));      // clock widget
+  if (ui.meshesLeft() >= 60 && phoneAlone(ph)) {           // wallpaper: from light to dark
+    for (var g = 0; g < 7; g++) { var gc = pShade(theme, 1 - g * 0.1); ui.part(0, 0.592 - 0.0846 - g * 0.1691, WALL_W, 0.1692, gc, -0.009, 0.005, pShade(gc, PHONE_CONFIG.SCREEN_LIGHT)); }
+    var gl = pShade(theme, 0.4); gw = pShade(gl, PHONE_CONFIG.SCREEN_LIGHT);      // the rounded end at the bottom
+    ui.part(0, -0.613, WALL_W - 0.036, 0.042, gl, -0.009, 0.005, gw); ui.part(0, -0.622, WALL_W - 0.12, 0.06, gl, -0.009, 0.005, gw);
+  }
+  if (ui.meshesLeft() >= 40) ui.part(0, HOME_CLOCK_Y, 0.5, 0.135, pShade(theme, 0.7), -0.004, 0.008, pShade(theme, 0.5));      // clock widget
   for (var k = 0; k < HOME_PER_PAGE; k++) {
     var a = list[st.page * HOME_PER_PAGE + k];
     if (!a) break;
     var x = ((k % 3) - 1) * gapX, y = top - Math.floor(k / 3) * gapY;
     var prompt = tl(pid, "[OPEN] ", "[開く] ") + appName(pid, a);
     if (newest === a.id) ui.block(x, y, size + 0.04, size + 0.04, "#fff4a0", tl(pid, "NEW", "新着"), 0.01, null);
-    ui.button(x, y, size, size, a.iconColor, prompt, "__app:" + a.id, null);
+    var rd = ui.meshesLeft() >= 30 && phoneAlone(ph) ? 0.013 : 0;            // rounded icon
+    ui.icon(x, y, size, rd, a.iconColor, prompt, "__app:" + a.id);
     ui.label(x, y - size / 2 - 0.028, gapX, 0.045, appName(pid, a), theme, "#ffffff", false, [x, y]);
     var ic = a.icon;
     if (ic) ui.part(x + ic[0] * size, y + ic[1] * size, ic[2] * size, ic[3] * size, ic[4], 0.016, 0.01, pShade(ic[4], 0.7), prompt, "__app:" + a.id);

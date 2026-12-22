@@ -59,6 +59,8 @@ var PHONE_CONFIG = {
   LETTER_MESHES_MOST: 300,        // a screen with few boxes may have more: boxes + pieces up to 340
   LETTERS_PER_TICK: 70,           // pieces made per tick: a full screen of words comes in 3-4 ticks
   LETTER_MIN: 0.024,              // smallest letter height (screen units)
+  PHOTO_TILES: 170,               // GALLERY: pieces of real blocks the photo on the phone gets on top of its boxes (0 = boxes only; each player: /photo_tiles)
+  DB_TILES: "phone_photo_tiles",
   DB_LETTERS: "phone_letters",    // player data and world data: "off" or place + material, e.g. "b1"
   DB_DIST: "phone_dist",
 

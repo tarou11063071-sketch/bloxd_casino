@@ -62,6 +62,8 @@ var PHONE_CONFIG = {
   LETTER_MESHES_MOST: 300,        // a screen with few boxes may have more: boxes + pieces up to 340
   LETTERS_PER_TICK: 70,           // pieces made per tick: a full screen of words comes in 3-4 ticks
   LETTER_MIN: 0.024,              // smallest letter height (screen units)
+  PHOTO_TILES: 170,               // GALLERY: pieces of real blocks the photo on the phone gets on top of its boxes (0 = boxes only; each player: /photo_tiles)
+  DB_TILES: "phone_photo_tiles",
   DB_LETTERS: "phone_letters",    // player data and world data: "off" or place + material, e.g. "b1"
   DB_DIST: "phone_dist",
 
@@ -588,7 +590,7 @@ function pDeleteList(list) {
   list.length = 0;
 }
 
-function clearContent(ph) { ph.words = []; pDeleteList(ph.content); ph.nLabels = 0; ph.nBlocks = 0; ph.names = {}; }
+function clearContent(ph) { ph.words = []; pDeleteList(ph.content); ph.nLabels = 0; ph.nBlocks = 0; ph.nTiles = 0; ph.tiles = []; ph.names = {}; }
 
 // Something solid where the phone would be? Then it comes closer and gets smaller (same look).
 function phoneBlocked(ph, eye) {
@@ -610,8 +612,9 @@ function setPhoneNear(ph, near) {
 // ---- Geometry (local units, phone center = 0,0) -----------------------------
 var PH_W = 0.72, PH_H = 1.36, PH_D = 0.06;          // body
 var SC_W = 0.62, SC_H = 1.18;                        // screen
+var WALL_W = 0.664, WALL_H = 1.304;                  // wallpaper
 var Z_SCREEN = 0.035, Z_UI = 0.052;                  // front planes
-var STATUS_Y = 0.555;                                // status bar (top of the screen)
+var STATUS_Y = 0.585;                                // status bar (top of the screen)
 // App content area: x -0.28..0.28, y -0.48..0.50
 
 // ---- UI object handed to apps -----------------------------------------------
@@ -624,10 +627,18 @@ function makeUI(ph) {
     // clickable box: base + lighter top edge is drawn by the caller when wanted
     // label: text of the name tag label (left out = made from the prompt, null = none)
     button: function (x, y, w, h, color, prompt, btnId, label) {
-      var id = privateBox(ph, x, y, Z_UI, w, h, 0.025, color, prompt, btnId, pShade(color, 0.75));
+      var c = lettersOn(ph.pid) && ph.app !== "games" && phoneBoxes(ph) < 62 && phoneAlone(ph) ? Math.min(0.009, h * 0.15) : 0;      // rounded corners while there is room
+      var id = privateBox(ph, x, y, Z_UI, w, h - c * 2, 0.025, color, prompt, btnId, pShade(color, 0.75));
       if (id !== null) ph.content.push(id);
+      if (c && id !== null) this.part(x, y, w - c * 2, h, color, 0, 0.025, pShade(color, 0.75), prompt, btnId);
       if (label !== null) this.label(x, y, w, h, label || prompt, color);
       if (btnId === "back" || btnId === "tx:back") ph.backAt = [x, y];
+      return id;
+    },
+    icon: function (x, y, size, r, color, prompt, btnId) {
+      var id = privateBox(ph, x, y, Z_UI, size, size - r * 2, 0.025, color, prompt, btnId, pShade(color, 0.75));
+      if (id !== null) ph.content.push(id);
+      if (r) this.part(x, y, size - r * 2, size, color, 0, 0.025, pShade(color, 0.75), prompt, btnId);
       return id;
     },
     // decoration; prompt (optional) shows text when looked at
@@ -657,7 +668,7 @@ function makeUI(ph) {
     remove: function (id) {
       var i = ph.content.indexOf(id), m = PMESH[id];
       if (i >= 0) ph.content.splice(i, 1);
-      if (i >= 0 && m && m.name) { ph.nBlocks--; ph.names[m.name]--; }
+      if (i >= 0 && m && m.name) { ph.nBlocks--; ph.names[m.name]--; if (m.tile) ph.nTiles--; }
       if (i >= 0 && m && m.isLabel) ph.nLabels--;
       pDelete(id);
     },
@@ -692,7 +703,7 @@ function openPhone(pid, appId) {
     pid: pid, frame: phoneFrame(cx, cy, cz, -fi.f[0], -fi.f[1]), origin: [pos[0], pos[1], pos[2]],
     vec: [fi.f[0] * D, PHONE_CONFIG.Y_OFFSET, fi.f[1] * D],   // phone center - eyes
     axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, S: PHONE_CONFIG.SCALE, big: 1, lens: 1, zones: [],
-    nLabels: 0, nBlocks: 0, names: {}, words: [], labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
+    nLabels: 0, nBlocks: 0, nTiles: 0, names: {}, words: [], tiles: [], labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
     chrome: [], content: [], app: "home", appState: {}, timers: [], hud: [], screenText: []
   };
   phoneMakeRoom(pid);
@@ -711,6 +722,15 @@ function openPhone(pid, appId) {
 // Phone body: 10 meshes, + 6 details (signal bars, battery case, lens, volume button) when there is room
 //   metal frame (back + sides), black glass front, glowing wallpaper, status bar,
 //   dynamic island, speaker slit, battery, side button, home bar, close button
+// Decoration (rounded corners, wallpaper from light to dark) only while nobody else has a phone open: all phones share the 400 meshes
+function phoneAlone(ph) { for (var p in PHONES) if (p !== String(ph.pid)) return false; return true; }
+// Rounded corners made of boxes: r = radius. few: one plain box
+function roundBox(ph, add, x, y, z, w, h, d, r, color, glow, few) {
+  add(privateBox(ph, x, y, z, w, few ? h : h - r * 2, d, color, null, null, glow));
+  if (few) return;
+  add(privateBox(ph, x, y, z, w - r * 0.6, h - r * 0.6, d, color, null, null, glow));
+  add(privateBox(ph, x, y, z, w - r * 2, h, d, color, null, null, glow));
+}
 function buildChrome(ph) {
   var d = PD(ph.pid), theme = d.theme, fr = frameDef(d.frame), pid = ph.pid;
   var add = function (id) { if (id !== null) ph.chrome.push(id); return id; };
@@ -721,15 +741,14 @@ function buildChrome(ph) {
   ph.bodyS = ph.S;
   ph.hollow = !!(APP_REGISTRY[ph.app] && APP_REGISTRY[ph.app].hollow);
   if (ph.hollow) { buildHollowBody(ph, add, fr, bd); ph.inChrome = false; return; }
-  add(privateBox(ph, 0, 0, PH_D / 2 - bd / 2, PH_W, PH_H, bd, fr.metal, null, null, pShade(fr.metal, fr.glow)));                // metal frame
-  add(privateBox(ph, 0, 0, PH_D / 2 + 0.002, PH_W - 0.035, PH_H - 0.035, 0.008, "#07080a", null, null, "#020203"));             // glass front
-  add(privateBox(ph, 0, 0, Z_SCREEN, SC_W, SC_H, 0.012, theme, null, null, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT)));        // wallpaper
-  add(privateBox(ph, 0, STATUS_Y, Z_SCREEN + 0.008, SC_W, 0.07, 0.006, pShade(theme, 0.35), null, null, pShade(theme, 0.3)));  // status bar
+  var few = ph.max < 60 || !phoneAlone(ph);
+  roundBox(ph, add, 0, 0, PH_D / 2 - bd / 2, PH_W, PH_H, bd, 0.09, fr.metal, pShade(fr.metal, fr.glow), few);                   // metal frame
+  roundBox(ph, add, 0, 0, PH_D / 2 + 0.002, PH_W - 0.022, PH_H - 0.022, 0.008, 0.08, "#07080a", "#020203", few);                // glass front
+  roundBox(ph, add, 0, 0, Z_SCREEN, WALL_W, WALL_H, 0.012, 0.06, theme, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT), few);         // wallpaper, almost up to the edge
   add(privateBox(ph, 0, STATUS_Y, Z_UI, 0.17, 0.045, 0.016, PCOL.NOTCH, tl(pid, "Camera", "カメラ"), null, "#000000"));      // dynamic island
-  add(privateBox(ph, 0, 0.632, Z_SCREEN + 0.004, 0.12, 0.012, 0.006, "#303238", null, null, "#101012"));                       // speaker slit
   add(privateBox(ph, 0.235, STATUS_Y, Z_UI, 0.07, 0.03, 0.012, "#40e070", tl(pid, "Battery 100%", "バッテリー 100%"), null, "#30c060"));
   add(privateBox(ph, PH_W / 2 + 0.01, 0.22, 0, 0.022, 0.16, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));           // side button
-  add(privateBox(ph, 0, -0.55, Z_UI, 0.24, 0.026, 0.018, PCOL.HOME_BAR, tl(pid, "[BACK] Home", "[戻る] ホーム"), "__home", "#c8c8cc"));
+  add(privateBox(ph, 0, -0.6, Z_UI, 0.24, 0.024, 0.014, PCOL.HOME_BAR, tl(pid, "[BACK] Home", "[戻る] ホーム"), "__home", "#c8c8cc"));
   add(privateBox(ph, -0.235, STATUS_Y, Z_UI, 0.065, 0.045, 0.02, PCOL.CLOSE, tl(pid, "[CLOSE] Phone", "[閉じる] スマホ"), "__close", "#a02020"));
   if (ph.max >= 60) {
     for (var sb = 0; sb < 3; sb++) add(privateBox(ph, 0.125 + sb * 0.019, STATUS_Y - 0.012 + sb * 0.005, Z_UI, 0.012, 0.012 + sb * 0.01, 0.012, "#f0f0f4", null, null, "#e0e0e4"));   // signal
@@ -743,14 +762,16 @@ function buildChrome(ph) {
 // Camera body: 4 metal bars and 4 black glass bars around a real hole (the finder)
 var CAM_W = 0.56, CAM_H = CAM_W * 2 / 3, CAM_Y = 0.198;      // finder 3:2 like the photo (48 x 32), center y
 function buildHollowBody(ph, add, fr, bd) {
-  var pid = ph.pid, h2 = CAM_W / 2, top = CAM_Y + CAM_H / 2, bot = CAM_Y - CAM_H / 2, i, gx = PH_W / 2 - 0.0175, gy = PH_H / 2 - 0.0175;
+  var pid = ph.pid, h2 = CAM_W / 2, top = CAM_Y + CAM_H / 2, bot = CAM_Y - CAM_H / 2, i, gx = PH_W / 2 - 0.011, gy = PH_H / 2 - 0.011;
   var metal = function (x, y, w, h) { add(privateBox(ph, x, y, PH_D / 2 - bd / 2, w, h, bd, fr.metal, null, null, pShade(fr.metal, fr.glow))); };
   var glass = function (x, y, w, h) { add(privateBox(ph, x, y, PH_D / 2 + 0.002, w, h, 0.008, "#07080a", null, null, "#020203")); };
-  metal(0, (top + PH_H / 2) / 2, PH_W, PH_H / 2 - top);
-  metal(0, (bot - PH_H / 2) / 2, PH_W, PH_H / 2 + bot);
+  var rc = ph.max < 60 || !lettersOn(pid) || !phoneAlone(ph) ? 0 : 0.045, tp = PH_H / 2 - rc, gt = gy - rc;
+  metal(0, (top + tp) / 2, PH_W, tp - top);
+  metal(0, (bot - tp) / 2, PH_W, tp + bot);
+  if (rc) for (i = -1; i <= 1; i += 2) { metal(0, i * (tp + rc / 2), PH_W - rc * 2, rc); glass(0, i * (gt + rc / 2), gx * 2 - rc * 2, rc); }
   for (i = -1; i <= 1; i += 2) metal(i * (h2 + PH_W / 2) / 2, CAM_Y, PH_W / 2 - h2, CAM_H);
-  glass(0, (top + gy) / 2, gx * 2, gy - top);
-  glass(0, (bot - gy) / 2, gx * 2, gy + bot);
+  glass(0, (top + gt) / 2, gx * 2, gt - top);
+  glass(0, (bot - gt) / 2, gx * 2, gt + bot);
   for (i = -1; i <= 1; i += 2) glass(i * (h2 + gx) / 2, CAM_Y, gx - h2, CAM_H);
   add(privateBox(ph, 0, STATUS_Y, Z_UI, 0.17, 0.045, 0.016, "#101216", null, null, "#000000"));                                    // island
   add(privateBox(ph, 0, -0.55, Z_UI, 0.24, 0.026, 0.018, PCOL.HOME_BAR, tl(pid, "[HOME] Home screen", "[ホーム] ホーム画面"), "__home", "#c8c8cc"));
@@ -862,14 +883,20 @@ function renderHome(ph, ui) {
   st.page = Math.min(st.page || 0, pages - 1);
   var size = 0.145, gapX = 0.19, gapY = 0.215, top = 0.245;
   var newest = st.highlight, names = [], shown = [];
-  if (ui.meshesLeft() >= 40) ui.part(0, HOME_CLOCK_Y, 0.5, 0.135, pShade(theme, 0.7), -0.008, 0.008, pShade(theme, 0.5));      // clock widget
+  if (ui.meshesLeft() >= 60 && phoneAlone(ph)) {           // wallpaper: from light to dark
+    for (var g = 0; g < 7; g++) { var gc = pShade(theme, 1 - g * 0.1); ui.part(0, 0.592 - 0.0846 - g * 0.1691, WALL_W, 0.1692, gc, -0.009, 0.005, pShade(gc, PHONE_CONFIG.SCREEN_LIGHT)); }
+    var gl = pShade(theme, 0.4); gw = pShade(gl, PHONE_CONFIG.SCREEN_LIGHT);      // the rounded end at the bottom
+    ui.part(0, -0.613, WALL_W - 0.036, 0.042, gl, -0.009, 0.005, gw); ui.part(0, -0.622, WALL_W - 0.12, 0.06, gl, -0.009, 0.005, gw);
+  }
+  if (ui.meshesLeft() >= 40) ui.part(0, HOME_CLOCK_Y, 0.5, 0.135, pShade(theme, 0.7), -0.004, 0.008, pShade(theme, 0.5));      // clock widget
   for (var k = 0; k < HOME_PER_PAGE; k++) {
     var a = list[st.page * HOME_PER_PAGE + k];
     if (!a) break;
     var x = ((k % 3) - 1) * gapX, y = top - Math.floor(k / 3) * gapY;
     var prompt = tl(pid, "[OPEN] ", "[開く] ") + appName(pid, a);
     if (newest === a.id) ui.block(x, y, size + 0.04, size + 0.04, "#fff4a0", tl(pid, "NEW", "新着"), 0.01, null);
-    ui.button(x, y, size, size, a.iconColor, prompt, "__app:" + a.id, null);
+    var rd = ui.meshesLeft() >= 30 && phoneAlone(ph) ? 0.013 : 0;            // rounded icon
+    ui.icon(x, y, size, rd, a.iconColor, prompt, "__app:" + a.id);
     ui.label(x, y - size / 2 - 0.028, gapX, 0.045, appName(pid, a), theme, "#ffffff", false, [x, y]);
     var ic = a.icon;
     if (ic) ui.part(x + ic[0] * size, y + ic[1] * size, ic[2] * size, ic[3] * size, ic[4], 0.016, 0.01, pShade(ic[4], 0.7), prompt, "__app:" + a.id);
@@ -1278,7 +1305,7 @@ function letterCost(str) { var n = 0; for (var i = 0; i < str.length; i++) n += 
 function letterShare(n) { return n < 2 ? 9999 : Math.max(0, Math.floor(PHONE_CONFIG.TOTAL_MESH_LIMIT / n) - 66); }
 function letterRoom(ph) {
   var C = PHONE_CONFIG, own = Math.max(C.LETTER_MESHES, Math.min(C.LETTER_MESHES_MOST, C.LETTER_MESHES + 100 - phoneBoxes(ph)));
-  return Math.min(Math.min(own, letterShare(Object.keys(PHONES).length)) - ph.nBlocks, C.TOTAL_MESH_LIMIT - PMESH_COUNT - 6);
+  return Math.min(own - ph.nBlocks + ph.nTiles, letterShare(Object.keys(PHONES).length) - ph.nBlocks, C.TOTAL_MESH_LIMIT - PMESH_COUNT - 6);
 }
 function letterBlock(ph, color, neon, need) {
   var c = camRgb(color), best = null, bd = 1e9, i;
@@ -1288,6 +1315,20 @@ function letterBlock(ph, color, neon, need) {
   }
   for (i = 0; i < best.length; i++) if ((ph.names[best[i]] || 0) + need <= 96) return best[i];
   return null;
+}
+// One piece of a block. Sizes and place are scaled already (S). btn: { btnId, prompt } or null. -> id or null
+function blockPiece(ph, name, lx, ly, lz, w, h, d, mode, btn) {
+  var fr = ph.frame, side = Math.abs(fr.Fx) > 0.5, id = null, size = [side ? d : w, h, side ? w : d];
+  try { id = api.attemptCreateMeshEntity("BloxdBlock", { blockName: name, size: size, hideDist: PHONE_CONFIG.MESH_HIDE_DIST }, ""); }
+  catch (e) { LETTERS_REFUSED = true; PHONE_ERRORS.push("block letters: " + String(e && e.message || e)); }
+  if (id === null || id === undefined) return null;
+  PMESH_COUNT++; ph.nBlocks++; ph.names[name] = (ph.names[name] || 0) + 1;
+  var p = phoneToWorld(fr, lx, ly, lz), m = PMESH[id] = { id: id, pid: ph.pid, btnId: btn ? btn.btnId : null, prompt: null, name: name, word: LETTER_WORD, sign: true, mid: mode.charAt(0) === "c",
+    lx: lx, ly: ly, lz: lz, lw: w, h: h, color: null, glow: null, wx: p[0], wy: p[1], wz: p[2], ww: size[0], wh: h, wd: size[2] };
+  privateMesh(ph.pid, id, btn && btn.prompt);
+  pPlace(m);
+  ph.content.push(id);
+  return id;
 }
 // One line of letters centered at (x, y), h high. All or nothing. opt: { align, maxW, dz, btn: mesh behind it, mode }
 function drawLetters(ph, x, y, h, str, fg, opt) {
@@ -1301,16 +1342,9 @@ function drawLetters(ph, x, y, h, str, fg, opt) {
     var ink = letterInk(str.charAt(i));
     for (k = 0; k < ink.length; k++) {
       var q = ink[k], w = q[2] * px * S, hh = q[3] * px * S, d = 0.008 * S, lx = (cx + (q[0] + q[2] / 2) * px) * S, ly = (top - (q[1] + q[3] / 2) * px) * S;
-      var side = Math.abs(fr.Fx) > 0.5, id = null, size = [side ? d : w, hh, side ? w : d];
-      try { id = api.attemptCreateMeshEntity("BloxdBlock", { blockName: name, size: size, hideDist: PHONE_CONFIG.MESH_HIDE_DIST }, ""); }
-      catch (e) { LETTERS_REFUSED = true; PHONE_ERRORS.push("block letters: " + String(e && e.message || e)); }
-      if (id === null || id === undefined) return ids;
-      PMESH_COUNT++; ph.nBlocks++; ph.names[name] = (ph.names[name] || 0) + 1;
-      var p = phoneToWorld(fr, lx, ly, lz), m = PMESH[id] = { id: id, pid: ph.pid, btnId: opt.btn ? opt.btn.btnId : null, prompt: null, name: name, word: LETTER_WORD, sign: true, mid: mode.charAt(0) === "c",
-        lx: lx, ly: ly, lz: lz, lw: w, h: hh, color: null, glow: null, wx: p[0], wy: p[1], wz: p[2], ww: size[0], wh: hh, wd: size[2] };
-      privateMesh(ph.pid, id, opt.btn && opt.btn.prompt);
-      pPlace(m);
-      ph.content.push(id); ids.push(id);
+      var id = blockPiece(ph, name, lx, ly, lz, w, hh, d, mode, opt.btn);
+      if (id === null) return ids;
+      ids.push(id);
     }
     cx += (PGLYPH[str.charAt(i)] || PGLYPH[" "])[0] * px + px;
   }
@@ -1362,15 +1396,22 @@ function letterTick(ph) {
     n += ids.length;
     for (var i = 0; w.into && i < ids.length; i++) w.into.push(ids[i]);
   }
+  for (; ph.tiles.length && n < PHONE_CONFIG.LETTERS_PER_TICK; n++) {      // then the pieces of a photo
+    var q = ph.tiles.shift(), S = ph.S;
+    if (LETTERS_REFUSED || ph.nBlocks >= PHONE_CONFIG.LETTER_MESHES_MOST || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT - 6 || (ph.names[q.name] || 0) >= 96) continue;
+    LETTER_WORD++;
+    var t = blockPiece(ph, q.name, q.x * S, q.y * S, q.z * S, q.w * S, q.h * S, 0.006 * S, letterMode(ph.pid) || "b1", q);
+    if (t !== null) { PMESH[t].tile = true; ph.nTiles++; }
+  }
 }
 // Takes the last words of a phone away until at most `most` pieces are left (they come back with the next screen)
 function letterDrop(ph, most) {
-  ph.words = [];
+  ph.words = []; ph.tiles = [];
   for (var i = ph.content.length - 1, word = null; i >= 0; i--) {
     var m = PMESH[ph.content[i]];
     if (!m || !m.name) continue;
     if (ph.nBlocks <= most && m.word !== word) return;
-    word = m.word; ph.nBlocks--; ph.names[m.name]--; pDelete(ph.content[i]); ph.content.splice(i, 1);
+    word = m.word; ph.nBlocks--; ph.names[m.name]--; if (m.tile) ph.nTiles--; pDelete(ph.content[i]); ph.content.splice(i, 1);
   }
 }
 function phoneMakeRoom(pid) {                                 // one more phone: smaller parts for the others
@@ -1382,7 +1423,7 @@ function letterGive() {                                       // no mesh left fo
   var best = null;
   for (var k in PHONES) if (PHONES[k].nBlocks && (!best || PHONES[k].nBlocks > best.nBlocks)) best = PHONES[k];
   if (!best) return false;
-  var W = best.words; letterDrop(best, best.nBlocks - 1); best.words = W;
+  var W = best.words, Q = best.tiles; letterDrop(best, best.nBlocks - 1); best.words = W; best.tiles = Q;
   return true;
 }
 
@@ -2183,7 +2224,7 @@ function camReflect(job, d, t, c) {
 //   drawPhoto(ui, photo, x, y, w, opt)  photoCaption(playerId, photo)  openRealPhoto(playerId, photo)
 //   openSnsComposerWithPhoto(playerId, photo)  PHOTO_HOOKS { saved, deleted, share }
 // ============================================================================
-var CAM_FILTERS = ["NORMAL", "MONO", "SEPIA", "VIVID", "NIGHT"];
+var CAM_FILTERS = ["NORMAL", "MONO", "SEPIA", "VIVID", "SUNSET", "NIGHT"];
 var CAM_ZOOMS = [1, 1.5, 2, 3, 5];
 var CAM_TIMERS = [0, 3, 5];
 var CAM_SELFIE_FOV = 46;                    // degrees at 1.0x
@@ -2302,6 +2343,7 @@ function camFilter(name, c) {
   if (name === "MONO") { l = 128 + (l - 128) * 1.12; return [l, l, l]; }
   if (name === "SEPIA") return [l * 0.98 + 14, l * 0.84 + 6, l * 0.62];          // old paper
   if (name === "VIVID") { var v = [0, 0, 0]; for (var i = 0; i < 3; i++) v[i] = 128 + (l + (c[i] - l) * 1.65 - 128) * 1.1; return v; }
+  if (name === "SUNSET") return [c[0] * 1.02 + 26, c[1] * 0.8 + 12, c[2] * 0.58 + 10];      // low, warm light
   if (name === "NIGHT") return [l * 0.18, 34 + l * 0.86, l * 0.26 + 6];
   return c;
 }
@@ -2819,10 +2861,58 @@ function photoRects(photo, max) {
   return (PHOTO_RECTS[key] = R);
 }
 var PHOTO_RECTS = {}, PHOTO_RECTS_N = 0;
+// ---- Photo tiles: thin pieces of real blocks, so a wall has the game's own planks and a tree its leaves -----
+var PHOTO_TILE_NAMES = ["Light Blue Concrete", "Light Blue Chalk", "Light Blue Wool", "Blue Concrete", "Cyan Concrete", "Light Gray Concrete", "Light Gray Wool", "Gray Concrete", "Gray Wool", "Black Ceramic", "Brown Concrete", "Brown Wool", "Red Ceramic", "Red Wool",
+  "Orange Ceramic", "Yellow Ceramic", "Lime Ceramic", "Lime Wool", "Green Concrete", "Green Wool", "Purple Concrete", "Magenta Concrete", "Pink Concrete", "Pink Wool", "White Ceramic", "Packed Snow", "Red Baked Clay", "Baked Clay",
+  "Maple Wood Planks", "Pine Wood Planks", "Cedar Wood Planks", "Aspen Wood Planks", "Jungle Wood Planks", "Cherry Wood Planks", "Plum Wood Planks", "Maple Log", "Pine Log", "Cherry Log", "Maple Leaves", "Pine Leaves", "Cedar Leaves", "Aspen Leaves", "Jungle Leaves",
+  "Cherry Leaves", "Autumn Maple Leaves", "Stone", "Messy Stone", "Smooth Stone", "Mossy Stone", "Dirt", "Sand", "Red Sand", "Smooth Sandstone", "Smooth Granite", "Smooth Diorite", "Smooth Andesite", "Block of Quartz"];
+var PHOTO_TILE_NEAR = {}, PHOTO_TILE_NEAR_N = 0;
+// Nearest block to a color: { name, d: how far off (0 = same) }. Thin and small pieces get plain blocks only: a pattern squeezed into them looks like noise
+function photoTile(r) {
+  var big = Math.min(r.w, r.h) >= 6 && r.w * r.h >= 56 && Math.max(r.w, r.h) <= Math.min(r.w, r.h) * 2.5, key = r.c + (big ? "+" : "");
+  if (PHOTO_TILE_NEAR[key]) return PHOTO_TILE_NEAR[key];
+  if (++PHOTO_TILE_NEAR_N > 3000) { PHOTO_TILE_NEAR = {}; PHOTO_TILE_NEAR_N = 0; }
+  var c = camRgb(r.c), best = null;
+  for (var i = 0; i < PHOTO_TILE_NAMES.length; i++) {
+    if (!big && !/Concrete|Chalk|Wool|Ceramic/.test(PHOTO_TILE_NAMES[i])) continue;
+    var q = camBlock(PHOTO_TILE_NAMES[i]).side, d = Math.sqrt(colorFar(c, q));
+    if (!best || d < best.d) best = { name: PHOTO_TILE_NAMES[i], d: d };
+  }
+  return (PHOTO_TILE_NEAR[key] = best);
+}
+function photoTilesOn(pid) {
+  var d = PD(pid);
+  if (d.tiles === undefined) d.tiles = dbGetP(pid, PHONE_CONFIG.DB_TILES) !== "off";
+  return d.tiles && lettersOn(pid);
+}
+function colorFar(c, q) { var r = c[0] - q[0], g = c[1] - q[1], b = c[2] - q[2]; return r * r * 0.7 + g * g + b * b * 0.5; }
+// Pieces of blocks that go on top of the "boxes" boxes of a photo: only where a block comes closer to the photo than the box below it
+function photoFine(photo, boxes, most) {
+  var key = photo.pal + photo.px + "f" + boxes + "," + most;
+  if (PHOTO_RECTS[key]) return PHOTO_RECTS[key];
+  var C = photoColors(photo), W = photo.w, B = photoRects(photo, boxes), R = photoRects(photo, boxes + most * 2), P = [], L = [], i, x, y, r;
+  for (i = 0; i < B.length; i++) { r = B[i]; r.rgb = camRgb(r.c); for (y = r.y; y < r.y + r.h; y++) for (x = r.x; x < r.x + r.w; x++) P[y * W + x] = r.rgb; }
+  for (i = 0; i < R.length; i++) {
+    r = R[i];
+    var t = photoTile(r), q = camBlock(t.name), gain = q.tex && t.d < 24 && Math.min(r.w, r.h) >= 6 ? r.w * r.h * 120 : 0;      // a real pattern is worth something too
+    for (y = r.y; y < r.y + r.h; y++) for (x = r.x; x < r.x + r.w; x++) { var c = camRgb(C[y * W + x]); gain += colorFar(c, P[y * W + x]) - colorFar(c, q.side); }
+    if (gain > 150 && t.d < 45) L.push({ x: r.x, y: r.y, w: r.w, h: r.h, name: t.name, gain: gain });
+  }
+  L.sort(function (a, b) { return b.gain - a.gain; });
+  PHOTO_RECTS_N++;
+  return (PHOTO_RECTS[key] = L.slice(0, most));
+}
 // opt: { max: most boxes, dz: layer, prompt, btn }. Returns the mesh ids.
+// opt.tiles: phone that may use block pieces too (they come in the next ticks), opt.keep: pieces the words of the screen need
 function drawPhoto(ui, photo, x, y, w, opt) {
   opt = opt || {};
-  var s = w / photo.w, h = s * photo.h, R = photoRects(photo, Math.max(1, Math.min(opt.max || 99, ui.meshesLeft()))), ids = [];
+  var s = w / photo.w, h = s * photo.h, max = Math.max(1, Math.min(opt.max || 99, ui.meshesLeft())), ids = [], ph = opt.tiles, more = 0;
+  if (ph && photoTilesOn(ph.pid)) more = Math.max(0, Math.min(PHONE_CONFIG.PHOTO_TILES, PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT - max - (opt.keep || 0) - 6, letterShare(Object.keys(PHONES).length) - (opt.keep || 0)));
+  var R = photoRects(photo, max), F = more > 0 ? photoFine(photo, max, more) : [];
+  for (var k = 0; k < F.length; k++) {
+    var q = F[k];
+    ph.tiles.push({ name: q.name, x: x - w / 2 + (q.x + q.w / 2) * s, y: y + h / 2 - (q.y + q.h / 2) * s, z: Z_UI + (opt.dz || 0) + 0.005, w: q.w * s, h: q.h * s, btnId: opt.btn || null, prompt: opt.prompt || null });
+  }
   for (var i = 0; i < R.length; i++) {
     var r = R[i], id = ui.part(x - w / 2 + (r.x + r.w / 2) * s, y + h / 2 - (r.y + r.h / 2) * s, r.w * s, r.h * s, r.c, opt.dz || 0, 0.006, r.c, opt.prompt, opt.btn);
     if (id !== null) ids.push(id);
@@ -2850,7 +2940,10 @@ var CAM_REAL = {};                 // player id -> open view
 var CAM_REAL_REFUSED = false;      // the game does not take this camera: calculated photos only
 var CAM_REAL_FADE = 200;           // ms until the fade covers the screen (the game's shortest)
 var CAM_SKIN_PARTS = ["skin", "hat", "head", "eyebrows", "eyes", "back", "body", "legs", "shoes", "hands"];
-var CAM_TINTS = { MONO: [0.55, 0.55, 0.55, 0.42], SEPIA: [0.55, 0.36, 0.14, 0.36], VIVID: [1, 0.62, 0.3, 0.07], NIGHT: [0.04, 0.55, 0.12, 0.36] };     // cameraTint: r, g, b, strength (0..1)
+var CAM_TINTS = { MONO: [0.55, 0.55, 0.55, 0.42], SEPIA: [0.55, 0.36, 0.14, 0.36], VIVID: [1, 0.62, 0.3, 0.07], SUNSET: [1, 0.5, 0.2, 0.12], NIGHT: [0.04, 0.55, 0.12, 0.36] };     // cameraTint: r, g, b, strength (0..1)
+
+// Filters that change the light of the world itself: client options while the picture is open
+var CAM_SCENES = { SUNSET: { skyLightColourOverride: "#ffb884", fogColourOverride: "#f0a878", skyBox: { type: "earth", inclination: 0.48, azimuth: 0.25, turbidity: 12, rayleigh: 3, luminance: 1 } } };
 
 function camRound(v, n) { return Math.round(v * n) / n; }
 // What the camera needs to stand there again. v = view of the finder / the selfie camera
@@ -2935,6 +3028,12 @@ function camRealStage(V) {
     V.tint = [psafe(function () { return api.getClientOption(pid, "cameraTint"); }, null)];
     psafe(function () { api.setClientOption(pid, "cameraTint", tint.slice()); }, null);
   }
+  var scene = CAM_SCENES[V.photo.filter];
+  V.scene = [];
+  for (var key in scene) (function (k) {
+    var was = psafe(function () { return api.getClientOption(pid, k); }, null);
+    if (psafe(function () { api.setClientOption(pid, k, scene[k]); return true; }, false)) V.scene.push([k, was]);
+  })(key);
   if (PHONE_CONFIG.CAM_REAL_LIGHT) {                                  // light and shadows of the game, also when the player has them off
     V.light = [psafe(function () { return api.getClientOption(pid, "lightingOverride"); }, null)];
     psafe(function () { api.setClientOption(pid, "lightingOverride", true); }, null);
@@ -3007,6 +3106,7 @@ function camRealEnd(pid, again) {
   delete CAM_REAL[pid];
   if (V.step !== 2) psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
   if (V.tint) psafe(function () { api.setClientOption(pid, "cameraTint", V.tint[0] || null); }, null);
+  for (var s = 0; V.scene && s < V.scene.length; s++) camSceneBack(pid, V.scene[s][0], V.scene[s][1]);
   if (V.light) psafe(function () { api.setClientOption(pid, "lightingOverride", typeof V.light[0] === "boolean" ? V.light[0] : null); }, null);
   var here = {}, L = onlineIds().concat(V.live ? [] : psafe(function () { return api.getMobIds(); }, null) || []), i;
   for (i = 0; i < L.length; i++) here[L[i]] = true;
@@ -3015,11 +3115,13 @@ function camRealEnd(pid, again) {
   dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "");
   if (again) camRealBack(pid, V.opt, V.photo);
 }
+function camSceneBack(pid, key, was) { psafe(function () { api.setClientOption(pid, key, was === null || was === undefined ? (key === "skyBox" ? "default" : null) : was); }, null); }
 // The last run of the code ended while a real photo was open: nobody knows who was hidden, so everybody is shown
 function camRealRestore(pid) {
   psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
   psafe(function () { api.setClientOption(pid, "cameraTint", null); }, null);
   if (PHONE_CONFIG.CAM_REAL_LIGHT) psafe(function () { api.setClientOption(pid, "lightingOverride", null); }, null);
+  for (var k in CAM_SCENES.SUNSET) camSceneBack(pid, k, null);
   var L = onlineIds().concat(psafe(function () { return api.getMobIds(); }, null) || []);
   for (var i = 0; i < L.length; i++) (function (id) { psafe(function () { api.setOtherEntitySetting(pid, id, id === pid ? "opacity" : "canSee", id === pid ? 1 : true); }, null); })(L[i]);
 }
@@ -3070,7 +3172,7 @@ function camRealTick(now) {
 // ============================================================================
 var CAM_LENSES = ["auto", "fov", "zoom", "off"];
 var CAM_STRIP_Y = 0.448, CAM_SUB_Y = -0.065, CAM_MAIN_Y = -0.285;
-var CAM_FILTER_COLORS = { NORMAL: ["#f05050", "#50d060", "#5080f0"], MONO: ["#f4f4f4", "#9a9a9a", "#4a4a4a"], SEPIA: ["#e8cfa0", "#b08850", "#6e4c28"], VIVID: ["#ff30a0", "#ffe020", "#20d0ff"], NIGHT: ["#a0ffb0", "#30c050", "#0c5020"] };
+var CAM_FILTER_COLORS = { SUNSET: ["#ffd070", "#f08040", "#803858"], NORMAL: ["#f05050", "#50d060", "#5080f0"], MONO: ["#f4f4f4", "#9a9a9a", "#4a4a4a"], SEPIA: ["#e8cfa0", "#b08850", "#6e4c28"], VIVID: ["#ff30a0", "#ffe020", "#20d0ff"], NIGHT: ["#a0ffb0", "#30c050", "#0c5020"] };
 var CAM_DIGITS = {        // countdown: no holes, the world shows between the strokes. [col, row, w, h] in 3 x 5
   "1": [[1, 0, 1, 5]], "2": [[0, 0, 3, 1], [2, 1, 1, 1], [0, 2, 3, 1], [0, 3, 1, 1], [0, 4, 3, 1]], "3": [[2, 0, 1, 5], [0, 0, 2, 1], [0, 2, 2, 1], [0, 4, 2, 1]],
   "4": [[0, 0, 1, 3], [1, 2, 1, 1], [2, 0, 1, 5]], "5": [[0, 0, 3, 1], [0, 1, 1, 1], [0, 2, 3, 1], [2, 3, 1, 1], [0, 4, 3, 1]]
@@ -3670,7 +3772,7 @@ registerApp({
   render: function (pid, ui) {
     var st = ui.state, t = ui.t, L = photosOf(pid), i = Math.max(0, this.index(pid, st.id)), p = L[i], max = PHONE_CONFIG.CAM_MAX_PHOTOS;
     var y1 = -0.215, y2 = -0.335, gold = "#f5c542", text = textOn(pid), sure = p && st.sure === p.id;
-    ui.button(p ? 0.216 : 0, y2, p ? 0.13 : 0.4, 0.1, "#4a525e", t("[CAMERA] Take a photo", "[CAMERA] 撮影する"), "camera", "CAMERA");
+    ui.button(p ? 0.216 : 0, y2, p ? 0.13 : 0.4, 0.1, "#4a525e", t("[CAMERA] Take a photo", "[CAMERA] 撮影する"), "camera", p && lettersOn(pid) ? "CAM" : "CAMERA");
     if (st.id === undefined) st.wait = camPending(pid) > 0;             // the newest one is still being calculated
     if (!p) {
       ui.block(0, 0.26, 0.56, 0.38, "#20242c", t("No photos yet. Take one with CAMERA.", "写真がまだありません。CAMERA で撮影できます。"), 0.01);
@@ -3697,7 +3799,7 @@ registerApp({
       for (var a = 0; a < 4; a++) if (S[a]) ui.words(0, 0.036 - a * 0.046, 0.034, S[a], a ? "#ffffff" : "#ffd83a", { maxW: 0.54 });
     } else if (text) for (var k = 0; k < Math.min(4, E.length); k++) ui.label(0, 0.035 - k * 0.046, 0.56, 0.046, E[k], PD(pid).theme, "#ffffff");      // below the photo
     var extra = text ? 0 : why ? 28 : 33;                                            // boxes for the marks on the buttons
-    drawPhoto(ui, p, 0, 0.26, 0.56, { dz: 0.008, prompt: why ? E.join("  ") : big, btn: "real", max: Math.max(1, ui.meshesLeft() - (ui.meshesLeft() > 60 ? extra : 0)) });
+    drawPhoto(ui, p, 0, 0.26, 0.56, { tiles: PHONES[pid], keep: 150, dz: 0.008, prompt: why ? E.join("  ") : big, btn: "real", max: Math.max(1, ui.meshesLeft() - (ui.meshesLeft() > 60 ? extra : 0)) });
     if (text || ui.meshesLeft() < 20) { ui.hud(this.lines(pid, i, L.length, E), p); return; }
     if (!why) {                                                           // full screen mark in the corner of the photo
       ui.part(0.24, 0.108, 0.06, 0.05, "#10141a", 0.016, 0.006, "#10141a");
@@ -5012,6 +5114,11 @@ function phoneCommand(pid, command) {
       if (fit >= 1 && fit <= PHOTO_FITS.length) photoFitSet(pid, fit - 1);
       var F = photoFit(pid);
       pmsg(pid, "[GALLERY] photo text = " + (photoFitNo(pid) + 1) + (F ? " (" + F.chars + " blocks per pixel, " + F.size + "px, " + F.cols + " x " + Math.round(F.cols * 2 / 3) + ")" : " (OFF)") + "   /photo_text 1-" + PHOTO_FITS.length);
+      return true;
+    }
+    case "photo_tiles": {               // GALLERY: photo on the phone with pieces of real blocks
+      if (arg === "on" || arg === "off") { PD(pid).tiles = arg === "on"; dbSetP(pid, PHONE_CONFIG.DB_TILES, arg); if (PHONES[pid] && PHONES[pid].app === "gallery") phoneRenderApp(PHONES[pid]); }
+      pmsg(pid, "[GALLERY] photo tiles = " + (photoTilesOn(pid) ? "on" : "off") + "   (/photo_tiles on | off)");
       return true;
     }
     case "phone_text": {                // name tag labels: /phone_text (fit screen) | on | off | <blocks per px> <up> <method>

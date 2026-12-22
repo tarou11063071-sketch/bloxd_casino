@@ -37,6 +37,8 @@ const api = {
       cams.push(v);
     }
     if (k === "cameraTint" && v !== null && !(v.length === 4 && v.every((q) => q >= 0 && q <= 1))) throw new Error("bad tint");
+    if (/ColourOverride$/.test(k) && v !== null && !/^#[0-9a-f]{6}$/.test(v)) throw new Error("bad colour " + k);
+    if (k === "skyBox" && !(typeof v === "string" || v && v.type === "earth" && Object.keys(v).every((q) => ["type", "inclination", "azimuth", "turbidity", "rayleigh", "luminance"].includes(q)))) throw new Error("bad sky");
     if (k === "lightingOverride" && v !== true && v !== null) throw new Error("bad light");
     opt[p + k] = v; if (k === "RightInfoText") hud[p] = typeof v === "string" ? v : v.map((s) => s.str).join("");
   }
@@ -47,7 +49,7 @@ const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); }, near = (
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
 const press = (b) => { tick(300); ctx.phonePressBtn("p1", b); }, cam = () => cams[cams.length - 1] || { mode: "default" }, st = () => ctx.PHONES.p1.appState.camera, last = () => ctx.getPlayerPhotos("p1")[0], saved = () => Object.keys(db).filter((k) => /^p1phone_photo_\d$/.test(k) && db[k]).map((k) => JSON.parse(db[k])).sort((a, b) => b.time - a.time);
 const people = () => [...meshes.values()].filter((m) => m.type === "Person"), sees = (id) => api.getOtherEntitySetting("p1", id, "canSee"), solid = () => api.getOtherEntitySetting("p1", "p1", "opacity") === 1;
-const normal = (what) => { check(cam().mode === "default" && !opt.p1cameraTint && !opt.p1lightingOverride && !db.p1phone_cam_view && !Object.keys(ctx.CAM_REAL).length, what + ": camera and tint are normal"); check(sees("p2") && sees("m1") && solid(), what + ": everybody is visible again"); check(!people().length, what + ": the people of the photo are gone"); };
+const normal = (what) => { check(cam().mode === "default" && !opt.p1cameraTint && !opt.p1lightingOverride && !opt.p1skyLightColourOverride && !opt.p1fogColourOverride && (opt.p1skyBox || "default") === "default" && !db.p1phone_cam_view && !Object.keys(ctx.CAM_REAL).length, what + ": camera and tint are normal"); check(sees("p2") && sees("m1") && solid(), what + ": everybody is visible again"); check(!people().length, what + ": the people of the photo are gone"); };
 const drop = (re) => { errors.splice(0, errors.length, ...errors.filter((e) => !re.test(e))); ctx.PHONE_ERRORS.length = 0; };
 db.p1phone_letters = "off"; ctx.onPlayerJoin("p1"); tick(100); ctx.phoneTextCfg("p1").seen = true;
 
@@ -84,6 +86,15 @@ const open = () => { if (!ctx.PHONES.p1 || ctx.PHONES.p1.app !== "gallery") ctx.
   check(near(K.rot[1], Math.atan2(0.6, -0.8), 0.02) && set[key("p1", id, "lockHeadToBody")] === true, "and looks the same way " + K.rot); check([...meshes.values()].filter((m) => m.type === "Box").length === 3, "the pig is there"); check([...meshes.values()].every((m) => !m.everyone), "only the viewer sees them");
   ctx.phoneHandleClick("p1", null, false); check(ctx.CAM_REAL.p1.step === 1, "too early"); tick(600); ctx.onPlayerClick("p1", false); check(cam().mode === "default" && people().length === 1, "click: fades out first"); tick(300); normal("click"); check(sees("p3") && sees("m2") && !sees("p4"), "who was hidden before stays hidden");
   check(ctx.PHONES.p1 && ctx.PHONES.p1.app === "gallery" && ctx.PHONES.p1.appState.gallery.id === P.id, "back at the same photo");
+}
+// ---- SUNSET: the light of the world changes for this picture only, and comes back in every case
+{
+  const S = Object.assign({}, P, { filter: "SUNSET" }), warm = () => opt.p1skyLightColourOverride === "#ffb884" && opt.p1fogColourOverride === "#f0a878" && opt.p1skyBox && opt.p1skyBox.type === "earth" && !!opt.p1cameraTint;
+  tick(300); if (ctx.PHONES.p1) ctx.closePhone("p1", true); ctx.openRealPhoto("p1", S); tick(900); check(warm(), "SUNSET light"); ctx.camRealEnd("p1"); normal("SUNSET closed");
+  opt.p1fogColourOverride = "#123456"; ctx.openRealPhoto("p1", S); tick(900); check(warm(), "SUNSET again"); ctx.camRealEnd("p1"); check(opt.p1fogColourOverride === "#123456", "a fog of the world comes back"); opt.p1fogColourOverride = null; normal("SUNSET with fog");
+  ctx.openRealPhoto("p1", S); tick(900); check(warm(), "SUNSET, then the code is run again"); ctx = boot(); ctx.onPlayerJoin("p1"); tick(400); ctx.phoneTextCfg("p1").seen = true;
+  check(!opt.p1skyLightColourOverride && !opt.p1fogColourOverride && opt.p1skyBox === "default" && !opt.p1cameraTint && cam().mode === "default", "normal light after new code"); for (const id of [...meshes.keys()]) meshes.delete(id);
+  for (const p of ["p2", "p3", "m1", "m2"]) delete set[key("p1", p, "canSee")]; delete set[key("p1", "p1", "opacity")];
 }
 // ---- what somebody holds, album full, quick shots, leaving at once
 {

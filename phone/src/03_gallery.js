@@ -20,7 +20,7 @@ registerApp({
   render: function (pid, ui) {
     var st = ui.state, t = ui.t, L = photosOf(pid), i = Math.max(0, this.index(pid, st.id)), p = L[i], max = PHONE_CONFIG.CAM_MAX_PHOTOS;
     var y1 = -0.215, y2 = -0.335, gold = "#f5c542", text = textOn(pid), sure = p && st.sure === p.id;
-    ui.button(p ? 0.216 : 0, y2, p ? 0.13 : 0.4, 0.1, "#4a525e", t("[CAMERA] Take a photo", "[CAMERA] 撮影する"), "camera", "CAMERA");
+    ui.button(p ? 0.216 : 0, y2, p ? 0.13 : 0.4, 0.1, "#4a525e", t("[CAMERA] Take a photo", "[CAMERA] 撮影する"), "camera", p && lettersOn(pid) ? "CAM" : "CAMERA");
     if (st.id === undefined) st.wait = camPending(pid) > 0;             // the newest one is still being calculated
     if (!p) {
       ui.block(0, 0.26, 0.56, 0.38, "#20242c", t("No photos yet. Take one with CAMERA.", "写真がまだありません。CAMERA で撮影できます。"), 0.01);
@@ -47,7 +47,7 @@ registerApp({
       for (var a = 0; a < 4; a++) if (S[a]) ui.words(0, 0.036 - a * 0.046, 0.034, S[a], a ? "#ffffff" : "#ffd83a", { maxW: 0.54 });
     } else if (text) for (var k = 0; k < Math.min(4, E.length); k++) ui.label(0, 0.035 - k * 0.046, 0.56, 0.046, E[k], PD(pid).theme, "#ffffff");      // below the photo
     var extra = text ? 0 : why ? 28 : 33;                                            // boxes for the marks on the buttons
-    drawPhoto(ui, p, 0, 0.26, 0.56, { dz: 0.008, prompt: why ? E.join("  ") : big, btn: "real", max: Math.max(1, ui.meshesLeft() - (ui.meshesLeft() > 60 ? extra : 0)) });
+    drawPhoto(ui, p, 0, 0.26, 0.56, { tiles: PHONES[pid], keep: 150, dz: 0.008, prompt: why ? E.join("  ") : big, btn: "real", max: Math.max(1, ui.meshesLeft() - (ui.meshesLeft() > 60 ? extra : 0)) });
     if (text || ui.meshesLeft() < 20) { ui.hud(this.lines(pid, i, L.length, E), p); return; }
     if (!why) {                                                           // full screen mark in the corner of the photo
       ui.part(0.24, 0.108, 0.06, 0.05, "#10141a", 0.016, 0.006, "#10141a");

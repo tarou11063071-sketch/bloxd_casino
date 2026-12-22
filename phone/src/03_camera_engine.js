@@ -25,7 +25,7 @@
 //   drawPhoto(ui, photo, x, y, w, opt)  photoCaption(playerId, photo)  openRealPhoto(playerId, photo)
 //   openSnsComposerWithPhoto(playerId, photo)  PHOTO_HOOKS { saved, deleted, share }
 // ============================================================================
-var CAM_FILTERS = ["NORMAL", "MONO", "SEPIA", "VIVID", "NIGHT"];
+var CAM_FILTERS = ["NORMAL", "MONO", "SEPIA", "VIVID", "SUNSET", "NIGHT"];
 var CAM_ZOOMS = [1, 1.5, 2, 3, 5];
 var CAM_TIMERS = [0, 3, 5];
 var CAM_SELFIE_FOV = 46;                    // degrees at 1.0x
@@ -144,6 +144,7 @@ function camFilter(name, c) {
   if (name === "MONO") { l = 128 + (l - 128) * 1.12; return [l, l, l]; }
   if (name === "SEPIA") return [l * 0.98 + 14, l * 0.84 + 6, l * 0.62];          // old paper
   if (name === "VIVID") { var v = [0, 0, 0]; for (var i = 0; i < 3; i++) v[i] = 128 + (l + (c[i] - l) * 1.65 - 128) * 1.1; return v; }
+  if (name === "SUNSET") return [c[0] * 1.02 + 26, c[1] * 0.8 + 12, c[2] * 0.58 + 10];      // low, warm light
   if (name === "NIGHT") return [l * 0.18, 34 + l * 0.86, l * 0.26 + 6];
   return c;
 }
@@ -661,10 +662,58 @@ function photoRects(photo, max) {
   return (PHOTO_RECTS[key] = R);
 }
 var PHOTO_RECTS = {}, PHOTO_RECTS_N = 0;
+// ---- Photo tiles: thin pieces of real blocks, so a wall has the game's own planks and a tree its leaves -----
+var PHOTO_TILE_NAMES = ["Light Blue Concrete", "Light Blue Chalk", "Light Blue Wool", "Blue Concrete", "Cyan Concrete", "Light Gray Concrete", "Light Gray Wool", "Gray Concrete", "Gray Wool", "Black Ceramic", "Brown Concrete", "Brown Wool", "Red Ceramic", "Red Wool",
+  "Orange Ceramic", "Yellow Ceramic", "Lime Ceramic", "Lime Wool", "Green Concrete", "Green Wool", "Purple Concrete", "Magenta Concrete", "Pink Concrete", "Pink Wool", "White Ceramic", "Packed Snow", "Red Baked Clay", "Baked Clay",
+  "Maple Wood Planks", "Pine Wood Planks", "Cedar Wood Planks", "Aspen Wood Planks", "Jungle Wood Planks", "Cherry Wood Planks", "Plum Wood Planks", "Maple Log", "Pine Log", "Cherry Log", "Maple Leaves", "Pine Leaves", "Cedar Leaves", "Aspen Leaves", "Jungle Leaves",
+  "Cherry Leaves", "Autumn Maple Leaves", "Stone", "Messy Stone", "Smooth Stone", "Mossy Stone", "Dirt", "Sand", "Red Sand", "Smooth Sandstone", "Smooth Granite", "Smooth Diorite", "Smooth Andesite", "Block of Quartz"];
+var PHOTO_TILE_NEAR = {}, PHOTO_TILE_NEAR_N = 0;
+// Nearest block to a color: { name, d: how far off (0 = same) }. Thin and small pieces get plain blocks only: a pattern squeezed into them looks like noise
+function photoTile(r) {
+  var big = Math.min(r.w, r.h) >= 6 && r.w * r.h >= 56 && Math.max(r.w, r.h) <= Math.min(r.w, r.h) * 2.5, key = r.c + (big ? "+" : "");
+  if (PHOTO_TILE_NEAR[key]) return PHOTO_TILE_NEAR[key];
+  if (++PHOTO_TILE_NEAR_N > 3000) { PHOTO_TILE_NEAR = {}; PHOTO_TILE_NEAR_N = 0; }
+  var c = camRgb(r.c), best = null;
+  for (var i = 0; i < PHOTO_TILE_NAMES.length; i++) {
+    if (!big && !/Concrete|Chalk|Wool|Ceramic/.test(PHOTO_TILE_NAMES[i])) continue;
+    var q = camBlock(PHOTO_TILE_NAMES[i]).side, d = Math.sqrt(colorFar(c, q));
+    if (!best || d < best.d) best = { name: PHOTO_TILE_NAMES[i], d: d };
+  }
+  return (PHOTO_TILE_NEAR[key] = best);
+}
+function photoTilesOn(pid) {
+  var d = PD(pid);
+  if (d.tiles === undefined) d.tiles = dbGetP(pid, PHONE_CONFIG.DB_TILES) !== "off";
+  return d.tiles && lettersOn(pid);
+}
+function colorFar(c, q) { var r = c[0] - q[0], g = c[1] - q[1], b = c[2] - q[2]; return r * r * 0.7 + g * g + b * b * 0.5; }
+// Pieces of blocks that go on top of the "boxes" boxes of a photo: only where a block comes closer to the photo than the box below it
+function photoFine(photo, boxes, most) {
+  var key = photo.pal + photo.px + "f" + boxes + "," + most;
+  if (PHOTO_RECTS[key]) return PHOTO_RECTS[key];
+  var C = photoColors(photo), W = photo.w, B = photoRects(photo, boxes), R = photoRects(photo, boxes + most * 2), P = [], L = [], i, x, y, r;
+  for (i = 0; i < B.length; i++) { r = B[i]; r.rgb = camRgb(r.c); for (y = r.y; y < r.y + r.h; y++) for (x = r.x; x < r.x + r.w; x++) P[y * W + x] = r.rgb; }
+  for (i = 0; i < R.length; i++) {
+    r = R[i];
+    var t = photoTile(r), q = camBlock(t.name), gain = q.tex && t.d < 24 && Math.min(r.w, r.h) >= 6 ? r.w * r.h * 120 : 0;      // a real pattern is worth something too
+    for (y = r.y; y < r.y + r.h; y++) for (x = r.x; x < r.x + r.w; x++) { var c = camRgb(C[y * W + x]); gain += colorFar(c, P[y * W + x]) - colorFar(c, q.side); }
+    if (gain > 150 && t.d < 45) L.push({ x: r.x, y: r.y, w: r.w, h: r.h, name: t.name, gain: gain });
+  }
+  L.sort(function (a, b) { return b.gain - a.gain; });
+  PHOTO_RECTS_N++;
+  return (PHOTO_RECTS[key] = L.slice(0, most));
+}
 // opt: { max: most boxes, dz: layer, prompt, btn }. Returns the mesh ids.
+// opt.tiles: phone that may use block pieces too (they come in the next ticks), opt.keep: pieces the words of the screen need
 function drawPhoto(ui, photo, x, y, w, opt) {
   opt = opt || {};
-  var s = w / photo.w, h = s * photo.h, R = photoRects(photo, Math.max(1, Math.min(opt.max || 99, ui.meshesLeft()))), ids = [];
+  var s = w / photo.w, h = s * photo.h, max = Math.max(1, Math.min(opt.max || 99, ui.meshesLeft())), ids = [], ph = opt.tiles, more = 0;
+  if (ph && photoTilesOn(ph.pid)) more = Math.max(0, Math.min(PHONE_CONFIG.PHOTO_TILES, PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT - max - (opt.keep || 0) - 6, letterShare(Object.keys(PHONES).length) - (opt.keep || 0)));
+  var R = photoRects(photo, max), F = more > 0 ? photoFine(photo, max, more) : [];
+  for (var k = 0; k < F.length; k++) {
+    var q = F[k];
+    ph.tiles.push({ name: q.name, x: x - w / 2 + (q.x + q.w / 2) * s, y: y + h / 2 - (q.y + q.h / 2) * s, z: Z_UI + (opt.dz || 0) + 0.005, w: q.w * s, h: q.h * s, btnId: opt.btn || null, prompt: opt.prompt || null });
+  }
   for (var i = 0; i < R.length; i++) {
     var r = R[i], id = ui.part(x - w / 2 + (r.x + r.w / 2) * s, y + h / 2 - (r.y + r.h / 2) * s, r.w * s, r.h * s, r.c, opt.dz || 0, 0.006, r.c, opt.prompt, opt.btn);
     if (id !== null) ids.push(id);

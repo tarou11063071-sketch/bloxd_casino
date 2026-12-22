@@ -17,7 +17,10 @@ var CAM_REAL = {};                 // player id -> open view
 var CAM_REAL_REFUSED = false;      // the game does not take this camera: calculated photos only
 var CAM_REAL_FADE = 200;           // ms until the fade covers the screen (the game's shortest)
 var CAM_SKIN_PARTS = ["skin", "hat", "head", "eyebrows", "eyes", "back", "body", "legs", "shoes", "hands"];
-var CAM_TINTS = { MONO: [0.55, 0.55, 0.55, 0.42], SEPIA: [0.55, 0.36, 0.14, 0.36], VIVID: [1, 0.62, 0.3, 0.07], NIGHT: [0.04, 0.55, 0.12, 0.36] };     // cameraTint: r, g, b, strength (0..1)
+var CAM_TINTS = { MONO: [0.55, 0.55, 0.55, 0.42], SEPIA: [0.55, 0.36, 0.14, 0.36], VIVID: [1, 0.62, 0.3, 0.07], SUNSET: [1, 0.5, 0.2, 0.12], NIGHT: [0.04, 0.55, 0.12, 0.36] };     // cameraTint: r, g, b, strength (0..1)
+
+// Filters that change the light of the world itself: client options while the picture is open
+var CAM_SCENES = { SUNSET: { skyLightColourOverride: "#ffb884", fogColourOverride: "#f0a878", skyBox: { type: "earth", inclination: 0.48, azimuth: 0.25, turbidity: 12, rayleigh: 3, luminance: 1 } } };
 
 function camRound(v, n) { return Math.round(v * n) / n; }
 // What the camera needs to stand there again. v = view of the finder / the selfie camera
@@ -102,6 +105,12 @@ function camRealStage(V) {
     V.tint = [psafe(function () { return api.getClientOption(pid, "cameraTint"); }, null)];
     psafe(function () { api.setClientOption(pid, "cameraTint", tint.slice()); }, null);
   }
+  var scene = CAM_SCENES[V.photo.filter];
+  V.scene = [];
+  for (var key in scene) (function (k) {
+    var was = psafe(function () { return api.getClientOption(pid, k); }, null);
+    if (psafe(function () { api.setClientOption(pid, k, scene[k]); return true; }, false)) V.scene.push([k, was]);
+  })(key);
   if (PHONE_CONFIG.CAM_REAL_LIGHT) {                                  // light and shadows of the game, also when the player has them off
     V.light = [psafe(function () { return api.getClientOption(pid, "lightingOverride"); }, null)];
     psafe(function () { api.setClientOption(pid, "lightingOverride", true); }, null);
@@ -174,6 +183,7 @@ function camRealEnd(pid, again) {
   delete CAM_REAL[pid];
   if (V.step !== 2) psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
   if (V.tint) psafe(function () { api.setClientOption(pid, "cameraTint", V.tint[0] || null); }, null);
+  for (var s = 0; V.scene && s < V.scene.length; s++) camSceneBack(pid, V.scene[s][0], V.scene[s][1]);
   if (V.light) psafe(function () { api.setClientOption(pid, "lightingOverride", typeof V.light[0] === "boolean" ? V.light[0] : null); }, null);
   var here = {}, L = onlineIds().concat(V.live ? [] : psafe(function () { return api.getMobIds(); }, null) || []), i;
   for (i = 0; i < L.length; i++) here[L[i]] = true;
@@ -182,11 +192,13 @@ function camRealEnd(pid, again) {
   dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "");
   if (again) camRealBack(pid, V.opt, V.photo);
 }
+function camSceneBack(pid, key, was) { psafe(function () { api.setClientOption(pid, key, was === null || was === undefined ? (key === "skyBox" ? "default" : null) : was); }, null); }
 // The last run of the code ended while a real photo was open: nobody knows who was hidden, so everybody is shown
 function camRealRestore(pid) {
   psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
   psafe(function () { api.setClientOption(pid, "cameraTint", null); }, null);
   if (PHONE_CONFIG.CAM_REAL_LIGHT) psafe(function () { api.setClientOption(pid, "lightingOverride", null); }, null);
+  for (var k in CAM_SCENES.SUNSET) camSceneBack(pid, k, null);
   var L = onlineIds().concat(psafe(function () { return api.getMobIds(); }, null) || []);
   for (var i = 0; i < L.length; i++) (function (id) { psafe(function () { api.setOtherEntitySetting(pid, id, id === pid ? "opacity" : "canSee", id === pid ? 1 : true); }, null); })(L[i]);
 }

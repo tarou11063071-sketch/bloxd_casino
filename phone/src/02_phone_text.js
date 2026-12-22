@@ -233,7 +233,7 @@ function letterCost(str) { var n = 0; for (var i = 0; i < str.length; i++) n += 
 function letterShare(n) { return n < 2 ? 9999 : Math.max(0, Math.floor(PHONE_CONFIG.TOTAL_MESH_LIMIT / n) - 66); }
 function letterRoom(ph) {
   var C = PHONE_CONFIG, own = Math.max(C.LETTER_MESHES, Math.min(C.LETTER_MESHES_MOST, C.LETTER_MESHES + 100 - phoneBoxes(ph)));
-  return Math.min(Math.min(own, letterShare(Object.keys(PHONES).length)) - ph.nBlocks, C.TOTAL_MESH_LIMIT - PMESH_COUNT - 6);
+  return Math.min(own - ph.nBlocks + ph.nTiles, letterShare(Object.keys(PHONES).length) - ph.nBlocks, C.TOTAL_MESH_LIMIT - PMESH_COUNT - 6);
 }
 function letterBlock(ph, color, neon, need) {
   var c = camRgb(color), best = null, bd = 1e9, i;
@@ -243,6 +243,20 @@ function letterBlock(ph, color, neon, need) {
   }
   for (i = 0; i < best.length; i++) if ((ph.names[best[i]] || 0) + need <= 96) return best[i];
   return null;
+}
+// One piece of a block. Sizes and place are scaled already (S). btn: { btnId, prompt } or null. -> id or null
+function blockPiece(ph, name, lx, ly, lz, w, h, d, mode, btn) {
+  var fr = ph.frame, side = Math.abs(fr.Fx) > 0.5, id = null, size = [side ? d : w, h, side ? w : d];
+  try { id = api.attemptCreateMeshEntity("BloxdBlock", { blockName: name, size: size, hideDist: PHONE_CONFIG.MESH_HIDE_DIST }, ""); }
+  catch (e) { LETTERS_REFUSED = true; PHONE_ERRORS.push("block letters: " + String(e && e.message || e)); }
+  if (id === null || id === undefined) return null;
+  PMESH_COUNT++; ph.nBlocks++; ph.names[name] = (ph.names[name] || 0) + 1;
+  var p = phoneToWorld(fr, lx, ly, lz), m = PMESH[id] = { id: id, pid: ph.pid, btnId: btn ? btn.btnId : null, prompt: null, name: name, word: LETTER_WORD, sign: true, mid: mode.charAt(0) === "c",
+    lx: lx, ly: ly, lz: lz, lw: w, h: h, color: null, glow: null, wx: p[0], wy: p[1], wz: p[2], ww: size[0], wh: h, wd: size[2] };
+  privateMesh(ph.pid, id, btn && btn.prompt);
+  pPlace(m);
+  ph.content.push(id);
+  return id;
 }
 // One line of letters centered at (x, y), h high. All or nothing. opt: { align, maxW, dz, btn: mesh behind it, mode }
 function drawLetters(ph, x, y, h, str, fg, opt) {
@@ -256,16 +270,9 @@ function drawLetters(ph, x, y, h, str, fg, opt) {
     var ink = letterInk(str.charAt(i));
     for (k = 0; k < ink.length; k++) {
       var q = ink[k], w = q[2] * px * S, hh = q[3] * px * S, d = 0.008 * S, lx = (cx + (q[0] + q[2] / 2) * px) * S, ly = (top - (q[1] + q[3] / 2) * px) * S;
-      var side = Math.abs(fr.Fx) > 0.5, id = null, size = [side ? d : w, hh, side ? w : d];
-      try { id = api.attemptCreateMeshEntity("BloxdBlock", { blockName: name, size: size, hideDist: PHONE_CONFIG.MESH_HIDE_DIST }, ""); }
-      catch (e) { LETTERS_REFUSED = true; PHONE_ERRORS.push("block letters: " + String(e && e.message || e)); }
-      if (id === null || id === undefined) return ids;
-      PMESH_COUNT++; ph.nBlocks++; ph.names[name] = (ph.names[name] || 0) + 1;
-      var p = phoneToWorld(fr, lx, ly, lz), m = PMESH[id] = { id: id, pid: ph.pid, btnId: opt.btn ? opt.btn.btnId : null, prompt: null, name: name, word: LETTER_WORD, sign: true, mid: mode.charAt(0) === "c",
-        lx: lx, ly: ly, lz: lz, lw: w, h: hh, color: null, glow: null, wx: p[0], wy: p[1], wz: p[2], ww: size[0], wh: hh, wd: size[2] };
-      privateMesh(ph.pid, id, opt.btn && opt.btn.prompt);
-      pPlace(m);
-      ph.content.push(id); ids.push(id);
+      var id = blockPiece(ph, name, lx, ly, lz, w, hh, d, mode, opt.btn);
+      if (id === null) return ids;
+      ids.push(id);
     }
     cx += (PGLYPH[str.charAt(i)] || PGLYPH[" "])[0] * px + px;
   }
@@ -317,15 +324,22 @@ function letterTick(ph) {
     n += ids.length;
     for (var i = 0; w.into && i < ids.length; i++) w.into.push(ids[i]);
   }
+  for (; ph.tiles.length && n < PHONE_CONFIG.LETTERS_PER_TICK; n++) {      // then the pieces of a photo
+    var q = ph.tiles.shift(), S = ph.S;
+    if (LETTERS_REFUSED || ph.nBlocks >= PHONE_CONFIG.LETTER_MESHES_MOST || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT - 6 || (ph.names[q.name] || 0) >= 96) continue;
+    LETTER_WORD++;
+    var t = blockPiece(ph, q.name, q.x * S, q.y * S, q.z * S, q.w * S, q.h * S, 0.006 * S, letterMode(ph.pid) || "b1", q);
+    if (t !== null) { PMESH[t].tile = true; ph.nTiles++; }
+  }
 }
 // Takes the last words of a phone away until at most `most` pieces are left (they come back with the next screen)
 function letterDrop(ph, most) {
-  ph.words = [];
+  ph.words = []; ph.tiles = [];
   for (var i = ph.content.length - 1, word = null; i >= 0; i--) {
     var m = PMESH[ph.content[i]];
     if (!m || !m.name) continue;
     if (ph.nBlocks <= most && m.word !== word) return;
-    word = m.word; ph.nBlocks--; ph.names[m.name]--; pDelete(ph.content[i]); ph.content.splice(i, 1);
+    word = m.word; ph.nBlocks--; ph.names[m.name]--; if (m.tile) ph.nTiles--; pDelete(ph.content[i]); ph.content.splice(i, 1);
   }
 }
 function phoneMakeRoom(pid) {                                 // one more phone: smaller parts for the others
@@ -337,7 +351,7 @@ function letterGive() {                                       // no mesh left fo
   var best = null;
   for (var k in PHONES) if (PHONES[k].nBlocks && (!best || PHONES[k].nBlocks > best.nBlocks)) best = PHONES[k];
   if (!best) return false;
-  var W = best.words; letterDrop(best, best.nBlocks - 1); best.words = W;
+  var W = best.words, Q = best.tiles; letterDrop(best, best.nBlocks - 1); best.words = W; best.tiles = Q;
   return true;
 }
 
