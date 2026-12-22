@@ -92,11 +92,11 @@ function phoneTextCfg(pid) {
   if (!d.text) {
     var t = dbGetJSON(pid, "phone_text", null) || {};
     d.text = { on: typeof t.on === "boolean" ? t.on : PHONE_CONFIG.LABELS, k: t.k > 0 ? t.k : PHONE_CONFIG.LABEL_K, up: typeof t.up === "number" ? t.up : PHONE_CONFIG.LABEL_UP,
-               mode: t.mode === 2 ? 2 : 1, seen: !!t.seen || PHONE_CONFIG.LABELS };
+               mode: t.mode === 2 ? 2 : 1, seen: t.seen === 2 || t.on === true || PHONE_CONFIG.LABELS };   // 2: "true" was saved by a version whose screens stopped halfway
   }
   return d.text;
 }
-function savePhoneText(pid) { var t = phoneTextCfg(pid); dbSetP(pid, "phone_text", JSON.stringify({ on: t.on, k: t.k, up: t.up, mode: t.mode, seen: t.seen })); }
+function savePhoneText(pid) { var t = phoneTextCfg(pid); dbSetP(pid, "phone_text", JSON.stringify({ on: t.on, k: t.k, up: t.up, mode: t.mode, seen: t.seen ? 2 : 0 })); }
 function labelsOn(pid) { return !!phoneTextCfg(pid).on; }
 
 function textEm(s) {                                      // width in letters: Japanese 1, others about 0.58

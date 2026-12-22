@@ -21,7 +21,7 @@ const api = {
   setPlayerPose(p, pose) { pose_[p] = pose; },
   playParticleEffect() {}, playSound() {}, setOtherEntitySetting() {}, getHeldItem() { return null; }, giveItem() {}
 };
-class FakeDate extends Date { static now() { return clock; } }
+const FakeDate = { now() { return clock; } };          // like the game: Date.now() works, "new Date" does not
 const ctx = { api, console, Math, Date: FakeDate, CASINO_DEBUG: (e) => errors.push(e.stack || String(e)) };
 vm.createContext(ctx); vm.runInContext(code, ctx);
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };

@@ -675,7 +675,7 @@ function phoneRenderApp(ph) {
   var app = APP_REGISTRY[ph.app];
   // status bar: current app color mark
   ui.part(-0.15, STATUS_Y, 0.05, 0.03, app ? app.iconColor : "#f0f0f0", 0.0, 0.006, app ? app.iconColor : "#f0f0f0");
-  if (ph.app === "home") renderHome(ph, ui);
+  if (ph.app === "home") psafe(function () { renderHome(ph, ui); }, null);
   else psafe(function () { app.render(ph.pid, ui); }, null);
   if (ph.backAt) ui.sign(ph.backAt[0], ph.backAt[1], 0.042, "<", "#ffffff");
   flushLabels(ph);
@@ -720,7 +720,7 @@ function renderHome(ph, ui) {
     names.push(appName(pid, a));
   }
   if (pages > 1) ui.button(0, -0.43, 0.3, 0.07, PCOL.GREY, tl(pid, "[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "__page");
-  drawHomeClock(ph);
+  psafe(function () { drawHomeClock(ph); }, null);         // an error here must not take the rest of the screen away
   if (pages > 1) ui.sign(0, -0.43, 0.045, (st.page + 1) + "/" + pages + " >", "#ffffff");
   for (var s = 0; s < shown.length; s++) drawIconArt(ui, shown[s][0], shown[s][1], shown[s][2], size, "__app:" + shown[s][0].id, shown[s][3]);
   ui.hud([tl(pid, "Home", "ホーム") + "  (" + tl(pid, "page ", "ページ ") + (st.page + 1) + "/" + pages + ")",
@@ -814,8 +814,9 @@ function phoneHandleClick(pid, targetId, altClick) {
 // ---- HUD ----------------------------------------------------------------------
 var PHONE_CLOCK_UTC_OFFSET = 9;           // status bar clock (hours from UTC; 9 = Japan)
 function phoneClock() {
-  var t = new Date(Date.now() + PHONE_CLOCK_UTC_OFFSET * 3600000);
-  var h = t.getUTCHours(), m = t.getUTCMinutes();
+  // the game has Date.now() only: "new Date" throws "Date is not a constructor"
+  var min = Math.floor(Date.now() / 60000) + PHONE_CLOCK_UTC_OFFSET * 60;
+  var h = Math.floor(min / 60) % 24, m = min % 60;
   return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
 }
 function phoneHudText(pid) {
@@ -851,7 +852,8 @@ function flushPhoneHud(now) {
     var d = PPD[k];
     if (!d.hudDirty) continue;
     d.hudDirty = false;
-    var txt = phoneHudText(d.pid);
+    var txt = psafe(function () { return phoneHudText(d.pid); }, null);
+    if (txt === null) continue;
     if (txt === "" && !PHONE_CONFIG.SHOW_HUD_WHEN_CLOSED) continue;
     sendPhoneHud(d.pid, txt);
   }
@@ -952,11 +954,11 @@ function phoneTextCfg(pid) {
   if (!d.text) {
     var t = dbGetJSON(pid, "phone_text", null) || {};
     d.text = { on: typeof t.on === "boolean" ? t.on : PHONE_CONFIG.LABELS, k: t.k > 0 ? t.k : PHONE_CONFIG.LABEL_K, up: typeof t.up === "number" ? t.up : PHONE_CONFIG.LABEL_UP,
-               mode: t.mode === 2 ? 2 : 1, seen: !!t.seen || PHONE_CONFIG.LABELS };
+               mode: t.mode === 2 ? 2 : 1, seen: t.seen === 2 || t.on === true || PHONE_CONFIG.LABELS };   // 2: "true" was saved by a version whose screens stopped halfway
   }
   return d.text;
 }
-function savePhoneText(pid) { var t = phoneTextCfg(pid); dbSetP(pid, "phone_text", JSON.stringify({ on: t.on, k: t.k, up: t.up, mode: t.mode, seen: t.seen })); }
+function savePhoneText(pid) { var t = phoneTextCfg(pid); dbSetP(pid, "phone_text", JSON.stringify({ on: t.on, k: t.k, up: t.up, mode: t.mode, seen: t.seen ? 2 : 0 })); }
 function labelsOn(pid) { return !!phoneTextCfg(pid).on; }
 
 function textEm(s) {                                      // width in letters: Japanese 1, others about 0.58

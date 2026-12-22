@@ -2,7 +2,7 @@
 //   node build.js && node test/rtp_check.js
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const code = fs.readFileSync(path.join(__dirname, "..", "dist_world_code.js"), "utf8");
-const ctx = { api: {}, Math, Date, console };
+const ctx = { api: {}, Math, Date: { now: () => Date.now() }, console };
 vm.createContext(ctx); vm.runInContext(code, ctx);
 
 // Slot (exact enumeration)

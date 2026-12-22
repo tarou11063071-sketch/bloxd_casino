@@ -55,7 +55,7 @@ const apiBase = {
 };
 // any other api function (casino / phone use more) does nothing
 const api = new Proxy(apiBase, { get: (o, k) => (k in o ? o[k] : () => undefined) });
-class FakeDate extends Date { static now() { return clock; } }
+const FakeDate = { now() { return clock; } };          // like the game: Date.now() works, "new Date" does not
 const ctx = { api, console, Math, JSON, Date: FakeDate, CASINO_DEBUG: (e) => errors.push("CASINO: " + (e.stack || e)) };
 vm.createContext(ctx);
 vm.runInContext(code, ctx);

@@ -20,7 +20,7 @@ const api = {
   getPlayerFacingInfo() { return { camPos: [0, 6.6, 0], dir: [0, 0, 1] }; },
   playParticleEffect() {}, playSound(p, n, v, r) { if (!(v >= 0 && v <= 2) || !(r > 0)) throw new Error('bad sound args'); sounds.push({ p, n, v, r, t: clock }); }, setOtherEntitySetting() {}, getHeldItem() { return null; }, giveItem() {}
 };
-class FakeDate extends Date { static now() { return clock; } }
+const FakeDate = { now() { return clock; } };          // like the game: Date.now() works, "new Date" does not
 let ctx;
 function start() { ctx = { api, console, Math, Date: FakeDate, CASINO_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); }
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };

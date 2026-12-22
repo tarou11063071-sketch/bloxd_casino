@@ -50,7 +50,7 @@ const api = {
     hud[p] = v; },
   playSound(p, name) { sounds.push(p + ":" + name); }
 };
-class FakeDate extends Date { static now() { return clock; } }
+const FakeDate = { now() { return clock; } };          // like the game: Date.now() works, "new Date" does not
 const ctx = { PHONE_DEBUG_TEXT: (t, c, l) => { if (ctx.__dbg) console.log("[skip]", t, c, l); }, api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) };
 vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.PRIVATE = true;    // test the private mode too
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
@@ -101,6 +101,16 @@ check(ctx.PHONES.p2.app === "settings" && ctx.PHONES.p2.appState.settings.view =
 ctx.playerCommand("p2", "/phone"); tick(300); ctx.playerCommand("p2", "/phone"); check(ctx.PHONES.p2.app === "home", "second open: home"); tick(300); ctx.playerCommand("p2", "/phone");
 ctx.phoneTextCfg("p1").seen = true; ctx.savePhoneText("p1");
 
+// the clock is drawn without "new Date" (the game has Date.now() only) and the rest of the home screen follows it
+{
+  const c0 = clock; clock = Date.UTC(2026, 0, 1, 15, 7, 30); check(ctx.phoneClock() === "00:07", "clock JST " + ctx.phoneClock()); clock = c0;
+  ctx.openPhone("p1", "home"); tick(400); const ph = ctx.PHONES.p1;
+  check(ph.clockText === ctx.phoneClock() && ph.clockIds && ph.clockIds.length >= 6, "home clock drawn");
+  check((hud.p1 || "").indexOf(ctx.phoneClock()) >= 0 && hud.p1.indexOf("ホーム") >= 0 && hud.p1.indexOf("マップ") >= 0, "home HUD text " + hud.p1);
+  db.p9phone_text = JSON.stringify({ on: false, k: 0.005, up: 0.3, mode: 1, seen: true }); ctx.PPD.p9 = { pid: "p9" };
+  check(ctx.phoneTextCfg("p9").seen === false, "fit screen comes once more after the broken version"); delete ctx.PPD.p9;
+  ctx.closePhone("p1", true);
+}
 // ---- open: body, privacy, Japanese prompts, HUD
 ctx.playerCommand("p1", "/phone"); screenCheck("p1", "open");
 check(!!ctx.PHONES.p1 && ctx.PHONES.p1.chrome.length === 16, "phone body 10 meshes + 6 details (" + ctx.PHONES.p1.chrome.length + ")");
