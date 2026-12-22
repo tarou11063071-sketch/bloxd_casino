@@ -6,8 +6,8 @@
 // 2) LABELS : real text (Japanese too): the name tag of a tiny hidden mesh on every
 //             button. How big the game draws a name tag is not documented, so each
 //             player fits size and height once: Settings > Text, or /phone_text.
-// 3) LETTERS: words made of block meshes (BloxdBlock). The game shows the nearest 100 meshes of every
-//             block name, so letters of three white blocks = 300 pieces more than the 100 boxes.
+// 3) LETTERS: words made of block meshes (BloxdBlock), A-Z / 0-9 / katakana (02_phone_font.js). The game shows the
+//             nearest 100 meshes of every block name, so letters of three white blocks = 300 pieces more than the 100 boxes.
 //             Where the game puts such a mesh (its bottom or its middle) is not documented, so the
 //             player clicks once on the sample that can be read (openLetterCheck).
 // 4) HUD    : RightInfoText as colored lines with font sizes (plain text if refused).
@@ -66,6 +66,7 @@ function signPlate(ph, x, y) {
     var m = PMESH[ph.content[i]];
     if (m && m.color && !m.sign && Math.abs(m.lx - x * S) <= m.lw / 2 && Math.abs(m.ly - y * S) <= m.h / 2 && (!b || m.lz >= b.lz)) b = m;
   }
+  for (i = 0; i < ph.chrome.length && !b; i++) { var c = PMESH[ph.chrome[i]]; if (c && c.btnId && Math.abs(c.lx - x * S) <= c.lw / 2 && Math.abs(c.ly - y * S) <= c.h / 2) b = c; }      // HOME, CLOSE
   return b;
 }
 function drawSign(ph, x, y, h, str, fg, opt) {
@@ -169,7 +170,7 @@ function drawLabel(ph, x, y, w, h, text, bg, color) {
   return id;
 }
 // after a screen is drawn: labels for everything that asked for one
-function flushLabels(ph) {
+function flushLabels(ph, from) {                             // from: words in line before this one stay as they are
   var q = ph.labelReq || [], sr = ph.signRects || [];
   ph.labelReq = [];
   if (lettersOn(ph.pid)) {                                 // words on buttons first, then the rest while there is room
@@ -178,12 +179,13 @@ function flushLabels(ph) {
   }
   for (var i = 0; i < q.length; i++) {
     var r = q[i], taken = false;
-    if (r[9]) { var pl = signPlate(ph, r[0], r[1]); ph.words.push({ x: r[0], y: r[1], h: r[3], str: letterText(r[4]), fg: pInk(r[6], pl ? pl.color : PD(ph.pid).theme), opt: r[9] }); continue; }
+    if (r[9]) { var pl = signPlate(ph, r[0], r[1]); ph.words.push({ x: r[0], y: r[1], h: r[3], str: letterText(r[4], isJP(ph.pid)), fg: pInk(r[6], pl ? pl.color : PD(ph.pid).theme), opt: r[9] }); continue; }
     for (var k = 0; k < sr.length; k++) if (Math.abs(sr[k][0] - r[0]) < r[2] / 2 && Math.abs(sr[k][1] - r[1]) < r[3] / 2) taken = true;
     if (taken) continue;
     if (labelsOn(ph.pid) || r[7]) drawLabel(ph, r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
     else if (lettersOn(ph.pid)) letterLabel(ph, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[8]);
   }
+  if (lettersOn(ph.pid)) letterPlan(ph, from || 0);
 }
 
 // ---- 3) LETTERS ------------------------------------------------------------------
@@ -213,17 +215,27 @@ function letterSet(pid, v) {
   PD(pid).letters = v; dbSetP(pid, PHONE_CONFIG.DB_LETTERS, v);
   if (v !== "off") { LETTERS_REFUSED = false; psafe(function () { api.setLobbyDbValue(PHONE_CONFIG.DB_LETTERS, v); }, null); }
 }
-// A letter as few overlapping strokes: [col, row, w, h] in its grid of 5 rows
-var LETTER_INK = {};
-function letterInk(ch) {
-  if (LETTER_INK[ch]) return LETTER_INK[ch];
-  var g = PGLYPH[ch] || PGLYPH[" "], W = g[0], on = [], i, x, y, w, h, left = 0, out = [];
-  for (i = 0; i < W * 5; i++) on.push(0);
-  for (i = 1; i < g.length; i++) for (y = 0; y < g[i][3]; y++) for (x = 0; x < g[i][2]; x++) on[(g[i][1] + y) * W + g[i][0] + x] = g[i][4];
+// A letter as few overlapping strokes: { w: width, gap, ink: [[x, y, w, h] ...] }, all in parts of the letter height.
+// font 1 = 7 rows (FONT7), 0 = 5 rows: about a third fewer strokes, for screens with very many words
+var LETTER_INK = [{}, {}];
+function letterInk(ch, font) {
+  font = FONT7[ch] && (font !== 0 || !PGLYPH[ch]) ? 1 : 0;
+  if (LETTER_INK[font][ch]) return LETTER_INK[font][ch];
+  var R = font ? 7 : 5, W, on = [], i, x, y, w, h, left = 0, out = [], marks = 0;
+  if (font) {
+    var q = FONT7[ch].split("@"), rows = q[0].split(" ");
+    marks = Number(q[1] || 0); W = rows[0].length;
+    for (y = 0; y < R; y++) for (x = 0; x < W; x++) on.push(rows[y].charAt(x) === "#" ? 1 : 0);
+  } else {
+    var g = PGLYPH[ch] || PGLYPH[" "];
+    W = g[0];
+    for (i = 0; i < W * R; i++) on.push(0);
+    for (i = 1; i < g.length; i++) for (y = 0; y < g[i][3]; y++) for (x = 0; x < g[i][2]; x++) on[(g[i][1] + y) * W + g[i][0] + x] = g[i][4];
+  }
   for (i = 0; i < on.length; i++) left += on[i];
   while (left > 0) {                                       // the rectangle that covers most of what is missing
     var best = null;
-    for (y = 0; y < 5; y++) for (x = 0; x < W; x++) for (h = 1; y + h <= 5; h++) for (w = 1; x + w <= W; w++) {
+    for (y = 0; y < R; y++) for (x = 0; x < W; x++) for (h = 1; y + h <= R; h++) for (w = 1; x + w <= W; w++) {
       var n = 0, ok = true;
       for (var a = 0; a < h && ok; a++) for (var b = 0; b < w; b++) { var v = on[(y + a) * W + x + b]; if (!v) { ok = false; break; } if (v === 1) n++; }
       if (ok && n && (!best || n > best[4] || n === best[4] && w * h < best[2] * best[3])) best = [x, y, w, h, n];
@@ -231,24 +243,33 @@ function letterInk(ch) {
     for (y = 0; y < best[3]; y++) for (x = 0; x < best[2]; x++) on[(best[1] + y) * W + best[0] + x] = 2;
     left -= best[4]; out.push(best.slice(0, 4));
   }
-  return (LETTER_INK[ch] = out);
+  if (marks === 2) { out.push([W + 0.6, -0.3, 0.9, 1.9], [W + 2.1, -0.3, 0.9, 1.9]); W += 3; }      // two small strokes
+  if (marks === 1) { out.push([W + 0.4, -0.4, 1.9, 1.9]); W += 2.3; }                                 // small ring (a dot)
+  var bold = font ? PHONE_CONFIG.LETTER_BOLD : 0.03;       // strokes a little thicker than the grid: easier to read, and corners that touch are joined
+  for (i = 0; i < out.length; i++) out[i] = [(out[i][0] - bold) / R, (out[i][1] - bold) / R, (out[i][2] + bold * 2) / R, (out[i][3] + bold * 2) / R];
+  return (LETTER_INK[font][ch] = { w: W / R, gap: 1 / R, ink: out });
 }
-function letterCost(str) { var n = 0; for (var i = 0; i < str.length; i++) n += letterInk(str.charAt(i)).length; return n; }
+function letterCost(str, font) { var n = 0; for (var i = 0; i < str.length; i++) n += letterInk(str.charAt(i), font).ink.length; return n; }
+function letterWidth(str, font) {                            // for letters 1 high
+  var w = 0, g = null;
+  for (var i = 0; i < str.length; i++) { g = letterInk(str.charAt(i), font); w += g.w + g.gap; }
+  return g ? Math.max(0.1, w - g.gap) : 0.1;
+}
 // Pieces that may still be made. The meshes of a lobby are shared: with several open phones everybody gets a part
 function letterShare(n) { return n < 2 ? 9999 : Math.max(0, Math.floor(PHONE_CONFIG.TOTAL_MESH_LIMIT / n) - 66); }
 function letterRoom(ph) {
-  var C = PHONE_CONFIG, own = Math.max(C.LETTER_MESHES, Math.min(C.LETTER_MESHES_MOST, C.LETTER_MESHES + 100 - phoneBoxes(ph)));
+  var C = PHONE_CONFIG, own = Math.max(C.LETTER_MESHES, Math.min(C.LETTER_MESHES_MOST, C.TOTAL_MESH_LIMIT - 10 - phoneBoxes(ph)));
   return Math.min(own - ph.nBlocks + ph.nTiles, letterShare(Object.keys(PHONES).length) - ph.nBlocks, C.TOTAL_MESH_LIMIT - PMESH_COUNT - 6);
 }
-function letterBlock(ph, color, neon, need) {
+function letterBlock(color, neon) {                            // names of the blocks in this color
   var c = camRgb(color), best = null, bd = 1e9, i;
   for (i = 0; i < LETTER_BLOCKS.length; i++) {
     var q = camRgb(LETTER_BLOCKS[i][0]), d = Math.pow(c[0] - q[0], 2) + Math.pow(c[1] - q[1], 2) + Math.pow(c[2] - q[2], 2);
     if (d < bd) { bd = d; best = LETTER_BLOCKS[i][neon ? 2 : 1]; }
   }
-  for (i = 0; i < best.length; i++) if ((ph.names[best[i]] || 0) + need <= 96) return best[i];
-  return null;
+  return best;
 }
+function letterFree(ph, name) { return 96 - (ph.names[name] || 0); }
 // One piece of a block. Sizes and place are scaled already (S). btn: { btnId, prompt } or null. -> id or null
 function blockPiece(ph, name, lx, ly, lz, w, h, d, mode, btn) {
   var fr = ph.frame, side = phoneSide(ph), id = null, size = [side ? d : w, h, side ? w : d];
@@ -263,66 +284,114 @@ function blockPiece(ph, name, lx, ly, lz, w, h, d, mode, btn) {
   ph.content.push(id);
   return id;
 }
-// One line of letters centered at (x, y), h high. All or nothing. opt: { align, maxW, dz, btn: mesh behind it, mode }
+// One line of letters centered at (x, y), h high. All or nothing. opt: { align, maxW, dz, btn: mesh behind it, mode, font }
 function drawLetters(ph, x, y, h, str, fg, opt) {
-  var mode = opt.mode || letterMode(ph.pid), need = letterCost(str), ids = [], cells = signWidth(str), px = h / 5, i, k, S = ph.S;
-  var name = mode && need && letterRoom(ph) >= need ? letterBlock(ph, fg, mode.charAt(1) === "2", need) : null;
-  if (!name) return ids;
-  if (opt.maxW && cells * px > opt.maxW) px = opt.maxW / cells;
+  var mode = opt.mode || letterMode(ph.pid), font = opt.font, ids = [], i, k, S = ph.S, room = letterRoom(ph), names = null, name = null, free = 0;
+  if (font === undefined) font = letterCost(str, 1) <= room ? 1 : 0;
+  var need = letterCost(str, font);
+  if (mode && need && room >= need) names = letterBlock(fg, mode.charAt(1) === "2");
+  if (!names) return ids;
+  for (i = 0; i < names.length; i++) { free += Math.max(0, letterFree(ph, names[i])); if (!name && letterFree(ph, names[i]) >= need) name = names[i]; }      // the whole word in one kind of block, if possible
+  if (!name && free < need) return ids;
+  var width = letterWidth(str, font);
+  if (opt.maxW && width * h > opt.maxW) h = opt.maxW / width;
   LETTER_WORD++;
-  var cx = opt.align === "left" ? x : opt.align === "right" ? x - cells * px : x - cells * px / 2, top = y + px * 2.5, lz = (Z_UI + (opt.dz || 0.017)) * S, fr = ph.frame;
+  var cx = opt.align === "left" ? x : opt.align === "right" ? x - width * h : x - width * h / 2, top = y + h / 2, lz = (Z_UI + (opt.dz || 0.017)) * S, d = 0.008 * S;
   for (i = 0; i < str.length; i++) {
-    var ink = letterInk(str.charAt(i));
-    for (k = 0; k < ink.length; k++) {
-      var q = ink[k], w = q[2] * px * S, hh = q[3] * px * S, d = 0.008 * S, lx = (cx + (q[0] + q[2] / 2) * px) * S, ly = (top - (q[1] + q[3] / 2) * px) * S;
-      var id = blockPiece(ph, name, lx, ly, lz, w, hh, d, mode, opt.btn);
+    var g = letterInk(str.charAt(i), font);
+    for (k = 0; k < g.ink.length; k++) {
+      for (var f = 0; f < names.length && (!name || letterFree(ph, name) < 1); f++) if (letterFree(ph, names[f]) > 0) name = names[f];
+      var q = g.ink[k], id = blockPiece(ph, name, (cx + (q[0] + q[2] / 2) * h) * S, (top - (q[1] + q[3] / 2) * h) * S, lz, q[2] * h * S, q[3] * h * S, d, mode, opt.btn);
       if (id === null) return ids;
       ids.push(id);
     }
-    cx += (PGLYPH[str.charAt(i)] || PGLYPH[" "])[0] * px + px;
+    cx += (g.w + g.gap) * h;
   }
   return ids;
 }
-// Text of a button in A-Z 0-9: Japanese parts become the English words they were made from
-function letterText(s) {
+// Text of a button in letters that exist: A-Z 0-9 katakana. English: Japanese parts become the English words they were made from
+function letterText(s, jp) {
   s = String(s);
+  if (jp) { var kana = kanaText(s); if (kana !== null) return kana; }
   if (/[^\x00-\x7f]/.test(s) && TL_LOG) {
     var L = TL_LOG.slice().sort(function (a, b) { return b[0].length - a[0].length; });
     for (var i = 0; i < L.length; i++) if (/[^\x00-\x7f]/.test(L[i][0]) && s.indexOf(L[i][0]) >= 0) s = s.split(L[i][0]).join(L[i][1]);
   }
-  s = s.replace(/\s*\([^)]*\)/g, "").toUpperCase().replace(/[^A-Z0-9:.+=\/<>\[\] -]/g, " ").replace(/\s+/g, " ").trim();
-  return s;
+  return letterClean(s);
 }
-// Words that fit into w x h: { str, size }, or null. "[DEPOSIT] +100" -> "DEPOSIT +100", "+100" or "DEPOSIT"
-function letterFit(text, w, h) {
-  var s = letterText(text), m = /^\[([^\]]*)\]\s*(.*)$/.exec(s), C = [], i, min = PHONE_CONFIG.LETTER_MIN;
-  if (m) { if (m[2]) C.push(m[1] + " " + m[2], m[2]); C.push(m[1]); } else C.push(s);
-  var fit = function (t) { return Math.min(h * 0.66, PHONE_CONFIG.LETTER_BIG, w * 0.92 / signWidth(t) * 5); };
-  for (i = 0; i < C.length; i++) { C[i] = C[i].replace(/[\[\]]/g, "").trim(); if (/[A-Z0-9+=<>\/-]/.test(C[i]) && fit(C[i]) >= Math.min(min, h * 0.56)) return { str: C[i], size: fit(C[i]) }; }
-  for (i = 0; i < C.length; i++) {                          // too long: without the last words
-    var W = C[i].split(" ");
-    while (W.length > 1) { W.pop(); if (/[A-Z0-9]/.test(W.join("")) && fit(W.join(" ")) >= min) return { str: W.join(" "), size: fit(W.join(" ")) }; }
+function letterClean(s) {
+  s = s.replace(/\s*\([^)]*\)/g, "").toUpperCase();
+  var out = "";
+  for (var i = 0; i < s.length; i++) { var c = s.charAt(i); out += c === "[" || c === "]" || FONT7[c] ? c : " "; }
+  return out.replace(/\s+/g, " ").trim();
+}
+// Japanese text in katakana: kanji words by KANA_WORDS, hiragana one to one. null: there is a kanji that is not in the list
+function kanaText(s) {
+  s = s.replace(/\s*\([^)]*\)/g, "");
+  for (var i = 0; i < KANA_KEYS.length; i++) if (s.indexOf(KANA_KEYS[i]) >= 0) s = s.split(KANA_KEYS[i]).join(KANA_WORDS[KANA_KEYS[i]]);
+  var out = "";
+  for (i = 0; i < s.length; i++) {
+    var n = s.charCodeAt(i);
+    if (n >= 0x3041 && n <= 0x3096) n += 0x60;                // hiragana -> katakana
+    if (n >= 0xff01 && n <= 0xff5e) n -= 0xfee0;              // full width -> normal
+    if (n >= 0x4e00 && n <= 0x9fff) return null;
+    out += String.fromCharCode(n);
   }
-  return null;
+  return letterClean(out);
+}
+// Words that fit into w x h: { str, size }, or null when no letter of the text can be drawn. "[DEPOSIT] +100" -> "DEPOSIT +100", "+100" or "DEPOSIT"
+function letterFit(text, w, h, jp) {
+  var s = letterText(text, jp), m = /^\[([^\]]*)\]\s*(.*)$/.exec(s), C = [], i, best = null, min = PHONE_CONFIG.LETTER_MIN, top = Math.min(h * PHONE_CONFIG.LETTER_FILL, PHONE_CONFIG.LETTER_BIG);
+  if (m) { if (m[2]) C.push(m[1] + " " + m[2], m[2]); C.push(m[1]); } else C.push(s);
+  var fit = function (t) { return Math.min(top, (w - Math.min(0.02, w * 0.1)) / letterWidth(t, 1)); };
+  for (i = 0; i < C.length; i++) {
+    var c = C[i].replace(/[\[\]]/g, "").trim(), f = c ? fit(c) : 0;
+    if (!f) continue;
+    if (f >= Math.min(Math.max(min, top * 0.62), top)) return { str: c, size: f };
+    if (!best || f > best.size * 1.15) best = { str: c, size: f };
+  }
+  if (!best || best.size >= min) return best;
+  for (var W = best.str.split(" "); W.length > 1;) {           // too long: without the last words, or as small as it has to be (every button says something)
+    W.pop();
+    var t = W.join(" ");
+    if (/[^ .:+=\/<>-]/.test(t) && fit(t) > best.size) { best = { str: t, size: fit(t) }; if (best.size >= min) break; }
+  }
+  return best;
 }
 function letterPlate(ph, x, y) {                              // the button behind a text: its click and its prompt
-  var btn = null;
-  for (var i = 0; i < ph.content.length; i++) {
-    var m = PMESH[ph.content[i]];
+  var btn = null, all = ph.chrome.concat(ph.content);
+  for (var i = 0; i < all.length; i++) {
+    var m = PMESH[all[i]];
     if (m && m.btnId && !m.name && Math.abs(m.lx - x * ph.S) <= m.lw / 2 && Math.abs(m.ly - y * ph.S) <= m.h / 2) btn = m;
   }
   return btn;
 }
 function letterLabel(ph, x, y, w, h, text, bg, color, btn) {
-  var f = letterFit(text, w, h);
+  var f = letterFit(text, w, h, isJP(ph.pid));
   if (!f || LETTERS_REFUSED) return;
   ph.words.push({ x: x, y: y, h: f.size, str: f.str, fg: color ? pInk(color, bg || "#000000") : labelColor(bg || "#000000"), opt: { btn: btn } });
+}
+// Enough pieces for every word? If not: letters with fewer strokes, first for words that belong to no button, then for the last buttons.
+// Still not enough: words that belong to no button are left out (opt.low first). What is free then goes to the first ones again
+function letterPlan(ph, from) {
+  var W = ph.words, neon = String(letterMode(ph.pid)).charAt(1) === "2", all = { left: letterRoom(ph) }, G = {}, i, pass;
+  var group = function (w) {                                 // pieces that are left in the color of a word
+    var L = letterBlock(w.fg, neon), k = L.join(), n = 0;
+    if (!G[k]) { for (var j = 0; j < L.length; j++) n += letterFree(ph, L[j]); G[k] = { left: n }; }
+    return G[k];
+  };
+  var pay = function (w, n) { all.left -= n; group(w).left -= n; }, lack = function (w) { return all.left < 0 || group(w).left < 0; };
+  var more = function (w) { return letterCost(w.str, 1) - letterCost(w.str, 0); };
+  for (i = 0; i < W.length; i++) { if (i >= from) W[i].opt.font = 1; pay(W[i], letterCost(W[i].str, W[i].opt.font)); }
+  for (pass = 0; pass < 2; pass++) for (i = W.length - 1; i >= from; i--) if (lack(W[i]) && !!W[i].opt.btn === (pass === 1) && W[i].opt.font && more(W[i]) > 0) { W[i].opt.font = 0; pay(W[i], -more(W[i])); }
+  for (pass = 0; pass < 2; pass++) for (i = W.length - 1; i >= from; i--) if (lack(W[i]) && !W[i].opt.btn && (pass || W[i].opt.low)) { pay(W[i], -letterCost(W[i].str, W[i].opt.font)); W.splice(i, 1); }
+  for (i = from; i < W.length; i++) if (!W[i].opt.font && more(W[i]) >= 0 && more(W[i]) <= Math.min(all.left, group(W[i]).left)) { W[i].opt.font = 1; pay(W[i], more(W[i])); }
 }
 // Words that wait: some every tick, so a new screen is never one big load. into: list that gets the ids too
 function letterTick(ph) {
   for (var n = 0; ph.words.length && n < PHONE_CONFIG.LETTERS_PER_TICK;) {
     var w = ph.words[0];
-    if (n && n + letterCost(w.str) > PHONE_CONFIG.LETTERS_PER_TICK) return;
+    if (n && n + letterCost(w.str, w.opt.font) > PHONE_CONFIG.LETTERS_PER_TICK) return;
     ph.words.shift();
     if (LETTERS_REFUSED || w.opt.btn && !PMESH[w.opt.btn.id]) continue;
     var ids = drawLetters(ph, w.x, w.y, w.h, w.str, w.fg, w.opt);
@@ -331,7 +400,7 @@ function letterTick(ph) {
   }
   for (; ph.tiles.length && n < PHONE_CONFIG.LETTERS_PER_TICK; n++) {      // then the pieces of a photo
     var q = ph.tiles.shift(), S = ph.S;
-    if (LETTERS_REFUSED || ph.nBlocks >= PHONE_CONFIG.LETTER_MESHES_MOST || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT - 6 || (ph.names[q.name] || 0) >= 96) continue;
+    if (LETTERS_REFUSED || ph.nBlocks >= PHONE_CONFIG.TOTAL_MESH_LIMIT - 10 - phoneBoxes(ph) || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT - 6 || (ph.names[q.name] || 0) >= 96) continue;
     LETTER_WORD++;
     var t = blockPiece(ph, q.name, q.x * S, q.y * S, q.z * S, q.w * S, q.h * S, 0.006 * S, letterMode(ph.pid) || "b1", q);
     if (t !== null) { PMESH[t].tile = true; ph.nTiles++; }

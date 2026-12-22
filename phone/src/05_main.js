@@ -196,8 +196,16 @@ var PHONE_CB = {};
 // ---- Language: B key shop ("Settings" tab) + /lang ------------------------------
 // Bloxd shop API calls are wrapped: if a name differs on the server, see /phone_errors.
 var LANG_SHOP_CATEGORY = "settings";
+function langAsk(pid) {                                      // was the language chosen already? (first start of the phone)
+  var d = PD(pid);
+  if (d.langOk === undefined) d.langOk = !!dbGetP(pid, PHONE_CONFIG.DB_LANG_OK);
+  return !d.langOk;
+}
 function setPlayerLang(pid, lang) {
   PHONE_HOOKS.setLang(pid, lang);
+  PD(pid).langOk = true; dbSetP(pid, PHONE_CONFIG.DB_LANG_OK, true);
+  var asked = PHONES[pid] && PHONES[pid].appState.settings;
+  if (asked && asked.view === "lang") { langDone(pid); return; }
   pmsg(pid, lang === "jp" ? "[PHONE] 言語: 日本語" : "[PHONE] Language: English", "#80ff90");
   if (PHONES[pid]) rebuildPhone(pid);
   PD(pid).hudDirty = true;
@@ -231,7 +239,7 @@ function cleanOldPhoneMeshes(pid) {
   return list.length;
 }
 function savePhoneMeshIds(pid) {
-  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content) : CAM_REAL[pid] ? CAM_REAL[pid].ids : [];
+  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []) : CAM_REAL[pid] ? CAM_REAL[pid].ids : [];
   var txt = JSON.stringify(ids);
   if (PD(pid).savedMeshIds === txt) return;
   PD(pid).savedMeshIds = txt;
@@ -330,6 +338,7 @@ PHONE_CB.tick = function (ms) {
       var fApp = APP_REGISTRY[ph.app];
       if (fApp && fApp.onFrame) { psafe(function () { fApp.onFrame(ph.pid, makeUI(ph), now); }, null); if (PHONES[k] !== ph) continue; }
       letterTick(ph);
+      phoneLight(ph, now);
       refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
       while (ph.timers.length && guard++ < 10) {
         var idx = -1, at = 1e15;

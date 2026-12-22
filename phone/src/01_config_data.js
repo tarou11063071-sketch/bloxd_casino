@@ -18,11 +18,11 @@ var PHONE_CONFIG = {
   REGIVE_CHECK_MS: 30000,         // every 30 s: a player without a Smartphone gets one (0 = off)
   DB_ITEM_GIVEN: "phone_item_given",
   SCALE: 1.0,                     // phone size (1 = 0.72 x 1.36 blocks)
-  DISTANCE: 1.15,                 // blocks in front of the eyes (each player: Settings > DISTANCE, /phone_dist)
-  DISTANCES: [[1.15, "NEAR", "近い"], [0.95, "VERY NEAR", "とても近い"], [1.7, "FAR", "遠い"], [1.4, "MIDDLE", "ふつう"]],      // Settings: one after the other
+  DISTANCE: 0.98,                 // blocks in front of the eyes (each player: Settings > DISTANCE, /phone_dist)
+  DISTANCES: [[0.98, "NEAR", "近い"], [0.84, "VERY NEAR", "とても近い"], [1.4, "FAR", "遠い"], [1.15, "MIDDLE", "ふつう"]],      // Settings: one after the other
   NEAR: 0.5,                      // a wall or the floor is in the way: size and distance x this (looks the same)
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
-  Y_OFFSET: -0.12,                // phone center relative to eye height
+  Y_OFFSET: -0.04,                // phone center relative to eye height
   AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened (only when FOLLOW is off)
   // Follow the eyes: the phone stays at the same place relative to the eyes (moves with the body)
   // and comes along when the view leaves it by more than FOLLOW_DEAD_DEG degrees.
@@ -63,24 +63,32 @@ var PHONE_CONFIG = {
   HUD_SCREEN_LINES: 22,           // most lines of button text in the HUD
   // Block letters: words on the screen made of BloxdBlock meshes. The game counts "nearest 100" for every
   // block name on its own, so they do not take room from the boxes. Used after the check screen was answered.
-  LETTER_MESHES: 240,             // block pieces per phone (about 4 per letter); all of them move with the phone
-  LETTER_MESHES_MOST: 300,        // a screen with few boxes may have more: boxes + pieces up to 340
+  LETTER_MESHES: 240,             // block pieces per phone (about 5 per letter); all of them move with the phone
+  LETTER_MESHES_MOST: 330,        // most of them, while the world has room for boxes + pieces (every block name: 96 at most)
   LETTERS_PER_TICK: 70,           // pieces made per tick: a full screen of words comes in 3-4 ticks
-  LETTER_MIN: 0.024,              // smallest letter height (screen units)
+  LETTER_MIN: 0.03,               // smaller letters than this (screen units) are only used when there is no shorter word
   LETTER_BIG: 0.095,              // biggest letters on buttons
-  PHOTO_TILES: 170,               // GALLERY: pieces of real blocks the photo on the phone gets on top of its boxes (0 = boxes only; each player: /photo_tiles)
+  LETTER_FILL: 0.7,               // part of the height of a button that its letters fill
+  LETTER_BOLD: 0.1,               // strokes are this much thicker on every side (1 = one dot of the letter)
+  PHOTO_TILES: 300,               // GALLERY: pieces of real blocks the photo on the phone gets on top of its boxes (0 = boxes only; each player: /photo_tiles)
   DB_TILES: "phone_photo_tiles",
   DB_LETTERS: "phone_letters",    // player data and world data: "off" or place + material, e.g. "b1"
-  DB_DIST: "phone_dist",
+  DB_DIST: "phone_dist2",         // phone_dist: distances of the older version (moved closer once)
+  DB_DIST_OLD: "phone_dist",
+  DB_LANG_OK: "phone_lang_ok",    // the language was chosen (first start)
   DB_TURN: "phone_turn",
 
   // ---- Interaction --------------------------------------------------------
   CLICK_COOLDOWN_MS: 280,
   RAY_MAX_DIST: 4,
+  LIGHT_MS: 80,                   // the button under the eyes gets a bright edge, looked at this often (0 = off)
+  LIGHT_EDGE: 0.012,              // width of the edge (screen units)
 
   // ---- Camera / Gallery -----------------------------------------------------
   // Real photo (03_camera_real.js): the game's own picture from the place of the photo, full screen
-  CAM_REAL_DIST: 48,              // works this near to the place (the game only draws what is near the player)
+  CAM_REAL_DIST: 90,              // works this near to the place (the game only draws what is near the player)
+  CAM_REAL_LOAD: 40,              // farther away than this: more of the world is loaded meanwhile (client option minChunkAddDist)
+  CAM_REAL_LOAD_MS: 1600,         // and the screen stays dark so long
   CAM_REAL_MS: 60000,             // longest look from GALLERY
   CAM_REAL_REVIEW_MS: 2600,       // after the shutter
   CAM_REAL_WIDER: 1.12,           // a little more than the finder showed (black bars cover some of it)
@@ -157,8 +165,9 @@ var PHONE_CONFIG = {
   ],
   BOARD_MAX_POSTS: 50,
   BOARD_POST_COOLDOWN_MS: 5000,
-  BOARD_PRESETS: [["Hello everyone!", "みなさん、こんにちは!", "HELLO"], ["Anyone up for the casino?", "誰かカジノ行かない?", "CASINO"],
-                  ["Looking for a team", "チームメンバー募集中", "TEAM"], ["GG - thanks!", "GG! ありがとう!", "GG"]],   // English, Japanese, box letters
+  BOARD_PRESETS: [["Hello everyone!", "みなさん、こんにちは!", "HELLO", "コンニチハ"], ["Anyone up for the casino?", "誰かカジノ行かない?", "CASINO", "カジノ イク?"],
+                  ["Looking for a team", "チームメンバー募集中", "TEAM", "チーム ボシュウ"], ["GG - thanks!", "GG! ありがとう!", "GG", "アリガトウ"]],   // English, Japanese, short words for the buttons
+  SOUND_CLICK: "uiClick",         // every button (Settings: sound ON / OFF)
   SOUND_NOTIFY: "pop",            // api.playSound name for notifications (wrong name: nothing plays)
   SHOW_HUD_WHEN_CLOSED: true
 };

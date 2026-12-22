@@ -44,7 +44,9 @@ let most = 0;
 const count = () => { const p = ctx.PHONES.p1; return p ? p.chrome.length + p.content.length - p.nBlocks : 0; };        // Box meshes
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); most = Math.max(most, count()); } };
 const st = () => ctx.PHONES.p1.appState.camera, ids = () => ctx.PHONES.p1.content.concat(ctx.PHONES.p1.chrome);
-const press = (b) => { tick(300); check(ids().some((id) => ctx.PMESH[id].btnId === b), "button exists: " + b); ctx.phonePressBtn("p1", b); };
+const there = (b) => ids().some((id) => ctx.PMESH[id].btnId === b);
+const walk = (b) => { for (let g = 0; g < 3 && ctx.PHONES.p1 && ctx.PHONES.p1.app === "gallery" && !there(b); g++) { const n = there("menu") ? "menu" : there("back") ? "back" : "album"; if (!there(n)) return; ctx.phonePressBtn("p1", n); tick(300); } };      // album: photo page <-> MENU <-> SAVE
+const press = (b) => { tick(300); walk(b); check(ids().some((id) => ctx.PMESH[id].btnId === b), "button exists: " + b); ctx.phonePressBtn("p1", b); };
 const snap = () => { press("shutter"); let g = 0; while (st().job && !st().job.live && g++ < 60) tick(50); check(g < 40 && !st().job, "a photo in " + g + " ticks"); }, last = () => ctx.getPlayerPhotos("p1")[0];
 const rgb = (h) => ctx.camRgb(h), near = (a, b, e) => Math.abs(a - b) <= e;
 const norm = () => { const z = view.zoom[view.zoom.length - 1]; return (!view.cam || view.cam.mode === "default") && z === gameZoom && !db.p1phone_cam_view; };
@@ -54,7 +56,7 @@ const box = (x0, x1, y0, y1, z0, z1, b) => { for (let x = x0; x <= x1; x++) for 
 const toZoom = (z) => { let g = 0; while (st().zoom !== z && g++ < 6) press("zoom"); tick(1200); };
 
 // ---- installed on old phones too, once
-db.p1phone_letters = "off"; db.p1phone_apps = JSON.stringify(["map", "bank", "casino", "board", "store", "settings"]);
+db.p1phone_lang_ok = true; db.p1phone_letters = "off"; db.p1phone_apps = JSON.stringify(["map", "bank", "casino", "board", "store", "settings"]);
 ctx = boot(); ctx.onPlayerJoin("p1"); tick(100); ctx.phoneTextCfg("p1").seen = true;
 check(ctx.photoFitNo("p1") === 8, "no text photo in the HUD at first"); ctx.playerCommand("p1", "/photo_text 1"); chat.length = 0;
 ctx.playerCommand("p1", "/photo_real off");      // here: the calculated photo; the real view has its own test (real_test.js)
@@ -78,7 +80,7 @@ check(/\[ZOOM: 1\.0x\] \[FILTER: NORMAL\] \[TIMER: OFF\]/.test(hud.p1) && /\[FLA
 // ---- capture: sound and flash at once, CAPTURING... while it is calculated, then the message
 {
   tick(300); sounds.length = chat.length = 0; ctx.phoneHandleClick("p1", null, false);           // click through the finder
-  const white = () => ids().some((id) => { const o = meshes.get(id).o; return o.width > 0.7 && o.height > 1.4 && o.emissiveColor.join() === "255,255,255"; });
+  const white = () => ids().some((id) => { const o = meshes.get(id).o; return o.width > 0.6 && o.height > 1.2 && o.emissiveColor.join() === "255,255,255"; });
   check(st().job && sounds.filter((s) => s === "cameraShutter").length === 1 && !chat.length && white(), "sound and flash at once, the message comes with the photo"); let n = 0; while (white() && n++ < 9) tick(50); check(n <= 4, "flash is over " + n);
   tick(50); n++; check(ids().some((id) => (meshes.get(id).o.interactionPrompt || "").includes("CAPTURING...")) && /CAPTURING\.\.\./.test(ctx.PHONES.p1.hud.join("\n")), "CAPTURING... is shown");
   const px = [st().job.i]; let r = reads, worst = 0;
@@ -270,13 +272,13 @@ facing.p1 = [0, 0, 1]; tick(1500);
 // ---- the same screens with block letters: words are there, Box meshes stay below 98, nothing is left
 {
   box(4, 8, 5, 8, 12, 15, "Maple Wood Planks"); facing.p1 = [0, 0, 1]; ctx.playerCommand("p1", "/photo_real off"); ctx.playerCommand("p1", "/phone_letters b1"); if (ctx.PHONES.p1) ctx.closePhone("p1", true); check(ctx.lettersOn("p1"), "letters on"); clear();
-  const blocks = () => ids().filter((id) => meshes.get(id).kind === "BloxdBlock"), sound = (w) => { const n = {}; for (const id of blocks()) { const b = meshes.get(id).o.blockName; n[b] = (n[b] || 0) + 1; } check(blocks().length === ctx.PHONES.p1.nBlocks && blocks().length <= 300 && Object.values(n).every((v) => v <= 100) && meshes.size <= 398 && meshes.size === ctx.PMESH_COUNT && count() <= 98 && !ctx.PHONES.p1.overBudget, w + ": letters " + blocks().length + " boxes " + count() + " " + JSON.stringify(n)); };
+  const blocks = () => ids().filter((id) => meshes.get(id).kind === "BloxdBlock"), sound = (w) => { const n = {}; for (const id of blocks()) { const b = meshes.get(id).o.blockName; n[b] = (n[b] || 0) + 1; } check(blocks().length === ctx.PHONES.p1.nBlocks && blocks().length <= 330 && Object.values(n).every((v) => v <= 100) && meshes.size <= 398 && meshes.size === ctx.PMESH_COUNT && count() <= 98 && !ctx.PHONES.p1.overBudget, w + ": letters " + blocks().length + " boxes " + count() + " " + JSON.stringify(n)); };
   ctx.openPhone("p1", "camera"); tick(1500); sound("camera"); check(blocks().length > 100, "camera words " + blocks().length); for (const b of ["zoom", "filter", "timer", "timer", "timer", "flash", "flash", "grid", "grid"]) { press(b); tick(300); sound("after " + b); }
   toZoom(1); press("shutter"); tick(300); check(st().job, "CAPTURING"); sound("capturing"); tick(2000); check(st().review, "finished"); sound("review"); tick(3000); sound("camera again"); const n0 = blocks().length; press("filter"); press("filter"); press("filter"); press("filter"); press("filter"); tick(400); check(Math.abs(blocks().length - n0) < 40, "no letters pile up " + n0 + " -> " + blocks().length);
-  press("mode"); tick(3000); sound("selfie"); press("mode"); tick(1500); press("gallery"); tick(500); sound("gallery"); check(blocks().some((id) => ctx.PMESH[id].btnId === "camera"), "the CAMERA button has a text"); check(blocks().length > 80, "gallery words " + blocks().length);
+  press("mode"); tick(3000); sound("selfie"); press("mode"); tick(1500); press("gallery"); tick(500); sound("gallery"); for (const b of ["real", "newer", "older", "menu", "__home", "__close"]) check(blocks().some((id) => ctx.PMESH[id].btnId === b && ctx.PMESH[id].sign && !ctx.PMESH[id].tile), "album: a text on " + b); check(blocks().length > 80, "gallery words " + blocks().length);
   // photo from pieces of real blocks: many, in front of the photo only, a click on one = click on the photo, off = gone
-  const tiles = () => blocks().filter((id) => ctx.PMESH[id].tile), T = tiles(), ph = ctx.PHONES.p1; check(T.length > 60 && T.length === ph.nTiles && T.length <= 170, "photo pieces " + T.length + " / " + ph.nTiles);
-  check(T.every((id) => { const m = ctx.PMESH[id], S = ph.S; return Math.abs(m.lx) + m.lw / 2 <= 0.281 * S && Math.abs(m.ly - 0.26 * S) + m.h / 2 <= 0.188 * S && m.btnId === "real" && !!meshes.get(id).set.interactionPrompt; }), "pieces stay inside the photo and can be clicked");
+  const tiles = () => blocks().filter((id) => ctx.PMESH[id].tile), T = tiles(), ph = ctx.PHONES.p1; check(T.length > 60 && T.length === ph.nTiles && T.length <= 300, "photo pieces " + T.length + " / " + ph.nTiles);
+  check(T.every((id) => { const m = ctx.PMESH[id], S = ph.S; return Math.abs(m.lx) + m.lw / 2 <= 0.301 * S && Math.abs(m.ly - 0.225 * S) + m.h / 2 <= 0.201 * S && m.btnId === "photo" && !!meshes.get(id).set.interactionPrompt; }), "pieces stay inside the photo and can be clicked");
   const F = ctx.photoFine(ctx.photosOf("p1").find((p) => p.id === ph.appState.gallery.id) || ctx.photosOf("p1")[0], 60, 170), names = new Set(fs.readFileSync(__dirname + "/../../phone/src/03_camera_engine.js", "utf8").match(/PHOTO_TILE_NAMES = \[([^\]]*)\]/)[1].match(/"[^"]+"/g).map((q) => q.slice(1, -1))); check(F.every((q) => names.has(q.name)), "known blocks only");
   ctx.playerCommand("p1", "/photo_tiles off"); tick(500); check(!tiles().length && ph.nTiles === 0, "/photo_tiles off"); sound("gallery without pieces"); ctx.playerCommand("p1", "/photo_tiles on"); tick(500); check(tiles().length === T.length, "/photo_tiles on"); press("fav"); tick(300); press("delete"); tick(300); sound("gallery buttons"); press("delete"); tick(300); sound("empty album"); ctx.closePhone("p1", true); check(!meshes.size && ctx.PMESH_COUNT === 0, "nothing left " + meshes.size);
 }

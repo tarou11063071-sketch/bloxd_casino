@@ -5,7 +5,7 @@
 // ============================================================================
 var MAIL_MAX = 20;
 var MAIL_COOLDOWN_MS = 3000;
-var MAIL_PRESETS = [["Hi!", "やあ!", "HI"], ["Want to play together?", "一緒に遊ぼう!", "PLAY"], ["Thanks!", "ありがとう!", "THX"], ["Meet me at the casino.", "カジノで会おう。", "CASINO"]];
+var MAIL_PRESETS = [["Hi!", "やあ!", "HI", "ヤア!"], ["Want to play together?", "一緒に遊ぼう!", "PLAY", "アソボウ!"], ["Thanks!", "ありがとう!", "THX", "アリガトウ"], ["Meet me at the casino.", "カジノで会おう。", "CASINO", "カジノデ アオウ"]];
 var MAIL_LAST = {};
 
 function mailUnread(pid) { var m = PD(pid).mail, n = 0; for (var i = 0; i < m.length; i++) if (!m[i].read) n++; return n; }
@@ -41,21 +41,21 @@ registerApp({
     for (var i = 0; i < 4; i++) {
       var m = box[st.page * 4 + i], y = 0.41 - i * 0.1;
       if (m) { ui.block(0.02, y, 0.5, 0.085, "#eef4fa", m.from + ": " + m.text, 0.012); ui.part(-0.25, y, 0.03, 0.085, authorColor(m.from), 0.0, 0.016); }
-      else ui.block(0, y, 0.54, 0.085, "#2a3040", t("(no mail)", "(メッセージなし)"), 0.008, i ? undefined : ui.w("NO MAIL"));
+      else ui.block(0, y, 0.54, 0.085, "#2a3040", t("(no mail)", "(メッセージなし)"), 0.008, i ? undefined : ui.w("NO MAIL", "メッセージ ナシ"));
     }
-    ui.button(-0.135, 0.0, 0.25, 0.07, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev", t("PREV", "前へ"));
-    ui.button(0.135, 0.0, 0.25, 0.07, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next", t("NEXT", "次へ"));
+    ui.button(-0.14, 0.0, 0.27, 0.088, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev", t("PREV", "前へ"));
+    ui.button(0.14, 0.0, 0.27, 0.088, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next", t("NEXT", "次へ"));
     var tg = sendTargets(pid), tname = tg.length ? pname(tg[st.target % tg.length]) : t("nobody online", "オンラインの人なし");
-    ui.button(0, -0.1, 0.52, 0.07, PCOL.CYAN, t("[TO] ", "[宛先] ") + tname + t(" (click = next)", " (クリックで切替)"), "target");
+    ui.button(0, -0.105, 0.55, 0.09, PCOL.CYAN, t("[TO] ", "[宛先] ") + tname + t(" (click = next)", " (クリックで切替)"), "target", tg.length ? undefined : ui.w("NOBODY ONLINE", "アイテガ イナイ"));
     for (var k = 0; k < MAIL_PRESETS.length; k++) {
-      ui.button((k % 2 ? 0.135 : -0.135), -0.2 - Math.floor(k / 2) * 0.09, 0.25, 0.075, PCOL.BLUE,
-        t("[SEND] ", "[送信] ") + t(MAIL_PRESETS[k][0], MAIL_PRESETS[k][1]) + " -> " + tname, "preset:" + k, ui.w(MAIL_PRESETS[k][2] === "THX" ? "THANKS" : MAIL_PRESETS[k][2]) || t(MAIL_PRESETS[k][0], MAIL_PRESETS[k][1]));
+      ui.button((k % 2 ? 0.14 : -0.14), -0.21 - Math.floor(k / 2) * 0.1, 0.27, 0.09, PCOL.BLUE,
+        t("[SEND] ", "[送信] ") + t(MAIL_PRESETS[k][0], MAIL_PRESETS[k][1]) + " -> " + tname, "preset:" + k, ui.w(MAIL_PRESETS[k][2] === "THX" ? "THANKS" : MAIL_PRESETS[k][2], MAIL_PRESETS[k][3]) || t(MAIL_PRESETS[k][0], MAIL_PRESETS[k][1]));
     }
     var waiting = PENDING_CHAT[pid] && PENDING_CHAT[pid].mailTo !== undefined;
-    ui.button(0, -0.4, 0.4, 0.07, waiting ? PCOL.RED : PCOL.GREEN,
+    ui.button(0, -0.42, 0.55, 0.095, waiting ? PCOL.RED : PCOL.GREEN,
       waiting ? t("[CANCEL] Writing", "[取消] 入力") : t("[WRITE] Type a message in chat -> ", "[書く] チャットに入力して送信 -> ") + tname, "write", waiting ? t("CANCEL", "取消") : t("WRITE", "書く"));
-    for (var w = 0; w < MAIL_PRESETS.length; w++) ui.sign(w % 2 ? 0.135 : -0.135, -0.2 - Math.floor(w / 2) * 0.09, 0.04, MAIL_PRESETS[w][2], "#ffffff", { maxW: 0.22 });
-    ui.sign(-0.135, 0.0, 0.042, "<", "#ffffff"); ui.sign(0.135, 0.0, 0.042, ">", "#ffffff"); ui.sign(0, -0.1, 0.042, "TO", "#0a3038"); ui.sign(0, -0.4, 0.045, waiting ? "x" : "+", "#ffffff");
+    for (var w = 0; w < MAIL_PRESETS.length; w++) ui.sign(w % 2 ? 0.14 : -0.14, -0.21 - Math.floor(w / 2) * 0.1, 0.04, MAIL_PRESETS[w][2], "#ffffff", { maxW: 0.22 });
+    ui.sign(-0.14, 0.0, 0.042, "<", "#ffffff"); ui.sign(0.14, 0.0, 0.042, ">", "#ffffff"); ui.sign(0, -0.105, 0.042, "TO", "#0a3038"); ui.sign(0, -0.42, 0.045, waiting ? "x" : "+", "#ffffff");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {

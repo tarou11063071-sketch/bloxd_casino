@@ -77,22 +77,28 @@ function openRealPhoto(pid, photo, opt) {
   if (CAM_REAL[pid]) camRealEnd(pid);
   if (realPhotoWhyNot(pid, photo)) return false;
   var r = photo.real, now = Date.now(), f = Math.atan(Math.tan(r.f * Math.PI / 360) * (opt.shot ? 1 : PHONE_CONFIG.CAM_REAL_WIDER)) * 360 / Math.PI;
+  var from = camPos(pid), far = !!from && camFar(from, r.o) > PHONE_CONFIG.CAM_REAL_LOAD, chunks = null;
   closePhone(pid, true);                                             // also ends the zoom lens
   dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "real");
+  if (far) {                                                         // the world around the player, 4 chunks wide (default: 2)
+    chunks = [psafe(function () { return api.getClientOption(pid, "minChunkAddDist"); }, null)];
+    psafe(function () { api.setClientOption(pid, "minChunkAddDist", [4, 4]); }, null);
+  }
   try {
     api.setClientOption(pid, "gameCamera", {
       mode: "fixed", position: r.o.slice(), lookDirection: r.d.slice(), fov: Math.max(1, Math.min(120, camRound(f, 10))), letterbox: !opt.shot, hideHud: true,
-      transition: { colour: opt.color || "#000000", outMs: CAM_REAL_FADE, holdMs: 200, inMs: 350 }
+      transition: { colour: opt.color || "#000000", outMs: CAM_REAL_FADE, holdMs: far ? PHONE_CONFIG.CAM_REAL_LOAD_MS : 200, inMs: 350 }
     });
   } catch (e) {
     CAM_REAL_REFUSED = true;
     PHONE_ERRORS.push("real photo: " + String(e && e.message || e));
     camResetView(pid);
+    if (chunks) camChunksBack(pid, chunks[0]);
     camRealBack(pid, opt);
     return false;
   }
   var hp = camHealth(pid);
-  CAM_REAL[pid] = { pid: pid, photo: photo, live: !!opt.live, opt: opt, at: now, cut: now + CAM_REAL_FADE + 50, until: now + (opt.ms || PHONE_CONFIG.CAM_REAL_MS), from: camPos(pid), hp: hp, ids: [], hidden: [], step: 0 };
+  CAM_REAL[pid] = { pid: pid, photo: photo, live: !!opt.live, opt: opt, at: now, cut: now + CAM_REAL_FADE + 50, until: now + (opt.ms || PHONE_CONFIG.CAM_REAL_MS), from: from, hp: hp, chunks: chunks, ids: [], hidden: [], step: 0 };
   return true;
 }
 function camHealth(pid) { return typeof api.getHealth === "function" ? psafe(function () { return api.getHealth(pid); }, null) : null; }
@@ -184,6 +190,7 @@ function camRealEnd(pid, again) {
   if (V.step !== 2) psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
   if (V.tint) psafe(function () { api.setClientOption(pid, "cameraTint", V.tint[0] || null); }, null);
   for (var s = 0; V.scene && s < V.scene.length; s++) camSceneBack(pid, V.scene[s][0], V.scene[s][1]);
+  if (V.chunks) camChunksBack(pid, V.chunks[0]);
   if (V.light) psafe(function () { api.setClientOption(pid, "lightingOverride", typeof V.light[0] === "boolean" ? V.light[0] : null); }, null);
   var here = {}, L = onlineIds().concat(V.live ? [] : psafe(function () { return api.getMobIds(); }, null) || []), i;
   for (i = 0; i < L.length; i++) here[L[i]] = true;
@@ -192,6 +199,7 @@ function camRealEnd(pid, again) {
   dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "");
   if (again) camRealBack(pid, V.opt, V.photo);
 }
+function camChunksBack(pid, was) { psafe(function () { api.setClientOption(pid, "minChunkAddDist", was && was.length === 2 ? [was[0], was[1]] : [2, 2]); }, null); }
 function camSceneBack(pid, key, was) { psafe(function () { api.setClientOption(pid, key, was === null || was === undefined ? (key === "skyBox" ? "default" : null) : was); }, null); }
 // The last run of the code ended while a real photo was open: nobody knows who was hidden, so everybody is shown
 function camRealRestore(pid) {
@@ -199,6 +207,7 @@ function camRealRestore(pid) {
   psafe(function () { api.setClientOption(pid, "cameraTint", null); }, null);
   if (PHONE_CONFIG.CAM_REAL_LIGHT) psafe(function () { api.setClientOption(pid, "lightingOverride", null); }, null);
   for (var k in CAM_SCENES.SUNSET) camSceneBack(pid, k, null);
+  camChunksBack(pid, null);
   var L = onlineIds().concat(psafe(function () { return api.getMobIds(); }, null) || []);
   for (var i = 0; i < L.length; i++) (function (id) { psafe(function () { api.setOtherEntitySetting(pid, id, id === pid ? "opacity" : "canSee", id === pid ? 1 : true); }, null); })(L[i]);
 }

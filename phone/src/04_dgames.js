@@ -37,14 +37,14 @@ registerApp({
                 ["GUESS", "#20a060", t("GUESS - find the number", "数当て - 1から100の数を当てる")]];
     for (var i = 0; i < list.length; i++) {
       ui.part(0, 0.3 - i * 0.2, 0.52, 0.17, "#20242c", -0.006, 0.004);
-      ui.button(0, 0.32 - i * 0.2, 0.46, 0.1, list[i][1], t("[PLAY] ", "[遊ぶ] ") + list[i][2], "play:" + list[i][0], ui.w(list[i][0]) || list[i][2].split(" - ")[0]);
+      ui.button(0, 0.3 - i * 0.2, 0.48, 0.135, list[i][1], t("[PLAY] ", "[遊ぶ] ") + list[i][2], "play:" + list[i][0], ui.w(list[i][0], ["タップラッシュ", "メモリー", "カズアテ"][i]) || list[i][2].split(" - ")[0]);
     }
-    ui.sign(0, 0.32, 0.05, "TAP", "#ffffff"); ui.sign(0, 0.12, 0.05, "MEMORY", "#ffffff"); ui.sign(0, -0.08, 0.05, "1-100", "#ffffff");
+    ui.sign(0, 0.3, 0.05, "TAP", "#ffffff"); ui.sign(0, 0.1, 0.05, "MEMORY", "#ffffff"); ui.sign(0, -0.1, 0.05, "1-100", "#ffffff");
     var d = PD(pid);
     ui.hud([t("GAMES", "ゲーム"), t("Rewards today: ", "今日の報酬: ") + (d.gameEarned || 0) + " / " + GAMES_DAILY_CAP + coinWord(pid),
             t("TAP RUSH: 2 per hit", "タップラッシュ: 1回 2コイン"), t("MEMORY: 10 per level", "メモリー: 1レベル 10コイン"), t("GUESS: 70 - 10 per try", "数当て: 70 - 1回ごとに10")]);
   },
-  back: function (ui) { ui.button(0, -0.415, 0.24, 0.06, PCOL.GREY, ui.t("[BACK] Games", "[戻る] ゲーム"), "back"); },
+  back: function (ui) { ui.button(0, -0.44, 0.42, 0.082, PCOL.GREY, ui.t("[BACK] Games", "[戻る] ゲーム"), "back", ui.t("BACK", "戻る")); },
   onClick: function (pid, btn, ui) {
     var st = ui.state;
     if (btn === "back") { st.game = null; st.run = false; return true; }
@@ -57,17 +57,18 @@ registerApp({
 
   // ---- TAP RUSH: 3 x 3, one lit square moves every 650 ms ----------------------
   tapCell: function (ui, st, i) {
-    var lit = st.run && st.lit === i;
-    return ui.button(-0.16 + (i % 3) * 0.16, 0.25 - Math.floor(i / 3) * 0.16, 0.14, 0.14,
-      lit ? "#ffe040" : "#2a303c", lit ? ui.t("[HIT!]", "[押す!]") : ui.t("[ ]", "[ ]"), "tap:" + i);
+    var lit = st.run && st.lit === i, x = -0.17 + (i % 3) * 0.17, y = 0.25 - Math.floor(i / 3) * 0.16, col = lit ? "#ffe040" : "#2a303c", C = st.caps || (st.caps = {});
+    var id = ui.button(x, y, 0.158, 0.146, col, (lit ? ui.t("[HIT!]", "[押す!]") : "[ " + (i + 1) + " ]"), "tap:" + i, lettersOn(ui.pid) ? null : undefined);
+    C[i] = ui.cap(C[i], x, y, 0.158, lit ? 0.09 : 0.08, lit ? ui.t("TAP!", "オス!") : String(i + 1), col);
+    return id;
   },
   tapRender: function (pid, ui, st) {
-    ui.part(0, 0.09, 0.52, 0.52, "#101420", -0.008, 0.004);
-    st.cells = [];
+    ui.part(0, 0.09, 0.55, 0.52, "#101420", -0.008, 0.004);
+    st.cells = []; st.caps = {};
     for (var i = 0; i < 9; i++) st.cells.push(this.tapCell(ui, st, i));
     var t = ui.t;
-    if (!st.run) ui.button(0, -0.24, 0.4, 0.08, "#d83050", t("[START] 20 seconds", "[スタート] 20秒"), "start"), ui.sign(0, -0.24, 0.05, "START", "#ffffff");
-    ui.block(0, -0.33, 0.54, 0.06, "#262a34", st.msg || t("Hit the yellow square", "黄色のマスを押そう"), 0.012);
+    if (!st.run) ui.button(0, -0.235, 0.5, 0.1, "#d83050", t("[START] 20 seconds", "[スタート] 20秒"), "start", t("START", "スタート")), ui.sign(0, -0.235, 0.05, "START", "#ffffff");
+    ui.block(0, -0.34, 0.54, 0.075, "#262a34", st.msg || t("Hit the yellow square", "黄色のマスを押そう"), 0.012);
     this.back(ui);
     ui.hud([t("TAP RUSH", "タップラッシュ"), st.run ? this.tapHud(ui, st) : t("20 seconds. 2 Coins per hit.", "20秒間。1回 2コイン。"), st.msg || ""]);
   },
@@ -111,16 +112,18 @@ registerApp({
 
   // ---- MEMORY: 4 pads flash an order, repeat it -------------------------------
   memPad: function (ui, i, lit) {
-    var c = GAMES_PADS[i];
-    return ui.button(-0.1 + (i % 2) * 0.2, 0.27 - Math.floor(i / 2) * 0.2, 0.18, 0.18, lit ? c[1] : c[0], ui.t("[PAD] ", "[パッド] ") + (i + 1), "pad:" + i);
+    var c = GAMES_PADS[i][lit ? 1 : 0], x = -0.125 + (i % 2) * 0.25, y = 0.3 - Math.floor(i / 2) * 0.22, C = ui.state.caps || (ui.state.caps = {});
+    var id = ui.button(x, y, 0.235, 0.205, c, ui.t("[PAD] ", "[パッド] ") + (i + 1), "pad:" + i, lettersOn(ui.pid) ? null : undefined);
+    C[i] = ui.cap(C[i], x, y, 0.2, 0.13, String(i + 1), pFace(c));
+    return id;
   },
   memRender: function (pid, ui, st) {
-    ui.part(0, 0.17, 0.44, 0.44, "#101420", -0.008, 0.004);
-    st.pads = [];
+    ui.part(0, 0.19, 0.52, 0.46, "#101420", -0.008, 0.004);
+    st.pads = []; st.caps = {};
     for (var i = 0; i < 4; i++) st.pads.push(this.memPad(ui, i, false));
     var t = ui.t;
-    if (!st.run) ui.button(0, -0.13, 0.4, 0.08, "#2a6ae0", t("[START]", "[スタート]"), "start"), ui.sign(0, -0.13, 0.05, "START", "#ffffff");
-    ui.block(0, -0.26, 0.54, 0.06, "#262a34", st.msg || t("Watch, then repeat", "光る順番を覚えて同じように押す"), 0.012);
+    if (!st.run) ui.button(0, -0.13, 0.5, 0.1, "#2a6ae0", t("[START]", "[スタート]"), "start", t("START", "スタート")), ui.sign(0, -0.13, 0.05, "START", "#ffffff");
+    ui.block(0, -0.26, 0.54, 0.075, "#262a34", st.msg || t("Watch, then repeat", "光る順番を覚えて同じように押す"), 0.012);
     this.back(ui);
     ui.hud([t("MEMORY", "メモリー"), st.run ? t("Level ", "レベル ") + st.seq.length : t("10 Coins per level", "1レベル 10コイン"), st.msg || ""]);
   },
@@ -171,14 +174,14 @@ registerApp({
     ui.block(0, 0.3, 0.3, 0.14, "#0c1810", t("Your guess: ", "予想: ") + st.val, 0.014);
     ui.block(0, 0.17, 0.54, 0.06, "#202630", t("Between " + st.lo + " and " + st.hi, st.lo + " から " + st.hi + " の間"), 0.012);
     var steps = [-10, -1, 1, 10];
-    for (var i = 0; i < 4; i++) ui.button(-0.195 + i * 0.13, 0.05, 0.115, 0.08, "#3a3f48", "[" + (steps[i] > 0 ? "+" : "") + steps[i] + "]", "step:" + steps[i]);
-    ui.button(0, -0.07, 0.4, 0.09, "#20a060", t("[GUESS] try " + (st.tries + 1) + " of 7", "[決定] " + (st.tries + 1) + "回目 / 7回"), "guess");
+    for (var i = 0; i < 4; i++) ui.button(-0.2025 + i * 0.135, 0.055, 0.125, 0.1, "#3a3f48", "[" + (steps[i] > 0 ? "+" : "") + steps[i] + "]", "step:" + steps[i]);
+    ui.button(0, -0.07, 0.53, 0.105, "#20a060", t("[GUESS] try " + (st.tries + 1) + " of 7", "[決定] " + (st.tries + 1) + "回目 / 7回"), "guess", t("GUESS", "決定"));
     // tries left as lamps
     for (var lp = 0; lp < 7; lp++) ui.part(-0.15 + lp * 0.05, -0.17, 0.03, 0.03, lp < 7 - st.tries ? "#40e060" : "#303640", 0.004, 0.006);
-    ui.block(0, -0.27, 0.54, 0.06, "#262a34", st.msg || t("Find the number", "数を当てよう"), 0.012);
+    ui.block(0, -0.27, 0.54, 0.075, "#262a34", st.msg || t("Find the number", "数を当てよう"), 0.012);
     this.back(ui);
     ui.sign(0, 0.3, 0.1, String(st.val), "#60ff90", { display: true });
-    for (var sg = 0; sg < 4; sg++) ui.sign(-0.195 + sg * 0.13, 0.05, 0.042, (steps[sg] > 0 ? "+" : "") + steps[sg], "#ffffff", { maxW: 0.095 });
+    for (var sg = 0; sg < 4; sg++) ui.sign(-0.2025 + sg * 0.135, 0.055, 0.042, (steps[sg] > 0 ? "+" : "") + steps[sg], "#ffffff", { maxW: 0.095 });
     ui.sign(0, -0.07, 0.05, "OK", "#ffffff"); ui.sign(0, 0.17, 0.038, st.lo + "-" + st.hi, "#c8d0e0", { display: true });
     ui.hud([t("GUESS", "数当て"), t("Range: ", "範囲: ") + st.lo + " - " + st.hi, t("Tries left: ", "残り回数: ") + (7 - st.tries), st.msg || ""]);
   },

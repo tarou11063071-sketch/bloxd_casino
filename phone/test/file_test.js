@@ -80,11 +80,11 @@ for (const n of [0, 1, 2, 3, 4]) check(ctx.bytesToText([1, 2, 3, 250].slice(0, n
 
 // ---- a photo, then SAVE
 box(-4, -2, 5, 8, 9, 11, "Red Wool"); box(3, 6, 5, 9, 14, 18, "Maple Wood Planks"); box(-20, 20, 5, 9, 40, 41, "Stone");
-db.p1phone_letters = "b1"; ctx.onPlayerJoin("p1"); ctx.onPlayerJoin("p2"); ctx.phoneTextCfg("p1").seen = true; tick(2);
+db.p1phone_lang_ok = db.p2phone_lang_ok = true; db.p1phone_letters = "b1"; ctx.onPlayerJoin("p1"); ctx.onPlayerJoin("p2"); ctx.phoneTextCfg("p1").seen = true; tick(2);
 ctx.openPhone("p1", "camera"); tick(20); press("shutter"); tick(160); if (ctx.CAM_REAL.p1) ctx.camRealEnd("p1", true); tick(10);
 const P = ctx.getPlayerPhotos("p1")[0]; check(P && P.real && P.real.who.length === 1 && P.real.who[0].s === ctx.camHash("p2"), "a photo with Ken in it");
 ctx.closePhone("p1", true); ctx.openPhone("p1", "gallery"); tick(30); check(!/\u2588/.test(hud.p1), "no text photo in the HUD unless it is asked for");
-press("save"); check(has("shot") && has("file") && has("small") && has("album") && !has("fav"), "SAVE screen"); tick(20); check(/PrintScreen/.test(hud.p1) && /IMAGE FILE/.test(hud.p1), "how to do it is in the HUD");
+press("menu"); tick(10); press("save"); check(has("shot") && has("file") && has("small") && has("back") && !has("fav"), "SAVE screen"); tick(20); check(/PrintScreen/.test(hud.p1) && /IMAGE FILE/.test(hud.p1), "how to do it is in the HUD");
 tick(20); check(ids().length < 398 && ctx.phoneBoxes(ctx.PHONES.p1) <= 98, "mesh limits");
 // 1) the image file
 slow = 0; press("file"); check(ctx.PHOTO_FILES.p1.step === "rays" && has("stop") && has("shot") && !has("file"), "it starts"); let n = 0, seen = new Set();
@@ -104,13 +104,13 @@ const img = readJpeg([...Buffer.from(F.url.split(",")[1], "base64")]); check(/^d
 press("copy"); check(opened.length === 2, "opened again"); ctx.playerCommand("p1", "/photo_log"); check(logs.length === 1 && logs[0] === F.url, "/photo_log");
 ctx.onPlayerBoughtShopItem("p1", "phone_photo", "image_file"); check(!shop.p1 && !ctx.PHOTO_FILES.p1, "DONE takes the field away");
 // 2) small file, stopped, started again; the game does not take the text
-press("album"); check(has("fav"), "BACK"); press("save"); press("small"); tick(2); press("stop"); check(!ctx.PHOTO_FILES.p1 && has("small"), "STOP"); refuseShop = true; nearLimit = true; press("small"); n = 0; const er = ctx.PHONE_ERRORS.length;
+press("back"); check(has("fav"), "BACK"); press("save"); press("small"); tick(2); press("stop"); check(!ctx.PHOTO_FILES.p1 && has("small"), "STOP"); refuseShop = true; nearLimit = true; press("small"); n = 0; const er = ctx.PHONE_ERRORS.length;
 while (ctx.PHOTO_FILES.p1.step !== "done" && n++ < 3000) tick(1); check(ctx.PHOTO_FILES.p1.url.length <= S[1][2] && !shop.p1 && ctx.PHONE_ERRORS.length === er + 1 && has("copy") && /SCREENSHOT|スクリーンショット/.test(chat[chat.length - 1]), "refused: told, and COPY can be tried again"); refuseShop = false; nearLimit = false; press("copy"); check(shop.p1, "works later");
 // 3) the screenshot: full screen, no HUD, no bars, long; a click ends it
 press("shot"); tick(20); check(view.cam.mode === "fixed" && view.cam.hideHud === true && view.cam.letterbox === false && !ctx.PHONES.p1 && Math.abs(view.cam.fov - P.real.f) < 0.11, "clean full screen view"); tick(1500); check(ctx.CAM_REAL.p1, "still there after 75 seconds");
 ctx.onPlayerClick("p1", false); tick(30); check(!ctx.CAM_REAL.p1 && view.cam.mode === "default" && ctx.PHONES.p1 && ctx.PHONES.p1.app === "gallery", "a click ends it, back in GALLERY");
 // 4) far away: the small photo enlarged, no blocks are read; no screenshot there
-pos.p1 = [300, 5, 0]; ctx.closePhone("p1", true); ctx.openPhone("p1", "gallery"); tick(10); press("save"); check(has("copy") && has("file") && !has("small"), "BIG FILE after a small one"); press("shot"); check(!ctx.CAM_REAL.p1, "too far for the real view"); reads = 0; press("file"); check(/遠い|far away/.test(chat[chat.length - 1]), "says that it is far"); n = 0; while (ctx.PHOTO_FILES.p1.step !== "done" && n++ < 3000) tick(1);
+pos.p1 = [300, 5, 0]; ctx.closePhone("p1", true); ctx.openPhone("p1", "gallery"); tick(10); press("menu"); press("save"); check(has("copy") && has("file") && !has("small"), "BIG FILE after a small one"); press("shot"); check(!ctx.CAM_REAL.p1, "too far for the real view"); reads = 0; press("file"); check(/遠い|far away/.test(chat[chat.length - 1]), "says that it is far"); n = 0; while (ctx.PHOTO_FILES.p1.step !== "done" && n++ < 3000) tick(1);
 check(reads < 200, "nothing is calculated far away: " + reads); const big = readJpeg([...Buffer.from(ctx.PHOTO_FILES.p1.url.split(",")[1], "base64")]); check(big.w === S[0][0] && off(ctx.photoColors(P).map(ctx.camRgb), ctx.photoColors(P).map((c, i) => big.px[Math.floor((Math.floor(i / P.w) + 0.5) * big.h / P.h) * big.w + Math.floor((i % P.w + 0.5) * big.w / P.w)])) < 30, "enlarged");
 // 5) leaving cleans up
 press("small"); tick(3); ctx.onPlayerLeave("p1"); tick(5); check(!shop.p1 && !ctx.PHOTO_FILES.p1 && !meshes.size, "nothing is left after leaving: " + meshes.size);

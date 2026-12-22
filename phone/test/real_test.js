@@ -51,7 +51,7 @@ const press = (b) => { tick(300); ctx.phonePressBtn("p1", b); }, cam = () => cam
 const people = () => [...meshes.values()].filter((m) => m.type === "Person"), sees = (id) => api.getOtherEntitySetting("p1", id, "canSee"), solid = () => api.getOtherEntitySetting("p1", "p1", "opacity") === 1;
 const normal = (what) => { check(cam().mode === "default" && !opt.p1cameraTint && !opt.p1lightingOverride && !opt.p1skyLightColourOverride && !opt.p1fogColourOverride && (opt.p1skyBox || "default") === "default" && !db.p1phone_cam_view && !Object.keys(ctx.CAM_REAL).length, what + ": camera and tint are normal"); check(sees("p2") && sees("m1") && solid(), what + ": everybody is visible again"); check(!people().length, what + ": the people of the photo are gone"); };
 const drop = (re) => { errors.splice(0, errors.length, ...errors.filter((e) => !re.test(e))); ctx.PHONE_ERRORS.length = 0; };
-db.p1phone_letters = "off"; ctx.onPlayerJoin("p1"); tick(100); ctx.phoneTextCfg("p1").seen = true;
+db.p1phone_lang_ok = true; db.p1phone_letters = "off"; ctx.onPlayerJoin("p1"); tick(100); ctx.phoneTextCfg("p1").seen = true;
 ctx.photoFitSet("p1", 0);                                   // text photo in the HUD (off at first)
 
 // ---- after the shutter: the game's own picture, then the camera again
@@ -80,7 +80,7 @@ pos.p2 = [20, 5, 20]; pos.p3 = [0.5, 5, 5.5]; pos.p4 = [3, 5, 5]; set[key("p1", 
 const open = () => { if (!ctx.PHONES.p1 || ctx.PHONES.p1.app !== "gallery") ctx.openPhone("p1", "gallery"); ctx.PHONES.p1.appState.gallery = { id: P.id }; ctx.phoneRenderApp(ctx.PHONES.p1); press("real"); };
 {
   press("gallery"); tick(300); check(/写真をクリック = 本物の画面/.test(hud.p1), "HUD says what a click does\n" + hud.p1.replace(/\u2588/g, ""));
-  const ph = ctx.PHONES.p1, w = ctx.phoneToWorld(ph.frame, 0, 0.26 * ph.S, 0.06 * ph.S); facing.p1 = ctx.camDir([0.5, 6.6, 0.5], w); tick(100); ctx.PPD.p1.lastClick = 0; ctx.phoneHandleClick("p1", null, false); facing.p1 = [0, 0, 1];      // look at the photo and click
+  const ph = ctx.PHONES.p1, w = ctx.phoneToWorld(ph.frame, 0, 0.225 * ph.S, 0.06 * ph.S); facing.p1 = ctx.camDir([0.5, 6.6, 0.5], w); tick(100); ctx.PPD.p1.lastClick = 0; ctx.phoneHandleClick("p1", null, false); facing.p1 = [0, 0, 1];      // look at the photo and click
   check(ctx.CAM_REAL.p1 && cam().mode === "fixed" && !ctx.PHONES.p1, "click on the photo"); check(sees("p3"), "nothing changes before the screen is dark"); tick(300);
   check(!sees("p2") && !sees("p3") && !sees("p4") && !sees("m1") && !sees("m2") && !solid(), "whoever is there now is hidden"); check(opt.p1cameraTint && opt.p1cameraTint[0] > opt.p1cameraTint[2], "SEPIA tint");
   const K = people()[0], id = [...meshes.keys()].find((i) => meshes.get(i) === K); check(people().length === 1 && K.o.textures.body === "body_5_5" && K.o.textures.skin === "skin_0_7" && K.pos.join() === "1.5,5,8.5", "Ken stands where he stood, with his skin " + JSON.stringify(K));
@@ -126,7 +126,13 @@ for (const k in outs) { open(); tick(900); check(cam().mode === "fixed" && peopl
 
 // ---- too far away, old photos, switched off
 {
-  pos.p1 = [80.5, 5, 0.5]; open(); check(!ctx.CAM_REAL.p1 && chat.some((c) => /48m 以内/.test(c)), "too far"); tick(300); check(/今 80m/.test(hud.p1), "HUD: how far\n" + hud.p1.replace(/\u2588/g, "")); pos.p1 = [40.5, 5, 0.5]; ctx.closePhone("p1", true); open(); check(ctx.CAM_REAL.p1, "near enough"); tick(900); ctx.camRealEnd("p1"); pos.p1 = [0.5, 5, 0.5];
+  pos.p1 = [120.5, 5, 0.5]; open(); check(!ctx.CAM_REAL.p1 && chat.some((c) => /90m 以内/.test(c)), "too far"); tick(300); check(/今 120m/.test(hud.p1), "HUD: how far\n" + hud.p1.replace(/\u2588/g, ""));
+  pos.p1 = [30.5, 5, 0.5]; ctx.closePhone("p1", true); open(); check(ctx.CAM_REAL.p1 && JSON.stringify(opt.p1minChunkAddDist) !== "[4,4]" && cam().transition.holdMs === 200, "near: nothing more is loaded"); tick(900); ctx.camRealEnd("p1");
+  // 40 to 90 blocks: more of the world is loaded while the picture is open, and put back on every way out
+  const chunks = () => JSON.stringify(opt.p1minChunkAddDist); opt.p1minChunkAddDist = [3, 2]; pos.p1 = [80.5, 5, 0.5]; if (ctx.PHONES.p1) ctx.closePhone("p1", true); open(); check(ctx.CAM_REAL.p1 && chunks() === "[4,4]" && cam().transition.holdMs > 1000, "far: loads more, stays dark longer " + chunks()); tick(900); ctx.camRealEnd("p1"); check(chunks() === "[3,2]", "the setting of the world comes back " + chunks());
+  if (ctx.PHONES.p1) ctx.closePhone("p1", true); open(); tick(2500); ctx.onPlayerClick("p1", false); tick(500); check(!ctx.CAM_REAL.p1 && chunks() === "[3,2]", "also after a click"); ctx.closePhone("p1", true); open(); tick(900); ctx = boot(); ctx.onPlayerJoin("p1"); tick(400); ctx.phoneTextCfg("p1").seen = true; check(chunks() === "[2,2]", "new code: the game's normal value " + chunks()); for (const id of [...meshes.keys()]) meshes.delete(id);
+  for (const k of ["p2", "p3", "m1", "m2"]) delete set[key("p1", k, "canSee")];
+  pos.p1 = [0.5, 5, 0.5];
   ctx.playerCommand("p1", "/photo_real off"); open(); check(!ctx.CAM_REAL.p1, "/photo_real off"); ctx.phoneOpenApp("p1", "camera"); tick(800); press("shutter"); tick(1100); tick(400); check(st().review && cam().mode === "default", "off: calculated photo"); tick(4000); ctx.playerCommand("p1", "/photo_real on"); ctx.closePhone("p1", true);
 }
 // ---- the game refuses things

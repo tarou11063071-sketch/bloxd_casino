@@ -6,14 +6,16 @@
 // inside the finder and it centers on that spot. The buttons below the finder stay still.
 //   status strip   zoom, photos left (number + bar), all settings as text in the right HUD
 //   finder         4 corner brackets = edge of the photo, focus frame, 3 x 3 guide lines
-//   small buttons  ZOOM  FILTER  TIMER  FLASH  GRID
-//   big buttons    last photo (GALLERY), SHUTTER, MODE (PHOTO / SELFIE), BACK
+//   small buttons  ZOOM  FILTER  TIMER / FLASH  GRID  MODE (PHOTO / SELFIE)
+//   big buttons    last photo (GALLERY), SHUTTER, BACK. Every button has its word on it (Japanese: katakana)
 // SHUTTER -> sound and flash at once -> the real picture in full screen (03_camera_real.js), while the
 // photo for the album is calculated in the background (CAM_JOBS) -> PHOTO SAVED. When the real picture can
 // not be shown: CAPTURING... in the finder, then the calculated photo there and in the HUD.
 // ============================================================================
 var CAM_LENSES = ["auto", "fov", "zoom", "off"];
-var CAM_STRIP_Y = 0.448, CAM_SUB_Y = -0.065, CAM_MAIN_Y = -0.285;
+var CAM_STRIP_Y = 0.448, CAM_SUB_Y = -0.058, CAM_SUB_GAP = 0.104, CAM_MAIN_Y = -0.335;
+var CAM_WORDS = { NORMAL: "フツウ", MONO: "シロクロ", SEPIA: "セピア", VIVID: "アザヤカ", SUNSET: "ユウヤケ", NIGHT: "ヨル", SELFIE: "ジドリ", PHOTO: "フウケイ" };      // block letters in Japanese
+function camWord(pid, w) { return isJP(pid) && CAM_WORDS[w] || w; }
 var CAM_FILTER_COLORS = { SUNSET: ["#ffd070", "#f08040", "#803858"], NORMAL: ["#f05050", "#50d060", "#5080f0"], MONO: ["#f4f4f4", "#9a9a9a", "#4a4a4a"], SEPIA: ["#e8cfa0", "#b08850", "#6e4c28"], VIVID: ["#ff30a0", "#ffe020", "#20d0ff"], NIGHT: ["#a0ffb0", "#30c050", "#0c5020"] };
 var CAM_DIGITS = {        // countdown: no holes, the world shows between the strokes. [col, row, w, h] in 3 x 5
   "1": [[1, 0, 1, 5]], "2": [[0, 0, 3, 1], [2, 1, 1, 1], [0, 2, 3, 1], [0, 3, 1, 1], [0, 4, 3, 1]], "3": [[2, 0, 1, 5], [0, 0, 2, 1], [0, 2, 2, 1], [0, 4, 2, 1]],
@@ -160,7 +162,7 @@ function camPart(ui, name, draw) {
   ph.labelReq = [];
   if (!log) TL_LOG = [];
   if (draw) draw();
-  flushLabels(ph);
+  flushLabels(ph, nw);
   TL_LOG = log;
   ph.labelReq = req;
   var made = st.g[name] = ph.content.slice(n);
@@ -171,7 +173,7 @@ function camPart(ui, name, draw) {
   }
 }
 // Meshes that are free for pictures on the buttons: the buttons that are still to come go first
-function camSpare(ui) { var g = ui.state.g; return ui.meshesLeft() - (g.main ? 0 : 2) - (g.sub ? 0 : 5) - (g.thumb ? 0 : 2); }
+function camSpare(ui) { var g = ui.state.g; return ui.meshesLeft() - (g.main ? 0 : 1) - (g.sub ? 0 : 6) - (g.thumb ? 0 : 2); }
 function camDrawStrip(pid, ui) {
   var st = ui.state, set = camSet(pid), left = camLeft(pid), bg = "#0c0d10", y = CAM_STRIP_Y, max = PHONE_CONFIG.CAM_MAX_PHOTOS, y1 = y + 0.026, y2 = y - 0.026;
   camPart(ui, "strip", st.job && !st.job.live || st.review ? null : function () {      // that room is needed for the photo
@@ -179,10 +181,10 @@ function camDrawStrip(pid, ui) {
     ui.block(0, y, 0.56, 0.105, bg, camStatus(pid, st).join(" "), 0.006, null);
     if (lettersOn(pid)) {                                                                                  // block letters: only the values, big
       if (!set.timer && st.mode !== "SELFIE") y1 = y;
-      ui.label(-0.2, y1, 0.14, 0.06, camZoomText(st.zoom), bg, "#ffd83a"); ui.label(0, y1, 0.2, 0.06, set.filter, bg, "#ffffff");
+      ui.label(-0.2, y1, 0.14, 0.06, camZoomText(st.zoom), bg, "#ffd83a"); ui.label(0, y1, 0.2, 0.06, camWord(pid, set.filter), bg, "#ffffff");
       ui.label(0.2, y1, 0.14, 0.06, left + "/" + max, bg, left ? "#ffffff" : "#ff5050");
-      if (set.timer) ui.label(-0.2, y2, 0.14, 0.05, "TIMER " + set.timer, bg, "#ffd83a");
-      if (st.mode === "SELFIE") ui.label(0.2, y2, 0.14, 0.05, st.mode, bg, "#60c8ff");
+      if (set.timer) ui.label(-0.18, y2, 0.18, 0.05, ui.w("TIMER ", "タイマー ") + set.timer, bg, "#ffd83a");
+      if (st.mode === "SELFIE") ui.label(0.2, y2, 0.14, 0.05, camWord(pid, st.mode), bg, "#60c8ff");
       return;
     }
     ui.label(-0.19, y1, 0.17, 0.05, "ZOOM: " + camZoomText(st.zoom), bg, "#ffd040");
@@ -232,18 +234,19 @@ function camMoveFocus(ui) {
 }
 function camDrawSub(pid, ui) {
   var st = ui.state, set = camSet(pid), t = ui.t, y = CAM_SUB_Y, on = "#4a4220", off = "#23272f", dim = "#7a808c", hot = "#ffd040", icons = !textOn(pid);
-  var next = t(" click: ", " クリックで ");
+  var next = t(" click: ", " クリックで "), selfie = st.mode === "SELFIE";
   camPart(ui, "sub", st.review ? null : function () {
-    var X = function (i) { return -0.224 + i * 0.112; };
-    var b = function (i, id, text, name, active) { ui.button(X(i), y, 0.1, 0.085, active ? on : off, text, id, name); };
-    b(0, "zoom", "[ZOOM: " + camZoomText(st.zoom) + "]" + next + camZoomText(camNext(CAM_ZOOMS, st.zoom)), "ZOOM", st.zoom > 1);
-    b(1, "filter", "[FILTER: " + set.filter + "]" + next + camNext(CAM_FILTERS, set.filter), ui.w("COLOR") || "FILTER", set.filter !== "NORMAL");
+    var X = function (i) { return ((i % 3) - 1) * 0.188; }, Y = function (i) { return y - (i > 2 ? CAM_SUB_GAP : 0); };
+    var b = function (i, id, text, name, active) { ui.button(X(i), Y(i), 0.178, 0.092, active ? on : off, text, id, name); };
+    b(0, "zoom", "[ZOOM: " + camZoomText(st.zoom) + "]" + next + camZoomText(camNext(CAM_ZOOMS, st.zoom)), ui.w("ZOOM", "ズーム") || "ZOOM", st.zoom > 1);
+    b(1, "filter", "[FILTER: " + set.filter + "]" + next + camNext(CAM_FILTERS, set.filter), ui.w("COLOR", "イロ") || "FILTER", set.filter !== "NORMAL");
     var nt = camNext(CAM_TIMERS, set.timer);
-    b(2, "timer", "[TIMER: " + (set.timer ? set.timer + "s" : "OFF") + "]" + next + (nt ? nt + "s" : "OFF"), "TIMER", set.timer > 0);
-    b(3, "flash", "[FLASH: " + (set.flash ? "ON" : "OFF") + "]" + next + (set.flash ? "OFF" : "ON"), "FLASH", set.flash);
-    b(4, "grid", "[GRID: " + (set.grid ? "ON" : "OFF") + "]" + next + (set.grid ? "OFF" : "ON"), "GRID", set.grid);
+    b(2, "timer", "[TIMER: " + (set.timer ? set.timer + "s" : "OFF") + "]" + next + (nt ? nt + "s" : "OFF"), ui.w("TIMER", "タイマー") || "TIMER", set.timer > 0);
+    b(3, "flash", "[FLASH: " + (set.flash ? "ON" : "OFF") + "]" + next + (set.flash ? "OFF" : "ON"), ui.w("FLASH", "フラッシュ") || "FLASH", set.flash);
+    b(4, "grid", "[GRID: " + (set.grid ? "ON" : "OFF") + "]" + next + (set.grid ? "OFF" : "ON"), ui.w("GRID", "グリッド") || "GRID", set.grid);
+    ui.button(X(5), Y(5), 0.178, 0.092, selfie ? "#2a5aa8" : off, "[MODE: " + st.mode + "]" + next + (selfie ? "PHOTO" : "SELFIE"), "mode", ui.w("SELFIE", "ジドリ") || st.mode);
     if (!icons || camSpare(ui) < 16) return;
-    var p = function (i, x, yy, w, h, c, dz) { ui.part(X(i) + x, y + yy, w, h, c, 0.016 + (dz || 0), 0.006, c); };
+    var p = function (i, x, yy, w, h, c, dz) { ui.part(X(i) + x, Y(i) + yy, w, h, c, 0.016 + (dz || 0), 0.006, c); };
     var c = st.zoom > 1 ? hot : "#e8ecf2";
     p(0, -0.006, 0.006, 0.036, 0.036, c); p(0, -0.006, 0.006, 0.02, 0.02, st.zoom > 1 ? on : off, 0.004); p(0, 0.018, -0.018, 0.014, 0.014, c);       // magnifier
     var F = CAM_FILTER_COLORS[set.filter];
@@ -254,6 +257,9 @@ function camDrawSub(pid, ui) {
     p(3, 0.006, 0.014, 0.014, 0.024, c); p(3, 0, 0.001, 0.028, 0.01, c); p(3, -0.006, -0.013, 0.014, 0.022, c);                                             // bolt
     c = set.grid ? "#ffffff" : dim;
     p(4, -0.009, 0, 0.004, 0.046, c); p(4, 0.009, 0, 0.004, 0.046, c); p(4, 0, 0.009, 0.046, 0.004, c); p(4, 0, -0.009, 0.046, 0.004, c);              // guide lines
+    if (camSpare(ui) < 4) return;
+    if (selfie) { p(5, 0, 0.012, 0.022, 0.022, "#ffffff"); p(5, 0, -0.016, 0.044, 0.024, "#ffffff"); }                                                      // a person
+    else { p(5, 0, -0.004, 0.06, 0.04, "#ffffff"); p(5, 0, -0.004, 0.024, 0.024, off, 0.004); p(5, -0.012, 0.019, 0.02, 0.008, "#ffffff"); }                // a camera
   });
 }
 function camDrawShutter(pid, ui) {
@@ -263,28 +269,23 @@ function camDrawShutter(pid, ui) {
       if (first) ui.button(0, y, d, d * 0.66, col, text, "shutter", null); else ui.part(0, y, d, d * 0.66, col, dz, 0.012, col, text, "shutter");
       ui.part(0, y, d * 0.66, d, col, dz, first ? 0.025 : 0.012, first ? pShade(col, 0.75) : col, text, "shutter");
     };
-    disc(0.21, "#ffffff", 0, true);
-    if (camSpare(ui) < 5) return;
-    disc(0.176, "#08090b", 0.012); disc(0.148, c, 0.018);
+    disc(0.24, "#ffffff", 0, true);
+    if (camSpare(ui) >= 5) { disc(0.212, "#08090b", 0.012); disc(0.188, c, 0.018); }
+    if (lettersOn(pid)) ui.words(0, y, 0.046, armed ? ui.w("STOP", "トメル") : ui.w("PHOTO", "サツエイ"), armed ? "#ffffff" : "#15161a", { maxW: 0.165, dz: 0.03, btn: letterPlate(PHONES[pid], 0, y) });
+    else if (textOn(pid)) ui.label(0, y, 0.19, 0.06, armed ? tl(pid, "STOP", "止める") : tl(pid, "PHOTO", "撮影"), c);
   });
 }
 function camDrawThumb(pid, ui) {
-  var last = photosOf(pid)[0], x = -0.202, y = CAM_MAIN_Y, s = 0.15, h = s * CAM_H / CAM_W, text = tl(pid, "[GALLERY] Photos: ", "[GALLERY] アルバム: ") + photosOf(pid).length + "/" + PHONE_CONFIG.CAM_MAX_PHOTOS;
+  var last = photosOf(pid)[0], x = -0.205, y = CAM_MAIN_Y + 0.022, s = 0.135, h = s * CAM_H / CAM_W, text = tl(pid, "[GALLERY] Photos: ", "[GALLERY] アルバム: ") + photosOf(pid).length + "/" + PHONE_CONFIG.CAM_MAX_PHOTOS;
   camPart(ui, "thumb", function () {
     ui.button(x, y, s + 0.014, h + 0.014, "#e8ecf2", text, "gallery", null);
     if (last && ui.meshesLeft() > 4) drawPhoto(ui, last, x, y, s, { max: Math.min(7, ui.meshesLeft() - 3), dz: 0.012, prompt: text, btn: "gallery" });
     else ui.part(x, y, s, h, "#1c2026", 0.012, 0.006, "#14171c", text, "gallery");
+    ui.label(x, y - h / 2 - 0.037, 0.158, 0.055, tl(pid, "ALBUM", "アルバム"), "#07080a", "#ffffff", false, [x, y]);
   });
 }
 function camDrawMain(pid, ui) {
-  var st = ui.state, x = 0.2, y = CAM_MAIN_Y, selfie = st.mode === "SELFIE", c = "#ffffff";
-  camPart(ui, "main", function () {
-    ui.button(x, y + 0.05, 0.15, 0.086, selfie ? "#2a5aa8" : "#23272f", "[MODE: " + st.mode + "]" + tl(pid, " click: ", " クリックで ") + (selfie ? "PHOTO" : "SELFIE"), "mode", st.mode);
-    ui.button(x, y - 0.05, 0.15, 0.086, "#4a3036", tl(pid, "[BACK] Home", "[BACK] ホームに戻る"), "back", "BACK");
-    if (textOn(pid) || camSpare(ui) < 4) return;
-    if (selfie) { ui.part(x, y + 0.062, 0.022, 0.022, c, 0.016, 0.006, c); ui.part(x, y + 0.034, 0.044, 0.024, c, 0.016, 0.006, c); }                 // a person
-    else { ui.part(x, y + 0.046, 0.06, 0.04, c, 0.016, 0.006, c); ui.part(x, y + 0.046, 0.024, 0.024, "#23272f", 0.02, 0.006, "#14171c"); ui.part(x - 0.012, y + 0.069, 0.02, 0.008, c, 0.016, 0.006, c); }   // a camera
-  });
+  camPart(ui, "main", function () { ui.button(0.205, CAM_MAIN_Y, 0.146, 0.12, "#4a3036", tl(pid, "[BACK] Home", "[BACK] ホームに戻る"), "back", tl(pid, "BACK", "戻る")); });
 }
 // In front of the finder: CAPTURING..., flash, countdown, finished photo
 function camDrawOver(pid, ui) {

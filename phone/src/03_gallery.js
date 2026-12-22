@@ -1,9 +1,10 @@
 // ============================================================================
 // 03_gallery.js  -  GALLERY: one big photo, newest first
-//   Click the photo: the real picture in full screen (03_camera_real.js), when the place is near.
-//   On the phone: the photo as boxes and pieces of blocks (as many as fit). In the right HUD:
-//   date, place, zoom, filter and who is in the picture.
-//   PREV / NEXT, FAV, DELETE (asks once), POST TO SNS, CAMERA, SAVE (a real picture: 03_photo_file.js)
+//   Photo page   REAL PHOTO (or a click on the photo): the real picture in full screen (03_camera_real.js),
+//                when the place is not too far. PREV / NEXT, MENU. Few words, so the photo on the phone gets
+//                nearly all the pieces there are (about 300 boxes and thin blocks).
+//   MENU         SAVE (a real picture: 03_photo_file.js), POST TO SNS, FAVORITE, DELETE (asks once), CAMERA
+//   Right HUD    the photo as text, date, place, zoom, filter and who is in the picture
 // ============================================================================
 // Data of a photo as lines of text
 function photoExif(pid, p) {
@@ -19,69 +20,71 @@ registerApp({
   onEnter: function (ph) { if (ph.appState.gallery) ph.appState.gallery.view = null; },
   index: function (pid, id) { var L = photosOf(pid); for (var i = 0; i < L.length; i++) if (L[i].id === id) return i; return -1; },
   render: function (pid, ui) {
-    var st = ui.state, t = ui.t, L = photosOf(pid), i = Math.max(0, this.index(pid, st.id)), p = L[i], max = PHONE_CONFIG.CAM_MAX_PHOTOS;
-    var y1 = -0.215, y2 = -0.335, gold = "#f5c542", text = textOn(pid), sure = p && st.sure === p.id;
-    if (!p || st.view !== "save") ui.button(p ? 0.216 : 0, y2, p ? 0.13 : 0.4, 0.1, "#4a525e", t("[CAMERA] Take a photo", "[CAMERA] 撮影する"), "camera", p && lettersOn(pid) ? "CAM" : "CAMERA");
+    var st = ui.state, t = ui.t, L = photosOf(pid), i = Math.max(0, this.index(pid, st.id)), p = L[i], max = PHONE_CONFIG.CAM_MAX_PHOTOS, boxes = !textOn(pid);
     if (st.id === undefined) st.wait = camPending(pid) > 0;             // the newest one is still being calculated
     if (!p) {
-      ui.block(0, 0.26, 0.56, 0.38, "#20242c", t("No photos yet. Take one with CAMERA.", "写真がまだありません。CAMERA で撮影できます。"), 0.01);
+      ui.button(0, -0.3, 0.5, 0.12, "#2a6ae0", t("[CAMERA] Take a photo", "[CAMERA] 撮影する"), "camera", t("CAMERA", "カメラ"));
+      ui.block(0, 0.26, 0.56, 0.38, "#20242c", t("No photos yet. Take one with CAMERA.", "写真がまだありません。CAMERA で撮影できます。"), 0.01, null);
       ui.sign(0, 0.26, 0.09, "0/" + max, "#ffffff", { display: true });
-      ui.sign(0, y2, 0.05, "CAMERA", "#ffffff");
-      ui.words(0, 0.0, 0.05, "NO PHOTOS YET", "#ffd83a"); ui.words(0, -0.09, 0.034, "TAKE ONE WITH CAMERA", "#ffffff", { maxW: 0.54 });
+      ui.sign(0, -0.3, 0.05, "CAMERA", "#ffffff");
+      ui.words(0, 0.0, 0.05, "NO PHOTOS YET", "#ffd83a", {}, "シャシン ナシ"); ui.words(0, -0.09, 0.04, "TAKE ONE WITH CAMERA", "#ffffff", { maxW: 0.54 }, "カメラデ トレマス");
       ui.hud([t("Photos: ", "写真: ") + "0/" + max, t("Take one with CAMERA.", "CAMERA で撮影できます。")]);
       return;
     }
     st.id = p.id;
     if (st.view === "save") { this.saveRender(pid, ui, p); return; }
-    var E = photoExif(pid, p), why = realPhotoWhyNot(pid, p), big = t("[REAL PHOTO] Full screen", "[REAL PHOTO] 本物の画面を全画面で見る");
-    E.push(why || t("Click the photo = real picture, full screen", "写真をクリック = 本物の画面で全画面表示"));
+    var E = photoExif(pid, p), why = realPhotoWhyNot(pid, p);
     st.near = !why;
-    ui.zone(0, 0.26, 0.56, 0.374, "real");
-    ui.block(0, 0.26, 0.576, 0.389, p.fav ? gold : "#e8ecf2", E.join("  "), 0.012, null);
-    ui.button(-0.216, y1, 0.13, 0.1, PCOL.GREY, t("[PREV] Newer photo", "[PREV] 新しい写真"), "newer", "PREV");
-    ui.button(-0.072, y1, 0.13, 0.1, p.fav ? gold : "#3a3520", p.fav ? t("[FAV: ON] Remove from favorites", "[FAV: ON] お気に入りを外す") : t("[FAV: OFF] Add to favorites", "[FAV: OFF] お気に入りに追加"), "fav", "FAV");
-    ui.button(0.072, y1, 0.13, 0.1, sure ? "#f03030" : "#5a2a2e", sure ? t("[DELETE] Click again to delete", "[DELETE] もう一度クリックで削除") : t("[DELETE] This photo", "[DELETE] この写真を削除"), "delete", sure ? "OK?" : "DELETE");
-    ui.button(0.216, y1, 0.13, 0.1, PCOL.GREY, t("[NEXT] Older photo", "[NEXT] 古い写真"), "older", "NEXT");
-    ui.button(-0.144, y2, 0.274, 0.1, "#c8386e", t("[POST TO SNS] Use this photo", "[POST TO SNS] この写真を投稿する"), "sns", "POST TO SNS");
-    ui.button(0.072, y2, 0.13, 0.1, "#1f8a48", t("[SAVE] As a real picture on your device", "[SAVE] 本物の画像として端末に保存する"), "save", "SAVE");
-    if (lettersOn(pid)) {                                                               // block letters: short, big
-      var S = [photoDate(p.time).slice(5), camZoomText(p.zoom) + " " + p.filter, "X" + p.pos[0] + " Y" + p.pos[1] + " Z" + p.pos[2], letterText(p.subjects.join(" "))];
-      for (var a = 0; a < 4; a++) if (S[a]) ui.words(0, 0.036 - a * 0.046, 0.034, S[a], a ? "#ffffff" : "#ffd83a", { maxW: 0.54 });
-    } else if (text) for (var k = 0; k < Math.min(4, E.length); k++) ui.label(0, 0.035 - k * 0.046, 0.56, 0.046, E[k], phoneBack(pid), "#ffffff");      // below the photo
-    var extra = text ? 0 : why ? 28 : 33;                                            // boxes for the marks on the buttons
-    drawPhoto(ui, p, 0, 0.26, 0.56, { tiles: PHONES[pid], keep: 150, dz: 0.008, prompt: why ? E.join("  ") : big, btn: "real", max: Math.max(1, ui.meshesLeft() - (ui.meshesLeft() > 60 ? extra : 0)) });
-    if (text || ui.meshesLeft() < 20) { ui.hud(this.lines(pid, i, L.length, E), p); return; }
-    if (!why) {                                                           // full screen mark in the corner of the photo
-      ui.part(0.24, 0.108, 0.06, 0.05, "#10141a", 0.016, 0.006, "#10141a");
-      ui.part(0.224, 0.12, 0.02, 0.006, "#ffffff", 0.022, 0.006, "#ffffff"); ui.part(0.217, 0.114, 0.006, 0.018, "#ffffff", 0.022, 0.006, "#ffffff");
-      ui.part(0.256, 0.096, 0.02, 0.006, "#ffffff", 0.022, 0.006, "#ffffff"); ui.part(0.263, 0.102, 0.006, 0.018, "#ffffff", 0.022, 0.006, "#ffffff");
-    }
-    var c = p.fav ? "#1c1608" : gold, q = function (x, y, w, h, col) { ui.part(x, y, w, h, col, 0.016, 0.006, col); };
-    ui.sign(-0.216, y1, 0.05, "<", "#ffffff"); ui.sign(0.216, y1, 0.05, ">", "#ffffff");
-    q(-0.072, y1, 0.056, 0.02, c); q(-0.072, y1, 0.02, 0.056, c);                                                   // favorite
-    if (sure) ui.sign(0.072, y1, 0.044, "OK", "#ffffff"); else { q(0.072, y1 - 0.006, 0.036, 0.04, "#ffffff"); q(0.072, y1 + 0.022, 0.054, 0.009, "#ffffff"); }   // bin
-    q(0.216, y2 - 0.003, 0.062, 0.042, "#ffffff"); q(0.206, y2 + 0.021, 0.022, 0.01, "#ffffff"); ui.part(0.216, y2 - 0.003, 0.026, 0.026, "#4a525e", 0.02, 0.006, "#2c323a");   // camera
-    ui.sign(-0.144, y2, 0.05, "SNS", "#ffffff");
-    q(0.072, y2 + 0.012, 0.014, 0.036, "#ffffff"); q(0.072, y2 - 0.006, 0.036, 0.012, "#ffffff"); q(0.072, y2 - 0.026, 0.066, 0.01, "#ffffff");                      // save
-    ui.sign(0, -0.02, 0.06, (i + 1) + "/" + L.length, "#ffffff", { bg: phoneBack(pid) });
+    if (st.view === "menu") { this.menuRender(pid, ui, p, i, L.length, E); return; }
+    // the photo gets every piece that the few words of this page leave
+    var big = t("[REAL PHOTO] Full screen", "[REAL PHOTO] 本物の画面を全画面で見る"), y = 0.225, w = 0.6;
+    E.push(why || t("Click the photo = real picture, full screen", "写真をクリック = 本物の画面で全画面表示"));
+    ui.zone(0, y, w, w * 2 / 3, "photo");
+    ui.block(0, y, w + 0.016, w * 2 / 3 + 0.016, p.fav ? "#f5c542" : "#e8ecf2", E.join("  "), 0.012, null);
+    ui.button(0, -0.075, 0.56, 0.115, why ? "#3a3f48" : "#2a6ae0", why || big, "real", why ? t("GO CLOSER", "チカクデ ミレル") : t("REAL PHOTO", "ホンモノヲ ミル"));
+    ui.button(-0.142, -0.205, 0.276, 0.115, PCOL.GREY, t("[PREV] Newer photo", "[PREV] 新しい写真"), "newer", t("PREV", "マエ"));
+    ui.button(0.142, -0.205, 0.276, 0.115, PCOL.GREY, t("[NEXT] Older photo", "[NEXT] 古い写真"), "older", t("NEXT", "ツギ"));
+    ui.button(0, -0.335, 0.56, 0.115, "#1f8a48", t("[MENU] Save, post, favorite, delete, camera", "[MENU] 保存・投稿・お気に入り・削除・カメラ"), "menu", t("MENU", "メニュー"));
+    if (boxes) { ui.sign(-0.142, -0.205, 0.05, "<", "#ffffff"); ui.sign(0.142, -0.205, 0.05, ">", "#ffffff"); ui.sign(0, -0.075, 0.05, why ? "FAR" : "REAL", "#ffffff"); ui.sign(0, -0.335, 0.05, "MENU", "#ffffff"); }
+    else ui.words(0, 0.475, 0.04, (i + 1) + "/" + L.length, "#ffd83a");
+    drawPhoto(ui, p, 0, y, w, { tiles: PHONES[pid], keep: why ? 80 : 110, dz: 0.008, prompt: why ? E.join("  ") : big, btn: "photo", max: ui.meshesLeft() - (boxes && ui.meshesLeft() > 52 ? PHONE_NAV_BOXES : 0) });
     ui.hud(this.lines(pid, i, L.length, E), p);
+  },
+  // MENU: everything that can be done with this photo, on big buttons
+  menuRender: function (pid, ui, p, i, n, E) {
+    var st = ui.state, t = ui.t, sure = st.sure === p.id, gold = "#f5c542", W = [[-0.142, -0.11], [0.142, -0.11], [-0.142, -0.225], [0.142, -0.225], [-0.142, -0.34], [0.142, -0.34]], B = [], k;
+    var b = function (id, color, text, name, sign) { var q = W[B.length]; ui.button(q[0], q[1], 0.276, 0.105, color, text, id, name); B.push([q[0], q[1], sign, color]); };
+    b("save", "#1f8a48", t("[SAVE] As a real picture on your device", "[SAVE] 本物の画像として端末に保存する"), t("SAVE", "保存"), "SAVE");
+    b("sns", "#c8386e", t("[POST TO SNS] Use this photo", "[POST TO SNS] この写真を投稿する"), t("POST SNS", "SNS トウコウ"), "SNS");
+    b("fav", p.fav ? gold : "#5a5020", p.fav ? t("[FAV: ON] Remove from favorites", "[FAV: ON] お気に入りを外す") : t("[FAV: OFF] Add to favorites", "[FAV: OFF] お気に入りに追加"), t("FAVORITE", "オキニイリ"), "FAV");
+    b("delete", sure ? "#f03030" : "#7a2a30", sure ? t("[DELETE] Click again to delete", "[DELETE] もう一度クリックで削除") : t("[DELETE] This photo", "[DELETE] この写真を削除"), sure ? t("SURE?", "ホントニ?") : t("DELETE", "削除"), sure ? "OK" : "DEL");
+    b("camera", "#2a6ae0", t("[CAMERA] Take a photo", "[CAMERA] 撮影する"), t("CAMERA", "カメラ"), "CAM");
+    b("album", PCOL.GREY, t("[BACK] Photo", "[戻る] 写真"), t("BACK", "戻る"), "<");
+    if (!textOn(pid)) for (k = 0; k < B.length; k++) ui.sign(B[k][0], B[k][1], 0.045, B[k][2], labelColor(pFace(B[k][3])));
+    if (lettersOn(pid)) {                                                               // block letters: short, big
+      var S = [photoDate(p.time).slice(5), camZoomText(p.zoom) + " " + camWord(pid, p.filter), "X" + p.pos[0] + " Y" + p.pos[1] + " Z" + p.pos[2]];
+      for (k = 0; k < 3; k++) ui.words(0, 0.132 - k * 0.062, 0.042, S[k], k ? "#ffffff" : "#ffd83a", { maxW: 0.54 });
+    } else if (textOn(pid)) for (k = 0; k < Math.min(4, E.length); k++) ui.label(0, 0.142 - k * 0.05, 0.56, 0.046, E[k], phoneBack(pid), "#ffffff");
+    ui.block(0, 0.325, 0.436, 0.296, p.fav ? gold : "#e8ecf2", E.join("  "), 0.012, null);
+    drawPhoto(ui, p, 0, 0.325, 0.42, { tiles: PHONES[pid], keep: 220, dz: 0.008, prompt: E.join("  "), max: ui.meshesLeft() - (!textOn(pid) && ui.meshesLeft() > 52 ? PHONE_NAV_BOXES : 0) });
+    ui.hud(this.lines(pid, i, n, E), p);
   },
   lines: function (pid, i, n, E) { return [tl(pid, "Photo ", "写真 ") + (i + 1) + "/" + n].concat(E); },
   // SAVE: two ways to a real picture
   saveRender: function (pid, ui, p) {
     var st = ui.state, t = ui.t, F = PHOTO_FILES[pid], mine = F && F.photo.id === p.id, busy = F && F.step !== "done", why = realPhotoWhyNot(pid, p), far = photoFileFar(pid, p);
     st.bar = []; st.near = !why;
-    ui.words(0, 0.485, 0.05, "SAVE PHOTO", "#ffffff"); ui.sign(0, 0.485, 0.05, "SAVE", "#ffffff");
-    ui.button(0, 0.15, 0.56, 0.115, why ? "#3a3f48" : PCOL.BLUE, why || t("[SCREENSHOT] Full screen without HUD: press the screenshot key of your device (best quality)", "[SCREENSHOT] 全画面・表示なし: 端末のスクリーンショットで保存 (一番きれい)"), "shot", "SCREENSHOT");
+    ui.words(0, 0.485, 0.05, "SAVE PHOTO", "#ffffff", {}, "シャシンヲ ホゾン"); ui.sign(0, 0.485, 0.05, "SAVE", "#ffffff");
+    ui.button(0, 0.15, 0.56, 0.115, why ? "#3a3f48" : PCOL.BLUE, why || t("[SCREENSHOT] Full screen without HUD: press the screenshot key of your device (best quality)", "[SCREENSHOT] 全画面・表示なし: 端末のスクリーンショットで保存 (一番きれい)"), "shot", t("SCREENSHOT", "スクショ"));
     if (busy) {
       ui.block(0, 0, 0.56, 0.115, "#10141c", t("Making the image ... stay near the place", "画像を作っています ... その場所の近くにいてください"), 0.012, null);
       this.saveBar(ui, F);
-    } else ui.button(0, 0, 0.56, 0.115, mine ? "#f5c542" : "#1f8a48", mine ? t("[COPY] Open the text field again", "[COPY] コピー用の文字の欄をもう一度開く") : t("[IMAGE FILE] Make a JPEG picture", "[IMAGE FILE] 写真を画像ファイル (JPEG) にする") + (far ? t(" (far away: only the small photo, enlarged)", " (撮影場所から遠いので、小さい写真の拡大になります)") : ""), mine ? "copy" : "file", mine ? "COPY IMAGE" : "IMAGE FILE");
+    } else ui.button(0, 0, 0.56, 0.115, mine ? "#f5c542" : "#1f8a48", mine ? t("[COPY] Open the text field again", "[COPY] コピー用の文字の欄をもう一度開く") : t("[IMAGE FILE] Make a JPEG picture", "[IMAGE FILE] 写真を画像ファイル (JPEG) にする") + (far ? t(" (far away: only the small photo, enlarged)", " (撮影場所から遠いので、小さい写真の拡大になります)") : ""), mine ? "copy" : "file", mine ? t("COPY IMAGE", "ガゾウヲ コピー") : t("IMAGE FILE", "ガゾウ ファイル"));
     var other = busy ? "stop" : mine && F.size ? "file" : "small";                       // a small file was made: this button makes the big one
-    ui.button(-0.144, -0.14, 0.274, 0.1, "#4a525e", busy ? t("[STOP] Do not make the image", "[STOP] 画像を作るのをやめる") : other === "file" ? t("[BIG FILE] Make the big image", "[BIG FILE] 大きい画像を作る") : t("[SMALL FILE] Smaller image, short text (when the big one does not work)", "[SMALL FILE] 小さい画像 (大きい方がうまくいかないとき用)"), other, busy ? "STOP" : other === "file" ? "BIG FILE" : "SMALL FILE");
-    ui.button(0.144, -0.14, 0.274, 0.1, PCOL.GREY, t("[BACK] Photo", "[戻る] 写真"), "album", "BACK");
+    ui.button(-0.144, -0.14, 0.274, 0.1, "#4a525e", busy ? t("[STOP] Do not make the image", "[STOP] 画像を作るのをやめる") : other === "file" ? t("[BIG FILE] Make the big image", "[BIG FILE] 大きい画像を作る") : t("[SMALL FILE] Smaller image, short text (when the big one does not work)", "[SMALL FILE] 小さい画像 (大きい方がうまくいかないとき用)"), other, busy ? t("STOP", "ヤメル") : other === "file" ? t("BIG FILE", "オオキイ") : t("SMALL FILE", "チイサイ"));
+    ui.button(0.144, -0.14, 0.274, 0.1, PCOL.GREY, t("[BACK] Photo", "[戻る] 写真"), "back", t("BACK", "戻る"));
     ui.sign(0, 0.15, 0.05, "SCREEN", "#ffffff"); if (!busy) ui.sign(0, 0, 0.05, mine ? "COPY" : "FILE", "#ffffff"); ui.sign(-0.144, -0.14, 0.045, busy ? "STOP" : other === "file" ? "L" : "S", "#ffffff"); ui.sign(0.144, -0.14, 0.045, "<", "#ffffff");
-    var W = busy ? ["STAY NEAR THE PLACE"] : mine ? ["CTRL+A  CTRL+C", "PASTE IN A BROWSER TAB", "ADDRESS BAR  ENTER"] : ["SCREENSHOT = BEST", "IMAGE FILE = JPEG TEXT"];
+    var jp = isJP(pid), W = busy ? [jp ? "ソノバデ マッテネ" : "STAY NEAR THE PLACE"] : mine ? ["CTRL+A  CTRL+C", jp ? "ブラウザノ アドレスニ ハル" : "PASTE IN THE ADDRESS BAR"] : [jp ? "スクショガ イチバン キレイ" : "SCREENSHOT = BEST"];
     for (var i = 0; i < W.length; i++) ui.words(0, -0.25 - i * 0.055, 0.036, W[i], i || busy ? "#ffffff" : "#ffd83a", { maxW: 0.54 });
     drawPhoto(ui, p, 0, 0.335, 0.33, { tiles: PHONES[pid], keep: 170, dz: 0.004, prompt: t("This photo", "この写真"), max: Math.max(1, Math.min(40, ui.meshesLeft() - 12)) });
     ui.hud([t("Save the photo as a real picture", "写真を本物の画像として保存"),
@@ -108,13 +111,14 @@ registerApp({
     st.wait = false;
     if (btn === "camera") { ui.open("camera"); return false; }
     if (!p) return true;
-    if (btn === "real") {
+    if (btn === "real" || btn === "photo") {
       var why = realPhotoWhyNot(pid, p);
       if (why) { pmsg(pid, "[GALLERY] " + why, "#ffb060"); return true; }
       openRealPhoto(pid, p, { back: "gallery" });
       return false;
     }
-    if (btn === "save" || btn === "album") { st.view = btn === "save" ? "save" : null; return true; }
+    if (btn === "save" || btn === "menu") { st.view = btn; return true; }
+    if (btn === "album" || btn === "back") { st.view = btn === "back" ? "menu" : null; return true; }
     if (btn === "shot") {
       var no = realPhotoWhyNot(pid, p);
       if (no) { pmsg(pid, "[SAVE] " + no, "#ffb060"); return true; }
