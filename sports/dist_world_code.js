@@ -282,6 +282,22 @@ function spRemoveTable(t) {
   if (SP_HOOKS.changed) spSafe(SP_HOOKS.changed, null);
   return true;
 }
+// Nobody looks at it and the mesh room is short: the meshes go, the blocks stay. Waking builds
+// the table again (a fresh game). Only used for tables with nobody near (glue/sports_casino.js).
+function spSleepTable(t) {
+  if (t.dead || t.asleep) return false;
+  while (t.meshes.length) spDeleteBall(t, { id: t.meshes[t.meshes.length - 1] });
+  t.asleep = true;
+  return true;
+}
+function spWakeTable(t) {
+  var def = SP_TYPES[t.type];
+  if (t.dead || !t.asleep || spMeshRoom() < spNeed(def)) return false;
+  t.asleep = false;
+  if (spSafe(function () { def.build(t); return true; }, false)) return true;
+  spSleepTable(t);
+  return false;
+}
 function spRemoveOwned(pid) {
   var n = 0, ids = [];
   for (var id in SP_TABLES) if (SP_TABLES[id].owner === pid) ids.push(id);     // every table of this player (also restored ones)
@@ -292,9 +308,13 @@ function spRemoveOwned(pid) {
 // Put a saved table back (the world was saved and the code started again): owner = the player who is here now
 function spRestoreTable(pid, type, ox, oy, oz, fx, fz) {
   var def = SP_TYPES[type];
-  if (!def || spMeshRoom() < spNeed(def)) return null;
+  if (!def) return null;
+  if (spMeshRoom() < spNeed(def) && SP_HOOKS.makeRoom) spSafe(function () { SP_HOOKS.makeRoom(spNeed(def), ox, oy, oz); }, null);
+  var full = spMeshRoom() < spNeed(def);
+  if (full && !SP_HOOKS.makeRoom) return null;
   var t = spNewTable(type, pid, spFrame(ox, oy, oz, fx, fz));
-  var ok = spSafe(function () { def.build(t); return true; }, false);
+  if (full) t.asleep = true;                               // built as soon as there is room
+  var ok = full || spSafe(function () { def.build(t); return true; }, false);
   if (!ok) { spRemoveTable(t); return null; }
   var own = SP_OWNED[pid] || (SP_OWNED[pid] = {});
   if (!own[type]) own[type] = t.id;
@@ -308,6 +328,7 @@ function spPlace(pid, type) {
   if (!def || !pos) return null;
   var own = SP_OWNED[pid] || (SP_OWNED[pid] = {});
   if (own[type]) spRemoveTable(SP_TABLES[own[type]]);
+  if (spMeshRoom() < spNeed(def) && SP_HOOKS.makeRoom) spSafe(function () { SP_HOOKS.makeRoom(spNeed(def), pos[0], pos[1], pos[2]); }, null);
   var room = spMeshRoom();
   if (room < spNeed(def)) { spMsgT(pid, SPC_LOSE, "meshLimit", spNeed(def), Math.max(0, room)); return null; }
   var F = spCardinal(spLookDir(pid)), D = SP_CONFIG.PLACE_DIST;
@@ -338,6 +359,7 @@ function spHudTick() {
     if (SP_HOOKS.hudBlocked && spSafe(function () { return SP_HOOKS.hudBlocked(pid); }, false)) { d.hudOn = false; d.hud = null; continue; }
     for (var id in SP_TABLES) {
       var t = SP_TABLES[id], def = SP_TYPES[t.type];
+      if (t.asleep) continue;
       lines = def.hud ? spSafe(function () { return def.hud(t, pid); }, null) : null;
       if (lines) { lines = lines.filter(function (s) { return s !== ""; }).concat(spLobbyHud(t, pid)); break; }
     }
@@ -1163,7 +1185,7 @@ function spHandleClick(pid, alt) {
   var now = Date.now(), used = false;
   for (var id in SP_TABLES) {
     var t = SP_TABLES[id], def = SP_TYPES[t.type];
-    if (!def.owns(t, pid)) continue;
+    if (t.asleep || !def.owns(t, pid)) continue;
     if (spSafe(function () { return def.onClick(t, pid, alt, now); }, false)) { used = true; break; }
   }
   spP(pid).lastUsed = used;
@@ -1179,13 +1201,13 @@ function spTick() {
   spScanPlayers(now);
   for (var id in SP_TABLES) {
     var t = SP_TABLES[id], def = SP_TYPES[t.type];
-    if (def.tick) spSafe(function () { def.tick(t, now); }, null);
+    if (def.tick && !t.asleep) spSafe(function () { def.tick(t, now); }, null);
   }
   if (now - SP_SLOW_AT >= 100) {
     SP_SLOW_AT = now;
     for (var id2 in SP_TABLES) {
       var t2 = SP_TABLES[id2], d2 = SP_TYPES[t2.type];
-      if (d2.slowTick) spSafe(function () { d2.slowTick(t2, now); }, null);
+      if (d2.slowTick && !t2.asleep) spSafe(function () { d2.slowTick(t2, now); }, null);
     }
   }
   if (now - SP_HUD_AT >= SP_CONFIG.HUD_MS) { SP_HUD_AT = now; spHudTick(); }

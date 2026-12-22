@@ -40,7 +40,8 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
   if (!def) return { error: "type" };
   if (def.grid) { ox = Math.floor(ox) + 0.5; oz = Math.floor(oz) + 0.5; }     // body = whole blocks: keep it on the block grid
   if (reservedMeshes() + def.est > CONFIG.MESH_HARD_LIMIT) makeRoomForMachine(def.est, ox, oy, oz);
-  if (reservedMeshes() + def.est > CONFIG.MESH_HARD_LIMIT) return { error: "limit" };
+  var full = reservedMeshes() + def.est > CONFIG.MESH_HARD_LIMIT;
+  if (full && !CONFIG.CULL) return { error: "limit" };
   var n = (MACHINE_COUNTERS[type] || 0) + 1;
   while (ACTIVE_MACHINES[type + "_" + n]) n++;
   MACHINE_COUNTERS[type] = n;
@@ -48,6 +49,11 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
   var m = new Machine(type, id, makeFrame(ox, oy, oz, fx, fz));
   m.origin = [ox, oy, oz];
   ACTIVE_MACHINES[id] = m;
+  if (full) {                                              // everything else is in use: placed asleep, built as soon as there is room
+    m.sleeping = true; m.pending = true; m.est = def.est;
+    if (PERSIST_HOOKS.changed) safeCall(PERSIST_HOOKS.changed, null);
+    return { machine: m };
+  }
   m.building = true;
   var ok = safeCall(function () { def.build(m); return true; }, false);
   m.building = false;
@@ -56,13 +62,19 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
     removeMachine(id);
     return { error: ok ? "create" : "build" };
   }
-  if (CONFIG.COLLISION && !m.noCollision) addCollision(m);
-  if (DEALER_CONFIG.AUTO && DEALER_SPOTS[type]) addDealer(m);
+  finishMachine(m);
   if (PERSIST_HOOKS.changed) safeCall(PERSIST_HOOKS.changed, null);
   return { machine: m };
 }
 
-// ---- Distance culling: only machines near a player have meshes ---------------------
+function finishMachine(m) {                                 // once, after the first build
+  m.pending = false;
+  if (CONFIG.COLLISION && !m.noCollision) addCollision(m);
+  if ((DEALER_CONFIG.AUTO || m.wantDealer) && DEALER_SPOTS[m.type]) addDealer(m);
+  m.wantDealer = false;
+}
+
+// ---- View culling: meshes go to the tables that players look at -----------------------
 // Sleep = delete the meshes (the hitbox blocks, furniture and the dealer stay); wake = build again.
 // Only idle machines sleep, so no game state is lost (a rebuilt machine starts a fresh round).
 function machineIdle(m) {
@@ -93,7 +105,8 @@ function wakeMachine(m) {
   m.building = true;
   var ok = safeCall(function () { def.build(m); return true; }, false);
   m.building = false;
-  if (ok && m.dealer && m.dealer.meshes && DEALER_SPOTS[m.type]) {       // mesh dealer: built again too
+  if (ok && m.pending && m.meshCount()) { m.est = Math.max(m.meshCount(), def.est - (m.blocksSaved || 0)); finishMachine(m); }
+  else if (ok && m.dealer && m.dealer.meshes && DEALER_SPOTS[m.type]) {       // mesh dealer: built again too
     var ds = DEALER_SPOTS[m.type];
     m.dealer.meshes = safeCall(function () { return buildMeshDealer(m, ds[0], ds[1]); }, []) || [];
   }
@@ -105,53 +118,149 @@ function wakeMachine(m) {
   }
   return true;
 }
-function machineDistance(m, plist) {
-  var best = 1e9, o = m.origin;
-  for (var i = 0; i < plist.length; i++) {
-    var p = plist[i], dx = o[0] - p[0], dy = o[1] - p[1], dz = o[2] - p[2];
-    var d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    if (d < best) best = d;
-  }
-  return best;
-}
-function playerPositions() {
+// Everybody's eyes: [{ p: position, dx, dz: horizontal view direction, any: looking straight up / down }]
+function playerViews() {
   var ids = safeCall(function () { return api.getPlayerIds(); }, []) || [], out = [];
   for (var i = 0; i < ids.length; i++) {
-    var pid = ids[i];
+    var pid = ids[i], v = null;
     var p = safeCall(function () { return api.getPosition(pid); }, null);
-    if (p) out.push(p);
+    if (!p) continue;
+    var info = safeCall(function () { return api.getPlayerFacingInfo(pid); }, null), d = info && (info.dir || info.moveDir);
+    var l = d ? Math.sqrt(d[0] * d[0] + d[2] * d[2]) : 0;
+    v = { p: p, dx: l ? d[0] / l : 0, dz: l ? d[2] / l : 0, any: l < 0.25 };
+    out.push(v);
   }
   return out;
 }
-// A new machine needs `need` meshes: put the idle machines farthest from the new spot to sleep
-function makeRoomForMachine(need, ox, oy, oz) {
-  if (!CONFIG.CULL) return;
-  var list = [];
-  for (var id in ACTIVE_MACHINES) {
-    var m = ACTIVE_MACHINES[id];
-    if (m.sleeping || !machineIdle(m)) continue;
-    var dx = m.origin[0] - ox, dy = m.origin[1] - oy, dz = m.origin[2] - oz;
-    list.push({ m: m, d: dx * dx + dy * dy + dz * dz });
+var CULL_HALF_WIDTH = 4;                                    // half size of a table, for its angle in the view
+// Who needs these meshes most? { cls: 1 = in view, 2 = near but behind, 3 = too far, d: distance,
+//   s: score in that view (distance, a little more toward the edge of the view) }
+function viewRank(pos, views, far) {
+  var best = { cls: 3, d: 1e9, s: 1e9 };
+  for (var i = 0; i < views.length; i++) {
+    var v = views[i], dx = pos[0] - v.p[0], dy = pos[1] - v.p[1], dz = pos[2] - v.p[2];
+    var d = Math.sqrt(dx * dx + dy * dy + dz * dz), h = Math.sqrt(dx * dx + dz * dz), cls = 3, ang = 0;
+    if (d <= far) {
+      cls = 2;
+      if (v.any || h < CULL_HALF_WIDTH) cls = 1;
+      else {
+        ang = Math.acos(Math.max(-1, Math.min(1, (dx * v.dx + dz * v.dz) / h))) * 180 / Math.PI;
+        if (ang <= CONFIG.CULL_VIEW_DEG + Math.atan(CULL_HALF_WIDTH / h) * 180 / Math.PI) cls = 1;
+      }
+    }
+    if (cls < best.cls || (cls === best.cls && d + ang * 0.25 < best.s)) best = { cls: cls, d: d, s: d + ang * 0.25 };
   }
-  list.sort(function (a, b) { return b.d - a.d; });
-  for (var i = 0; i < list.length && reservedMeshes() + need > CONFIG.MESH_HARD_LIMIT; i++) sleepMachine(list[i].m);
+  return best;
 }
-var _cullAt = 0;
+// Other scripts (sports tables) add their things here: function -> list of
+// { o: object (viewAt is kept on it), pos, sleeping, count: meshes now, cost, pinned: blocks, sleep(), wake() }
+var CULL_EXTRA = [];
+function cullItems() {
+  var L = [], id;
+  for (id in ACTIVE_MACHINES) {
+    (function (m) {
+      if (m.dead) return;
+      var n = m.meshCount(), extra = m.numIds ? m.numIds.length : 0;       // numbers of the roulette: only when there is room
+      L.push({ o: m, pos: m.origin, sleeping: !!m.sleeping, count: n, cost: m.sleeping ? (m.est || MACHINE_TYPES[m.type].est) : Math.max(m.est || 0, n - extra),
+               pinned: CONFIG.CULL_NEAR, busy: !m.sleeping && !machineIdle(m),
+               sleep: function () { return sleepMachine(m); }, wake: function () { return wakeMachine(m); } });
+    })(ACTIVE_MACHINES[id]);
+  }
+  for (var i = 0; i < CULL_EXTRA.length; i++) L = L.concat(safeCall(CULL_EXTRA[i], []) || []);
+  return L;
+}
+// A machine needs `need` meshes now: tables nobody looks at go to sleep first, then the farthest ones
+function freeMeshes(need, ox, oy, oz, except, used) {
+  if (used() + need <= CONFIG.MESH_HARD_LIMIT) return true;
+  if (!CONFIG.CULL) return false;
+  var L = cullItems(), views = playerViews(), i;
+  L = L.filter(function (c) { return !c.sleeping && !c.busy && c.o !== except; });
+  for (i = 0; i < L.length; i++) {
+    var dx = L[i].pos[0] - ox, dy = L[i].pos[1] - oy, dz = L[i].pos[2] - oz;
+    L[i].key = viewRank(L[i].pos, views, CONFIG.CULL_DIST).cls * 1e6 + Math.sqrt(dx * dx + dy * dy + dz * dz);
+  }
+  L.sort(function (a, b) { return b.key - a.key; });
+  for (i = 0; i < L.length && used() + need > CONFIG.MESH_HARD_LIMIT; i++) L[i].sleep();
+  return used() + need <= CONFIG.MESH_HARD_LIMIT;
+}
+function makeRoomForMachine(need, ox, oy, oz) { freeMeshes(need, ox, oy, oz, null, function () { return reservedMeshes(); }); }
+
+var _cullAt = 0, CULL_STAT = { view: 0, waiting: 0 };
 function cullTick(now) {
   if (now - _cullAt < CONFIG.CULL_CHECK_MS) return;
   _cullAt = now;
-  var plist = playerPositions(), wake = [], id, m;
-  for (id in ACTIVE_MACHINES) {
-    m = ACTIVE_MACHINES[id];
-    if (m.dead) continue;
-    if (!CONFIG.CULL) { if (m.sleeping) wake.push({ m: m, d: 0 }); continue; }
-    var d = machineDistance(m, plist);
-    if (m.sleeping) { if (d <= CONFIG.CULL_DIST) wake.push({ m: m, d: d }); }
-    else if (d > CONFIG.CULL_DIST + CONFIG.CULL_HYST) sleepMachine(m);
+  var L = cullItems(), views = playerViews(), i, c, counted = 0, wake = [], left = CONFIG.CULL_WAKE_PER_CHECK;
+  CULL_STAT = { view: 0, waiting: 0 };
+  if (!CONFIG.CULL) { for (i = 0; i < L.length; i++) if (L[i].sleeping) L[i].wake(); return; }
+  for (i = 0; i < L.length; i++) {
+    c = L[i];
+    counted += c.count;
+    var rk = viewRank(c.pos, views, CONFIG.CULL_DIST + (c.sleeping ? 0 : CONFIG.CULL_HYST));
+    if (rk.cls === 1) { c.o.viewAt = now; CULL_STAT.view++; }
+    else if (rk.cls === 2 && now - (c.o.viewAt || 0) < 1500) rk.cls = 1;                 // looked away a moment ago
+    if (c.busy || rk.d <= c.pinned) rk.cls = 0;
+    c.cls = rk.cls;
+    c.key = rk.s;
   }
-  wake.sort(function (a, b) { return a.d - b.d; });
-  var left = CONFIG.CULL ? CONFIG.CULL_WAKE_PER_CHECK : 1e9;
-  for (var i = 0; i < wake.length && left > 0; i++) if (wakeMachine(wake[i].m)) left--;
+  // Several players: everybody's best table first, then everybody's second best ... (fair shares)
+  if (views.length > 1) {
+    for (i = 0; i < L.length; i++) L[i].key = 1e6;
+    for (var v = 0; v < views.length; v++) {
+      var mine = [], one = [views[v]];
+      for (i = 0; i < L.length; i++) {
+        var r1 = viewRank(L[i].pos, one, CONFIG.CULL_DIST + CONFIG.CULL_HYST);
+        if (r1.cls < 3) mine.push({ c: L[i], s: r1.cls * 1e4 + r1.s - (L[i].sleeping ? 0 : 4) });
+      }
+      mine.sort(function (a, b) { return a.s - b.s; });
+      for (i = 0; i < mine.length; i++) mine[i].c.key = Math.min(mine[i].c.key, i * 10);
+    }
+  }
+  for (i = 0; i < L.length; i++) L[i].key += L[i].cls * 1e7 - (L[i].sleeping ? 0 : 4);      // equal: the one that stands there stays
+  L.sort(function (a, b) { return a.key - b.key; });
+  var room = CONFIG.MESH_HARD_LIMIT - Math.max(0, MESH_COUNT - counted), used = 0;
+  for (i = 0; i < L.length; i++) {
+    c = L[i];
+    var keep = c.busy || (c.cls < 3 && used + c.cost <= room);
+    if (keep) used += c.cost;
+    if (keep && c.sleeping) wake.push(c);
+    else if (!keep && !c.sleeping) c.sleep();
+    if (!keep && c.cls < 2) CULL_STAT.waiting++;
+  }
+  for (i = 0; i < wake.length && left > 0; i++) if (wake[i].wake()) left--;
+}
+
+// ---- /mesh_test: how many meshes does ONE player see? ------------------------------------
+// The docs say: only the nearest 100 of one kind (kind = "Box", or the block name of a BloxdBlock).
+// 150 boxes (10 rows of 15) and three BloxdBlock samples stand in front of the player for 60 s.
+var MESH_TEST = [];
+function meshTestEnd() {
+  for (var i = 0; i < MESH_TEST.length; i++) {
+    (function (t) { if (t.box) deleteBoxMesh(t.id); else safeCall(function () { api.deleteMeshEntity(t.id); }, null); })(MESH_TEST[i]);
+  }
+  MESH_TEST = [];
+}
+function meshTest(pid) {
+  meshTestEnd();
+  var pos = safeCall(function () { return api.getPosition(pid); }, null);
+  if (!pos) return 0;
+  makeRoomForMachine(155, pos[0], pos[1], pos[2]);
+  var f = playerFacing(pid), rx = -f[1], rz = f[0], COL = ["#e04040", "#f0f0f0"], names = ["White Wool", "Red Wool", "White Concrete"], n = 0;
+  var put = function (id, r, y, box) {
+    var x = pos[0] + f[0] * 6 + rx * r, z = pos[2] + f[1] * 6 + rz * r;
+    MESH_TEST.push({ id: id, box: box, at: Date.now() });
+    safeCall(function () { api.setPosition(id, x, y, z); }, null);
+  };
+  for (var row = 0; row < 10; row++) for (var c = 0; c < 15; c++) {
+    var id = createBoxMesh(0.25, 0.25, 0.25, COL[row % 2]);
+    if (id !== null) { n++; put(id, (c - 7) * 0.4, pos[1] + 0.3 + row * 0.35, true); }
+  }
+  for (var k = 0; k < names.length; k++) {
+    (function (nm, i) {
+      var b = safeCall(function () { return api.attemptCreateMeshEntity("BloxdBlock", { blockName: nm, size: [0.8, 0.4, 0.1] }, ""); }, null);
+      if (b !== null && b !== undefined) put(b, (i - 1) * 1.2, pos[1] + 4.1, false);
+    })(names[k], k);
+  }
+  return n;
 }
 
 // ---- Hitbox: meshes have no collision, so solid invisible blocks fill each body cell
@@ -376,7 +485,8 @@ function handleCommand(pid, command) {
       else if (cv >= 10 && cv <= 200) { CONFIG.CULL = true; CONFIG.CULL_DIST = cv; }
       var nsl = 0, nall = 0;
       for (var ck in ACTIVE_MACHINES) { nall++; if (ACTIVE_MACHINES[ck].sleeping) nsl++; }
-      msg(pid, "[CULL] " + (CONFIG.CULL ? "ON" : "OFF") + "  distance " + CONFIG.CULL_DIST + "  asleep " + nsl + "/" + nall +
+      if (CULL_STAT.waiting) msg(pid, "[CULL] " + CULL_STAT.waiting + (P(pid).lang === "jp" ? " 台が視界の中にありますが、上限のため表示を待っています" : " table(s) in view wait for free meshes"), C_LOSE);
+      msg(pid, "[CULL] in view " + CULL_STAT.view + "  " + (CONFIG.CULL ? "ON" : "OFF") + "  distance " + CONFIG.CULL_DIST + "  asleep " + nsl + "/" + nall +
         "  meshes " + MESH_COUNT + "/" + CONFIG.MESH_HARD_LIMIT + "   (/casino_cull on|off|10-200)", C_SYS);
       return true;
     }
@@ -450,6 +560,13 @@ function handleCommand(pid, command) {
       if (!(sv > 0)) { msg(pid, "/casino_scale <number>  now: " + CONFIG.MESH_SIZE_SCALE, C_SYS); return true; }
       CONFIG.MESH_SIZE_SCALE = sv;
       msg(pid, "MESH_SIZE_SCALE = " + sv + "  (re-place machines: /remove_all then /place ...)", C_WIN);
+      return true;
+    }
+    case "mesh_test": {                  // 150 boxes in front of you for 60 s: how many can you see?
+      if (arg === "off") { meshTestEnd(); return true; }
+      var mt = meshTest(pid);
+      msg(pid, P(pid).lang === "jp" ? "[MESH] 前に " + mt + " 個の箱 (横15 x 縦10) と、上に板3枚を60秒出しました。全部見えるかを確認してください。 (/mesh_test off で消す)"
+        : "[MESH] " + mt + " boxes (15 x 10) and 3 plates above them for 60 s: can you see all of them? (/mesh_test off)", C_SYS);
       return true;
     }
     case "mesh_limit": {
@@ -544,6 +661,7 @@ CASINO_CB.tick = function (ms) {
       if (!m.dead && !m.sleeping && m.tick) m.tick(now);
       if (!m.dead && m.dealer) dealerTick(m, now);
     }
+    if (MESH_TEST.length && now - MESH_TEST[0].at > 60000) meshTestEnd();
     cullTick(now);
     sfxTick(now);
     flushHuds(now);
@@ -553,6 +671,7 @@ CASINO_CB.tick = function (ms) {
 };
 
 CASINO_CB.onClose = function () {
+  meshTestEnd();
   removeAllMachines();
   for (var pid in PDATA) savePlayer(pid);
 };

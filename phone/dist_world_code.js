@@ -85,8 +85,8 @@ var PHONE_CONFIG = {
   ],
   BOARD_MAX_POSTS: 50,
   BOARD_POST_COOLDOWN_MS: 5000,
-  BOARD_PRESETS: [["Hello everyone!", "みなさん、こんにちは!"], ["Anyone up for the casino?", "誰かカジノ行かない?"],
-                  ["Looking for a team", "チームメンバー募集中"], ["GG - thanks!", "GG! ありがとう!"]],
+  BOARD_PRESETS: [["Hello everyone!", "みなさん、こんにちは!", "HELLO"], ["Anyone up for the casino?", "誰かカジノ行かない?", "CASINO"],
+                  ["Looking for a team", "チームメンバー募集中", "TEAM"], ["GG - thanks!", "GG! ありがとう!", "GG"]],   // English, Japanese, box letters
   SOUND_NOTIFY: "pop",            // api.playSound name for notifications (wrong name: nothing plays)
   SHOW_HUD_WHEN_CLOSED: true
 };
@@ -589,7 +589,11 @@ function openPhone(pid, appId) {
   ph.frame.ox = eye[0] + ph.vec[0]; ph.frame.oy = eye[1] + ph.vec[1]; ph.frame.oz = eye[2] + ph.vec[2];
   PHONES[pid] = ph;
   buildChrome(ph);
-  phoneOpenApp(pid, appId || "home");
+  var tc = phoneTextCfg(pid);
+  if (!tc.seen && (!appId || appId === "home")) {          // first time: fit the screen text (once per player)
+    tc.seen = true; savePhoneText(pid);
+    openTextFit(pid);
+  } else phoneOpenApp(pid, appId || "home");
   return ph;
 }
 
@@ -941,16 +945,18 @@ function drawSign(ph, x, y, h, str, fg, opt) {
 }
 
 // ---- 2) LABELS -----------------------------------------------------------------
-// d.text = { on, k: blocks per font px, up: how far the name tag floats above its mesh (blocks) }
+// d.text = { on, k: blocks per font px, up: how far the text floats above its mesh (blocks),
+//            mode: 1 = name tag, 2 = multilineTextBox, seen: the fit screen was shown once }
 function phoneTextCfg(pid) {
   var d = PD(pid);
   if (!d.text) {
     var t = dbGetJSON(pid, "phone_text", null) || {};
-    d.text = { on: typeof t.on === "boolean" ? t.on : PHONE_CONFIG.LABELS, k: t.k > 0 ? t.k : PHONE_CONFIG.LABEL_K, up: typeof t.up === "number" ? t.up : PHONE_CONFIG.LABEL_UP };
+    d.text = { on: typeof t.on === "boolean" ? t.on : PHONE_CONFIG.LABELS, k: t.k > 0 ? t.k : PHONE_CONFIG.LABEL_K, up: typeof t.up === "number" ? t.up : PHONE_CONFIG.LABEL_UP,
+               mode: t.mode === 2 ? 2 : 1, seen: !!t.seen || PHONE_CONFIG.LABELS };
   }
   return d.text;
 }
-function savePhoneText(pid) { var t = phoneTextCfg(pid); dbSetP(pid, "phone_text", JSON.stringify({ on: t.on, k: t.k, up: t.up })); }
+function savePhoneText(pid) { var t = phoneTextCfg(pid); dbSetP(pid, "phone_text", JSON.stringify({ on: t.on, k: t.k, up: t.up, mode: t.mode, seen: t.seen })); }
 function labelsOn(pid) { return !!phoneTextCfg(pid).on; }
 
 function textEm(s) {                                      // width in letters: Japanese 1, others about 0.58
@@ -989,6 +995,15 @@ function drawLabel(ph, x, y, w, h, text, bg, color) {
   ph.nLabels++;
   ph.content.push(id);
   var px = Math.max(3, Math.min(300, Math.round(L.size * S / cfg.k * 10) / 10));
+  if (cfg.mode === 2) {                                   // its text is hidden together with the mesh, so no opacity 0 here
+    psafe(function () {
+      api.setOtherEntitySetting(ph.pid, id, "multilineTextBox", {
+        content: [{ str: L.str, style: { color: color || labelColor(bg), fontSize: px + "px", fontWeight: "700" } }],
+        backgroundColor: "transparent", animateIn: false, visibleThroughWalls: true
+      });
+    }, null);
+    return id;
+  }
   psafe(function () {
     api.setOtherEntitySetting(ph.pid, id, "nameTagInfo", {
       backgroundColor: "transparent",
@@ -1334,7 +1349,9 @@ registerApp({
     var mp = mapScreen(st, me), fd = mapFacing(pid);
     if (st.meId) ui.move(st.meId, mp.x, mp.y);
     if (st.tipId) ui.move(st.tipId, mp.x + fd[0] * cs * 0.42, mp.y - fd[1] * cs * 0.42);
+    var here = onlineIds();
     for (var i = 0; st.otherIds && i < st.otherIds.length; i++) {
+      if (here.indexOf(st.otherIds[i].pid) < 0) continue;      // left the game
       var op = psafe(function () { return api.getPosition(st.otherIds[i].pid); }, null);
       if (op) { var sp = mapScreen(st, op); ui.move(st.otherIds[i].mesh, sp.x, sp.y); }
     }
@@ -1392,6 +1409,8 @@ registerApp({
     ui.sign(-0.18, 0.22, 0.045, "+100", "#ffffff", { maxW: 0.13 }); ui.sign(0, 0.22, 0.045, "+500", "#ffffff", { maxW: 0.13 });
     ui.sign(-0.18, 0.1, 0.045, "-100", "#ffffff", { maxW: 0.13 }); ui.sign(0, 0.1, 0.045, "-500", "#ffffff", { maxW: 0.13 });
     ui.sign(0.2, -0.12, 0.04, ">", "#ffffff");
+    ui.sign(0.03, -0.12, 0.042, String(SEND_AMOUNTS[st.amtIdx]), "#2a1c06", { maxW: 0.14 });
+    ui.sign(-0.17, -0.12, 0.042, "TO", "#0a3038");
     ui.sign(-0.24, 0.39, 0.05, "BANK", "#6a4c14", { align: "left", display: true, maxW: 0.11 });
     this.hudLines(pid, ui);
   },
@@ -1475,7 +1494,8 @@ registerApp({
     ui.sign(0, 0.417, 0.06, signNum(jp), "#ffe080", { display: true });                  // jackpot
     ui.sign(-0.14, 0.28, 0.045, signNum(chips), "#ffffff", { display: true, maxW: 0.22 });  // chips
     ui.sign(0.14, 0.28, 0.04, "VIP", "#ffd860");
-    ui.sign(0, -0.28, 0.042, "ONLINE", "#ffffff"); ui.sign(0, -0.16, 0.042, "WARP", "#ffffff");
+    ui.sign(0.18, 0.13, 0.042, "ALL", "#2a1c06"); ui.sign(0.18, 0.02, 0.042, "ALL", "#ffffff");
+    ui.sign(0, -0.28, 0.042, "ONLINE", "#ffffff"); ui.sign(0, -0.16, 0.042, "GO", "#ffffff");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
@@ -1577,6 +1597,8 @@ registerApp({
     ui.button(0.21, -0.36, 0.12, 0.08, PENDING_CHAT[pid] ? PCOL.RED : PCOL.GREEN,
       PENDING_CHAT[pid] ? t("[CANCEL] Writing", "[取消] 書き込み") : t("[WRITE] Type your post in chat", "[書く] チャットに入力して投稿"), "write", t("WRITE", "書く"));
     ui.sign(-0.21, -0.36, 0.045, "<", "#ffffff"); ui.sign(-0.07, -0.36, 0.045, ">", "#ffffff");
+    for (var w = 0; w < pr.length && w < 4; w++) if (pr[w][2]) ui.sign(w % 2 ? 0.135 : -0.135, -0.13 - Math.floor(w / 2) * 0.1, 0.04, pr[w][2], "#ffffff", { maxW: 0.22 });
+    ui.sign(0.07, -0.36, 0.04, "NEW", "#0a3038", { maxW: 0.1 });
     ui.sign(0.21, -0.36, 0.045, PENDING_CHAT[pid] ? "x" : "+", "#ffffff");
     this.hudLines(pid, ui);
   },
@@ -1792,6 +1814,16 @@ registerApp({
   }
 });
 
+// The screen where the size and height of the screen text is fitted (first open, /phone_text, Settings)
+function openTextFit(pid) {
+  var ph = PHONES[pid];
+  if (!ph) return;
+  (ph.appState.settings = ph.appState.settings || {}).view = "text";
+  phoneOpenApp(pid, "settings");
+  pmsg(pid, tl(pid, "[PHONE] Fit the screen text once: use + - and the arrows until the sample text is inside the white frame, then press OK.",
+    "[スマホ] 最初に1回だけ文字を合わせます: + と - で大きさ、矢印で高さを変えて、見本の文字を白い枠の中に入れたら OK を押してください。"), "#ffd060");
+}
+
 // ============================================================================
 // SETTINGS (core) - frame color, wallpaper, language, notification sound
 // ============================================================================
@@ -1840,13 +1872,16 @@ registerApp({
     ui.button(0.135, 0.0, 0.25, 0.1, PCOL.PURPLE, t("[DOWN] text", "[下へ] 文字"), "tx:down");
     ui.button(0, -0.13, 0.52, 0.1, PCOL.GREEN, t("[OK] Show text on every screen", "[決定] この大きさで全画面に文字を出す"), "tx:on");
     ui.button(0, -0.25, 0.52, 0.09, PCOL.RED, t("[OFF] No text (digits stay)", "[使わない] 文字を消す (数字は残る)"), "tx:off");
-    ui.button(0, -0.4, 0.3, 0.07, PCOL.GREY, t("[BACK] Settings", "[戻る] 設定"), "tx:back");
+    ui.button(-0.135, -0.4, 0.25, 0.07, PCOL.GREY, t("[BACK] Settings", "[戻る] 設定"), "tx:back");
+    ui.button(0.135, -0.4, 0.25, 0.07, PCOL.ORANGE, t("[METHOD] No text at all? Try the other one: ", "[方式] 文字が全く出ないときに切替: ") + c.mode + "/2", "tx:mode", t("METHOD ", "方式 ") + c.mode);
+    ui.sign(0.135, -0.4, 0.042, c.mode + "/2", "#ffffff", { display: true });
     ui.sign(-0.135, 0.12, 0.06, "+", "#ffffff", { display: true }); ui.sign(0.135, 0.12, 0.06, "-", "#ffffff", { display: true });
     ui.sign(-0.135, 0.0, 0.05, "^", "#ffffff", { display: true }); ui.sign(0.135, 0.0, 0.05, "v", "#ffffff", { display: true });
     ui.sign(0, -0.13, 0.055, "OK", "#ffffff", { display: true }); ui.sign(0, -0.25, 0.05, "OFF", "#ffffff", { display: true });
     ui.hud([t("Screen text", "画面の文字") + ": " + (c.on ? "ON" : "OFF"),
             t("1. Make the sample text fit the frame", "1. 見本の文字を枠の大きさに合わせる"), t("2. Move it up / down into the frame", "2. 上へ / 下へ で枠の中に入れる"), t("3. OK", "3. 決定"),
-            t("Values: ", "調整値: ") + "/phone_text " + c.k + " " + c.up]);
+            t("No text at all: METHOD (orange)", "文字が全く出ないとき: 方式 (オレンジ)"),
+            t("Values: ", "調整値: ") + "/phone_text " + c.k + " " + c.up + " " + c.mode]);
   },
   textClick: function (pid, b, ui) {
     var c = phoneTextCfg(pid), t = ui.t;
@@ -1855,9 +1890,10 @@ registerApp({
     if (b === "small") c.k = Math.min(0.1, Math.round(c.k * 1.25 * 1e5) / 1e5);
     if (b === "up") c.up = Math.max(-3, Math.round((c.up - 0.05) * 100) / 100);
     if (b === "down") c.up = Math.min(3, Math.round((c.up + 0.05) * 100) / 100);
+    if (b === "mode") c.mode = c.mode === 1 ? 2 : 1;
     if (b === "on" || b === "off") {
       c.on = b === "on";
-      ui.toast(c.on ? t("Screen text ON. Values: /phone_text ", "画面の文字: ON  調整値: /phone_text ") + c.k + " " + c.up : t("Screen text OFF", "画面の文字: OFF"), "#80ff90");
+      ui.toast(c.on ? t("Screen text ON. Values: /phone_text ", "画面の文字: ON  調整値: /phone_text ") + c.k + " " + c.up + " " + c.mode : t("Screen text OFF", "画面の文字: OFF"), "#80ff90");
     }
     savePhoneText(pid);
     return true;
@@ -2633,7 +2669,7 @@ registerApp({
 // ============================================================================
 var MAIL_MAX = 20;
 var MAIL_COOLDOWN_MS = 3000;
-var MAIL_PRESETS = [["Hi!", "やあ!"], ["Want to play together?", "一緒に遊ぼう!"], ["Thanks!", "ありがとう!"], ["Meet me at the casino.", "カジノで会おう。"]];
+var MAIL_PRESETS = [["Hi!", "やあ!", "HI"], ["Want to play together?", "一緒に遊ぼう!", "PLAY"], ["Thanks!", "ありがとう!", "THX"], ["Meet me at the casino.", "カジノで会おう。", "CASINO"]];
 var MAIL_LAST = {};
 
 function mailUnread(pid) { var m = PD(pid).mail, n = 0; for (var i = 0; i < m.length; i++) if (!m[i].read) n++; return n; }
@@ -2682,6 +2718,7 @@ registerApp({
     var waiting = PENDING_CHAT[pid] && PENDING_CHAT[pid].mailTo !== undefined;
     ui.button(0, -0.4, 0.4, 0.07, waiting ? PCOL.RED : PCOL.GREEN,
       waiting ? t("[CANCEL] Writing", "[取消] 入力") : t("[WRITE] Type a message in chat -> ", "[書く] チャットに入力して送信 -> ") + tname, "write", waiting ? t("CANCEL", "取消") : t("WRITE", "書く"));
+    for (var w = 0; w < MAIL_PRESETS.length; w++) ui.sign(w % 2 ? 0.135 : -0.135, -0.2 - Math.floor(w / 2) * 0.09, 0.04, MAIL_PRESETS[w][2], "#ffffff", { maxW: 0.22 });
     ui.sign(-0.135, 0.0, 0.042, "<", "#ffffff"); ui.sign(0.135, 0.0, 0.042, ">", "#ffffff"); ui.sign(0, -0.1, 0.042, "TO", "#0a3038"); ui.sign(0, -0.4, 0.045, waiting ? "x" : "+", "#ffffff");
     this.hudLines(pid, ui);
   },
@@ -2767,18 +2804,20 @@ function phoneCommand(pid, command) {
         PHONE_CONFIG.FOLLOW_DEAD_DEG + "   (/phone_follow on|off|10-60)");
       return true;
     }
-    case "phone_text": {                // name tag labels: /phone_text (fit screen) | on | off | <blocks per px> <up>
+    case "phone_text": {                // name tag labels: /phone_text (fit screen) | on | off | <blocks per px> <up> <method>
       var tc = phoneTextCfg(pid), tk = parseFloat(arg), tu = parseFloat(parts[2]);
       if (arg === "on" || arg === "off") tc.on = arg === "on";
-      else if (tk > 0 && tk <= 0.1) { tc.on = true; tc.k = tk; if (tu >= -3 && tu <= 3) tc.up = tu; }
+      else if (tk > 0 && tk <= 0.1) { tc.on = true; tc.k = tk; if (tu >= -3 && tu <= 3) tc.up = tu; if (parts[3] === "1" || parts[3] === "2") tc.mode = Number(parts[3]); }
       else {
+        tc.seen = true; savePhoneText(pid);
         if (!PHONES[pid]) openPhone(pid, "home");
-        if (PHONES[pid]) { PHONES[pid].appState.settings = PHONES[pid].appState.settings || {}; PHONES[pid].appState.settings.view = "text"; phoneOpenApp(pid, "settings"); }
+        openTextFit(pid);
         return true;
       }
+      tc.seen = true;
       savePhoneText(pid);
       if (PHONES[pid]) rebuildPhone(pid);
-      pmsg(pid, "[PHONE] " + tl(pid, "screen text ", "画面の文字 ") + (tc.on ? "ON" : "OFF") + "  /phone_text " + tc.k + " " + tc.up);
+      pmsg(pid, "[PHONE] " + tl(pid, "screen text ", "画面の文字 ") + (tc.on ? "ON" : "OFF") + "  /phone_text " + tc.k + " " + tc.up + " " + tc.mode);
       return true;
     }
     case "phone_hud":                   // colored / plain right HUD

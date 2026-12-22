@@ -118,7 +118,7 @@ function spHandleClick(pid, alt) {
   var now = Date.now(), used = false;
   for (var id in SP_TABLES) {
     var t = SP_TABLES[id], def = SP_TYPES[t.type];
-    if (!def.owns(t, pid)) continue;
+    if (t.asleep || !def.owns(t, pid)) continue;
     if (spSafe(function () { return def.onClick(t, pid, alt, now); }, false)) { used = true; break; }
   }
   spP(pid).lastUsed = used;
@@ -134,13 +134,13 @@ function spTick() {
   spScanPlayers(now);
   for (var id in SP_TABLES) {
     var t = SP_TABLES[id], def = SP_TYPES[t.type];
-    if (def.tick) spSafe(function () { def.tick(t, now); }, null);
+    if (def.tick && !t.asleep) spSafe(function () { def.tick(t, now); }, null);
   }
   if (now - SP_SLOW_AT >= 100) {
     SP_SLOW_AT = now;
     for (var id2 in SP_TABLES) {
       var t2 = SP_TABLES[id2], d2 = SP_TYPES[t2.type];
-      if (d2.slowTick) spSafe(function () { d2.slowTick(t2, now); }, null);
+      if (d2.slowTick && !t2.asleep) spSafe(function () { d2.slowTick(t2, now); }, null);
     }
   }
   if (now - SP_HUD_AT >= SP_CONFIG.HUD_MS) { SP_HUD_AT = now; spHudTick(); }

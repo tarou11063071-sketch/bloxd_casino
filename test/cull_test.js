@@ -1,10 +1,10 @@
-// test/cull_test.js - distance culling: only machines near a player have meshes.
+// test/cull_test.js - view culling: only tables near a player / in the view have meshes.
 //   node build.js && node test/cull_test.js
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const code = fs.readFileSync(path.join(__dirname, "..", "dist_world_code.js"), "utf8");
 let clock = 1000000, nextId = 1;
 const errors = [], apiMeshes = new Map(), db = {}, WORLD = new Map();
-const positions = { p1: [0, 5, 0] };
+const positions = { p1: [0, 5, 0] }, facing = {};
 const api = {
   getBlock: (x, y, z) => WORLD.get(x + "," + y + "," + z) || (y < 0 ? "Grass" : "Air"),
   setBlock: (x, y, z, n) => { if (n === "Air") WORLD.delete(x + "," + y + "," + z); else WORLD.set(x + "," + y + "," + z, n); },
@@ -17,7 +17,7 @@ const api = {
   sendMessage() {}, broadcastMessage() {}, getEntityName(p) { return "Name_" + p; },
   getPlayerIds() { return Object.keys(positions); }, setClientOption() {},
   getPosition(p) { return positions[p].slice(); },
-  getPlayerFacingInfo() { return { camPos: [0, 6.6, 0], dir: [0, 0, 1] }; },
+  getPlayerFacingInfo(p) { const q = positions[p]; return { camPos: [q[0], q[1] + 1.6, q[2]], dir: facing[p] || [0, 0, 1] }; },
   playParticleEffect() {}, playSound() {}, setOtherEntitySetting() {}, getHeldItem() { return null; }, giveItem() {}
 };
 class FakeDate extends Date { static now() { return clock; } }
@@ -43,8 +43,8 @@ check(M("slot_2").solid && M("slot_2").solid.length > 0 && WORLD.size > 0, "hitb
 positions.p1 = [100, 5, 0]; tick(2000);
 check(!M("slot_2").sleeping && meshesOf("slot_2") > 50, "slot_2 woke up");
 check(M("slot_1").sleeping, "slot_1 went to sleep");
-// 4) hysteresis: at 44 blocks (40 < d <= 48) an awake machine does not go to sleep
-positions.p1 = [100 + 44, 5, 0]; tick(1500);
+// 4) hysteresis: at 68 blocks (64 < d <= 72) an awake machine does not go to sleep
+positions.p1 = [100, 5, -68]; tick(1500);
 check(!M("slot_2").sleeping, "no flicker inside the hysteresis band");
 // 5) a woken machine works
 positions.p1 = [100, 5, 0]; tick(1000);
@@ -73,5 +73,37 @@ check(M("slot_1").sleeping === false || ctx.MESH_COUNT > 0, "back on");
 // 9) remove all works with sleeping machines
 ctx.playerCommand("p1", "/remove_all"); tick(100);
 check(apiMeshes.size === 0 && ctx.MESH_COUNT === 0, "remove_all leaves no meshes (" + apiMeshes.size + ")");
+// 10) more tables around the player than the room can hold: the ones in the view have meshes
+{
+  positions.p1 = [0, 5, 0]; facing.p1 = [0, 0, 1];
+  const dirs = { S: [0, 1], N: [0, -1], E: [1, 0], W: [-1, 0] }, group = {};
+  for (const k in dirs) { group[k] = []; for (let i = 0; i < 4; i++) {
+    const [dx, dz] = dirs[k], side = (i - 1.5) * 7;
+    const r = ctx.placeMachine("slot", dx * 24 + dz * side, 5, dz * 24 + dx * side, -dx, -dz);
+    check(!!r.machine, "placed " + k + i); group[k].push(r.machine);
+  } }
+  const awake = (k) => group[k].filter((m) => !m.sleeping).length, sync = () => ctx.MESH_COUNT === apiMeshes.size && ctx.MESH_COUNT <= 395;
+  const look = (k) => { facing.p1 = [dirs[k][0], 0, dirs[k][1]]; };
+  for (const k of ["S", "E", "N", "W", "S"]) { look(k); let ms = 0; while (awake(k) < 4 && ms < 5000) { tick(50); ms += 50; }
+    check(awake(k) === 4 && ms <= 2500, "looking " + k + ": all 4 there after " + ms + " ms"); check(sync(), "within the limit " + ctx.MESH_COUNT); }
+  check(Object.keys(group).reduce((n, k) => n + awake(k), 0) === 5, "room used: 4 in view + 1 behind");
+  const before = nextId; tick(5000); check(nextId === before, "standing still: nothing is rebuilt (" + (nextId - before) + ")");
+  // two players looking different ways: both views count
+  positions.p2 = [0, 5, 0]; facing.p2 = [0, 0, -1]; ctx.onPlayerJoin("p2"); tick(3000);
+  check(awake("S") >= 2 && awake("N") >= 2 && awake("S") + awake("N") === 5 && sync(), "two views share the room " + awake("S") + "+" + awake("N"));
+  delete positions.p2; ctx.onPlayerLeave("p2"); tick(3000);
+  // sports tables take part: nobody near -> asleep when the room is short, back when looked at
+  positions.p1 = [0, 5, -40]; look("S"); ctx.playerCommand("p1", "/billiards"); tick(200);
+  const t = Object.values(ctx.SP_TABLES)[0]; check(t && t.meshes.length > 20, "billiards placed in a full room");
+  positions.p1 = [0, 5, 45]; tick(4000); check(t.asleep && !t.meshes.length && sync(), "billiards behind the player asleep");
+  look("N"); positions.p1 = [0, 5, 0]; tick(3000); check(sync(), "in sync"); positions.p1 = [0, 5, -34]; tick(3000); check(!t.asleep && t.meshes.length > 20 && sync(), "billiards back");
+  // every mesh in use: a new table is still placed, and appears when there is room
+  positions.p1 = [0, 5, 0]; const hold = []; for (const id in ctx.ACTIVE_MACHINES) if (!M(id).sleeping) { M(id).owner = "x"; hold.push(M(id)); }
+  const pend = ctx.placeMachine("bj", 0, 5, 12, 0, -1).machine; check(pend && pend.sleeping && pend.pending && sync(), "full: placed asleep");
+  tick(1000); check(pend.pending, "waits"); hold.forEach((m) => { m.owner = null; }); look("S"); tick(3000);
+  check(!pend.sleeping && !pend.pending && pend.solid && pend.solid.length > 0, "built when there was room");
+  ctx.playerCommand("p1", "/mesh_test"); check(ctx.MESH_TEST.length === 153, "/mesh_test " + ctx.MESH_TEST.length); tick(61000); check(!ctx.MESH_TEST.length, "test boxes go away");
+  ctx.playerCommand("p1", "/remove_all"); ctx.spRemoveTable(t); tick(100); check(apiMeshes.size === 0, "all gone " + apiMeshes.size);
+}
 if (errors.length) { console.error("FAILED:\n" + errors.slice(0, 15).join("\n")); process.exit(1); }
 console.log("[cull_test] OK");

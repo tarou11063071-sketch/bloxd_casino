@@ -95,6 +95,12 @@ dropped.p2 = false;
 check(ctx.PPD.p1.coins === 1000 && ctx.PPD.p1.apps.join() === "map,bank,casino,board,store,settings", "defaults " + ctx.PPD.p1.apps.join());
 check(ctx.PPD.p1.lang === "jp", "Japanese is the default");
 
+// ---- first open: the text fit screen, once
+ctx.playerCommand("p2", "/phone"); tick(300);
+check(ctx.PHONES.p2.app === "settings" && ctx.PHONES.p2.appState.settings.view === "text" && chat.some((c) => /^p2: .*白い枠/.test(c)), "first open: fit screen + how to");
+ctx.playerCommand("p2", "/phone"); tick(300); ctx.playerCommand("p2", "/phone"); check(ctx.PHONES.p2.app === "home", "second open: home"); tick(300); ctx.playerCommand("p2", "/phone");
+ctx.phoneTextCfg("p1").seen = true; ctx.savePhoneText("p1");
+
 // ---- open: body, privacy, Japanese prompts, HUD
 ctx.playerCommand("p1", "/phone"); screenCheck("p1", "open");
 check(!!ctx.PHONES.p1 && ctx.PHONES.p1.chrome.length === 16, "phone body 10 meshes + 6 details (" + ctx.PHONES.p1.chrome.length + ")");
@@ -390,6 +396,7 @@ ctx.playerCommand("p1", "/phone");
   press("p1", "[大きく]"); check(px() > px0 * 1.2, "bigger"); press("p1", "[小さく]"); check(Math.abs(px() - px0) < 1, "smaller");
   const host = () => ctx.PHONES.p1.content.find((id) => meshes.get(id).set.nameTagInfo), hy = meshes.get(host()).pos[1];
   press("p1", "[下へ]"); check(meshes.get(host()).pos[1] < hy - 0.04, "text goes down"); press("p1", "[上へ]");
+  press("p1", "[方式]"); check(!txt().length && ctx.PHONES.p1.content.some((id) => (meshes.get(id).set.multilineTextBox || {}).content), "method 2: multilineTextBox"); press("p1", "[方式]");
   press("p1", "[決定]"); check(ctx.phoneTextCfg("p1").on && meshes.get(host()).set.opacity === 0, "labels on"); press("p1", "[戻る] 設定");
   let most = 0;
   for (const a of ctx.PPD.p1.apps.concat("home")) {

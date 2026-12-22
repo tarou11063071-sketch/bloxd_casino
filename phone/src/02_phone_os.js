@@ -311,7 +311,11 @@ function openPhone(pid, appId) {
   ph.frame.ox = eye[0] + ph.vec[0]; ph.frame.oy = eye[1] + ph.vec[1]; ph.frame.oz = eye[2] + ph.vec[2];
   PHONES[pid] = ph;
   buildChrome(ph);
-  phoneOpenApp(pid, appId || "home");
+  var tc = phoneTextCfg(pid);
+  if (!tc.seen && (!appId || appId === "home")) {          // first time: fit the screen text (once per player)
+    tc.seen = true; savePhoneText(pid);
+    openTextFit(pid);
+  } else phoneOpenApp(pid, appId || "home");
   return ph;
 }
 

@@ -112,17 +112,7 @@ function tblRoom(m, need) {
   if (MESH_COUNT + need <= CONFIG.MESH_HARD_LIMIT) return true;
   shedDecor();
   if (MESH_COUNT + need <= CONFIG.MESH_HARD_LIMIT) return true;
-  if (!CONFIG.CULL) return false;
-  var list = [];
-  for (var id in ACTIVE_MACHINES) {
-    var o = ACTIVE_MACHINES[id];
-    if (o === m || o.sleeping || !machineIdle(o)) continue;
-    var dx = o.origin[0] - m.origin[0], dy = o.origin[1] - m.origin[1], dz = o.origin[2] - m.origin[2];
-    list.push({ m: o, d: dx * dx + dy * dy + dz * dz });
-  }
-  list.sort(function (a, b) { return b.d - a.d; });
-  for (var i = 0; i < list.length && MESH_COUNT + need > CONFIG.MESH_HARD_LIMIT; i++) sleepMachine(list[i].m);
-  return MESH_COUNT + need <= CONFIG.MESH_HARD_LIMIT;
+  return freeMeshes(need, m.origin[0], m.origin[1], m.origin[2], m, function () { return MESH_COUNT; });
 }
 
 // want = the seat that was clicked (undefined: the next free one)

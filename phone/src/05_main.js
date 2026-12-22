@@ -54,18 +54,20 @@ function phoneCommand(pid, command) {
         PHONE_CONFIG.FOLLOW_DEAD_DEG + "   (/phone_follow on|off|10-60)");
       return true;
     }
-    case "phone_text": {                // name tag labels: /phone_text (fit screen) | on | off | <blocks per px> <up>
+    case "phone_text": {                // name tag labels: /phone_text (fit screen) | on | off | <blocks per px> <up> <method>
       var tc = phoneTextCfg(pid), tk = parseFloat(arg), tu = parseFloat(parts[2]);
       if (arg === "on" || arg === "off") tc.on = arg === "on";
-      else if (tk > 0 && tk <= 0.1) { tc.on = true; tc.k = tk; if (tu >= -3 && tu <= 3) tc.up = tu; }
+      else if (tk > 0 && tk <= 0.1) { tc.on = true; tc.k = tk; if (tu >= -3 && tu <= 3) tc.up = tu; if (parts[3] === "1" || parts[3] === "2") tc.mode = Number(parts[3]); }
       else {
+        tc.seen = true; savePhoneText(pid);
         if (!PHONES[pid]) openPhone(pid, "home");
-        if (PHONES[pid]) { PHONES[pid].appState.settings = PHONES[pid].appState.settings || {}; PHONES[pid].appState.settings.view = "text"; phoneOpenApp(pid, "settings"); }
+        openTextFit(pid);
         return true;
       }
+      tc.seen = true;
       savePhoneText(pid);
       if (PHONES[pid]) rebuildPhone(pid);
-      pmsg(pid, "[PHONE] " + tl(pid, "screen text ", "画面の文字 ") + (tc.on ? "ON" : "OFF") + "  /phone_text " + tc.k + " " + tc.up);
+      pmsg(pid, "[PHONE] " + tl(pid, "screen text ", "画面の文字 ") + (tc.on ? "ON" : "OFF") + "  /phone_text " + tc.k + " " + tc.up + " " + tc.mode);
       return true;
     }
     case "phone_hud":                   // colored / plain right HUD

@@ -260,7 +260,9 @@ registerApp({
     var mp = mapScreen(st, me), fd = mapFacing(pid);
     if (st.meId) ui.move(st.meId, mp.x, mp.y);
     if (st.tipId) ui.move(st.tipId, mp.x + fd[0] * cs * 0.42, mp.y - fd[1] * cs * 0.42);
+    var here = onlineIds();
     for (var i = 0; st.otherIds && i < st.otherIds.length; i++) {
+      if (here.indexOf(st.otherIds[i].pid) < 0) continue;      // left the game
       var op = psafe(function () { return api.getPosition(st.otherIds[i].pid); }, null);
       if (op) { var sp = mapScreen(st, op); ui.move(st.otherIds[i].mesh, sp.x, sp.y); }
     }
@@ -318,6 +320,8 @@ registerApp({
     ui.sign(-0.18, 0.22, 0.045, "+100", "#ffffff", { maxW: 0.13 }); ui.sign(0, 0.22, 0.045, "+500", "#ffffff", { maxW: 0.13 });
     ui.sign(-0.18, 0.1, 0.045, "-100", "#ffffff", { maxW: 0.13 }); ui.sign(0, 0.1, 0.045, "-500", "#ffffff", { maxW: 0.13 });
     ui.sign(0.2, -0.12, 0.04, ">", "#ffffff");
+    ui.sign(0.03, -0.12, 0.042, String(SEND_AMOUNTS[st.amtIdx]), "#2a1c06", { maxW: 0.14 });
+    ui.sign(-0.17, -0.12, 0.042, "TO", "#0a3038");
     ui.sign(-0.24, 0.39, 0.05, "BANK", "#6a4c14", { align: "left", display: true, maxW: 0.11 });
     this.hudLines(pid, ui);
   },
@@ -401,7 +405,8 @@ registerApp({
     ui.sign(0, 0.417, 0.06, signNum(jp), "#ffe080", { display: true });                  // jackpot
     ui.sign(-0.14, 0.28, 0.045, signNum(chips), "#ffffff", { display: true, maxW: 0.22 });  // chips
     ui.sign(0.14, 0.28, 0.04, "VIP", "#ffd860");
-    ui.sign(0, -0.28, 0.042, "ONLINE", "#ffffff"); ui.sign(0, -0.16, 0.042, "WARP", "#ffffff");
+    ui.sign(0.18, 0.13, 0.042, "ALL", "#2a1c06"); ui.sign(0.18, 0.02, 0.042, "ALL", "#ffffff");
+    ui.sign(0, -0.28, 0.042, "ONLINE", "#ffffff"); ui.sign(0, -0.16, 0.042, "GO", "#ffffff");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
@@ -503,6 +508,8 @@ registerApp({
     ui.button(0.21, -0.36, 0.12, 0.08, PENDING_CHAT[pid] ? PCOL.RED : PCOL.GREEN,
       PENDING_CHAT[pid] ? t("[CANCEL] Writing", "[取消] 書き込み") : t("[WRITE] Type your post in chat", "[書く] チャットに入力して投稿"), "write", t("WRITE", "書く"));
     ui.sign(-0.21, -0.36, 0.045, "<", "#ffffff"); ui.sign(-0.07, -0.36, 0.045, ">", "#ffffff");
+    for (var w = 0; w < pr.length && w < 4; w++) if (pr[w][2]) ui.sign(w % 2 ? 0.135 : -0.135, -0.13 - Math.floor(w / 2) * 0.1, 0.04, pr[w][2], "#ffffff", { maxW: 0.22 });
+    ui.sign(0.07, -0.36, 0.04, "NEW", "#0a3038", { maxW: 0.1 });
     ui.sign(0.21, -0.36, 0.045, PENDING_CHAT[pid] ? "x" : "+", "#ffffff");
     this.hudLines(pid, ui);
   },

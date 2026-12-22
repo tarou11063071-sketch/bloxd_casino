@@ -20,7 +20,7 @@ function persistSnapshot() {
   for (id in ACTIVE_MACHINES) {
     var a = ACTIVE_MACHINES[id];
     if (a.dead) continue;
-    m.push([a.type, a.origin[0], a.origin[1], a.origin[2], a.frame.Fx, a.frame.Fz, a.dealer ? 1 : 0]);
+    m.push([a.type, a.origin[0], a.origin[1], a.origin[2], a.frame.Fx, a.frame.Fz, a.dealer || a.wantDealer ? 1 : 0]);
   }
   for (id in SP_TABLES) {
     var t = SP_TABLES[id];
@@ -115,7 +115,7 @@ function persistRestoreTick() {
     var q = PERSIST.queue.shift(), a = q.a;
     if (q.k === "m") {
       var r = placeMachine(a[0], a[1], a[2], a[3], a[4], a[5]);
-      if (r.machine && a[6] && !r.machine.dealer) addDealer(r.machine);
+      if (r.machine && a[6] && !r.machine.dealer) { if (r.machine.pending) r.machine.wantDealer = true; else addDealer(r.machine); }
     } else {
       spRestoreTable(PERSIST.owner, a[0], a[1], a[2], a[3], a[4], a[5]);
     }

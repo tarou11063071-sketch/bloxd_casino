@@ -45,18 +45,22 @@ var CONFIG = {
   PROMPT_JP: true,                // text shown when looking at / pressing E on a button: Japanese (false = English)
   MESH_HARD_LIMIT: 395,           // room limit is 400 physics-less meshes
   MESH_HIDE_DIST: 128,             // hideDist for every mesh
-  // Only machines near a player have meshes. Idle machines farther than CULL_DIST + CULL_HYST
-  // from every player are put to sleep (meshes deleted, hitbox blocks stay) and are built
-  // again when someone comes within CULL_DIST. A machine in use is never put to sleep.
+  // Any number of tables can be placed: only what somebody looks at needs meshes. The room
+  // limit (400, set by the game) is given out in this order: tables in use or right next to a
+  // player, tables in somebody's view (nearest first), then tables behind the players.
+  // What does not fit sleeps (meshes deleted, hitbox blocks stay) and is built again when
+  // a player looks at it. Farther than CULL_DIST + CULL_HYST from everybody: always asleep.
   // Sound effects (api.playSound names: change them in game with /casino_sound set <kind> <name>)
   SFX: true,                      // /casino_sound on | off
   SFX_VOLUME: 1,                  // 0-2, /casino_sound vol <n>
   SFX_DIST: 18,                   // blocks: players this near a machine hear its sounds (quieter with distance)
   CULL: true,                     // /casino_cull on | off | <distance>
-  CULL_DIST: 40,                  // blocks: wake up inside this
+  CULL_DIST: 64,                  // blocks: wake up inside this
   CULL_HYST: 8,                   // extra blocks before it sleeps again (no flicker at the border)
-  CULL_CHECK_MS: 500,             // how often the distances are checked
-  CULL_WAKE_PER_CHECK: 2,         // machines built per check (spreads the load)
+  CULL_CHECK_MS: 250,             // how often views and distances are checked
+  CULL_VIEW_DEG: 60,              // half angle of the view that counts as "looking at it"
+  CULL_NEAR: 7,                   // blocks: a table this near always keeps its meshes
+  CULL_WAKE_PER_CHECK: 3,         // machines built per check (spreads the load)
   // Bloxd lights meshes only from above: sides turn black. Every mesh without
   // its own emissive glows with (its color * MESH_SELF_LIGHT) so all faces keep their color.
   MESH_SELF_LIGHT: 0.55,

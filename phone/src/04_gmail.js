@@ -5,7 +5,7 @@
 // ============================================================================
 var MAIL_MAX = 20;
 var MAIL_COOLDOWN_MS = 3000;
-var MAIL_PRESETS = [["Hi!", "やあ!"], ["Want to play together?", "一緒に遊ぼう!"], ["Thanks!", "ありがとう!"], ["Meet me at the casino.", "カジノで会おう。"]];
+var MAIL_PRESETS = [["Hi!", "やあ!", "HI"], ["Want to play together?", "一緒に遊ぼう!", "PLAY"], ["Thanks!", "ありがとう!", "THX"], ["Meet me at the casino.", "カジノで会おう。", "CASINO"]];
 var MAIL_LAST = {};
 
 function mailUnread(pid) { var m = PD(pid).mail, n = 0; for (var i = 0; i < m.length; i++) if (!m[i].read) n++; return n; }
@@ -54,6 +54,7 @@ registerApp({
     var waiting = PENDING_CHAT[pid] && PENDING_CHAT[pid].mailTo !== undefined;
     ui.button(0, -0.4, 0.4, 0.07, waiting ? PCOL.RED : PCOL.GREEN,
       waiting ? t("[CANCEL] Writing", "[取消] 入力") : t("[WRITE] Type a message in chat -> ", "[書く] チャットに入力して送信 -> ") + tname, "write", waiting ? t("CANCEL", "取消") : t("WRITE", "書く"));
+    for (var w = 0; w < MAIL_PRESETS.length; w++) ui.sign(w % 2 ? 0.135 : -0.135, -0.2 - Math.floor(w / 2) * 0.09, 0.04, MAIL_PRESETS[w][2], "#ffffff", { maxW: 0.22 });
     ui.sign(-0.135, 0.0, 0.042, "<", "#ffffff"); ui.sign(0.135, 0.0, 0.042, ">", "#ffffff"); ui.sign(0, -0.1, 0.042, "TO", "#0a3038"); ui.sign(0, -0.4, 0.045, waiting ? "x" : "+", "#ffffff");
     this.hudLines(pid, ui);
   },

@@ -85,16 +85,18 @@ function drawSign(ph, x, y, h, str, fg, opt) {
 }
 
 // ---- 2) LABELS -----------------------------------------------------------------
-// d.text = { on, k: blocks per font px, up: how far the name tag floats above its mesh (blocks) }
+// d.text = { on, k: blocks per font px, up: how far the text floats above its mesh (blocks),
+//            mode: 1 = name tag, 2 = multilineTextBox, seen: the fit screen was shown once }
 function phoneTextCfg(pid) {
   var d = PD(pid);
   if (!d.text) {
     var t = dbGetJSON(pid, "phone_text", null) || {};
-    d.text = { on: typeof t.on === "boolean" ? t.on : PHONE_CONFIG.LABELS, k: t.k > 0 ? t.k : PHONE_CONFIG.LABEL_K, up: typeof t.up === "number" ? t.up : PHONE_CONFIG.LABEL_UP };
+    d.text = { on: typeof t.on === "boolean" ? t.on : PHONE_CONFIG.LABELS, k: t.k > 0 ? t.k : PHONE_CONFIG.LABEL_K, up: typeof t.up === "number" ? t.up : PHONE_CONFIG.LABEL_UP,
+               mode: t.mode === 2 ? 2 : 1, seen: !!t.seen || PHONE_CONFIG.LABELS };
   }
   return d.text;
 }
-function savePhoneText(pid) { var t = phoneTextCfg(pid); dbSetP(pid, "phone_text", JSON.stringify({ on: t.on, k: t.k, up: t.up })); }
+function savePhoneText(pid) { var t = phoneTextCfg(pid); dbSetP(pid, "phone_text", JSON.stringify({ on: t.on, k: t.k, up: t.up, mode: t.mode, seen: t.seen })); }
 function labelsOn(pid) { return !!phoneTextCfg(pid).on; }
 
 function textEm(s) {                                      // width in letters: Japanese 1, others about 0.58
@@ -133,6 +135,15 @@ function drawLabel(ph, x, y, w, h, text, bg, color) {
   ph.nLabels++;
   ph.content.push(id);
   var px = Math.max(3, Math.min(300, Math.round(L.size * S / cfg.k * 10) / 10));
+  if (cfg.mode === 2) {                                   // its text is hidden together with the mesh, so no opacity 0 here
+    psafe(function () {
+      api.setOtherEntitySetting(ph.pid, id, "multilineTextBox", {
+        content: [{ str: L.str, style: { color: color || labelColor(bg), fontSize: px + "px", fontWeight: "700" } }],
+        backgroundColor: "transparent", animateIn: false, visibleThroughWalls: true
+      });
+    }, null);
+    return id;
+  }
   psafe(function () {
     api.setOtherEntitySetting(ph.pid, id, "nameTagInfo", {
       backgroundColor: "transparent",

@@ -186,6 +186,16 @@ registerApp({
   }
 });
 
+// The screen where the size and height of the screen text is fitted (first open, /phone_text, Settings)
+function openTextFit(pid) {
+  var ph = PHONES[pid];
+  if (!ph) return;
+  (ph.appState.settings = ph.appState.settings || {}).view = "text";
+  phoneOpenApp(pid, "settings");
+  pmsg(pid, tl(pid, "[PHONE] Fit the screen text once: use + - and the arrows until the sample text is inside the white frame, then press OK.",
+    "[スマホ] 最初に1回だけ文字を合わせます: + と - で大きさ、矢印で高さを変えて、見本の文字を白い枠の中に入れたら OK を押してください。"), "#ffd060");
+}
+
 // ============================================================================
 // SETTINGS (core) - frame color, wallpaper, language, notification sound
 // ============================================================================
@@ -234,13 +244,16 @@ registerApp({
     ui.button(0.135, 0.0, 0.25, 0.1, PCOL.PURPLE, t("[DOWN] text", "[下へ] 文字"), "tx:down");
     ui.button(0, -0.13, 0.52, 0.1, PCOL.GREEN, t("[OK] Show text on every screen", "[決定] この大きさで全画面に文字を出す"), "tx:on");
     ui.button(0, -0.25, 0.52, 0.09, PCOL.RED, t("[OFF] No text (digits stay)", "[使わない] 文字を消す (数字は残る)"), "tx:off");
-    ui.button(0, -0.4, 0.3, 0.07, PCOL.GREY, t("[BACK] Settings", "[戻る] 設定"), "tx:back");
+    ui.button(-0.135, -0.4, 0.25, 0.07, PCOL.GREY, t("[BACK] Settings", "[戻る] 設定"), "tx:back");
+    ui.button(0.135, -0.4, 0.25, 0.07, PCOL.ORANGE, t("[METHOD] No text at all? Try the other one: ", "[方式] 文字が全く出ないときに切替: ") + c.mode + "/2", "tx:mode", t("METHOD ", "方式 ") + c.mode);
+    ui.sign(0.135, -0.4, 0.042, c.mode + "/2", "#ffffff", { display: true });
     ui.sign(-0.135, 0.12, 0.06, "+", "#ffffff", { display: true }); ui.sign(0.135, 0.12, 0.06, "-", "#ffffff", { display: true });
     ui.sign(-0.135, 0.0, 0.05, "^", "#ffffff", { display: true }); ui.sign(0.135, 0.0, 0.05, "v", "#ffffff", { display: true });
     ui.sign(0, -0.13, 0.055, "OK", "#ffffff", { display: true }); ui.sign(0, -0.25, 0.05, "OFF", "#ffffff", { display: true });
     ui.hud([t("Screen text", "画面の文字") + ": " + (c.on ? "ON" : "OFF"),
             t("1. Make the sample text fit the frame", "1. 見本の文字を枠の大きさに合わせる"), t("2. Move it up / down into the frame", "2. 上へ / 下へ で枠の中に入れる"), t("3. OK", "3. 決定"),
-            t("Values: ", "調整値: ") + "/phone_text " + c.k + " " + c.up]);
+            t("No text at all: METHOD (orange)", "文字が全く出ないとき: 方式 (オレンジ)"),
+            t("Values: ", "調整値: ") + "/phone_text " + c.k + " " + c.up + " " + c.mode]);
   },
   textClick: function (pid, b, ui) {
     var c = phoneTextCfg(pid), t = ui.t;
@@ -249,9 +262,10 @@ registerApp({
     if (b === "small") c.k = Math.min(0.1, Math.round(c.k * 1.25 * 1e5) / 1e5);
     if (b === "up") c.up = Math.max(-3, Math.round((c.up - 0.05) * 100) / 100);
     if (b === "down") c.up = Math.min(3, Math.round((c.up + 0.05) * 100) / 100);
+    if (b === "mode") c.mode = c.mode === 1 ? 2 : 1;
     if (b === "on" || b === "off") {
       c.on = b === "on";
-      ui.toast(c.on ? t("Screen text ON. Values: /phone_text ", "画面の文字: ON  調整値: /phone_text ") + c.k + " " + c.up : t("Screen text OFF", "画面の文字: OFF"), "#80ff90");
+      ui.toast(c.on ? t("Screen text ON. Values: /phone_text ", "画面の文字: ON  調整値: /phone_text ") + c.k + " " + c.up + " " + c.mode : t("Screen text OFF", "画面の文字: OFF"), "#80ff90");
     }
     savePhoneText(pid);
     return true;

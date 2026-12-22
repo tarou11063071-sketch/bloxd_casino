@@ -82,8 +82,8 @@ var PHONE_CONFIG = {
   ],
   BOARD_MAX_POSTS: 50,
   BOARD_POST_COOLDOWN_MS: 5000,
-  BOARD_PRESETS: [["Hello everyone!", "みなさん、こんにちは!"], ["Anyone up for the casino?", "誰かカジノ行かない?"],
-                  ["Looking for a team", "チームメンバー募集中"], ["GG - thanks!", "GG! ありがとう!"]],
+  BOARD_PRESETS: [["Hello everyone!", "みなさん、こんにちは!", "HELLO"], ["Anyone up for the casino?", "誰かカジノ行かない?", "CASINO"],
+                  ["Looking for a team", "チームメンバー募集中", "TEAM"], ["GG - thanks!", "GG! ありがとう!", "GG"]],   // English, Japanese, box letters
   SOUND_NOTIFY: "pop",            // api.playSound name for notifications (wrong name: nothing plays)
   SHOW_HUD_WHEN_CLOSED: true
 };
