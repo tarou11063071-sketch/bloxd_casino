@@ -18,6 +18,7 @@
 //   onEnter(ph) / onLeave(ph)         optional, the app opens / another app opens or the phone closes
 //   hollow: true                      optional, the body gets a real hole to look through (CAM_* geometry)
 //   closer: true                      optional, the phone is held closer (CAM_PHONE_SIZE times as big)
+//   realText: true                    optional, the app writes with ui.line: name tags in every text mode
 //   aim(ph, eye, dir, u, now)         optional, returns the unit vector eyes -> phone (own way to follow the eyes)
 // })
 var APP_REGISTRY = {};
@@ -73,6 +74,7 @@ function phoneToWorld(fr, lx, ly, lz) {
 // isLabel = name tag host, counted on its own.
 function phoneBoxes(ph) { return ph.chrome.length + ph.content.length - ph.nBlocks + (ph.lit ? 1 : 0); }      // block letters are another kind of mesh
 function phoneRoom(ph) { var n = phoneBoxes(ph); return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n); }
+function phoneRoomFor(ph, labels) { var n = phoneBoxes(ph); return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n - labels); }      // boxes left when so many name tags are still to come
 function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isLabel) {
   if (!isLabel && phoneRoom(ph) <= 0) { ph.overBudget = (ph.overBudget || 0) + 1; return null; }
   if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT && !letterGive()) return null;
@@ -359,6 +361,11 @@ function makeUI(ph) {
     // real text (name tag), drawn after the screen when labels are on. force: also when they are off
     // of (optional): [x, y] of the button this text belongs to (block letters: a click on the text presses it)
     label: function (x, y, w, h, text, bg, color, force, of) { ph.labelReq.push([x, y, w, h, text, bg, color || null, !!force, of || null]); },
+    // one line of real text exactly as it is, in every text mode: letters size high, x = its middle, or its left / right end
+    line: function (x, y, size, text, color, align, em) {
+      var w = (em || textEm(text)) * size;
+      ph.labelReq.push([align === "left" ? x + w / 2 : align === "right" ? x - w / 2 : x, y, w, size, text, null, color || null, true, null, null, true]);
+    },
     // the game's own picture of an item or block
     item: function (x, y, size, name) { return drawItemIcon(ph, x, y, size, name); },
     // big digits / A-Z made of boxes; call it after the buttons (skipped when the budget is used up)
@@ -384,7 +391,7 @@ function makeUI(ph) {
       if (i >= 0 && m && m.isLabel && !m.isIcon) ph.nLabels--;
       pDelete(id);
     },
-    hud: function (lines, photo) { ph.hud = lines || []; ph.hudPhoto = photo || null; PD(pid).hudDirty = true; },   // photo: shown in the HUD too
+    hud: function (lines, photo, ink) { ph.hudInk = ink || null; ph.hud = lines || []; ph.hudPhoto = photo || null; PD(pid).hudDirty = true; },   // photo: shown in the HUD too, ink: { line: [color, size] }
     after: function (ms, fn) { ph.timers.push({ at: Date.now() + ms, fn: fn }); },
     refresh: function () { phoneRenderApp(ph); },
     open: function (appId) { phoneOpenApp(pid, appId); },
@@ -452,13 +459,17 @@ function buildNav(ph, add) {
   if (!ph.langThen) add(privateBox(ph, -0.14, NAV_Y, Z_UI, 0.27, NAV_H, 0.02, "#34435f", home, "__home", "#2c3a54"));
   add(privateBox(ph, 0.14, NAV_Y, Z_UI, 0.27, NAV_H, 0.02, "#b42a2a", close, "__close", "#9c2222"));
 }
+function phoneRealText(ph) { return !!(APP_REGISTRY[ph.app] && APP_REGISTRY[ph.app].realText); }
 function phoneNavText(ph, ui) {
-  if (!textOn(ph.pid)) return;
+  if (!textOn(ph.pid)) {
+    if (phoneRealText(ph)) { ui.line(-0.14, NAV_Y, 0.038, ui.t("HOME", "ホーム"), "#ffffff"); ui.line(0.14, NAV_Y, 0.038, ui.t("CLOSE", "閉じる"), "#ffffff"); }
+    return;
+  }
   if (!ph.langThen) ui.label(-0.14, NAV_Y, 0.27, NAV_H, ui.t("HOME", "ホーム"), "#34435f", "#ffffff"); ui.label(0.14, NAV_Y, 0.27, NAV_H, ui.t("CLOSE", "閉じる"), "#b42a2a", "#ffffff");
 }
 var PHONE_NAV_BOXES = 24;                                    // for the two words below
 function phoneNavSigns(ph, ui) {                             // no block letters: words made of boxes, when some are left
-  if (textOn(ph.pid)) return;
+  if (textOn(ph.pid) || phoneRealText(ph)) return;
   ui.sign(0.14, NAV_Y, 0.042, "CLOSE", "#ffffff"); if (!ph.langThen) ui.sign(-0.14, NAV_Y, 0.042, "HOME", "#ffffff");
 }
 function buildChrome(ph) {
@@ -574,7 +585,7 @@ function phoneRenderApp(ph) {
   ph.screenText = [];
   ph.overBudget = 0;
   TL_LOG = [];
-  ph.hudPhoto = null; ph.labelReq = []; ph.signRects = []; ph.zones = []; ph.backAt = null; ph.clockIds = null;
+  ph.hudPhoto = null; ph.hudInk = null; ph.labelReq = []; ph.signRects = []; ph.zones = []; ph.backAt = null; ph.clockIds = null;
   clearContent(ph);                 // screen change: old meshes are always removed
   var ui = makeUI(ph);
   var app = APP_REGISTRY[ph.app];
@@ -619,7 +630,7 @@ function renderHome(ph, ui) {
   st.page = Math.min(st.page || 0, pages - 1);
   var size = 0.15, gapX = 0.205, gapY = 0.215, top = 0.245;
   var newest = st.highlight, names = [], shown = [];
-  if (ui.meshesLeft() >= 60 && phoneAlone(ph)) {           // wallpaper: from light to dark
+  if (ui.meshesLeft() >= 60 && phoneAlone(ph) && (lettersOn(pid) || list.length - st.page * HOME_PER_PAGE < 7)) {      // wallpaper: from light to dark. A full page needs the boxes for its icons and names
     for (var g = 0; g < 7; g++) { var gc = pShade(theme, 1 - g * 0.1); ui.part(0, 0.592 - 0.0846 - g * 0.1691, WALL_W, 0.1692, gc, -0.009, 0.005, pShade(gc, PHONE_CONFIG.SCREEN_LIGHT)); }
     var gl = pShade(theme, 0.4), gw = pShade(gl, PHONE_CONFIG.SCREEN_LIGHT);      // the rounded end at the bottom
     ui.part(0, -0.613, WALL_W - 0.036, 0.042, gl, -0.009, 0.005, gw); ui.part(0, -0.622, WALL_W - 0.12, 0.06, gl, -0.009, 0.005, gw);
@@ -642,7 +653,8 @@ function renderHome(ph, ui) {
   if (pages > 1) ui.button(0, -0.44, 0.42, 0.08, PCOL.GREY, tl(pid, "[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "__page", ui.w("NEXT " + (st.page + 1) + "/" + pages, "次へ " + (st.page + 1) + "/" + pages));
   psafe(function () { drawHomeClock(ph); }, null);         // an error here must not take the rest of the screen away
   if (pages > 1) ui.sign(0, -0.44, 0.045, (st.page + 1) + "/" + pages + " >", "#ffffff");
-  for (var s = 0; s < shown.length; s++) drawIconArt(ui, shown[s][0], shown[s][1], shown[s][2], size, "__app:" + shown[s][0].id, shown[s][3]);
+  var spare = lettersOn(pid) || !ph.clockText ? 0 : 14 - signCost(ph.clockText);      // a later time may need more boxes than this one
+  for (var s = 0; s < shown.length; s++) drawIconArt(ui, shown[s][0], shown[s][1], shown[s][2], size, "__app:" + shown[s][0].id, shown[s][3], spare);
   ui.hud([tl(pid, "Home", "ホーム") + "  (" + tl(pid, "page ", "ページ ") + (st.page + 1) + "/" + pages + ")",
           tl(pid, "Apps: ", "アプリ: ") + list.length, names.join(" / "),
           tl(pid, "Look at an icon and click it.", "アイコンを見てクリックで開きます。")]);

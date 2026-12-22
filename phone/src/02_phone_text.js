@@ -168,9 +168,9 @@ function drawItemIcon(ph, x, y, size, item) {
   return id;
 }
 // One label: a tiny hidden mesh below the text; its name tag (only for the owner) is the text.
-function drawLabel(ph, x, y, w, h, text, bg, color) {
+function drawLabel(ph, x, y, w, h, text, bg, color, raw) {      // raw: the text as it is, letters h high
   if (ph.nLabels >= PHONE_CONFIG.MAX_LABELS || phoneBoxes(ph) >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
-  var cfg = phoneTextCfg(ph.pid), L = labelText(text, w, h), S = ph.S;
+  var cfg = phoneTextCfg(ph.pid), L = raw ? { str: String(text), size: h } : labelText(text, w, h), S = ph.S;
   if (!L.str) return null;
   var id = labelHost(ph, x, y);
   if (id === null) return null;
@@ -203,6 +203,7 @@ function flushLabels(ph, from) {                             // from: words in l
   }
   for (var i = 0; i < q.length; i++) {
     var r = q[i], taken = false;
+    if (r[10]) { drawLabel(ph, r[0], r[1], r[2], r[3], r[4], r[5], r[6], true); continue; }
     if (r[9]) { var pl = signPlate(ph, r[0], r[1]); ph.words.push({ x: r[0], y: r[1], h: r[3], str: letterText(r[4], isJP(ph.pid)), fg: pInk(r[6], pl ? pl.color : PD(ph.pid).theme), opt: r[9] }); continue; }
     for (var k = 0; k < sr.length; k++) if (Math.abs(sr[k][0] - r[0]) < r[2] / 2 && Math.abs(sr[k][1] - r[1]) < r[3] / 2) taken = true;
     if (taken) continue;
@@ -427,7 +428,7 @@ function letterTick(ph) {
     if (LETTERS_REFUSED || ph.nBlocks >= PHONE_CONFIG.TOTAL_MESH_LIMIT - 10 - phoneBoxes(ph) || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT - 6 || (ph.names[q.name] || 0) >= 96) continue;
     LETTER_WORD++;
     var t = blockPiece(ph, q.name, q.x * S, q.y * S, q.z * S, q.w * S, q.h * S, 0.006 * S, letterMode(ph.pid) || "b1", q);
-    if (t !== null) { PMESH[t].tile = true; ph.nTiles++; }
+    if (t !== null) { PMESH[t].tile = true; ph.nTiles++; if (q.into) q.into.push(t); }
   }
 }
 // Takes the last words of a phone away until at most `most` pieces are left (they come back with the next screen)
@@ -470,8 +471,10 @@ function hudAutoStyle(line) {
 function phoneHudStyled(pid, text) {
   var L = text.split("\n"), out = [], ph = PHONES[pid], accent = "#ffffff";
   if (ph && APP_REGISTRY[ph.app]) accent = pTint(APP_REGISTRY[ph.app].iconColor);
+  var ink = ph && ph.hudInk || {};
   for (var i = 0; i < L.length; i++) {
-    if (ph && i === 0) out.push(hudLine(L[i], accent, 21, true));
+    if (i && ink[L[i]]) out.push(hudLine(L[i], ink[L[i]][0], ink[L[i]][1], true));      // colors of the app itself
+    else if (ph && i === 0) out.push(hudLine(L[i], accent, 21, true));
     else if (i === (ph ? 1 : 0)) out.push(hudLine(L[i], "#ffd860", 18, true));
     else if (/^-{4,}/.test(L[i])) out.push(hudLine(L[i], "#7a8494", 13, false));
     else out.push(hudAutoStyle(L[i]));
@@ -491,7 +494,7 @@ function sendPhoneHud(pid, text, photo) {
     if (d.hudPhotoKey === key) return;                       // a long text: not sent twice
     try {
       var rows = phoneHudStyled(pid, text), out = [rows[0]].concat(buildPhotoRichText(photo, photoFit(pid)));
-      for (var i = 1; i < rows.length; i++) out.push(hudLine(rows[i].str.slice(0, -1), i === 1 ? "#ffffff" : "#c8d0dc", 15, i === 1));
+      for (var i = 1; i < rows.length; i++) { var s = rows[i].str.slice(0, -1), own = PHONES[pid] && PHONES[pid].hudInk && PHONES[pid].hudInk[s]; out.push(own ? rows[i] : hudLine(s, i === 1 ? "#ffffff" : "#c8d0dc", 15, i === 1)); }
       api.setClientOption(pid, "RightInfoText", out);
       d.hudPhotoKey = key;
       return;
@@ -513,6 +516,7 @@ function sendPhoneHud(pid, text, photo) {
 var APP_ART = {
   camera: [[0, -0.02, 0.32, 0.32, "#1c222a"], [0, -0.02, 0.16, 0.16, "#4a90e0"], [-0.28, 0.32, 0.18, 0.1, "#ffd040"]],
   gallery: [[0.2, 0, 0.3, 0.2, "#e84a5a"], [0, -0.2, 0.2, 0.3, "#4a8af0"], [-0.2, 0, 0.3, 0.2, "#40b860"]],
+  sns: [[-0.16, -0.2, 0.16, 0.16, "#ffffff"], [-0.1, 0.12, 0.16, 0.14, "#ff4060"], [0.1, 0.12, 0.16, 0.14, "#ff4060"], [0, 0.0, 0.2, 0.18, "#ff4060"]],
   map: [[0, 0.08, 0.14, 0.14, "#ffffff"], [0, -0.2, 0.1, 0.24, "#ff3838"]],
   bank: [[0, 0.24, 0.72, 0.14, "#f0d060"], [0, -0.3, 0.74, 0.12, "#f0d060"], [0, -0.02, 0.14, 0.3, "#1f8a48"]],
   casino: [[-0.14, 0.14, 0.12, 0.12, "#8a1424"], [0.14, -0.14, 0.12, 0.12, "#8a1424"], [0, 0, 0.12, 0.12, "#8a1424"]],
@@ -526,9 +530,9 @@ var APP_ART = {
   blozon: [[-0.02, 0.14, 0.44, 0.26, "#d0a060"], [-0.02, 0.14, 0.08, 0.26, "#f0e0b0"]],
   games: [[-0.18, 0, 0.18, 0.08, "#ffffff"], [-0.18, 0, 0.08, 0.18, "#ffffff"], [0.18, 0, 0.12, 0.12, "#ff5060"]]
 };
-function drawIconArt(ui, a, x, y, size, btnId, prompt) {
+function drawIconArt(ui, a, x, y, size, btnId, prompt, spare) {
   var art = APP_ART[a.id];
-  if (!art || ui.meshesLeft() < art.length) return;
+  if (!art || phoneRoomFor(PHONES[ui.pid], labelsOn(ui.pid) ? PHONES[ui.pid].labelReq.length : 0) - (spare || 0) < art.length) return;      // the names of the apps go first
   for (var i = 0; i < art.length; i++) {
     var q = art[i];
     ui.part(x + q[0] * size, y + q[1] * size, q[2] * size, q[3] * size, q[4], 0.022 + i * 0.002, 0.012, pShade(q[4], 0.7), prompt, btnId);

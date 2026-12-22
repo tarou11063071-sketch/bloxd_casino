@@ -539,11 +539,12 @@ var PHOTO_FITS = [{ chars: 2, size: 7, cols: 48 }, { chars: 2, size: 5, cols: 72
 var PHOTO_FIT_SMALL = 5, PHOTO_LONG_REFUSED = false;      // the game refused the long text: this one is tried next
 function photoFitNo(pid) {
   var d = PD(pid);
-  if (d.photoFit === undefined) { var v = dbGetP(pid, PHONE_CONFIG.DB_PHOTO_FIT); d.photoFit = typeof v === "number" && v >= 0 && v < PHOTO_FITS.length ? Math.floor(v) : PHONE_CONFIG.CAM_TEXT_FIT; }
+  if (d.photoFit === undefined) { var v = dbGetP(pid, PHONE_CONFIG.DB_PHOTO_FIT), own = typeof v === "number" && v >= 0 && v < PHOTO_FITS.length; d.photoFit = own ? Math.floor(v) : PHONE_CONFIG.CAM_TEXT_FIT; d.photoFitOwn = own; }
+  if (!d.photoFitOwn && PHONES[pid] && PHONES[pid].app === "sns" && PHOTO_FITS[PHONE_CONFIG.SNS_PHOTO_TEXT]) return PHONE_CONFIG.SNS_PHOTO_TEXT;      // a post with a photo: shown there too
   return d.photoFit;
 }
 function photoFit(pid) { var f = PHOTO_FITS[photoFitNo(pid)]; return f && f.cols > 24 && PHOTO_LONG_REFUSED ? PHOTO_FITS[PHOTO_FIT_SMALL] : f; }
-function photoFitSet(pid, n) { PD(pid).photoFit = n; dbSetP(pid, PHONE_CONFIG.DB_PHOTO_FIT, n); PD(pid).hudDirty = true; }
+function photoFitSet(pid, n) { PD(pid).photoFit = n; PD(pid).photoFitOwn = true; dbSetP(pid, PHONE_CONFIG.DB_PHOTO_FIT, n); PD(pid).hudDirty = true; }
 // Rich text for RightInfoText, messages ...: [{ str, style: { color, fontSize } }]. Neighbours of one color share an entry.
 // opt (optional): { chars: blocks per pixel, size: font size in px, cols: most pixels per row }
 function buildPhotoRichText(photo, opt) {
@@ -600,15 +601,18 @@ function photosOf(pid) {                                           // newest fir
   return d.photos;
 }
 function getPlayerPhotos(playerId) { return photosOf(playerId).slice(); }
-// Hook for a later SNS app: PHOTO_HOOKS.share.push(fn), or registerApp({ id: "sns", ... }) that reads
-// ui.state.photo. Until then the photo waits in PD(playerId).snsDraft. true = somebody took it.
+// POST TO SNS: the photo goes to the screen NEW POST of the app "sns" (03_sns.js), or to PHOTO_HOOKS.share.push(fn).
+// Without such an app it waits in PD(playerId).snsDraft. true = somebody took it.
 function openSnsComposerWithPhoto(playerId, photo) {
   var ph = PHONES[playerId], d = PD(playerId);
   if (!photo) return false;
   d.snsDraft = photo;
   if (PHOTO_HOOKS.share.length) { photoCall("share", playerId, photo); return true; }
-  if (ph && APP_REGISTRY.sns && d.apps.indexOf("sns") >= 0) { ph.appState.sns = { photo: photo }; phoneOpenApp(playerId, "sns"); return true; }
-  pmsg(playerId, "[SNS] " + tl(playerId, "There is no SNS app yet. The photo is ready to be posted.", "SNS アプリはまだありません。写真は投稿待ちとして選択しました。"), "#8fd0ff");
+  if (APP_REGISTRY.sns && d.apps.indexOf("sns") >= 0) {
+    if (ph && ph.app !== "sns") phoneOpenApp(playerId, "sns"); else openPhone(playerId, "sns");      // its onEnter takes the photo
+    return true;
+  }
+  pmsg(playerId, "[SNS] " + tl(playerId, "There is no SNS app. The photo is ready to be posted.", "SNS アプリがありません。写真は投稿待ちとして選択しました。"), "#8fd0ff");
   return false;
 }
 // photo: only this one changed (each one has its own place). Without: the list of older versions
@@ -723,7 +727,7 @@ function photoTile(r) {
 function photoTilesOn(pid) {
   var d = PD(pid);
   if (d.tiles === undefined) d.tiles = dbGetP(pid, PHONE_CONFIG.DB_TILES) !== "off";
-  return d.tiles && lettersOn(pid);
+  return d.tiles && !LETTERS_REFUSED && !!letterMode(pid);      // with name tags too, when it is known where the game puts such a piece
 }
 function colorFar(c, q) { var r = c[0] - q[0], g = c[1] - q[1], b = c[2] - q[2]; return r * r * 0.7 + g * g + b * b * 0.5; }
 // Pieces of blocks that go on top of the "boxes" boxes of a photo: only where a block comes closer to the photo than the box below it

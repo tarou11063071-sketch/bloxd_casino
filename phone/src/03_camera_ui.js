@@ -169,7 +169,8 @@ function camPart(ui, name, draw) {
   var ph = PHONES[ui.pid], st = ui.state, old = st.g[name] || [];
   for (var i = 0; i < old.length; i++) ui.remove(old[i]);
   ph.words = ph.words.filter(function (w) { return w.into !== old; });
-  var n = ph.content.length, nw = ph.words.length, req = ph.labelReq, log = TL_LOG;
+  ph.tiles = ph.tiles.filter(function (q) { return q.into !== old; });
+  var n = ph.content.length, nw = ph.words.length, nt = ph.tiles.length, req = ph.labelReq, log = TL_LOG;
   ph.labelReq = [];
   if (!log) TL_LOG = [];
   if (draw) draw();
@@ -178,6 +179,7 @@ function camPart(ui, name, draw) {
   ph.labelReq = req;
   var made = st.g[name] = ph.content.slice(n);
   for (i = nw; i < ph.words.length; i++) ph.words[i].into = made;
+  for (i = nt; i < ph.tiles.length; i++) ph.tiles[i].into = made;
   if (old.length || !draw) {                             // button texts in the HUD
     ph.screenText = [];
     for (i = 0; i < ph.content.length; i++) { var m = PMESH[ph.content[i]]; if (m && m.prompt && m.btnId) noteScreenText(ph, m.prompt); }

@@ -175,6 +175,19 @@ var PHONE_CONFIG = {
   BOARD_POST_COOLDOWN_MS: 5000,
   BOARD_PRESETS: [["Hello everyone!", "みなさん、こんにちは!", "HELLO", "コンニチハ"], ["Anyone up for the casino?", "誰かカジノ行かない?", "CASINO", "カジノ イク?"],
                   ["Looking for a team", "チームメンバー募集中", "TEAM", "チーム ボシュウ"], ["GG - thanks!", "GG! ありがとう!", "GG", "アリガトウ"]],   // English, Japanese, short words for the buttons
+  // ---- SNS "BLOXGRAM" (03_sns.js) -----------------------------------------------
+  SNS_MAX_POSTS: 40,              // the oldest post goes when there are more
+  SNS_MAX_REPLIES: 20,            // per post
+  SNS_POST_COOLDOWN_MS: 15000,
+  SNS_REPLY_COOLDOWN_MS: 5000,
+  SNS_TEXT_MAX: 140,              // letters of a post
+  SNS_REPLY_MAX: 75,              // letters of a reply (5 lines)
+  SNS_BONUS: [[3, 50], [5, 100], [10, 300]],      // likes -> Coins for the author, paid into the bank once per post
+  SNS_BONUS_DAY_MAX: 1000,        // most Coins per author and day (Coins of the bank become real Gold Coins)
+  SNS_PHOTO_TEXT: 0,              // photo of a post in the right HUD: number of PHOTO_FITS, null = only on the phone (each player: /photo_text)
+  DB_SNS_POST: "phone_sns_post_", // + 0 ... 39, saved for the world (lobby): text, likes, replies
+  DB_SNS_PHOTO: "phone_sns_photo_",
+  DB_SNS_PAY: "phone_sns_pay",
   SOUND_CLICK: "uiClick",         // every button (Settings: sound ON / OFF)
   SOUND_NOTIFY: "pop",            // api.playSound name for notifications (wrong name: nothing plays)
   SHOW_HUD_WHEN_CLOSED: true

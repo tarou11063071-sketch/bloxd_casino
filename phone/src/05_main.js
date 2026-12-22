@@ -265,6 +265,7 @@ PHONE_CB.onPlayerJoin = function (playerId) {
   if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN) givePhoneIfMissing(playerId);
   pmsg(playerId, tl(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone. /lang en | jp", "[スマホ] /phone (またはスマホを持って右クリック) で開きます。/lang en で英語表示。"));
   walletNews(playerId);
+  psafe(function () { snsJoin(playerId); }, null);
   var un = mailUnread(playerId);
   if (un) pmsg(playerId, tl(playerId, "[MAIL] " + un + " unread message(s).", "[DM] 未読メッセージが " + un + " 件あります。"), "#ffd0ff");
 };
@@ -285,12 +286,13 @@ PHONE_CB.playerCommand = function (playerId, command) {
   return phoneCommand(playerId, command);
 };
 
-// Board / Mail "WRITE": the next chat line becomes a post / message and is not sent to chat
+// Board / Mail / SNS "WRITE": the next chat line becomes a post / message and is not sent to chat
 PHONE_CB.onPlayerChat = function (playerId, message) {
   var w = PENDING_CHAT[playerId];
   if (w) {
     delete PENDING_CHAT[playerId];
     if (w === "board") boardPost(playerId, message);
+    else if (w.sns) { psafe(function () { snsChat(playerId, w, message); }, null); return false; }
     else if (w.mailTo !== undefined) mailSend(playerId, w.mailTo, message);
     var ph = PHONES[playerId];
     if (ph && (ph.app === "board" || ph.app === "mail")) phoneRenderApp(ph);
@@ -342,7 +344,7 @@ PHONE_CB.tick = function (ms) {
       _phoneJackpotAt = now;
       setupLangShop();
       var ids = onlineIds();
-      for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); camRestoreView(ids[i]); walletNews(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
+      for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); camRestoreView(ids[i]); walletNews(ids[i]); snsJoin(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
     }
     camViewTick(now);
     camRealTick(now);
@@ -410,6 +412,7 @@ PHONE_CB.tick = function (ms) {
     }
     flushPhoneHud(now);
     flushPhoneData(now);
+    snsFlush(now);
   }, null);
 };
 
@@ -419,4 +422,5 @@ PHONE_CB.onClose = function () {
   for (var k in PHONES) closePhone(PHONES[k].pid, true);
   for (var j in CAM_JOBS) camJobsEnd(CAM_JOBS[j].pid);
   for (var p in PPD) savePhoneData(PPD[p].pid);
+  psafe(function () { snsFlush(0); }, null);
 };

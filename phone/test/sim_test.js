@@ -113,7 +113,7 @@ check(given.length === 2 && given[0][1] === "Paper" && given[0][2] === "Smartpho
 ctx.playerCommand("p1", "/phone_item"); check(given.length === 2, "/phone_item: already has one");
 dropped.p2 = true; tick(31000); check(given.filter((g) => g[0] === "p2").length === 2, "lost phone is given again");
 dropped.p2 = false;
-check(ctx.PPD.p1.coins === 1000 && ctx.PPD.p1.apps.join() === "map,bank,casino,board,camera,gallery,store,settings", "defaults " + ctx.PPD.p1.apps.join());
+check(ctx.PPD.p1.coins === 1000 && ctx.PPD.p1.apps.join() === "map,bank,casino,board,camera,gallery,sns,store,settings", "defaults " + ctx.PPD.p1.apps.join());
 check(ctx.PPD.p1.lang === "jp", "Japanese is the default");
 
 // ---- first open: which letters can be read? One click, saved for the player and for the world
@@ -270,7 +270,7 @@ for (const name of ["マーケット", "ステータス", "DM", "電卓", "BLOZO
   press("p1", "[入手] " + name);
   check(ctx.PHONES.p1.app === "home" && ctx.PPD.p1.apps.indexOf(ctx.PHONES.p1.appState.home.highlight) >= 0, "installed " + name);
 }
-check(ctx.PPD.p1.apps.length === 14, "14 apps (" + ctx.PPD.p1.apps.length + ")");
+check(ctx.PPD.p1.apps.length === 15, "15 apps (" + ctx.PPD.p1.apps.length + ")");
 ctx.PHONES.p1.appState.home.page = 0; ctx.PHONES.p1.appState.home.highlight = null; ctx.phoneRenderApp(ctx.PHONES.p1); screenCheck("p1", "home p1");
 check(hasPrompt("p1", "[次へ] ページ 1/2"), "home page button");
 press("p1", "[次へ] ページ 1/2"); check(hasPrompt("p1", "[開く] DM") && !hasPrompt("p1", "[開く] 銀行"), "home page 2");
