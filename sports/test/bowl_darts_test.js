@@ -189,6 +189,10 @@ check(dt2.dt.inRound.length === 1 && dt2.dt.inRound[0] > 0, "east-facing machine
 cmd("p1", "/bowling");
 check(meshes.size === dt2.meshes.length + 11, "darts + bowling together (" + meshes.size + ")");
 ctx.onPlayerLeave("p1");
+if (!ctx.SP_CONFIG.REMOVE_ON_LEAVE) {                       // casino build: placed tables stay, and can still be removed
+  check(Object.keys(ctx.SP_TABLES).length > 0 && meshes.size > 0, "casino build: tables stay when the owner leaves");
+  for (const id of Object.keys(ctx.SP_TABLES)) ctx.spRemoveTable(ctx.SP_TABLES[id]);
+}
 check(meshes.size === 0 && WORLD.size === 1, "leaving removes bowling + darts");
 
 const errs = ctx.SP_ERRORS.filter((e) => !/isPlayerCrouching/.test(e));

@@ -1239,6 +1239,18 @@ function hexToRgb255(h) {
   return [parseInt(h.substr(0, 2), 16) || 0, parseInt(h.substr(2, 2), 16) || 0, parseInt(h.substr(4, 2), 16) || 0];
 }
 var BODY_BLOCK_BAD = {};          // names the game refused
+// ---- Which machine owns a world block ---------------------------------------------
+// The world code can be replaced while its blocks stay in the world. A machine that is put
+// back (m.restored) takes over the blocks it left there itself: names = what it would place.
+var CELL_OWNER = {};                                       // "x,y,z" -> machine id
+var RESTORE_MODE = false;                                  // true while glue/persist.js puts a saved machine back
+function ownCell(m, list, c) { CELL_OWNER[c.join(",")] = m.id; list.push(c); }
+function freeCell(m, c) { var k = c.join(","); if (CELL_OWNER[k] === m.id) delete CELL_OWNER[k]; }
+function isOwnOldBlock(m, c, cur, names) {
+  var o = CELL_OWNER[c.join(",")];
+  if (o) return o === m.id;
+  return !!m.restored && names.indexOf(String(cur).split("|")[0]) >= 0;
+}
 function bodyAsBlocks(m, lx, ly, lz, w, h, d, color) {
   if (Math.min(w, h, d) < CONFIG.BODY_MIN_SIZE) return false;
   var name = nearestBodyBlock(color);
@@ -1257,11 +1269,14 @@ function bodyAsBlocks(m, lx, ly, lz, w, h, d, color) {
   for (var i = 0; i < cells.length; i++) {
     var p = cells[i];
     var cur = safeCall(function () { return api.getBlock(p[0], p[1], p[2]); }, "Air");
-    if (cur && cur !== "Air" && cur !== 0) continue;               // never replace the world
+    if (cur && cur !== "Air" && cur !== 0) {                       // never replace the world
+      if (isOwnOldBlock(m, p, cur, [name]) && !CELL_OWNER[p.join(",")]) ownCell(m, m.blocks, p);
+      continue;
+    }
     safeCall(function () { api.setBlock(p[0], p[1], p[2], name); }, null);
     var got = safeCall(function () { return api.getBlock(p[0], p[1], p[2]); }, null);
     if (got !== name && !(got && got !== "Air" && got !== 0)) { BODY_BLOCK_BAD[name] = true; return i > 0; }
-    m.blocks.push(p);
+    ownCell(m, m.blocks, p);
   }
   m.blocksSaved = (m.blocksSaved || 0) + 1;
   return true;
@@ -1336,7 +1351,7 @@ Machine.prototype.destroy = function () {
   if (this.dealer) removeDealer(this);
   if (this.seats) tblAllStand(this);
   var b = this.blocks || [];
-  for (var i = 0; i < b.length; i++) { var p = b[i]; safeCall(function () { api.setBlock(p[0], p[1], p[2], "Air"); }, null); }
+  for (var i = 0; i < b.length; i++) { var p = b[i]; safeCall(function () { api.setBlock(p[0], p[1], p[2], "Air"); }, null); freeCell(this, p); }
   this.blocks = [];
   for (var k in this.meshes) deleteBoxMesh(this.meshes[k]);
   this.meshes = {};
@@ -1733,11 +1748,14 @@ Machine.prototype.furn = function (dx, dy, dz, name) {
   var p = frameToWorld(this.frame, dx, dy, dz);
   var c = [Math.floor(p[0]), Math.floor(p[1] + 0.01), Math.floor(p[2])];
   var cur = safeCall(function () { return api.getBlock(c[0], c[1], c[2]); }, "Air");
-  if (cur && cur !== "Air" && cur !== 0) return false;
+  if (cur && cur !== "Air" && cur !== 0) {
+    if (isOwnOldBlock(this, c, cur, [name]) && !CELL_OWNER[c.join(",")]) ownCell(this, this.blocks || (this.blocks = []), c);
+    return false;
+  }
   safeCall(function () { api.setBlock(c[0], c[1], c[2], name); }, null);
   var got = safeCall(function () { return api.getBlock(c[0], c[1], c[2]); }, null);
   if (got !== name && !(got && got !== "Air" && got !== 0)) { FURN_BAD[name] = true; return false; }
-  (this.blocks || (this.blocks = [])).push(c);
+  ownCell(this, this.blocks || (this.blocks = []), c);
   return true;
 };
 Machine.prototype.furnRow = function (dx0, dx1, dy, dz, name) {
@@ -2395,8 +2413,8 @@ function bslotSet(m, dx, dy, dz, name, force) {
   var c = [Math.floor(p[0]), Math.floor(p[1] + 0.01), Math.floor(p[2])];
   if (!force) {
     var cur = safeCall(function () { return api.getBlock(c[0], c[1], c[2]); }, "Air");
-    if (cur && cur !== "Air" && cur !== 0) return null;          // never replace the world
-    (m.blocks || (m.blocks = [])).push(c);
+    if (cur && cur !== "Air" && cur !== 0 && !isOwnOldBlock(m, c, cur, [name].concat(BLOCK_SLOT_CONFIG.SYMBOL_BLOCKS))) return null;   // never replace the world
+    if (!CELL_OWNER[c.join(",")]) ownCell(m, m.blocks || (m.blocks = []), c);
   }
   safeCall(function () { api.setBlock(c[0], c[1], c[2], name); }, null);
   return c;
@@ -3933,7 +3951,7 @@ function dealerCommand(pid, cmd, arg, rawArg) {
 // ============================================================================
 
 var ACTIVE_MACHINES = {};      // id -> Machine
-var PERSIST_HOOKS = { changed: null };    // glue/persist.js: called when a machine is placed or removed
+var PERSIST_HOOKS = { changed: null, sweep: null };    // glue/persist.js: called when a machine is placed or removed
 var MACHINE_COUNTERS = {};     // type -> last number used
 
 // est = reserved mesh budget per machine (static meshes + worst-case cards)
@@ -3968,7 +3986,7 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
   var def = MACHINE_TYPES[type];
   if (!def) return { error: "type" };
   if (def.grid) { ox = Math.floor(ox) + 0.5; oz = Math.floor(oz) + 0.5; }     // body = whole blocks: keep it on the block grid
-  if (reservedMeshes() + def.est > CONFIG.MESH_HARD_LIMIT) makeRoomForMachine(def.est, ox, oy, oz);
+  if (Math.max(MESH_COUNT, reservedMeshes()) + def.est > CONFIG.MESH_HARD_LIMIT) makeRoomForMachine(def.est, ox, oy, oz);
   var full = reservedMeshes() + def.est > CONFIG.MESH_HARD_LIMIT;
   if (full && !CONFIG.CULL) return { error: "limit" };
   var n = (MACHINE_COUNTERS[type] || 0) + 1;
@@ -3977,21 +3995,24 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
   var id = type + "_" + n;
   var m = new Machine(type, id, makeFrame(ox, oy, oz, fx, fz));
   m.origin = [ox, oy, oz];
+  m.restored = RESTORE_MODE;
   ACTIVE_MACHINES[id] = m;
   if (full) {                                              // everything else is in use: placed asleep, built as soon as there is room
     m.sleeping = true; m.pending = true; m.est = def.est;
     if (PERSIST_HOOKS.changed) safeCall(PERSIST_HOOKS.changed, null);
     return { machine: m };
   }
-  m.building = true;
+  m.building = m.partial = true;                           // partial stays true when the game stops the callback halfway
   var ok = safeCall(function () { def.build(m); return true; }, false);
   m.building = false;
   m.est = Math.max(m.meshCount(), def.est - (m.blocksSaved || 0));
   if (!ok || m.meshCount() === 0) {
+    m.partial = false;
     removeMachine(id);
     return { error: ok ? "create" : "build" };
   }
   finishMachine(m);
+  m.partial = false;
   if (PERSIST_HOOKS.changed) safeCall(PERSIST_HOOKS.changed, null);
   return { machine: m };
 }
@@ -4001,6 +4022,25 @@ function finishMachine(m) {                                 // once, after the f
   if (CONFIG.COLLISION && !m.noCollision) addCollision(m);
   if ((DEALER_CONFIG.AUTO || m.wantDealer) && DEALER_SPOTS[m.type]) addDealer(m);
   m.wantDealer = false;
+  m.finished = true;
+}
+// The game stops a callback that takes too long. A machine that was being built then is
+// taken down and built again later, one machine at a time.
+function repairHalfBuilt(now) {
+  for (var id in ACTIVE_MACHINES) {
+    var m = ACTIVE_MACHINES[id];
+    if (!m.partial || m.dead) continue;
+    m.building = m.partial = false;
+    for (var k in m.meshes) deleteBoxMesh(m.meshes[k]);
+    m.meshes = {};
+    m.queue = [];
+    if (m.dealer && m.dealer.meshes) m.dealer.meshes = [];
+    m.sleeping = true;
+    m.pending = !m.finished;
+    m.stops = (m.stops || 0) + 1;
+    m.retryAt = now + (m.stops > 3 ? 5000 : 200);
+    CONFIG.CULL_WAKE_PER_CHECK = 1;
+  }
 }
 
 // ---- View culling: meshes go to the tables that players look at -----------------------
@@ -4023,7 +4063,7 @@ function sleepMachine(m) {
   return true;
 }
 function wakeMachine(m) {
-  if (!m.sleeping || m.dead) return false;
+  if (!m.sleeping || m.dead || (m.retryAt && Date.now() < m.retryAt)) return false;
   var def = MACHINE_TYPES[m.type];
   if (MESH_COUNT + (m.est || def.est) > CONFIG.MESH_HARD_LIMIT) shedDecor();
   if (MESH_COUNT + (m.est || def.est) > CONFIG.MESH_HARD_LIMIT) return false;
@@ -4031,7 +4071,7 @@ function wakeMachine(m) {
   m.meshes = {};
   m.queue = [];
   m.roundActive = false;
-  m.building = true;
+  m.building = m.partial = true;                           // partial stays true when the game stops the callback halfway
   var ok = safeCall(function () { def.build(m); return true; }, false);
   m.building = false;
   if (ok && m.pending && m.meshCount()) { m.est = Math.max(m.meshCount(), def.est - (m.blocksSaved || 0)); finishMachine(m); }
@@ -4039,6 +4079,7 @@ function wakeMachine(m) {
     var ds = DEALER_SPOTS[m.type];
     m.dealer.meshes = safeCall(function () { return buildMeshDealer(m, ds[0], ds[1]); }, []) || [];
   }
+  m.partial = false;
   if (!ok || m.meshCount() === 0) {                            // could not build: stay asleep, try later
     for (var k in m.meshes) deleteBoxMesh(m.meshes[k]);
     m.meshes = {};
@@ -4109,10 +4150,13 @@ function freeMeshes(need, ox, oy, oz, except, used) {
     L[i].key = viewRank(L[i].pos, views, CONFIG.CULL_DIST).cls * 1e6 + Math.sqrt(dx * dx + dy * dy + dz * dz);
   }
   L.sort(function (a, b) { return b.key - a.key; });
-  for (i = 0; i < L.length && used() + need > CONFIG.MESH_HARD_LIMIT; i++) L[i].sleep();
+  for (i = 0; i < L.length && used() + need > CONFIG.MESH_HARD_LIMIT; i++) {
+    if (L[i].key < 2e6 && shedDecor() && used() + need <= CONFIG.MESH_HARD_LIMIT) break;     // before a table in view goes: the optional numbers
+    L[i].sleep();
+  }
   return used() + need <= CONFIG.MESH_HARD_LIMIT;
 }
-function makeRoomForMachine(need, ox, oy, oz) { freeMeshes(need, ox, oy, oz, null, function () { return reservedMeshes(); }); }
+function makeRoomForMachine(need, ox, oy, oz) { freeMeshes(need, ox, oy, oz, null, function () { return Math.max(MESH_COUNT, reservedMeshes()); }); }
 
 var _cullAt = 0, CULL_STAT = { view: 0, waiting: 0 };
 function cullTick(now) {
@@ -4229,8 +4273,11 @@ function addCollision(m) {
     for (var by = oy; by < yMax; by++) {
       var x = cells[i][0], z = cells[i][1];
       var cur = safeCall(function () { return api.getBlock(x, by, z); }, "Air");
-      if (cur && cur !== "Air" && cur !== 0) continue;          // never replace real blocks
-      if (tryCollisionBlock(x, by, z)) m.solid.push([x, by, z]);
+      if (cur && cur !== "Air" && cur !== 0) {                  // never replace real blocks
+        if (isOwnOldBlock(m, [x, by, z], cur, CONFIG.COLLISION_BLOCKS)) ownCell(m, m.solid, [x, by, z]);
+        continue;
+      }
+      if (tryCollisionBlock(x, by, z)) ownCell(m, m.solid, [x, by, z]);
     }
 }
 function clearCollision(m) {
@@ -4238,6 +4285,7 @@ function clearCollision(m) {
   for (var i = 0; i < s.length; i++) {
     var c = s[i];
     safeCall(function () { api.setBlock(c[0], c[1], c[2], "Air"); }, null);
+    freeCell(m, c);
   }
   m.solid = [];
 }
@@ -4340,7 +4388,7 @@ function handleCommand(pid, command) {
   var parts = raw.split(/\s+/);
   var cmd = (parts[0] || "").toLowerCase();
   var arg = (parts[1] || "").toLowerCase();
-  var adminCmds = { place: 1, remove: 1, remove_near: 1, remove_all: 1,
+  var adminCmds = { place: 1, remove: 1, remove_near: 1, remove_all: 1, casino_clean: 1,
                     build_casino: 1, clear_casino: 1, setup_casino_tables: 1,
                     place_dealer: 1, remove_dealer: 1, dealer_all: 1, dealer_mode: 1, dealer_test: 1 };
   var i;
@@ -4491,6 +4539,12 @@ function handleCommand(pid, command) {
       msg(pid, "MESH_SIZE_SCALE = " + sv + "  (re-place machines: /remove_all then /place ...)", C_WIN);
       return true;
     }
+    case "casino_clean": {               // meshes that no table owns (left by an older world code), 100 blocks around
+      var cp = safeCall(function () { return api.getPosition(pid); }, null);
+      var cn = cp && PERSIST_HOOKS.sweep ? PERSIST_HOOKS.sweep([cp[0] - 100, cp[1] - 100, cp[2] - 100], [cp[0] + 100, cp[1] + 100, cp[2] + 100]) : 0;
+      msg(pid, P(pid).lang === "jp" ? "[MESH] 持ち主のいない古いメッシュを " + cn + " 個消しました (周り100ブロック)" : "[MESH] removed " + cn + " leftover meshes (100 blocks around)", C_WIN);
+      return true;
+    }
     case "mesh_test": {                  // 150 boxes in front of you for 60 s: how many can you see?
       if (arg === "off") { meshTestEnd(); return true; }
       var mt = meshTest(pid);
@@ -4572,16 +4626,18 @@ CASINO_CB.onPlayerDamagingMeshEntity = function (playerId, damagedId) {
   }
 };
 
-var _tickBusy = false;
+var _tickBusy = false, _tickBusyAt = 0;
 CASINO_CB.tick = function (ms) {
-  if (_tickBusy) return;
-  _tickBusy = true;
   var now = Date.now();
+  if (_tickBusy && now - _tickBusyAt < 500) return;      // still set after that: the game stopped the last tick halfway
+  _tickBusy = true; _tickBusyAt = now;
+  RESTORE_MODE = false;
+  repairHalfBuilt(now);
   safeCall(function () {
     if (!_fixedPlaced) {
       placeFixedMachines();
       var ids = safeCall(function () { return api.getPlayerIds(); }, []) || [];
-      for (var i = 0; i < ids.length; i++) if (!PDATA[ids[i]]) loadPlayer(ids[i]);
+      for (var i = 0; i < ids.length; i++) if (!PDATA[ids[i]]) { loadPlayer(ids[i]); tblPose(ids[i], "standing"); }   // was on a chair when the code was replaced
     }
     buildTick();                                         // BUILD_QUEUE: 400 blocks per tick
     for (var id in ACTIVE_MACHINES) {
@@ -4913,6 +4969,10 @@ function spSetBlock(t, r, f, dy, names) {
   if (!t.cells[key]) {
     var orig = spSafe(function () { return api.getBlock(c[0], c[1], c[2]); }, "Air");
     t.cells[key] = true;
+    if (t.restored) {                                       // the block there may be this table's own, from before the code was replaced
+      if (t.origs[key]) orig = t.origs[key];
+      else if (list.indexOf(String(orig).split("|")[0]) >= 0) orig = "Air";
+    }
     t.blocks.push({ x: c[0], y: c[1], z: c[2], orig: (orig === null || orig === undefined || orig === 0) ? "Air" : orig });
     SP_BLOCK_KEY[key] = t.id;
   }
@@ -4964,7 +5024,7 @@ function spWakeTable(t) {
   var def = SP_TYPES[t.type];
   if (t.dead || !t.asleep || spMeshRoom() < spNeed(def)) return false;
   t.asleep = false;
-  if (spSafe(function () { def.build(t); return true; }, false)) return true;
+  if (spBuild(t)) { t.broken = false; return true; }
   spSleepTable(t);
   return false;
 }
@@ -4975,16 +5035,25 @@ function spRemoveOwned(pid) {
   delete SP_OWNED[pid];
   return n;
 }
+// building stays true when the game stops the callback halfway (see spTick)
+function spBuild(t) {
+  t.building = true;
+  var ok = spSafe(function () { SP_TYPES[t.type].build(t); return true; }, false);
+  t.building = false;
+  return ok;
+}
 // Put a saved table back (the world was saved and the code started again): owner = the player who is here now
-function spRestoreTable(pid, type, ox, oy, oz, fx, fz) {
+// origs: { "x,y,z": block that was there before the table }
+function spRestoreTable(pid, type, ox, oy, oz, fx, fz, origs) {
   var def = SP_TYPES[type];
   if (!def) return null;
   if (spMeshRoom() < spNeed(def) && SP_HOOKS.makeRoom) spSafe(function () { SP_HOOKS.makeRoom(spNeed(def), ox, oy, oz); }, null);
   var full = spMeshRoom() < spNeed(def);
   if (full && !SP_HOOKS.makeRoom) return null;
   var t = spNewTable(type, pid, spFrame(ox, oy, oz, fx, fz));
+  t.restored = true; t.origs = origs || {};
   if (full) t.asleep = true;                               // built as soon as there is room
-  var ok = full || spSafe(function () { def.build(t); return true; }, false);
+  var ok = full || spBuild(t);
   if (!ok) { spRemoveTable(t); return null; }
   var own = SP_OWNED[pid] || (SP_OWNED[pid] = {});
   if (!own[type]) own[type] = t.id;
@@ -5004,7 +5073,7 @@ function spPlace(pid, type) {
   var F = spCardinal(spLookDir(pid)), D = SP_CONFIG.PLACE_DIST;
   var fr = spFrame(Math.floor(pos[0]) + 0.5 + F[0] * D, Math.floor(pos[1] + 0.01), Math.floor(pos[2]) + 0.5 + F[1] * D, F[0], F[1]);
   var t = spNewTable(type, pid, fr);
-  var ok = spSafe(function () { def.build(t); return true; }, false);
+  var ok = spBuild(t);
   if (!ok) { spRemoveTable(t); spMsgT(pid, SPC_LOSE, "buildFail"); return null; }
   own[type] = t.id;
   if (SP_HOOKS.changed) spSafe(SP_HOOKS.changed, null);
@@ -5863,11 +5932,16 @@ function spHandleClick(pid, alt) {
   return used;
 }
 
-var SP_HUD_AT = 0, SP_SLOW_AT = 0, SP_TICK_BUSY = false;
+var SP_HUD_AT = 0, SP_SLOW_AT = 0, SP_TICK_BUSY = false, SP_BUSY_AT = 0;
 function spTick() {
-  if (SP_TICK_BUSY) return;
-  SP_TICK_BUSY = true;
   var now = Date.now();
+  if (SP_TICK_BUSY && now - SP_BUSY_AT < 500) return;      // still set after that: the game stopped the last tick halfway
+  SP_TICK_BUSY = true; SP_BUSY_AT = now;
+  for (var bid in SP_TABLES) {                             // half built table: take it down, build it again later
+    var bt = SP_TABLES[bid];
+    if (bt.building) { bt.building = false; bt.asleep = false; spSleepTable(bt); bt.broken = true; bt.wakeAt = now + 500; }
+    else if (bt.broken && now >= bt.wakeAt) { bt.wakeAt = now + 3000; spWakeTable(bt); break; }
+  }
   spScanPlayers(now);
   for (var id in SP_TABLES) {
     var t = SP_TABLES[id], def = SP_TYPES[t.type];
@@ -6759,62 +6833,82 @@ STR.en.help2 += "  /pingpong  /billiards  /bowling  /darts  /remove_sport  /recr
 STR.jp.help2 += "  /pingpong  /billiards  /bowling  /darts  /remove_sport  /recruit";
 
 // ---------------------------------------------------------------- persist.js
-// ---- glue: the placed tables stay when the world code stops and starts again -------------
+// ---- glue: the placed tables stay when the world code stops or is replaced ---------------
 // Included in the casino build (after the sports code, before glue/casino_sports.js).
-// Meshes cannot outlive the code, so what is saved is WHERE every table stands. The list
-// (casino machines + sports tables) is written to the player data of every online player;
-// when the code starts again, the first player to join gets it read back and the tables
-// are built again, a few per tick. A closing world code does not change the saved list.
-var PERSIST_KEY = "casino_world_v1";          // {"v": time, "m": [[type, x, y, z, fx, fz, dealer]], "s": [[type, x, y, z, fx, fz]]}
-var PERSIST_IDS_KEY = "casino_world_ids";     // mesh ids of the last run (deleted before restoring when they still exist)
-var PERSIST_CONFIG = { FLUSH_MS: 1500, IDS_MS: 5000, PER_TICK: 2, ENABLED: true };
-var PERSIST = { stamp: 0, dirty: false, flushAt: 0, idsAt: 0, idsText: "", restored: false, restoring: false, closing: false, queue: [], last: null };
+// Saving a new world code starts it from nothing, but the old meshes and blocks stay in the
+// world (onClose is only promised when the lobby shuts down). So what is saved is WHERE every
+// table stands (+ the ids of its meshes), in the player data of the online players. The new
+// code deletes the old meshes and builds the tables again, one per tick; blocks that a table
+// left there are taken over (RESTORE_MODE). An entry stays in the list until it really stands.
+var PERSIST_KEY = "casino_world_v1";          // {"v": time, "r": run, "m": [[type, x, y, z, fx, fz, dealer]], "s": [[type, x, y, z, fx, fz, [[x, y, z, old block]]]]}
+var PERSIST_IDS_KEY = "casino_world_ids";     // mesh ids (and "mob:id:x:y:z" dealers) of the last run
+var PERSIST_CONFIG = { FLUSH_MS: 200, IDS_MS: 1000, IDS_PLAYERS: 3, CLEAN_PER_TICK: 40, RETRY_MS: 5000, ENABLED: true };
+var PERSIST = { run: Math.random().toString(36).slice(2), stamp: 0, dirty: false, flushAt: 0, idsAt: 0, idsText: "", restored: false, restoring: false, closing: false,
+                queue: [], clean: [], last: null, busy: false };
 
 function persistSafe(fn, fb) { try { return fn(); } catch (e) { return fb; } }
 function persistPids() { return persistSafe(function () { return api.getPlayerIds(); }, []) || []; }
 
-PERSIST_HOOKS.changed = function () { if (!PERSIST.restoring && !PERSIST.closing) PERSIST.dirty = true; };
+PERSIST_HOOKS.changed = function () { if (!PERSIST.busy && !PERSIST.closing) PERSIST.dirty = true; };
 SP_HOOKS.changed = PERSIST_HOOKS.changed;
+SP_CONFIG.REMOVE_ON_LEAVE = false;            // placed tables stay when their owner leaves and comes back
 
 function persistSnapshot() {
-  var m = [], s = [], id;
+  var m = [], s = [], id, i;
   for (id in ACTIVE_MACHINES) {
     var a = ACTIVE_MACHINES[id];
     if (a.dead) continue;
     m.push([a.type, a.origin[0], a.origin[1], a.origin[2], a.frame.Fx, a.frame.Fz, a.dealer || a.wantDealer ? 1 : 0]);
   }
   for (id in SP_TABLES) {
-    var t = SP_TABLES[id];
+    var t = SP_TABLES[id], old = [];
     if (t.dead) continue;
-    s.push([t.type, t.fr.ox, t.fr.oy, t.fr.oz, t.fr.Fx, t.fr.Fz]);
+    for (i = 0; i < t.blocks.length; i++) if (t.blocks[i].orig !== "Air") old.push([t.blocks[i].x, t.blocks[i].y, t.blocks[i].z, t.blocks[i].orig]);
+    if (!t.blocks.length && t.origs) for (var ok in t.origs) old.push(ok.split(",").map(Number).concat([t.origs[ok]]));     // put back, but not built yet
+    s.push([t.type, t.fr.ox, t.fr.oy, t.fr.oz, t.fr.Fx, t.fr.Fz].concat(old.length ? [old] : []));
   }
-  return { v: PERSIST.stamp, m: m, s: s };
+  for (i = 0; i < PERSIST.queue.length; i++) {                 // not built yet: must not get lost
+    var q = PERSIST.queue[i];
+    if (!persistStands(q)) (q.k === "m" ? m : s).push(q.a);
+  }
+  return { v: PERSIST.stamp, r: PERSIST.run, m: m, s: s };
+}
+// Is there a table of this type at this place already?
+function persistStands(q) {
+  var id, a = q.a;
+  if (q.k === "m") { for (id in ACTIVE_MACHINES) { var m = ACTIVE_MACHINES[id]; if (!m.dead && m.type === a[0] && m.origin[0] === a[1] && m.origin[1] === a[2] && m.origin[2] === a[3]) return true; } }
+  else for (id in SP_TABLES) { var t = SP_TABLES[id]; if (!t.dead && t.type === a[0] && t.fr.ox === a[1] && t.fr.oy === a[2] && t.fr.oz === a[3]) return true; }
+  return false;
 }
 
 function persistWrite(pids, text, key) {
   for (var i = 0; i < pids.length; i++) { var pid = pids[i]; persistSafe(function () { api.setPlayerDbValue(pid, key, text); }, null); }
 }
-
+function persistSaveList(now) {
+  PERSIST.dirty = false; PERSIST.flushAt = now;
+  PERSIST.stamp = Math.max(now, PERSIST.stamp + 1);
+  PERSIST.last = JSON.stringify(persistSnapshot());
+  persistWrite(persistPids(), PERSIST.last, PERSIST_KEY);
+}
+function persistSaveIds(now) {                                 // lets the next run clean up
+  PERSIST.idsAt = now;
+  var ids = PERSIST.clean.slice(), k;
+  for (k in MESH) ids.push(k);
+  for (k in SP_MESH_OWNER) ids.push(k);
+  for (k in ACTIVE_MACHINES) {
+    var d = ACTIVE_MACHINES[k].dealer;
+    if (d && d.mob !== undefined && d.pos) ids.push("mob:" + d.mob + ":" + d.pos.map(function (v) { return Math.round(v * 10) / 10; }).join(":"));
+  }
+  var pids = persistPids().slice(0, PERSIST_CONFIG.IDS_PLAYERS), txt = JSON.stringify(ids), key = pids.join() + txt;
+  if (key !== PERSIST.idsText) { PERSIST.idsText = key; persistWrite(pids, txt, PERSIST_IDS_KEY); }
+}
 function persistFlush(now) {
-  if (!PERSIST_CONFIG.ENABLED || PERSIST.closing || PERSIST.restoring) return;
-  if (PERSIST.dirty && now - PERSIST.flushAt >= PERSIST_CONFIG.FLUSH_MS) {
-    PERSIST.dirty = false; PERSIST.flushAt = now;
-    PERSIST.stamp = Math.max(now, PERSIST.stamp + 1);
-    var snap = persistSnapshot();
-    PERSIST.last = JSON.stringify(snap);
-    persistWrite(persistPids(), PERSIST.last, PERSIST_KEY);
-  }
-  if (now - PERSIST.idsAt >= PERSIST_CONFIG.IDS_MS) {          // mesh ids: lets the next run clean up leftovers
-    PERSIST.idsAt = now;
-    var ids = [], k;
-    for (k in MESH) ids.push(k);
-    for (k in SP_MESH_OWNER) ids.push(k);
-    var txt = JSON.stringify(ids);
-    if (txt !== PERSIST.idsText) { PERSIST.idsText = txt; persistWrite(persistPids(), txt, PERSIST_IDS_KEY); }
-  }
+  if (!PERSIST_CONFIG.ENABLED || PERSIST.closing) return;
+  if (PERSIST.dirty && now - PERSIST.flushAt >= PERSIST_CONFIG.FLUSH_MS) persistSaveList(now);
+  if (now - PERSIST.idsAt >= PERSIST_CONFIG.IDS_MS) persistSaveIds(now);
 }
 
-// newest saved list among the given players
+// newest list of an earlier run among the given players
 function persistRead(pids) {
   var best = null;
   for (var i = 0; i < pids.length; i++) {
@@ -6822,87 +6916,127 @@ function persistRead(pids) {
     var raw = persistSafe(function () { return api.getPlayerDbValue(pid, PERSIST_KEY); }, null);
     if (!raw || typeof raw !== "string") continue;
     var d = persistSafe(function () { return JSON.parse(raw); }, null);
-    if (d && typeof d.v === "number" && (!best || d.v > best.v)) { best = d; best.raw = raw; best.pid = pid; }
+    if (d && typeof d.v === "number" && d.r !== PERSIST.run && (!best || d.v > best.v)) best = d;
   }
   return best;
 }
 
-function persistCleanLeftovers(pids) {
-  if (MESH_COUNT !== 0 || SP_MESH_COUNT !== 0) return 0;      // something was built already: ids may be new ones
-  var done = {}, n = 0;
-  for (var i = 0; i < pids.length; i++) {
+// ---- meshes of the old code -------------------------------------------------------------
+function persistOwned(id) {
+  if (MESH[id] || SP_MESH_OWNER[id]) return true;
+  for (var i = 0; i < MESH_TEST.length; i++) if (String(MESH_TEST[i].id) === String(id)) return true;
+  return false;
+}
+function persistDelete(id) {
+  if (persistOwned(id)) return false;
+  var ok = persistSafe(function () { return api.deleteMeshEntity(id); }, false);
+  if (ok !== true && typeof id === "string" && /^-?\d+$/.test(id)) ok = persistSafe(function () { return api.deleteMeshEntity(Number(id)); }, false);
+  return ok === true;
+}
+function persistReadIds(pids) {
+  var done = {}, i, j;
+  for (i = 0; i < PERSIST.clean.length; i++) done[PERSIST.clean[i]] = true;
+  for (i = 0; i < pids.length; i++) {
     var pid = pids[i];
     var raw = persistSafe(function () { return api.getPlayerDbValue(pid, PERSIST_IDS_KEY); }, null);
     var list = persistSafe(function () { return JSON.parse(raw || "[]"); }, []) || [];
-    for (var j = 0; j < list.length; j++) {
-      var id = list[j];
-      if (done[id]) continue;
-      done[id] = true;
-      persistSafe(function () { api.deleteMeshEntity(id); }, null);     // already gone: fine
-      n++;
-    }
+    for (j = 0; j < list.length; j++) if (!done[list[j]]) { done[list[j]] = true; PERSIST.clean.push(list[j]); }
   }
+}
+function persistCleanOne(id) {
+  var x = /^mob:(.+):([^:]+):([^:]+):([^:]+)$/.exec(String(id));
+  if (!x) { persistDelete(id); return; }
+  for (var k in ACTIVE_MACHINES) { var d = ACTIVE_MACHINES[k].dealer; if (d && String(d.mob) === x[1]) return; }
+  var p = persistSafe(function () { return api.getPosition(x[1]); }, null);        // only when it still stands at the table
+  if (p && Math.abs(p[0] - x[2]) + Math.abs(p[1] - x[3]) + Math.abs(p[2] - x[4]) < 3) despawnMob(x[1]);
+}
+// Meshes in this box that no table of this run owns (their ids were not saved in time)
+function persistSweep(lo, hi) {
+  var ids = persistSafe(function () { return api.getEntitiesInRect(lo, hi); }, []) || [], skip = {}, n = 0, i;
+  var no = persistPids().concat(persistSafe(function () { return api.getMobIds(); }, []) || []);
+  for (i = 0; i < no.length; i++) skip[no[i]] = true;
+  for (i = 0; i < ids.length; i++) if (!skip[ids[i]] && persistDelete(ids[i])) n++;
   return n;
 }
+PERSIST_HOOKS.sweep = persistSweep;
 
 // Called for the players present: restore once per run, and pass the newest list on to everybody
 function persistLoad(joiner) {
   if (!PERSIST_CONFIG.ENABLED || PERSIST.closing) return;
-  var pids = persistPids();
+  var pids = persistPids(), i;
   if (pids.indexOf(joiner) < 0) pids.push(joiner);
-  var best = persistRead(pids);
   if (!PERSIST.restored) {
-    if (best && !PERSIST.dirty && PERSIST.stamp === 0) {        // nothing was placed in this run yet (a first joiner with no list does not count)
+    var best = persistRead(pids);
+    persistReadIds(pids);
+    if (best) {                                            // tables placed in this run before the list arrived stay too
       PERSIST.restored = true;
-      persistCleanLeftovers(pids);
-      PERSIST.stamp = best.v;
-      PERSIST.last = best.raw;
-      PERSIST.restoring = true;
+      PERSIST.stamp = Math.max(PERSIST.stamp, best.v);
       PERSIST.owner = joiner;
-      var i;
-      for (i = 0; i < (best.m || []).length; i++) PERSIST.queue.push({ k: "m", a: best.m[i] });
-      for (i = 0; i < (best.s || []).length; i++) PERSIST.queue.push({ k: "s", a: best.s[i] });
-      persistWrite(pids, best.raw, PERSIST_KEY);
+      for (i = 0; i < (best.m || []).length; i++) PERSIST.queue.push({ k: "m", a: best.m[i], at: 0, tries: 0 });
+      for (i = 0; i < (best.s || []).length; i++) PERSIST.queue.push({ k: "s", a: best.s[i], at: 0, tries: 0 });
+      PERSIST.restoring = PERSIST.queue.length > 0;
+      PERSIST.dirty = true;
       return;
     }
   }
-  // a player with an older (or no) list gets the current one
-  if (PERSIST.last && (!best || best.v < PERSIST.stamp)) persistWrite([joiner], PERSIST.last, PERSIST_KEY);
+  if (PERSIST.last) persistWrite([joiner], PERSIST.last, PERSIST_KEY);      // older or no list: gets the current one
 }
 
-function persistRestoreTick() {
-  if (!PERSIST.restoring) return;
-  for (var n = 0; n < PERSIST_CONFIG.PER_TICK && PERSIST.queue.length; n++) {
-    var q = PERSIST.queue.shift(), a = q.a;
-    if (q.k === "m") {
-      var r = placeMachine(a[0], a[1], a[2], a[3], a[4], a[5]);
-      if (r.machine && a[6] && !r.machine.dealer) { if (r.machine.pending) r.machine.wantDealer = true; else addDealer(r.machine); }
-    } else {
-      spRestoreTable(PERSIST.owner, a[0], a[1], a[2], a[3], a[4], a[5]);
-    }
+function persistRestoreTick(now) {
+  var n, i;
+  if (PERSIST.clean.length) {                              // first the old meshes: they use up the room limit
+    for (n = 0; n < PERSIST_CONFIG.CLEAN_PER_TICK && PERSIST.clean.length; n++) persistCleanOne(PERSIST.clean.pop());
+    return;
   }
-  if (!PERSIST.queue.length) PERSIST.restoring = false;
+  if (!PERSIST.restoring) return;
+  for (i = 0; i < PERSIST.queue.length && PERSIST.queue[i].at > now; i++) {}
+  var q = PERSIST.queue[i];
+  if (!q) { PERSIST.restoring = PERSIST.queue.length > 0; return; }
+  if (persistStands(q)) { PERSIST.queue.splice(i, 1); return; }
+  q.tries++; q.at = now + (q.tries < 3 ? 300 : PERSIST_CONFIG.RETRY_MS);     // set first: the game may stop this tick
+  var a = q.a, R = q.k === "m" ? 5 : 24;                             // a bowling lane is long
+  persistSweep([a[1] - R, a[2] - 1, a[3] - R], [a[1] + R, a[2] + 7, a[3] + R]);
+  PERSIST.busy = true;
+  if (q.k === "m") {
+    RESTORE_MODE = true;
+    var r = placeMachine(a[0], a[1], a[2], a[3], a[4], a[5]);
+    RESTORE_MODE = false;
+    if (r.machine && a[6] && !r.machine.dealer) { if (r.machine.pending) r.machine.wantDealer = true; else addDealer(r.machine); }
+  } else {
+    var old = {}, L = a[6] || [];
+    for (i = 0; i < L.length; i++) old[L[i][0] + "," + L[i][1] + "," + L[i][2]] = L[i][3];
+    spRestoreTable(PERSIST.owner, a[0], a[1], a[2], a[3], a[4], a[5], old);
+  }
+  PERSIST.busy = false;
+  if (persistStands(q)) { i = PERSIST.queue.indexOf(q); if (i >= 0) PERSIST.queue.splice(i, 1); }
 }
+// /remove_all also drops the machines that still wait to be put back
+var _persistRemoveAll0 = removeAllMachines;
+removeAllMachines = function () {
+  if (!PERSIST.closing) { PERSIST.queue = PERSIST.queue.filter(function (q) { return q.k !== "m"; }); PERSIST.dirty = true; }
+  return _persistRemoveAll0();
+};
 
 var _persistTick0 = CASINO_CB.tick;
 CASINO_CB.tick = function (ms) {
   _persistTick0(ms);
   var now = Date.now();
+  PERSIST.busy = false;
   if (!PERSIST.tickLoaded) {                        // players who were here before the first tick
     var ids = persistPids();
     if (ids.length) { PERSIST.tickLoaded = true; persistLoad(ids[0]); }
   }
-  persistRestoreTick();
-  persistFlush(now);
+  safeCall(function () { persistRestoreTick(now); }, null);
+  safeCall(function () { persistFlush(now); }, null);
 };
 var _persistJoin0 = CASINO_CB.onPlayerJoin;
 CASINO_CB.onPlayerJoin = function (pid) { _persistJoin0(pid); persistLoad(pid); };
 // Closing: save a pending change first, then freeze the list (removing tables on close is not "removed")
 function persistPrepareClose() {
   if (PERSIST.closing) return;
-  if (PERSIST.dirty && !PERSIST.restoring) { PERSIST.dirty = false; PERSIST.stamp = Math.max(Date.now(), PERSIST.stamp + 1); persistWrite(persistPids(), JSON.stringify(persistSnapshot()), PERSIST_KEY); }
+  if (PERSIST.dirty) persistSaveList(Date.now());
+  persistSaveIds(Date.now());                      // deleting may be cut short: the next run tries these again
   PERSIST.closing = true;
-  persistWrite(persistPids(), "[]", PERSIST_IDS_KEY);
 }
 var _persistClose0 = CASINO_CB.onClose, _persistSportsClose0 = SPORTS_CB.onClose;
 CASINO_CB.onClose = function () { persistPrepareClose(); _persistClose0(); };

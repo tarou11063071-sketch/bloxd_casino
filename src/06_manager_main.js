@@ -4,7 +4,7 @@
 // ============================================================================
 
 var ACTIVE_MACHINES = {};      // id -> Machine
-var PERSIST_HOOKS = { changed: null };    // glue/persist.js: called when a machine is placed or removed
+var PERSIST_HOOKS = { changed: null, sweep: null };    // glue/persist.js: called when a machine is placed or removed
 var MACHINE_COUNTERS = {};     // type -> last number used
 
 // est = reserved mesh budget per machine (static meshes + worst-case cards)
@@ -39,7 +39,7 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
   var def = MACHINE_TYPES[type];
   if (!def) return { error: "type" };
   if (def.grid) { ox = Math.floor(ox) + 0.5; oz = Math.floor(oz) + 0.5; }     // body = whole blocks: keep it on the block grid
-  if (reservedMeshes() + def.est > CONFIG.MESH_HARD_LIMIT) makeRoomForMachine(def.est, ox, oy, oz);
+  if (Math.max(MESH_COUNT, reservedMeshes()) + def.est > CONFIG.MESH_HARD_LIMIT) makeRoomForMachine(def.est, ox, oy, oz);
   var full = reservedMeshes() + def.est > CONFIG.MESH_HARD_LIMIT;
   if (full && !CONFIG.CULL) return { error: "limit" };
   var n = (MACHINE_COUNTERS[type] || 0) + 1;
@@ -48,21 +48,24 @@ function placeMachine(type, ox, oy, oz, fx, fz) {
   var id = type + "_" + n;
   var m = new Machine(type, id, makeFrame(ox, oy, oz, fx, fz));
   m.origin = [ox, oy, oz];
+  m.restored = RESTORE_MODE;
   ACTIVE_MACHINES[id] = m;
   if (full) {                                              // everything else is in use: placed asleep, built as soon as there is room
     m.sleeping = true; m.pending = true; m.est = def.est;
     if (PERSIST_HOOKS.changed) safeCall(PERSIST_HOOKS.changed, null);
     return { machine: m };
   }
-  m.building = true;
+  m.building = m.partial = true;                           // partial stays true when the game stops the callback halfway
   var ok = safeCall(function () { def.build(m); return true; }, false);
   m.building = false;
   m.est = Math.max(m.meshCount(), def.est - (m.blocksSaved || 0));
   if (!ok || m.meshCount() === 0) {
+    m.partial = false;
     removeMachine(id);
     return { error: ok ? "create" : "build" };
   }
   finishMachine(m);
+  m.partial = false;
   if (PERSIST_HOOKS.changed) safeCall(PERSIST_HOOKS.changed, null);
   return { machine: m };
 }
@@ -72,6 +75,25 @@ function finishMachine(m) {                                 // once, after the f
   if (CONFIG.COLLISION && !m.noCollision) addCollision(m);
   if ((DEALER_CONFIG.AUTO || m.wantDealer) && DEALER_SPOTS[m.type]) addDealer(m);
   m.wantDealer = false;
+  m.finished = true;
+}
+// The game stops a callback that takes too long. A machine that was being built then is
+// taken down and built again later, one machine at a time.
+function repairHalfBuilt(now) {
+  for (var id in ACTIVE_MACHINES) {
+    var m = ACTIVE_MACHINES[id];
+    if (!m.partial || m.dead) continue;
+    m.building = m.partial = false;
+    for (var k in m.meshes) deleteBoxMesh(m.meshes[k]);
+    m.meshes = {};
+    m.queue = [];
+    if (m.dealer && m.dealer.meshes) m.dealer.meshes = [];
+    m.sleeping = true;
+    m.pending = !m.finished;
+    m.stops = (m.stops || 0) + 1;
+    m.retryAt = now + (m.stops > 3 ? 5000 : 200);
+    CONFIG.CULL_WAKE_PER_CHECK = 1;
+  }
 }
 
 // ---- View culling: meshes go to the tables that players look at -----------------------
@@ -94,7 +116,7 @@ function sleepMachine(m) {
   return true;
 }
 function wakeMachine(m) {
-  if (!m.sleeping || m.dead) return false;
+  if (!m.sleeping || m.dead || (m.retryAt && Date.now() < m.retryAt)) return false;
   var def = MACHINE_TYPES[m.type];
   if (MESH_COUNT + (m.est || def.est) > CONFIG.MESH_HARD_LIMIT) shedDecor();
   if (MESH_COUNT + (m.est || def.est) > CONFIG.MESH_HARD_LIMIT) return false;
@@ -102,7 +124,7 @@ function wakeMachine(m) {
   m.meshes = {};
   m.queue = [];
   m.roundActive = false;
-  m.building = true;
+  m.building = m.partial = true;                           // partial stays true when the game stops the callback halfway
   var ok = safeCall(function () { def.build(m); return true; }, false);
   m.building = false;
   if (ok && m.pending && m.meshCount()) { m.est = Math.max(m.meshCount(), def.est - (m.blocksSaved || 0)); finishMachine(m); }
@@ -110,6 +132,7 @@ function wakeMachine(m) {
     var ds = DEALER_SPOTS[m.type];
     m.dealer.meshes = safeCall(function () { return buildMeshDealer(m, ds[0], ds[1]); }, []) || [];
   }
+  m.partial = false;
   if (!ok || m.meshCount() === 0) {                            // could not build: stay asleep, try later
     for (var k in m.meshes) deleteBoxMesh(m.meshes[k]);
     m.meshes = {};
@@ -180,10 +203,13 @@ function freeMeshes(need, ox, oy, oz, except, used) {
     L[i].key = viewRank(L[i].pos, views, CONFIG.CULL_DIST).cls * 1e6 + Math.sqrt(dx * dx + dy * dy + dz * dz);
   }
   L.sort(function (a, b) { return b.key - a.key; });
-  for (i = 0; i < L.length && used() + need > CONFIG.MESH_HARD_LIMIT; i++) L[i].sleep();
+  for (i = 0; i < L.length && used() + need > CONFIG.MESH_HARD_LIMIT; i++) {
+    if (L[i].key < 2e6 && shedDecor() && used() + need <= CONFIG.MESH_HARD_LIMIT) break;     // before a table in view goes: the optional numbers
+    L[i].sleep();
+  }
   return used() + need <= CONFIG.MESH_HARD_LIMIT;
 }
-function makeRoomForMachine(need, ox, oy, oz) { freeMeshes(need, ox, oy, oz, null, function () { return reservedMeshes(); }); }
+function makeRoomForMachine(need, ox, oy, oz) { freeMeshes(need, ox, oy, oz, null, function () { return Math.max(MESH_COUNT, reservedMeshes()); }); }
 
 var _cullAt = 0, CULL_STAT = { view: 0, waiting: 0 };
 function cullTick(now) {
@@ -300,8 +326,11 @@ function addCollision(m) {
     for (var by = oy; by < yMax; by++) {
       var x = cells[i][0], z = cells[i][1];
       var cur = safeCall(function () { return api.getBlock(x, by, z); }, "Air");
-      if (cur && cur !== "Air" && cur !== 0) continue;          // never replace real blocks
-      if (tryCollisionBlock(x, by, z)) m.solid.push([x, by, z]);
+      if (cur && cur !== "Air" && cur !== 0) {                  // never replace real blocks
+        if (isOwnOldBlock(m, [x, by, z], cur, CONFIG.COLLISION_BLOCKS)) ownCell(m, m.solid, [x, by, z]);
+        continue;
+      }
+      if (tryCollisionBlock(x, by, z)) ownCell(m, m.solid, [x, by, z]);
     }
 }
 function clearCollision(m) {
@@ -309,6 +338,7 @@ function clearCollision(m) {
   for (var i = 0; i < s.length; i++) {
     var c = s[i];
     safeCall(function () { api.setBlock(c[0], c[1], c[2], "Air"); }, null);
+    freeCell(m, c);
   }
   m.solid = [];
 }
@@ -411,7 +441,7 @@ function handleCommand(pid, command) {
   var parts = raw.split(/\s+/);
   var cmd = (parts[0] || "").toLowerCase();
   var arg = (parts[1] || "").toLowerCase();
-  var adminCmds = { place: 1, remove: 1, remove_near: 1, remove_all: 1,
+  var adminCmds = { place: 1, remove: 1, remove_near: 1, remove_all: 1, casino_clean: 1,
                     build_casino: 1, clear_casino: 1, setup_casino_tables: 1,
                     place_dealer: 1, remove_dealer: 1, dealer_all: 1, dealer_mode: 1, dealer_test: 1 };
   var i;
@@ -562,6 +592,12 @@ function handleCommand(pid, command) {
       msg(pid, "MESH_SIZE_SCALE = " + sv + "  (re-place machines: /remove_all then /place ...)", C_WIN);
       return true;
     }
+    case "casino_clean": {               // meshes that no table owns (left by an older world code), 100 blocks around
+      var cp = safeCall(function () { return api.getPosition(pid); }, null);
+      var cn = cp && PERSIST_HOOKS.sweep ? PERSIST_HOOKS.sweep([cp[0] - 100, cp[1] - 100, cp[2] - 100], [cp[0] + 100, cp[1] + 100, cp[2] + 100]) : 0;
+      msg(pid, P(pid).lang === "jp" ? "[MESH] 持ち主のいない古いメッシュを " + cn + " 個消しました (周り100ブロック)" : "[MESH] removed " + cn + " leftover meshes (100 blocks around)", C_WIN);
+      return true;
+    }
     case "mesh_test": {                  // 150 boxes in front of you for 60 s: how many can you see?
       if (arg === "off") { meshTestEnd(); return true; }
       var mt = meshTest(pid);
@@ -643,16 +679,18 @@ CASINO_CB.onPlayerDamagingMeshEntity = function (playerId, damagedId) {
   }
 };
 
-var _tickBusy = false;
+var _tickBusy = false, _tickBusyAt = 0;
 CASINO_CB.tick = function (ms) {
-  if (_tickBusy) return;
-  _tickBusy = true;
   var now = Date.now();
+  if (_tickBusy && now - _tickBusyAt < 500) return;      // still set after that: the game stopped the last tick halfway
+  _tickBusy = true; _tickBusyAt = now;
+  RESTORE_MODE = false;
+  repairHalfBuilt(now);
   safeCall(function () {
     if (!_fixedPlaced) {
       placeFixedMachines();
       var ids = safeCall(function () { return api.getPlayerIds(); }, []) || [];
-      for (var i = 0; i < ids.length; i++) if (!PDATA[ids[i]]) loadPlayer(ids[i]);
+      for (var i = 0; i < ids.length; i++) if (!PDATA[ids[i]]) { loadPlayer(ids[i]); tblPose(ids[i], "standing"); }   // was on a chair when the code was replaced
     }
     buildTick();                                         // BUILD_QUEUE: 400 blocks per tick
     for (var id in ACTIVE_MACHINES) {

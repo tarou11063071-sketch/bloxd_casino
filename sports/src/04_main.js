@@ -126,11 +126,16 @@ function spHandleClick(pid, alt) {
   return used;
 }
 
-var SP_HUD_AT = 0, SP_SLOW_AT = 0, SP_TICK_BUSY = false;
+var SP_HUD_AT = 0, SP_SLOW_AT = 0, SP_TICK_BUSY = false, SP_BUSY_AT = 0;
 function spTick() {
-  if (SP_TICK_BUSY) return;
-  SP_TICK_BUSY = true;
   var now = Date.now();
+  if (SP_TICK_BUSY && now - SP_BUSY_AT < 500) return;      // still set after that: the game stopped the last tick halfway
+  SP_TICK_BUSY = true; SP_BUSY_AT = now;
+  for (var bid in SP_TABLES) {                             // half built table: take it down, build it again later
+    var bt = SP_TABLES[bid];
+    if (bt.building) { bt.building = false; bt.asleep = false; spSleepTable(bt); bt.broken = true; bt.wakeAt = now + 500; }
+    else if (bt.broken && now >= bt.wakeAt) { bt.wakeAt = now + 3000; spWakeTable(bt); break; }
+  }
   spScanPlayers(now);
   for (var id in SP_TABLES) {
     var t = SP_TABLES[id], def = SP_TYPES[t.type];

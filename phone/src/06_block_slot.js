@@ -70,12 +70,16 @@ function bsDrawBets(sl) {
   for (var i = 0; i < 3; i++) bsPut(sl, i - 1, 0, i === sl.bet ? BSLOT_CONFIG.BLOCKS.BET_ON : BSLOT_CONFIG.BLOCKS.BET, "bet:" + i);
 }
 
-function bsBuild(sl) {
-  var B = BSLOT_CONFIG.BLOCKS;
+// old (only for a saved slot): { "x,y,z": block that was there before }. Its own blocks may still
+// stand there from before the code was replaced: they are not "what was there".
+function bsBuild(sl, old) {
+  var B = BSLOT_CONFIG.BLOCKS, mine = [B.FRAME, B.TOP, B.INFO, B.SPIN, B.BET, B.BET_ON].concat(B.SYMS);
   sl.saved = [];
   for (var lx = -2; lx <= 2; lx++) for (var ly = 0; ly <= 4; ly++) {   // remember what was there
     var p = bsWorld(sl, lx, ly);
-    sl.saved.push([p[0], p[1], p[2], bsGet(p[0], p[1], p[2])]);
+    var was = bsGet(p[0], p[1], p[2]);
+    if (old) was = old[p.join(",")] || (mine.indexOf(String(was).split("|")[0]) >= 0 ? "Air" : was);
+    sl.saved.push([p[0], p[1], p[2], was || "Air"]);
   }
   for (var x = -2; x <= 2; x++) bsPut(sl, x, 4, B.TOP, "top");
   bsPut(sl, -2, 0, B.FRAME, "frame"); bsPut(sl, 2, 0, B.FRAME, "frame");
@@ -87,12 +91,12 @@ function bsBuild(sl) {
   for (var r = 0; r < 3; r++) bsDrawReel(sl, r);
 }
 
-function bsCreate(x, y, z, fx, fz) {
+function bsCreate(x, y, z, fx, fz, old) {
   var id = 1;
   for (var i = 0; i < BSLOTS.length; i++) if (BSLOTS[i].id >= id) id = BSLOTS[i].id + 1;
   var sl = { id: id, x: x, y: y, z: z, fx: fx, fz: fz, cells: {}, bet: 0, busy: false, owner: null,
              reels: [{ pos: Math.floor(Math.random() * 32) }, { pos: Math.floor(Math.random() * 32) }, { pos: Math.floor(Math.random() * 32) }] };
-  bsBuild(sl);
+  bsBuild(sl, old);
   BSLOTS.push(sl);
   return sl;
 }
@@ -180,7 +184,7 @@ function bsFinish(sl) {
 // ---- saving: the list lives in the placer's player data ----------------------
 function bsSave(pid) {
   var mine = [];
-  for (var i = 0; i < BSLOTS.length; i++) if (BSLOTS[i].placer === pid) mine.push([BSLOTS[i].x, BSLOTS[i].y, BSLOTS[i].z, BSLOTS[i].fx, BSLOTS[i].fz]);
+  for (var i = 0; i < BSLOTS.length; i++) if (BSLOTS[i].placer === pid) mine.push([BSLOTS[i].x, BSLOTS[i].y, BSLOTS[i].z, BSLOTS[i].fx, BSLOTS[i].fz, BSLOTS[i].saved.filter(function (s) { return s[3] !== "Air"; })]);
   psafe(function () { api.setPlayerDbValue(pid, BSLOT_CONFIG.DB_LIST, JSON.stringify(mine)); }, null);
 }
 function bsLoad(pid) {
@@ -190,7 +194,9 @@ function bsLoad(pid) {
   for (var i = 0; i < list.length; i++) {
     var e = list[i];
     if (bsFind(e[0], e[1], e[2])) continue;
-    var sl = bsCreate(e[0], e[1], e[2], e[3], e[4]);
+    var old = {}, L = e[5] || [];
+    for (var k = 0; k < L.length; k++) old[L[k][0] + "," + L[k][1] + "," + L[k][2]] = L[k][3];
+    var sl = bsCreate(e[0], e[1], e[2], e[3], e[4], old);
     sl.placer = pid;
   }
 }
@@ -275,6 +281,7 @@ function bsCommand(pid, command) {
     return click0(pid, alt, x, y, z, block, eid);
   };
   PHONE_CB.onPlayerJoin = function (pid) { var r = join0(pid); bsLoad(pid); return r; };
+  PHONE_CB.onReload = bsLoad;
   PHONE_CB.tick = function (ms) { var r = tick0(ms); bsTick(Date.now()); return r; };
   // slot blocks can not be broken
   PHONE_CB.onPlayerAttemptBreakBlock = function (pid, x, y, z) { if (bsFind(x, y, z)) return "preventChange"; };

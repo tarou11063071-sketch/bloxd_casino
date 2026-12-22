@@ -28,8 +28,8 @@ function bslotSet(m, dx, dy, dz, name, force) {
   var c = [Math.floor(p[0]), Math.floor(p[1] + 0.01), Math.floor(p[2])];
   if (!force) {
     var cur = safeCall(function () { return api.getBlock(c[0], c[1], c[2]); }, "Air");
-    if (cur && cur !== "Air" && cur !== 0) return null;          // never replace the world
-    (m.blocks || (m.blocks = [])).push(c);
+    if (cur && cur !== "Air" && cur !== 0 && !isOwnOldBlock(m, c, cur, [name].concat(BLOCK_SLOT_CONFIG.SYMBOL_BLOCKS))) return null;   // never replace the world
+    if (!CELL_OWNER[c.join(",")]) ownCell(m, m.blocks || (m.blocks = []), c);
   }
   safeCall(function () { api.setBlock(c[0], c[1], c[2], name); }, null);
   return c;

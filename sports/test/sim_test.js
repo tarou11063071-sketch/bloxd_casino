@@ -228,6 +228,10 @@ if (MESH) {
 check(ctx.SP_MESH_COUNT === PPN + BLN && meshes.size === PPN + BLN + (ctx.PMESH_COUNT || 0), "ping pong + billiards together = " + (PPN + BLN) + " meshes (" + meshes.size + ", phones " + Object.keys(ctx.PHONES || {}).length + ", sp " + ctx.SP_MESH_COUNT + ", room " + ctx.spMeshRoom() + ")");
 tick(2000);
 ctx.onPlayerLeave("p1");
+if (!ctx.SP_CONFIG.REMOVE_ON_LEAVE) {                       // casino build: placed tables stay, and can still be removed
+  check(Object.keys(ctx.SP_TABLES).length > 0 && meshes.size > 0, "casino build: tables stay when the owner leaves");
+  for (const id of Object.keys(ctx.SP_TABLES)) ctx.spRemoveTable(ctx.SP_TABLES[id]);
+}
 check(meshes.size === 0 && WORLD.size === 1 && WORLD.get("0,5,5") === "Grass", "leaving removes every table (meshes + blocks)");
 
 const errs = ctx.SP_ERRORS.filter((e) => !/isPlayerCrouching/.test(e));

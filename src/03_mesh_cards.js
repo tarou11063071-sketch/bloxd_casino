@@ -115,6 +115,18 @@ function hexToRgb255(h) {
   return [parseInt(h.substr(0, 2), 16) || 0, parseInt(h.substr(2, 2), 16) || 0, parseInt(h.substr(4, 2), 16) || 0];
 }
 var BODY_BLOCK_BAD = {};          // names the game refused
+// ---- Which machine owns a world block ---------------------------------------------
+// The world code can be replaced while its blocks stay in the world. A machine that is put
+// back (m.restored) takes over the blocks it left there itself: names = what it would place.
+var CELL_OWNER = {};                                       // "x,y,z" -> machine id
+var RESTORE_MODE = false;                                  // true while glue/persist.js puts a saved machine back
+function ownCell(m, list, c) { CELL_OWNER[c.join(",")] = m.id; list.push(c); }
+function freeCell(m, c) { var k = c.join(","); if (CELL_OWNER[k] === m.id) delete CELL_OWNER[k]; }
+function isOwnOldBlock(m, c, cur, names) {
+  var o = CELL_OWNER[c.join(",")];
+  if (o) return o === m.id;
+  return !!m.restored && names.indexOf(String(cur).split("|")[0]) >= 0;
+}
 function bodyAsBlocks(m, lx, ly, lz, w, h, d, color) {
   if (Math.min(w, h, d) < CONFIG.BODY_MIN_SIZE) return false;
   var name = nearestBodyBlock(color);
@@ -133,11 +145,14 @@ function bodyAsBlocks(m, lx, ly, lz, w, h, d, color) {
   for (var i = 0; i < cells.length; i++) {
     var p = cells[i];
     var cur = safeCall(function () { return api.getBlock(p[0], p[1], p[2]); }, "Air");
-    if (cur && cur !== "Air" && cur !== 0) continue;               // never replace the world
+    if (cur && cur !== "Air" && cur !== 0) {                       // never replace the world
+      if (isOwnOldBlock(m, p, cur, [name]) && !CELL_OWNER[p.join(",")]) ownCell(m, m.blocks, p);
+      continue;
+    }
     safeCall(function () { api.setBlock(p[0], p[1], p[2], name); }, null);
     var got = safeCall(function () { return api.getBlock(p[0], p[1], p[2]); }, null);
     if (got !== name && !(got && got !== "Air" && got !== 0)) { BODY_BLOCK_BAD[name] = true; return i > 0; }
-    m.blocks.push(p);
+    ownCell(m, m.blocks, p);
   }
   m.blocksSaved = (m.blocksSaved || 0) + 1;
   return true;
@@ -212,7 +227,7 @@ Machine.prototype.destroy = function () {
   if (this.dealer) removeDealer(this);
   if (this.seats) tblAllStand(this);
   var b = this.blocks || [];
-  for (var i = 0; i < b.length; i++) { var p = b[i]; safeCall(function () { api.setBlock(p[0], p[1], p[2], "Air"); }, null); }
+  for (var i = 0; i < b.length; i++) { var p = b[i]; safeCall(function () { api.setBlock(p[0], p[1], p[2], "Air"); }, null); freeCell(this, p); }
   this.blocks = [];
   for (var k in this.meshes) deleteBoxMesh(this.meshes[k]);
   this.meshes = {};
@@ -609,11 +624,14 @@ Machine.prototype.furn = function (dx, dy, dz, name) {
   var p = frameToWorld(this.frame, dx, dy, dz);
   var c = [Math.floor(p[0]), Math.floor(p[1] + 0.01), Math.floor(p[2])];
   var cur = safeCall(function () { return api.getBlock(c[0], c[1], c[2]); }, "Air");
-  if (cur && cur !== "Air" && cur !== 0) return false;
+  if (cur && cur !== "Air" && cur !== 0) {
+    if (isOwnOldBlock(this, c, cur, [name]) && !CELL_OWNER[c.join(",")]) ownCell(this, this.blocks || (this.blocks = []), c);
+    return false;
+  }
   safeCall(function () { api.setBlock(c[0], c[1], c[2], name); }, null);
   var got = safeCall(function () { return api.getBlock(c[0], c[1], c[2]); }, null);
   if (got !== name && !(got && got !== "Air" && got !== 0)) { FURN_BAD[name] = true; return false; }
-  (this.blocks || (this.blocks = [])).push(c);
+  ownCell(this, this.blocks || (this.blocks = []), c);
   return true;
 };
 Machine.prototype.furnRow = function (dx0, dx1, dy, dz, name) {

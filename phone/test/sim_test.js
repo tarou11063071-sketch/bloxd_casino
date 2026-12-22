@@ -111,6 +111,21 @@ ctx.phoneTextCfg("p1").seen = true; ctx.savePhoneText("p1");
   check(ctx.phoneTextCfg("p9").seen === false, "fit screen comes once more after the broken version"); delete ctx.PPD.p9;
   ctx.closePhone("p1", true);
 }
+// the code is replaced while p1 plays (no onPlayerJoin): the placed block slot works again, removing it leaves nothing
+{
+  const items = shop.items.slice(), keep = { pos: pos.p1, W: new Map(WORLD) }; pos.p1 = [0, 5, 0]; facing.p1 = [0, 0, 1]; WORLD.set("0,5,3", "Oak Log");
+  ctx.playerCommand("p1", "/bslot_place"); tick(100); const n0 = WORLD.size; ctx.openPhone("p1", "bank"); tick(3500); const nm = meshes.size;
+  const c2 = { api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push("reload: " + (e.stack || e)) }; vm.createContext(c2); vm.runInContext(code, c2);
+  const old = ctx.PMESH; ctx.PMESH = c2.PMESH;
+  for (let i = 0; i < 10; i++) { clock += 50; c2.tick(50); }
+  check(nm > 20 && meshes.size === 0, "old phone meshes are gone " + nm + " -> " + meshes.size);
+  check(c2.BSLOTS.length === 1, "block slot is back"); const sl = c2.BSLOTS[0], spin = Object.keys(sl.cells).find((k) => sl.cells[k] === "spin").split(",").map(Number);
+  clock += 1000; c2.onPlayerAttemptAltAction("p1", spin[0], spin[1], spin[2], "Red Wool"); check(sl.busy, "block slot spins after the reload");
+  for (let i = 0; i < 80; i++) { clock += 50; c2.tick(50); }
+  c2.playerCommand("p1", "/bslot_remove"); check(WORLD.get("0,5,3") === "Oak Log" && [...WORLD.values()].filter((v) => / Wool$/.test(v)).length === 0, "removed without a trace");
+  shop.items = items; ctx.PMESH = old; delete ctx.PHONES.p1; for (const k in ctx.PMESH) delete ctx.PMESH[k]; ctx.PMESH_COUNT = 0; ctx.BSLOTS.length = 0;
+  WORLD.clear(); for (const [k, v] of keep.W) WORLD.set(k, v); pos.p1 = keep.pos;
+}
 // ---- open: body, privacy, Japanese prompts, HUD
 ctx.playerCommand("p1", "/phone"); screenCheck("p1", "open");
 check(!!ctx.PHONES.p1 && ctx.PHONES.p1.chrome.length === 16, "phone body 10 meshes + 6 details (" + ctx.PHONES.p1.chrome.length + ")");

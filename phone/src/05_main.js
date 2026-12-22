@@ -249,7 +249,7 @@ PHONE_CB.tick = function (ms) {
       _phoneJackpotAt = now;
       setupLangShop();
       var ids = onlineIds();
-      for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) loadPhoneData(ids[i]);
+      for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
     }
     // timed actions of open phones (download animation etc.)
     for (var k in PHONES) {

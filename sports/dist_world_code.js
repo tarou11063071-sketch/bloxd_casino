@@ -243,6 +243,10 @@ function spSetBlock(t, r, f, dy, names) {
   if (!t.cells[key]) {
     var orig = spSafe(function () { return api.getBlock(c[0], c[1], c[2]); }, "Air");
     t.cells[key] = true;
+    if (t.restored) {                                       // the block there may be this table's own, from before the code was replaced
+      if (t.origs[key]) orig = t.origs[key];
+      else if (list.indexOf(String(orig).split("|")[0]) >= 0) orig = "Air";
+    }
     t.blocks.push({ x: c[0], y: c[1], z: c[2], orig: (orig === null || orig === undefined || orig === 0) ? "Air" : orig });
     SP_BLOCK_KEY[key] = t.id;
   }
@@ -294,7 +298,7 @@ function spWakeTable(t) {
   var def = SP_TYPES[t.type];
   if (t.dead || !t.asleep || spMeshRoom() < spNeed(def)) return false;
   t.asleep = false;
-  if (spSafe(function () { def.build(t); return true; }, false)) return true;
+  if (spBuild(t)) { t.broken = false; return true; }
   spSleepTable(t);
   return false;
 }
@@ -305,16 +309,25 @@ function spRemoveOwned(pid) {
   delete SP_OWNED[pid];
   return n;
 }
+// building stays true when the game stops the callback halfway (see spTick)
+function spBuild(t) {
+  t.building = true;
+  var ok = spSafe(function () { SP_TYPES[t.type].build(t); return true; }, false);
+  t.building = false;
+  return ok;
+}
 // Put a saved table back (the world was saved and the code started again): owner = the player who is here now
-function spRestoreTable(pid, type, ox, oy, oz, fx, fz) {
+// origs: { "x,y,z": block that was there before the table }
+function spRestoreTable(pid, type, ox, oy, oz, fx, fz, origs) {
   var def = SP_TYPES[type];
   if (!def) return null;
   if (spMeshRoom() < spNeed(def) && SP_HOOKS.makeRoom) spSafe(function () { SP_HOOKS.makeRoom(spNeed(def), ox, oy, oz); }, null);
   var full = spMeshRoom() < spNeed(def);
   if (full && !SP_HOOKS.makeRoom) return null;
   var t = spNewTable(type, pid, spFrame(ox, oy, oz, fx, fz));
+  t.restored = true; t.origs = origs || {};
   if (full) t.asleep = true;                               // built as soon as there is room
-  var ok = full || spSafe(function () { def.build(t); return true; }, false);
+  var ok = full || spBuild(t);
   if (!ok) { spRemoveTable(t); return null; }
   var own = SP_OWNED[pid] || (SP_OWNED[pid] = {});
   if (!own[type]) own[type] = t.id;
@@ -334,7 +347,7 @@ function spPlace(pid, type) {
   var F = spCardinal(spLookDir(pid)), D = SP_CONFIG.PLACE_DIST;
   var fr = spFrame(Math.floor(pos[0]) + 0.5 + F[0] * D, Math.floor(pos[1] + 0.01), Math.floor(pos[2]) + 0.5 + F[1] * D, F[0], F[1]);
   var t = spNewTable(type, pid, fr);
-  var ok = spSafe(function () { def.build(t); return true; }, false);
+  var ok = spBuild(t);
   if (!ok) { spRemoveTable(t); spMsgT(pid, SPC_LOSE, "buildFail"); return null; }
   own[type] = t.id;
   if (SP_HOOKS.changed) spSafe(SP_HOOKS.changed, null);
@@ -1193,11 +1206,16 @@ function spHandleClick(pid, alt) {
   return used;
 }
 
-var SP_HUD_AT = 0, SP_SLOW_AT = 0, SP_TICK_BUSY = false;
+var SP_HUD_AT = 0, SP_SLOW_AT = 0, SP_TICK_BUSY = false, SP_BUSY_AT = 0;
 function spTick() {
-  if (SP_TICK_BUSY) return;
-  SP_TICK_BUSY = true;
   var now = Date.now();
+  if (SP_TICK_BUSY && now - SP_BUSY_AT < 500) return;      // still set after that: the game stopped the last tick halfway
+  SP_TICK_BUSY = true; SP_BUSY_AT = now;
+  for (var bid in SP_TABLES) {                             // half built table: take it down, build it again later
+    var bt = SP_TABLES[bid];
+    if (bt.building) { bt.building = false; bt.asleep = false; spSleepTable(bt); bt.broken = true; bt.wakeAt = now + 500; }
+    else if (bt.broken && now >= bt.wakeAt) { bt.wakeAt = now + 3000; spWakeTable(bt); break; }
+  }
   spScanPlayers(now);
   for (var id in SP_TABLES) {
     var t = SP_TABLES[id], def = SP_TYPES[t.type];

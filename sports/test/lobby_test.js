@@ -171,6 +171,10 @@ check(bl.bl.shots === shots, "billiards: p1 can not shoot on p2's turn");
 
 // ---------------------------------------------------------------- owner leaves
 ctx.onPlayerLeave("p1");
+if (!ctx.SP_CONFIG.REMOVE_ON_LEAVE) {                       // casino build: placed tables stay, and can still be removed
+  check(Object.keys(ctx.SP_TABLES).length > 0 && meshes.size > 0, "casino build: tables stay when the owner leaves");
+  for (const id of Object.keys(ctx.SP_TABLES)) ctx.spRemoveTable(ctx.SP_TABLES[id]);
+}
 check(meshes.size === 0, "owner leaves: table removed");
 
 const errs = ctx.SP_ERRORS.filter((e) => !/isPlayerCrouching/.test(e));
