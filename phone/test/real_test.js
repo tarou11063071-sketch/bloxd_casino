@@ -43,7 +43,7 @@ const api = {
     opt[p + k] = v; if (k === "RightInfoText") hud[p] = typeof v === "string" ? v : v.map((s) => s.str).join("");
   }
 };
-const boot = () => { const c = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(c); vm.runInContext(code, c); return c; };
+const boot = () => { const c = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(c); vm.runInContext(code, c); c.PHONE_CONFIG.CAM_STYLE = "phone"; return c; };
 let ctx = boot();
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); }, near = (a, b, e) => Math.abs(a - b) <= e;
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };

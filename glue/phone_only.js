@@ -14,3 +14,4 @@ onPlayerAttemptBreakBlock = PHONE_CB.onPlayerAttemptBreakBlock;
 onPlayerAttemptChangeBlock = PHONE_CB.onPlayerAttemptChangeBlock;
 onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingOtherPlayer;
 onPlayerDamagingMob = PHONE_CB.onPlayerDamagingMob;
+onTouchscreenActionButton = PHONE_CB.onTouchscreenActionButton;

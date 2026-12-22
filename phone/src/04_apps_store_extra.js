@@ -347,8 +347,8 @@ registerApp({
     if (b === "back") { ui.state.view = null; return true; }
     if (b === "big") c.k = Math.max(0.0002, Math.round(c.k / 1.25 * 1e5) / 1e5);        // fewer blocks per px = more px
     if (b === "small") c.k = Math.min(0.1, Math.round(c.k * 1.25 * 1e5) / 1e5);
-    if (b === "up") c.up = Math.max(-3, Math.round((c.up - 0.05) * 100) / 100);
-    if (b === "down") c.up = Math.min(3, Math.round((c.up + 0.05) * 100) / 100);
+    if (b === "up") c.up = Math.max(-3, Math.round((c.up - 0.02) * 100) / 100);
+    if (b === "down") c.up = Math.min(3, Math.round((c.up + 0.02) * 100) / 100);
     if (b === "mode") c.mode = c.mode === 1 ? 2 : 1;
     if (b === "on" || b === "off") {
       c.on = b === "on";

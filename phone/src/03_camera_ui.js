@@ -55,6 +55,12 @@ function camJobsTick(now) {
 }
 // A photo from the background is ready: the camera and the album show it
 function camJobShow(pid, photo, now) {
+  if (CAM_VIEW[pid]) {
+    var n = photosOf(pid).length + "/" + PHONE_CONFIG.CAM_MAX_PHOTOS;
+    if (photo) camViewSay(CAM_VIEW[pid], "SAVED (" + n + ")  Crouch > ALBUM", "保存しました (" + n + ")  しゃがむ > アルバム で見られます", "#80ff90", 2500);
+    else camViewSay(CAM_VIEW[pid], "Could not be saved", "保存できませんでした", "#ff8080", 2500);
+    return;
+  }
   var ph = PHONES[pid];
   if (!photo) return;
   if (ph && ph.app === "gallery") { var g = ph.appState.gallery; if (g && g.wait) { g.wait = false; g.id = photo.id; } phoneRenderApp(ph); return; }
@@ -114,7 +120,7 @@ function camResetView(pid) {
   }
   psafe(function () { api.setCameraZoom(pid, camZoomBase(pid)); }, null);
 }
-function camRestoreView(pid) { if (dbGetP(pid, PHONE_CONFIG.DB_CAM_VIEW)) camResetView(pid); }      // the last run ended while zoomed
+function camRestoreView(pid) { camViewRestore(pid); if (dbGetP(pid, PHONE_CONFIG.DB_CAM_VIEW)) camResetView(pid); }      // the last run ended while zoomed
 
 // ---- Where the finder looks ---------------------------------------------------------------------
 function camEye(ph) { return [ph.frame.ox - ph.vec[0], ph.frame.oy - ph.vec[1], ph.frame.oz - ph.vec[2]]; }
@@ -140,8 +146,13 @@ function camFinderView(ph, st) {
 // SELFIE: from the front camera of the phone back to the face
 function camSelfieView(ph, st) {
   var o = phoneToWorld(ph.frame, 0, STATUS_Y * ph.S, Z_UI * ph.S), e = camEye(ph), f = camDir(o, [e[0], e[1] - 0.12, e[2]]);
+  return camLookView(o, f, 2 * Math.tan(CAM_SELFIE_FOV * Math.PI / 360) / st.zoom * CAM_H / CAM_W);
+}
+// A camera at o that looks along f. tv = height of the picture one block away
+function camLookView(o, f, tv) {
+  if (Math.abs(f[0]) + Math.abs(f[2]) < 1e-4) f = camDir([0, 0, 0], [0, f[1], 0.001]);      // straight up or down
   var l = Math.sqrt(f[0] * f[0] + f[2] * f[2]) || 1, r = [f[2] / l, 0, -f[0] / l], up = [f[1] * r[2], f[2] * r[0] - f[0] * r[2], -f[1] * r[0]];
-  var th = 2 * Math.tan(CAM_SELFIE_FOV * Math.PI / 360) / st.zoom, tv = th * CAM_H / CAM_W;
+  var th = tv * CAM_W / CAM_H;
   return {
     o: o,
     at: function (u, v) { u *= th; v *= tv; return camDir([0, 0, 0], [f[0] + r[0] * u + up[0] * v, f[1] + up[1] * v, f[2] + r[2] * u + up[2] * v]); },

@@ -27,6 +27,7 @@ function registerApp(def) {
   APP_REGISTRY[def.id] = def;
   APP_ORDER.push(def.id);
 }
+function appOwned(pid, id) { var a = APP_REGISTRY[id]; return !!a && PD(pid).apps.indexOf(a.part || id) >= 0; }      // part: a screen that belongs to another app
 function appName(pid, a) { return a ? (a.jp ? tl(pid, a.name, a.jp) : a.name) : ""; }
 function appWord(pid, a) { return isJP(pid) ? a.wordJp || a.jp || a.name : a.word || a.name; }
 function appDesc(pid, a) { return isJP(pid) ? (a.descJp || a.description || "") : (a.description || ""); }
@@ -143,8 +144,8 @@ function pMove(ph, id, lx, ly, lz) {
 
 // Send the place of a mesh. Boxes stand on their position; mid: the middle of the mesh is there
 function pPlace(m, ph) {
-  var id = m.id, y = PHONE_CONFIG.MESH_ANCHOR === "bottom" && !m.mid ? m.wy - m.h / 2 : m.wy;
-  psafe(function () { api.setPosition(id, m.wx, y, m.wz); }, null);
+  var id = m.id, q = m.isLabel && ph ? labelSpot(m, ph) : [m.wx, m.wy, m.wz], y = PHONE_CONFIG.MESH_ANCHOR === "bottom" && !m.mid ? q[1] - m.h / 2 : q[1];
+  psafe(function () { api.setPosition(id, q[0], y, q[2]); }, null);
   if (!ph || !ph.free || (m.yaw || 0) === ph.yaw || PHONE_TURN_REFUSED) return;
   m.yaw = ph.yaw;                                          // the mesh turns around its middle, like the phone (only sent when it changed)
   try { api.setEntityRotation(id, 0, ph.free * ph.yaw, 0); }
@@ -358,11 +359,15 @@ function makeUI(ph) {
     // real text (name tag), drawn after the screen when labels are on. force: also when they are off
     // of (optional): [x, y] of the button this text belongs to (block letters: a click on the text presses it)
     label: function (x, y, w, h, text, bg, color, force, of) { ph.labelReq.push([x, y, w, h, text, bg, color || null, !!force, of || null]); },
+    // the game's own picture of an item or block
+    item: function (x, y, size, name) { return drawItemIcon(ph, x, y, size, name); },
     // big digits / A-Z made of boxes; call it after the buttons (skipped when the budget is used up)
     sign: function (x, y, h, str, fg, opt) { return drawSign(ph, x, y, h, str, fg, opt); },
     // block letters only: w = short word for a button (undefined: its normal text), words = small extra text. jp: the Japanese word
     w: function (en, jp) { return lettersOn(ph.pid) ? (jp && isJP(ph.pid) ? jp : en) : undefined; },
     words: function (x, y, h, en, fg, opt, jp) { if (lettersOn(ph.pid)) ph.labelReq.push([x, y, 0, h, jp && isJP(ph.pid) ? jp : en, null, fg, false, null, opt || {}]); },
+    // a line of text between buttons, with block letters and with name tags. kata: Japanese for block letters
+    caption: function (x, y, h, en, jp, fg, kata) { if (labelsOn(ph.pid)) this.label(x, y, 0.5, h * 1.35, this.t(en, jp), phoneBack(ph.pid), fg); else this.words(x, y, h, en, fg, {}, kata); },
     // the word on a button that changes while the screen stays (block letters): the old pieces go, the new ones are returned
     cap: function (old, x, y, w, h, text, bg) {
       for (var i = 0; old && i < old.length; i++) this.remove(old[i]);
@@ -376,7 +381,7 @@ function makeUI(ph) {
       var i = ph.content.indexOf(id), m = PMESH[id];
       if (i >= 0) ph.content.splice(i, 1);
       if (i >= 0 && m && m.name) { ph.nBlocks--; ph.names[m.name]--; if (m.tile) ph.nTiles--; }
-      if (i >= 0 && m && m.isLabel) ph.nLabels--;
+      if (i >= 0 && m && m.isLabel && !m.isIcon) ph.nLabels--;
       pDelete(id);
     },
     hud: function (lines, photo) { ph.hud = lines || []; ph.hudPhoto = photo || null; PD(pid).hudDirty = true; },   // photo: shown in the HUD too
@@ -398,6 +403,8 @@ function phoneFacing(pid) {
 
 function openPhone(pid, appId) {
   if (CAM_REAL[pid]) camRealEnd(pid);
+  if (CAM_VIEW[pid]) camViewClose(pid);
+  if (appId === "camera" && appOwned(pid, appId) && camStyle(pid) === "view" && !langAsk(pid)) { camViewOpen(pid); return null; }
   if (PHONES[pid]) closePhone(pid, true);
   var pos = psafe(function () { return api.getPosition(pid); }, null);
   if (!pos) return null;
@@ -417,7 +424,7 @@ function openPhone(pid, appId) {
   setPhoneNear(ph, phoneBlocked(ph, eye));
   ph.frame.ox = eye[0] + ph.vec[0]; ph.frame.oy = eye[1] + ph.vec[1]; ph.frame.oz = eye[2] + ph.vec[2];
   PHONES[pid] = ph;
-  ph.app = appId && APP_REGISTRY[appId] && PD(pid).apps.indexOf(appId) >= 0 ? appId : "home";      // the body depends on the app
+  ph.app = appId && appOwned(pid, appId) ? appId : "home";      // the body depends on the app
   buildChrome(ph);
   var first = ph.app;
   ph.app = "home";
@@ -545,7 +552,8 @@ function phoneOpenApp(pid, appId) {
   var ph = PHONES[pid];
   if (!ph) return;
   if (typeof finishPendingDownload === "function") finishPendingDownload(ph);
-  if (appId !== "home" && (!APP_REGISTRY[appId] || PD(pid).apps.indexOf(appId) < 0)) appId = "home";
+  if (appId !== "home" && !appOwned(pid, appId)) appId = "home";
+  if (appId === "camera" && camStyle(pid) === "view") { camViewOpen(pid); return; }      // the phone goes away, the screen is the camera
   if (ph.app !== appId) {
     phoneLeaveApp(ph);
     ph.app = appId;
@@ -769,6 +777,7 @@ function phoneClicked(pid, targetId) {
 
 // Main click entry. altClick: right click / tap (toggles the phone item).
 function phoneHandleClick(pid, targetId, altClick) {
+  if (camViewClick(pid, altClick)) return true;
   if (camRealClick(pid)) return true;
   if (PHONES[pid]) {
     var id = phoneClicked(pid, targetId);

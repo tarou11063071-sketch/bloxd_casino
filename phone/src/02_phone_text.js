@@ -106,12 +106,13 @@ function phoneTextCfg(pid) {
   var d = PD(pid);
   if (!d.text) {
     var t = dbGetJSON(pid, "phone_text", null) || {};
-    d.text = { on: typeof t.on === "boolean" ? t.on : PHONE_CONFIG.LABELS, k: t.k > 0 ? t.k : PHONE_CONFIG.LABEL_K, up: typeof t.up === "number" ? t.up : PHONE_CONFIG.LABEL_UP,
+    d.text = { on: typeof t.on === "boolean" ? t.on : PHONE_CONFIG.LABELS, k: t.k > 0 ? t.k : PHONE_CONFIG.LABEL_K, up: typeof t.up !== "number" ? PHONE_CONFIG.LABEL_UP : t.v === 2 ? t.up : Math.round((t.up + 0.155) * 1000) / 1000,      // v 2: older versions stood 0.155 too high
+              
                mode: t.mode === 2 ? 2 : 1, seen: t.seen === 2 || t.on === true || PHONE_CONFIG.LABELS };   // 2: "true" was saved by a version whose screens stopped halfway
   }
   return d.text;
 }
-function savePhoneText(pid) { var t = phoneTextCfg(pid); dbSetP(pid, "phone_text", JSON.stringify({ on: t.on, k: t.k, up: t.up, mode: t.mode, seen: t.seen ? 2 : 0 })); }
+function savePhoneText(pid) { var t = phoneTextCfg(pid); dbSetP(pid, "phone_text", JSON.stringify({ on: t.on, k: t.k, up: t.up, v: 2, mode: t.mode, seen: t.seen ? 2 : 0 })); }
 function labelsOn(pid) { return !!phoneTextCfg(pid).on; }
 function textOn(pid) { return labelsOn(pid) || lettersOn(pid); }      // words are drawn, so pictures and short marks on buttons are left out
 
@@ -140,21 +141,44 @@ function labelColor(bg) {                                  // dark letters on a 
   var v = parseInt(bg.slice(1), 16);
   return (((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11) > 125 ? "#14161c" : "#ffffff";
 }
+function labelInk(color) { return color && pLum(color) > 110 ? color : "#ffffff"; }      // the game draws a black edge around name tags: dark letters can not be read
+// The mesh that carries the text for (x, y) of the screen. pPlace puts it on the line from the eyes to that point, a bit in front,
+// so the text stays on its button from every angle, and LABEL_UP lower, because a name tag floats above its mesh.
+function labelHost(ph, x, y, icon) {
+  var id = privateBox(ph, x, y, Z_UI + 0.013, 0.006, 0.006, 0.006, "#000000", null, null, null, true);
+  if (id === null) return null;
+  PMESH[id].color = null; PMESH[id].isLabel = true; PMESH[id].isIcon = !!icon;
+  pPlace(PMESH[id], ph);
+  if (!icon) ph.nLabels++;                                 // a picture counts like a box
+  ph.content.push(id);
+  return id;
+}
+function labelSpot(m, ph) {
+  var e = [ph.frame.ox - ph.vec[0], ph.frame.oy - ph.vec[1], ph.frame.oz - ph.vec[2]], x = e[0] - m.wx, y = e[1] - m.wy, z = e[2] - m.wz;
+  var f = Math.min(0.5, PHONE_CONFIG.LABEL_FRONT * ph.S / (Math.sqrt(x * x + y * y + z * z) || 1));
+  return [m.wx + x * f, m.wy + y * f - phoneTextCfg(ph.pid).up, m.wz + z * f];
+}
+// Real picture of an item (or block) on the screen: the game's own icon as a name tag. size: screen units. Works without screen text too
+function drawItemIcon(ph, x, y, size, item) {
+  if (phoneRoom(ph) <= 0 || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  var id = labelHost(ph, x, y, true), px = Math.max(8, Math.min(300, Math.round(size * ph.S / phoneTextCfg(ph.pid).k)));
+  if (id === null) return null;
+  psafe(function () { api.setOtherEntitySetting(ph.pid, id, "nameTagInfo", { backgroundColor: "transparent", content: [{ icon: item, style: { fontSize: px + "px" } }] }); }, null);
+  psafe(function () { api.setOtherEntitySetting(ph.pid, id, "opacity", 0); }, null);
+  return id;
+}
 // One label: a tiny hidden mesh below the text; its name tag (only for the owner) is the text.
 function drawLabel(ph, x, y, w, h, text, bg, color) {
   if (ph.nLabels >= PHONE_CONFIG.MAX_LABELS || phoneBoxes(ph) >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
   var cfg = phoneTextCfg(ph.pid), L = labelText(text, w, h), S = ph.S;
   if (!L.str) return null;
-  var id = privateBox(ph, x, y - cfg.up / S, Z_UI + 0.05, 0.006, 0.006, 0.006, "#000000", null, null, null, true);
+  var id = labelHost(ph, x, y);
   if (id === null) return null;
-  PMESH[id].color = null; PMESH[id].isLabel = true;
-  ph.nLabels++;
-  ph.content.push(id);
   var px = Math.max(3, Math.min(300, Math.round(L.size * S / cfg.k * 10) / 10));
   if (cfg.mode === 2) {                                   // its text is hidden together with the mesh, so no opacity 0 here
     psafe(function () {
       api.setOtherEntitySetting(ph.pid, id, "multilineTextBox", {
-        content: [{ str: L.str, style: { color: color || labelColor(bg), fontSize: px + "px", fontWeight: "700" } }],
+        content: [{ str: L.str, style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }],
         backgroundColor: "transparent", animateIn: false, visibleThroughWalls: true
       });
     }, null);
@@ -163,7 +187,7 @@ function drawLabel(ph, x, y, w, h, text, bg, color) {
   psafe(function () {
     api.setOtherEntitySetting(ph.pid, id, "nameTagInfo", {
       backgroundColor: "transparent",
-      content: [{ str: L.str, style: { color: color || labelColor(bg), fontSize: px + "px", fontWeight: "700" } }]
+      content: [{ str: L.str, style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }]
     });
   }, null);
   psafe(function () { api.setOtherEntitySetting(ph.pid, id, "opacity", 0); }, null);   // hides the mesh, not its name tag

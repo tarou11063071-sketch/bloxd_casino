@@ -70,7 +70,7 @@ const api = {
 };
 const FakeDate = { now() { return clock; } };          // like the game: Date.now() works, "new Date" does not
 const ctx = { PHONE_DEBUG_TEXT: (t, c, l) => { if (ctx.__dbg) console.log("[skip]", t, c, l); }, api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) };
-vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.PRIVATE = true;    // test the private mode too
+vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.PRIVATE = true; ctx.PHONE_CONFIG.CAM_STYLE = "phone";    // test the private mode too
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 function press(pid, prompt) {
@@ -325,12 +325,13 @@ check(ctx.PHONES.p1.appState.calc.disp === "84", "12+30=42, x2 = 84 (" + ctx.PHO
 press("p1", "[ホーム] ホーム画面");
 
 // ---- BLOZON
-openApp("BLOZON"); ctx.PPD.p1.coins = 1000;
-press("p1", "[購入] ダイヤの剣 x1 (600コイン)"); check(given.some((g) => g[1] === "Diamond Sword") && ctx.PPD.p1.coins === 400, "blozon buy");
+openApp("BLOZON"); ctx.PPD.p1.coins = 10000;
+press("p1", "[見る] ダイヤの剣 x1 (8000コイン)"); check(hasPrompt("p1", "[購入] ダイヤの剣") && ctx.PPD.p1.coins === 10000, "blozon item page");
+press("p1", "[購入] ダイヤの剣 x1 (8000コイン)"); check(given.some((g) => g[1] === "Diamond Sword") && ctx.PPD.p1.coins === 2000, "blozon buy");
 check(chat.some((c) => /お届け完了: ダイヤの剣/.test(c)), "blozon Japanese log");
-press("p1", "[購入] ムーンストーンの剣"); check(ctx.PPD.p1.coins === 400, "blozon not enough coins");
-press("p1", "[次へ] 防具"); check(ctx.PHONES.p1.appState.blozon.cat === 1, "blozon category");
-check(ctx.PPD.p1.stats.spent === 600, "spent counted");
+press("p1", "[戻る] 一覧"); press("p1", "[見る] ムーンストーンの剣"); press("p1", "[購入] ムーンストーンの剣"); check(ctx.PPD.p1.coins === 2000, "blozon not enough coins");
+press("p1", "[戻る] 一覧"); press("p1", "[次へ] 防具"); check(ctx.PHONES.p1.appState.blozon.cat === 1, "blozon category");
+check(ctx.PPD.p1.stats.spent === 8000, "spent counted");
 press("p1", "[ホーム] ホーム画面");
 
 // ---- games
@@ -386,7 +387,7 @@ ctx.onClose(); check(meshes.size === 0, "onClose cleans all");
 ctx.onPlayerLeave("p1"); ctx.onPlayerJoin("p1");
 const d1 = ctx.PPD.p1;
 check(d1.frame === "gold" && d1.theme === "#c8502a" && d1.sound === false && d1.lang === "jp", "settings saved");
-check(d1.apps.indexOf("stock") >= 0 && d1.stats.plays === 3 && d1.stats.spent === 600, "apps + stats saved");
+check(d1.apps.indexOf("stock") >= 0 && d1.stats.plays === 3 && d1.stats.spent === 8000, "apps + stats saved");
 check(shop.items.join() === "lang_en,lang_jp", "language shop items created");
 ctx.playerCommand("p1", "/lang en"); check(ctx.PPD.p1.lang === "en", "/lang en");
 ctx.playerCommand("p1", "/phone");
@@ -484,13 +485,13 @@ ctx.playerCommand("p1", "/phone");
 // ---- text: labels (name tags), fit screen, small budget, near mode, plain HUD ----
 {
   ctx.playerCommand("p1", "/lang jp"); pos.p1 = [0, 5, 0]; facing.p1 = [0, 0, 1]; tick(300);
-  const txt = () => ctx.PHONES.p1.content.filter((id) => meshes.get(id).set.nameTagInfo).map((id) => meshes.get(id).set.nameTagInfo.content[0]);
+  const txt = () => ctx.PHONES.p1.content.filter((id) => meshes.get(id).set.nameTagInfo && !meshes.get(id).set.nameTagInfo.content[0].icon).map((id) => meshes.get(id).set.nameTagInfo.content[0]);
   ctx.playerCommand("p1", "/phone_text"); tick(300);
   check(ctx.PHONES.p1.app === "settings" && txt().length === 1 && txt()[0].str === "文字 ABC 123", "fit screen shows one sample " + JSON.stringify(txt()));
   const px = () => parseFloat(txt()[0].style.fontSize), px0 = px();
   press("p1", "[大きく]"); check(px() > px0 * 1.2, "bigger"); press("p1", "[小さく]"); check(Math.abs(px() - px0) < 1, "smaller");
   const host = () => ctx.PHONES.p1.content.find((id) => meshes.get(id).set.nameTagInfo), hy = meshes.get(host()).pos[1];
-  press("p1", "[下へ]"); check(meshes.get(host()).pos[1] < hy - 0.04, "text goes down"); press("p1", "[上へ]");
+  press("p1", "[下へ]"); check(meshes.get(host()).pos[1] < hy - 0.015, "text goes down"); press("p1", "[上へ]");
   press("p1", "[方式]"); check(!txt().length && ctx.PHONES.p1.content.some((id) => (meshes.get(id).set.multilineTextBox || {}).content), "method 2: multilineTextBox"); press("p1", "[方式]");
   press("p1", "[決定]"); check(ctx.phoneTextCfg("p1").on && meshes.get(host()).set.opacity === 0, "labels on"); press("p1", "[戻る] 設定");
   let most = 0;
@@ -498,7 +499,7 @@ ctx.playerCommand("p1", "/phone");
     ctx.phoneOpenApp("p1", a); tick(300);
     const ph = ctx.PHONES.p1, L = txt();
     most = Math.max(most, ph.chrome.length + ph.content.length);
-    check(L.length > 0 && L.length === ph.nLabels && L.length <= 20 && !ph.overBudget, "labels in " + a + " (" + L.length + ")");
+    check(L.length > 0 && L.length === ph.nLabels && ph.nLabels <= 26 && !ph.overBudget, "labels in " + a + " (" + L.length + ")");
     check(L.every((s) => s.str && !/undefined|NaN|\[/.test(s.str)), "label texts in " + a + ": " + L.map((s) => s.str).join(" | "));
     if (process.env.SHOW) console.log(a, ph.chrome.length + ph.content.length, L.map((s) => s.str).join(" | "));
   }

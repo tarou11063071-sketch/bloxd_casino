@@ -324,7 +324,7 @@ registerApp({
     ui.sign(0, -0.235, 0.042, "TO", "#0a3038");
     if (lettersOn(pid)) ui.words(-0.25, 0.4, 0.046, "BANK", "#15161a", { align: "left" }, "ギンコウ"); else ui.sign(-0.25, 0.4, 0.055, "BANK", "#4a3408", { align: "left", display: true, maxW: 0.11 });
     ui.words(-0.25, 0.316, 0.038, "WALLET", "#15161a", { align: "left" }, "サイフ"); ui.words(0.25, 0.316, 0.038, signNum(d.coins), "#15161a", { align: "right", maxW: 0.3 });
-    ui.words(0, 0.241, 0.042, "DEPOSIT", "#50e070", {}, "アズケル"); ui.words(0, 0.061, 0.042, "WITHDRAW", "#ff9a30", {}, "ヒキダス");
+    ui.caption(0, 0.241, 0.042, "DEPOSIT", "預ける", "#70f090", "アズケル"); ui.caption(0, 0.061, 0.042, "WITHDRAW", "引き出す", "#ffb060", "ヒキダス");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
@@ -402,7 +402,7 @@ registerApp({
       var lab = e < 3 ? t("[COINS -> CHIPS] ", "[コイン -> チップ] ") : t("[CHIPS -> COINS] ", "[チップ -> コイン] ");
       ui.button(((e % 3) - 1) * 0.185, 0.125 - Math.floor(e / 3) * 0.165, 0.175, 0.095, e < 3 ? PCOL.GOLD : PCOL.PURPLE, lab + ex[e][1], ex[e][0], e % 3 < 2 ? ex[e][1] : t("ALL", "全部"));
     }
-    ui.words(0, 0.203, 0.038, "BUY CHIPS", "#ffd83a", {}, "チップヲ カウ"); ui.words(0, 0.041, 0.038, "SELL CHIPS", "#ffffff", {}, "チップヲ ウル");
+    ui.caption(0, 0.203, 0.038, "BUY CHIPS", "チップを買う", "#ffd83a", "チップヲ カウ"); ui.caption(0, 0.041, 0.038, "SELL CHIPS", "チップを売る", "#ffffff", "チップヲ ウル");
     ui.button(0, -0.175, 0.55, 0.1, "#c88a10", t("[WARP] Casino", "[ワープ] カジノへ"), "warp", ui.w("WARP", "カジノヘ"));
     ui.button(0, -0.3, 0.55, 0.1, "#d83050", t("[OPEN] Online casino", "[開く] オンラインカジノ"), "online", ui.w("PLAY", "アソブ"));
     ui.sign(0, 0.426, 0.068, signNum(jp), "#ffe080", { display: true });                  // jackpot

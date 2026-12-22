@@ -44,10 +44,11 @@ var PHONE_CONFIG = {
   MAX_MESHES: 90,                 // per phone, frame + screen together (/phone_max)
   MIN_MESHES: 35,                 // enough for every button; decoration and signs are left out first
   HARD_MESHES: 98,                // with labels: a player sees only the nearest 100 Box meshes
-  MAX_LABELS: 20,                 // name tag labels per screen
+  MAX_LABELS: 26,                 // name tag labels per screen
   LABELS: false,                  // name tag labels for new players (each player: Settings > Text)
   LABEL_K: 0.005,                 // blocks per font px (guess: fit it with /phone_text)
-  LABEL_UP: 0.3,                  // blocks from the mesh up to its name tag (guess)
+  LABEL_UP: 0.455,                // blocks from the mesh up to its name tag (measured in game screenshots)
+  LABEL_FRONT: 0.05,              // the text stands this far in front of its button, on the line to the eyes
   HUD_COLORS: true,               // colored right HUD
   VIS_REFRESH_PER_TICK: 4,        // meshes per tick that get 'visible for the owner' sent again
   BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
@@ -124,6 +125,9 @@ var PHONE_CONFIG = {
   // ZOOM magnifies the view: "fov" = client option gameCamera (field of view), "zoom" = api.setCameraZoom,
   // "off" = the view stays, the frame gets smaller. "auto" = "fov" when the game says its normal
   // zoom level (client option playerZoom) is 0, because setCameraZoom then moves the camera back.
+  CAM_STYLE: "view",              // "view" = the whole screen is the camera (03_camera_view.js), "phone" = finder in the phone; each player: /cam_style
+  DB_CAM_STYLE: "phone_cam_style",
+  DB_CAM_HINT: "phone_cam_hint",
   CAM_LENS: "auto",               // each player: /cam_lens
   CAM_ZOOM_BASE: null,            // normal value for api.setCameraZoom; null = playerZoom of the game, or 1
   CAM_FOV: 75,                    // normal field of view (degrees), only for the size of the phone in the "fov" lens
@@ -152,7 +156,11 @@ var PHONE_CONFIG = {
   DB_MAIL: "phone_mail",
   DB_LANG: "casino_lang",
   DEFAULT_LANG: "jp",             // new players see Japanese (/lang en)
-  START_COINS: 1000,
+  START_COINS: 1000,              // only without COIN_ITEM
+  COIN_ITEM: "Gold Coin",         // the wallet of the phone = this item in the inventory (the Gold Coins of the SMP marketplace). "" = money of the phone only
+  COIN_KEEP_OLD: false,           // true: phone money from before COIN_ITEM is paid into the bank of the phone (as real Gold Coins!)
+  DB_COIN_OLD: "phone_coins_old", // that old money, kept as a backup
+  DB_COIN_OWED: "phone_coins_owed",
   DB_FLUSH_MS: 1000,
 
   // ---- Apps ---------------------------------------------------------------
@@ -296,6 +304,7 @@ function loadPhoneData(pid) {
     get: function () { return PHONE_HOOKS.getCoins(pid); },
     set: function (v) { PHONE_HOOKS.setCoins(pid, v); }
   });
+  walletStart(pid);
   return PPD[pid];
 }
 function PD(pid) { return PPD[pid] || loadPhoneData(pid); }
@@ -325,6 +334,94 @@ function flushPhoneData(now) {
   for (var k in PPD) if (PPD[k].dirty) savePhoneData(PPD[k].pid);
 }
 
+// ---- Wallet ------------------------------------------------------------------------
+// COIN_ITEM: the Coins of the phone ARE the item in the inventory. The SMP marketplace pays and takes the same item,
+// so both always show the same number. Without the item functions (or with COIN_ITEM "") the phone has its own money.
+var COIN_REFUSED = false, COIN_ENDLESS = 1000000;         // endless: creative mode, the game answers with a negative number
+function coinCount(pid) {                                  // items in the inventory, null = no link
+  if (!PHONE_CONFIG.COIN_ITEM || COIN_REFUSED) return null;
+  try {
+    var n = api.getInventoryItemAmount(pid, PHONE_CONFIG.COIN_ITEM);
+    if (typeof n === "number" && isFinite(n)) return n < 0 ? COIN_ENDLESS : Math.floor(n);
+    throw new Error("no number: " + n);
+  } catch (e) {
+    if (onlineIds().map(String).indexOf(String(pid)) < 0) return 0;      // just left: that is no reason to stop
+    COIN_REFUSED = true;
+    PHONE_ERRORS.push("coins " + PHONE_CONFIG.COIN_ITEM + ": " + String(e && e.message || e));
+    return null;
+  }
+}
+function coinLinked(pid) { return coinCount(pid) !== null; }
+function walletGet(pid) {
+  var d = PPD[pid], n = d ? coinCount(pid) : 0;
+  return n === null ? d._coins : Math.max(0, n - (d && d.coinOwed || 0));
+}
+function walletSet(pid, v) {
+  var d = PPD[pid], had = d ? coinCount(pid) : 0;
+  if (!d) return;
+  if (had === null) { d._coins = v; markDirty(pid); return; }
+  v = Math.max(0, Math.floor(v)) || 0;
+  var endless = psafe(function () { return api.getInventoryItemAmount(pid, PHONE_CONFIG.COIN_ITEM) < 0; }, false);
+  if (!endless && v !== had) {
+    if (v > had) psafe(function () { api.giveItem(pid, PHONE_CONFIG.COIN_ITEM, v - had); }, null);
+    else psafe(function () { api.removeItemName(pid, PHONE_CONFIG.COIN_ITEM, had - v); }, null);
+    var now = coinCount(pid);
+    if (now === null) now = v;
+    if (now < v) {                                         // no room in the inventory: nothing gets lost
+      d.bank += v - now;
+      pmsg(pid, tl(pid, "[BANK] Your inventory is full: " + pfmt(v - now) + " Coins went to the bank.", "[銀行] 持ち物がいっぱいなので、" + pfmt(v - now) + "コインは銀行に入れました。"), "#ffd040");
+    }
+    var owed = Math.max(0, now - v);                       // the game did not take them: they stay marked as spent
+    if (owed !== (d.coinOwed || 0)) { d.coinOwed = owed; dbSetP(pid, PHONE_CONFIG.DB_COIN_OWED, owed); }
+  }
+  d.coinSeen = walletGet(pid);
+  markDirty(pid);
+}
+// First join with COIN_ITEM: money that only existed in the phone does not turn into real Gold Coins. It is kept in DB_COIN_OLD
+function walletStart(pid) {
+  var d = PPD[pid];
+  if (!coinLinked(pid)) return;
+  d.coinOwed = Math.max(0, dbGetP(pid, PHONE_CONFIG.DB_COIN_OWED) || 0);
+  var old = dbGetJSON(pid, PHONE_CONFIG.DB_COIN_OLD, null), chips = PHONE_HOOKS.getChips(pid);
+  if (!old) {
+    var fresh = typeof dbGetP(pid, PHONE_CONFIG.DB_COINS) !== "number";
+    old = { coins: fresh ? 0 : Math.floor(d._coins), bank: d.bank, chips: chips, stocks: d.stocks, back: false };
+    dbSetP(pid, PHONE_CONFIG.DB_COIN_OLD, JSON.stringify(old));
+    if (dbGetJSON(pid, PHONE_CONFIG.DB_COIN_OLD, null)) {  // only when the backup is really there
+      d.bank = 0; d.stocks = {}; PHONE_HOOKS.setChips(pid, 0);
+      d.dirty = true;
+      if (old.coins + old.bank + old.chips > 0 && !PHONE_CONFIG.COIN_KEEP_OLD) d.coinNews = true;
+    }
+  }
+  if (PHONE_CONFIG.COIN_KEEP_OLD && !old.back) {
+    old.back = true;
+    dbSetP(pid, PHONE_CONFIG.DB_COIN_OLD, JSON.stringify(old));
+    d.bank += old.coins + old.bank;
+    PHONE_HOOKS.setChips(pid, PHONE_HOOKS.getChips(pid) + old.chips);
+    for (var s in old.stocks) if (!d.stocks[s] || !d.stocks[s].q) d.stocks[s] = old.stocks[s];
+    d.dirty = true;
+  }
+  d.coinSeen = walletGet(pid);
+}
+function walletNews(pid) {
+  if (!PD(pid).coinNews) return;
+  PD(pid).coinNews = false;
+  pmsg(pid, tl(pid, "[PHONE] Your wallet is now the " + PHONE_CONFIG.COIN_ITEM + " item in your inventory, like in the marketplace. The old phone money was put away: bank, chips and stocks start at 0.",
+    "[スマホ] 財布が、持ち物の " + PHONE_CONFIG.COIN_ITEM + " (ゴールドコイン) と同じになりました。前のスマホ専用のお金は保管され、銀行・チップ・株は 0 から始まります。"), "#ffd040");
+}
+// Coins changed outside of the phone (marketplace, dropped, picked up): show the new number
+var COIN_SCREENS = { bank: true, blozon: true, store: true };
+function walletTick() {
+  for (var k in PPD) {
+    var d = PPD[k], n = walletGet(d.pid);
+    if (d.coinSeen === undefined) d.coinSeen = n;
+    if (n === d.coinSeen) continue;
+    d.coinSeen = n; d.hudDirty = true;
+    var ph = PHONES[d.pid];
+    if (ph && COIN_SCREENS[ph.app] && !ph.timers.length) phoneRenderApp(ph);
+  }
+}
+
 // ---- Statistics (STATS app) -------------------------------------------------------
 // earned: Coins won / gained   plays / wins: casino games   maxWin   spent: purchases
 function statAdd(pid, key, v) { var s = PD(pid).stats; s[key] = (s[key] || 0) + v; markDirty(pid); }
@@ -348,8 +445,8 @@ var PHONE_HOOKS = {
   ownsCoins: true,
   getLang: function (pid) { return PPD[pid] ? PPD[pid].lang : PHONE_CONFIG.DEFAULT_LANG; },
   setLang: function (pid, l) { PD(pid).lang = l; markDirty(pid); },
-  getCoins: function (pid) { return PPD[pid] ? PPD[pid]._coins : 0; },
-  setCoins: function (pid, v) { if (PPD[pid]) { PPD[pid]._coins = v; markDirty(pid); } },
+  getCoins: function (pid) { return walletGet(pid); },
+  setCoins: function (pid, v) { walletSet(pid, v); },
   getJackpot: function () { return SERVER_DATA.jackpot; },
   getChips: function (pid) { var c = dbGetP(pid, PHONE_CONFIG.DB_CHIPS); return typeof c === "number" ? c : PD(pid).chips; },
   setChips: function (pid, v) { PD(pid).chips = Math.floor(v); dbSetP(pid, PHONE_CONFIG.DB_CHIPS, Math.floor(v)); markDirty(pid); }

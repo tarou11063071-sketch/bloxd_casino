@@ -22,6 +22,12 @@ function phoneCommand(pid, command) {
       if (PHONES[pid]) rebuildPhone(pid);
       pmsg(pid, tl(pid, "[PHONE] Apps, wallpaper and frame reset.", "[スマホ] アプリ・壁紙・フレームを初期化しました。"));
       return true;
+    case "phone_coins": {               // the link between the wallet and the item
+      var cn = coinCount(pid), cd = PD(pid);
+      pmsg(pid, "[PHONE] " + (cn === null ? tl(pid, "own money of the phone", "スマホだけのお金") + (COIN_REFUSED ? "  (/phone_errors)" : "") : PHONE_CONFIG.COIN_ITEM + " x" + cn + (cd.coinOwed ? "  (-" + cd.coinOwed + ")" : "")) +
+        "   " + tl(pid, "wallet ", "財布 ") + pfmt(cd.coins) + "   " + tl(pid, "bank ", "銀行 ") + pfmt(cd.bank));
+      return true;
+    }
     case "phone_held": {                // debug: show what api.getHeldItem returns
       var it = psafe(function () { return api.getHeldItem(pid); }, "ERROR");
       pmsg(pid, "[DEBUG] held: " + psafe(function () { return JSON.stringify(it); }, String(it)) + "  isPhone=" + heldIsPhone(pid));
@@ -69,6 +75,11 @@ function phoneCommand(pid, command) {
       else if (fv >= 10 && fv <= 60) { PHONE_CONFIG.FOLLOW = true; PHONE_CONFIG.FOLLOW_DEAD_DEG = fv; }
       pmsg(pid, "[PHONE] " + tl(pid, "follow ", "視線追従 ") + (PHONE_CONFIG.FOLLOW ? "ON" : "OFF") + "  " + tl(pid, "dead zone ", "遊び角 ") +
         PHONE_CONFIG.FOLLOW_DEAD_DEG + "   (/phone_follow on|off|10-60)");
+      return true;
+    }
+    case "cam_style": {                 // view = the whole screen is the camera, phone = finder in the phone
+      if (CAM_STYLES.indexOf(arg) >= 0) { camStyleSet(pid, arg); if (CAM_VIEW[pid]) camViewClose(pid); if (PHONES[pid] && PHONES[pid].app === "camera") phoneOpenApp(pid, "home"); }
+      pmsg(pid, "[CAMERA] style = " + camStyle(pid) + "   /cam_style view | phone");
       return true;
     }
     case "cam_lens": {                  // how ZOOM magnifies the view: auto | fov | zoom | off
@@ -253,11 +264,13 @@ PHONE_CB.onPlayerJoin = function (playerId) {
   psafe(function () { if (typeof api.resetShopItemForPlayer === "function") api.resetShopItemForPlayer(playerId, PHOTO_FILE_SHOP, PHOTO_FILE_ITEM); }, null);      // from an earlier run of the code
   if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN) givePhoneIfMissing(playerId);
   pmsg(playerId, tl(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone. /lang en | jp", "[スマホ] /phone (またはスマホを持って右クリック) で開きます。/lang en で英語表示。"));
+  walletNews(playerId);
   var un = mailUnread(playerId);
   if (un) pmsg(playerId, tl(playerId, "[MAIL] " + un + " unread message(s).", "[DM] 未読メッセージが " + un + " 件あります。"), "#ffd0ff");
 };
 
 PHONE_CB.onPlayerLeave = function (playerId) {
+  camViewClose(playerId);
   camRealEnd(playerId);
   closePhone(playerId, true);
   camJobsEnd(playerId);
@@ -288,7 +301,7 @@ PHONE_CB.onPlayerChat = function (playerId, message) {
 // The game repeats the interact action every 50-150 ms while the key is held: only the first one is a click
 function altHeld(pid) { var d = PD(pid), now = Date.now(), held = now - (d.altAt || 0) < 160 && now !== d.altAt; d.altAt = now; return held; }
 PHONE_CB.onPlayerAttemptAltAction = function (playerId, x, y, z, block, targetEId) {
-  if (altHeld(playerId)) return PHONES[playerId] || CAM_REAL[playerId] ? "preventAction" : undefined;
+  if (altHeld(playerId)) return PHONES[playerId] || CAM_REAL[playerId] || CAM_VIEW[playerId] ? "preventAction" : undefined;
   if (phoneHandleClick(playerId, targetEId, true)) return "preventAction";
 };
 PHONE_CB.onPlayerAltAction = function (playerId, x, y, z, block, targetEId) {
@@ -301,8 +314,13 @@ PHONE_CB.onPlayerDamagingMeshEntity = function (playerId, damagedId) {
   if (PMESH[damagedId]) { phoneHandleClick(playerId, damagedId, false); return "preventDamage"; }
 };
 
+// Touch screens: the button PHOTO of the full view camera (called for down and up)
+PHONE_CB.onTouchscreenActionButton = function (playerId, touchDown) {
+  if (touchDown && CAM_VIEW[playerId]) phoneHandleClick(playerId, null, false);
+};
+
 // While the camera is in the hands a click is the shutter: nobody gets hit, no block breaks
-function phoneCameraInHand(pid) { var ph = PHONES[pid]; return !!(ph && ph.hollow || CAM_REAL[pid]); }
+function phoneCameraInHand(pid) { var ph = PHONES[pid]; return !!(ph && ph.hollow || CAM_REAL[pid] || CAM_VIEW[pid]); }
 PHONE_CB.onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingMob = function (playerId) {
   if (phoneCameraInHand(playerId)) { phoneHandleClick(playerId, null, false); return "preventDamage"; }
 };
@@ -324,8 +342,9 @@ PHONE_CB.tick = function (ms) {
       _phoneJackpotAt = now;
       setupLangShop();
       var ids = onlineIds();
-      for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); camRestoreView(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
+      for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); camRestoreView(ids[i]); walletNews(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
     }
+    camViewTick(now);
     camRealTick(now);
     camJobsTick(now);
     photoFilesTick();
@@ -378,6 +397,7 @@ PHONE_CB.tick = function (ms) {
         var app = APP_REGISTRY[p2.app];
         if (app && app.onTick) { var ui = makeUI(p2); psafe(function () { app.onTick(p2.pid, ui, now); }, null); }
       }
+      walletTick();
       stockTick(now);
       if (now - (PHONE_CB.lastClockAt || 0) >= 10000) {      // status bar clock in the HUD
         PHONE_CB.lastClockAt = now;
@@ -394,6 +414,7 @@ PHONE_CB.tick = function (ms) {
 };
 
 PHONE_CB.onClose = function () {
+  for (var w in CAM_VIEW) camViewClose(CAM_VIEW[w].pid);
   for (var v in CAM_REAL) camRealEnd(CAM_REAL[v].pid);
   for (var k in PHONES) closePhone(PHONES[k].pid, true);
   for (var j in CAM_JOBS) camJobsEnd(CAM_JOBS[j].pid);
