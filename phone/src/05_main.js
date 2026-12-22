@@ -311,6 +311,7 @@ PHONE_CB.onPlayerAltAction = function (playerId, x, y, z, block, targetEId) {
   if (!altHeld(playerId)) phoneHandleClick(playerId, targetEId, true);
 };
 PHONE_CB.onPlayerClick = function (playerId, wasAltClick, x, y, z, block, targetEId) {
+  recClick(playerId);                                                // somebody else records: the arm swings in the video
   phoneHandleClick(playerId, targetEId, !!wasAltClick);
 };
 PHONE_CB.onPlayerDamagingMeshEntity = function (playerId, damagedId) {

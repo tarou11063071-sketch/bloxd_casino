@@ -275,18 +275,18 @@ function camDrawSub(pid, ui) {
     else { p(5, 0, -0.004, 0.06, 0.04, "#ffffff"); p(5, 0, -0.004, 0.024, 0.024, off, 0.004); p(5, -0.012, 0.019, 0.02, 0.008, "#ffffff"); }                // a camera
   });
 }
-// Above the finder: [MODE: PHOTO / VIDEO], while recording REC [3/6] and a bar
+// Above the finder: [MODE: PHOTO / VIDEO], while recording REC [3/8] (seconds) and a bar
 var CAM_KIND_Y = 0.452;
 function camDrawKind(pid, ui) {
-  var video = camVideoOn(pid), R = CAM_REC[pid], y = CAM_KIND_Y, all = PHONE_CONFIG.CAM_VIDEO_FRAMES, st = ui.state, few = PHONES[pid].max < 60;
-  st.recN = R ? R.n + (recShown(pid) ? 0 : 0.5) : null;
+  var video = camVideoOn(pid), R = CAM_REC[pid], y = CAM_KIND_Y, st = ui.state, few = PHONES[pid].max < 60;
+  st.recN = recMark(R);
   camPart(ui, "kind", st.review ? null : function () {
     if (R) {
       var on = recShown(pid), s = on ? recText(R) : tl(pid, "SAVING ...", "保存中 ...");
       ui.part(0, y, 0.56, 0.088, "#1a0c0e", 0, 0.01, "#1a0c0e");
       if (!few) ui.part(-0.24, y, 0.034, 0.034, "#ff2020", 0.008, 0.008, "#ff2020");
       ui.line(-0.21, y, 0.05, s, on ? "#ff4040" : "#ffffff", "left", snsEm(s));
-      s = recBar(R.n, all); ui.line(0.268, y, 0.042, s, "#ff8080", "right", snsEm(s));
+      s = recBarOf(R); ui.line(0.268, y, 0.042, s, "#ff8080", "right", snsEm(s));
       return;
     }
     if (few) { snsBtn(ui, 0, y, 0.56, 0.084, video ? "#b42a2a" : "#2a5aa8", "#ffffff", "MODE: " + (video ? "VIDEO" : "PHOTO"), video ? "動画" : "写真", "[MODE: PHOTO / VIDEO]  " + tl(pid, "click: ", "クリックで ") + (video ? "PHOTO" : "VIDEO"), video ? "kind:photo" : "kind:video"); return; }      // few boxes: one button for both
@@ -298,7 +298,7 @@ function camDrawKind(pid, ui) {
 }
 function camDrawShutter(pid, ui) {
   var st = ui.state, y = CAM_MAIN_Y, video = camVideoOn(pid), rec = !!CAM_REC[pid], armed = st.count || rec, c = armed ? "#f04040" : video ? "#e01e1e" : "#ffffff";
-  var text = rec ? tl(pid, "[STOP] End the recording", "[STOP] 録画を終わる") : armed ? tl(pid, "[SHUTTER] Cancel the timer", "[SHUTTER] タイマーを取消") : video ? tl(pid, "[RECORD] " + PHONE_CONFIG.CAM_VIDEO_FRAMES + " frames", "[RECORD] 録画 (" + PHONE_CONFIG.CAM_VIDEO_FRAMES + " コマ)") : tl(pid, "[SHUTTER] Take a photo", "[SHUTTER] 撮影");
+  var text = rec ? tl(pid, "[STOP] End the recording", "[STOP] 録画を終わる") : armed ? tl(pid, "[SHUTTER] Cancel the timer", "[SHUTTER] タイマーを取消") : video ? tl(pid, "[RECORD] " + "up to " + PHONE_CONFIG.CAM_VIDEO_SECONDS + " seconds", "[RECORD] 録画 (" + "最長 " + PHONE_CONFIG.CAM_VIDEO_SECONDS + " 秒)") : tl(pid, "[SHUTTER] Take a photo", "[SHUTTER] 撮影");
   var word = armed ? ui.w("STOP", "トメル") : video ? ui.w("REC", "ロクガ") : ui.w("PHOTO", "サツエイ"), name = armed ? tl(pid, "STOP", "止める") : video ? tl(pid, "REC", "録画") : tl(pid, "PHOTO", "撮影");
   camPart(ui, "shutter", function () {
     var disc = function (d, col, dz, first) {
@@ -383,7 +383,7 @@ function camStatus(pid, st) {
 }
 function camHud(pid, ui) {
   var st = ui.state, t = ui.t, L = camStatus(pid, st), k = st.lock;
-  if (CAM_REC[pid]) L.push(recShown(pid) ? recText(CAM_REC[pid]) + "  " + recBar(CAM_REC[pid].n, PHONE_CONFIG.CAM_VIDEO_FRAMES) : t("Saving the video ...", "動画を保存しています ..."));
+  if (CAM_REC[pid]) L.push(recShown(pid) ? recText(CAM_REC[pid]) + "  " + recBarOf(CAM_REC[pid]) : t("Saving the video ...", "動画を保存しています ..."));
   else if (st.job && !st.job.live) L.push("CAPTURING...");
   else if (st.count) L.push(t("TIMER: ", "タイマー: ") + st.count.n + t("  (click = cancel)", "  (クリックで取消)"));
   else L.push("AF: " + (k ? "LOCK  " + k.name + "  " + k.dist + "m" : st.mode === "SELFIE" ? t("your face", "自分の顔") : "---"));
@@ -437,7 +437,7 @@ function camShutter(pid, ui, now) {
     camDrawOver(pid, ui); camDrawShutter(pid, ui); camDrawFocus(pid, ui);
     return;
   }
-  if (CAM_REC[pid]) { recStop(pid); camDrawKind(pid, ui); return; }
+  if (CAM_REC[pid]) { recStop(pid, true); camDrawKind(pid, ui); return; }
   if (st.job && !st.job.live) return;                               // still working on the last one
   if (st.review) camEndReview(pid, ui);
   if (camVideoOn(pid)) { if (!vidRoom(pid)) return; }
@@ -449,20 +449,20 @@ function camShutter(pid, ui, now) {
   if (set.timer) { st.count = { end: now + set.timer * 1000, n: 0 }; camDrawFocus(pid, ui); camDrawShutter(pid, ui); return; }
   camTake(pid, ui, now);
 }
-// One frame of a video, as the finder looks now
-function camFinderFrame(ph, st, sun) {
+// What the finder sees now, for a video
+function camFinderSees(ph, st) {
   var pid = ph.pid, selfie = st.mode === "SELFIE", v, ents, C = PHONE_CONFIG;
   if (PHONES[pid] !== ph || ph.app !== "camera") return null;
   v = selfie ? camSelfieView(ph, st) : camFinderView(ph, st);
   ents = camEntities(v.o, C.CAM_VIDEO_RANGE, pid);
   for (var i = 0; i < ents.length; i++) if (ents[i].self && !selfie) ents[i].hide = true;
-  return camNewJob({ o: v.o, at: v.at, locate: v.locate, w: C.CAM_VIDEO_COLS, h: C.CAM_VIDEO_ROWS, range: C.CAM_VIDEO_RANGE, ents: ents, flash: false, sun: sun });
+  return { v: v, ents: ents };
 }
 function camTake(pid, ui, now) {
   if (camVideoOn(pid)) {
     var hp = PHONES[pid], s0 = ui.state;
     if (hp.camAim) hp.camAim.rec = null;
-    recStart(pid, function (sun) { return camFinderFrame(hp, s0, sun); }, { filter: camSet(pid).filter, mode: s0.mode, zoom: s0.zoom, pos: camPos(pid) || camEye(hp), time: now }, now);
+    recStart(pid, function () { return camFinderSees(hp, s0); }, { filter: camSet(pid).filter, mode: s0.mode, zoom: s0.zoom, pos: camPos(pid) || camEye(hp), time: now }, now);
     camDrawKind(pid, ui); camDrawShutter(pid, ui); camDrawFocus(pid, ui);
     return;
   }
@@ -621,8 +621,8 @@ registerApp({
   onFrame: function (pid, ui, now) {
     var st = ui.state, ph = PHONES[pid];
     if (!st.g) return;
-    var R = CAM_REC[pid], n0 = R ? R.n + (recShown(pid) ? 0 : 0.5) : null;
-    if (n0 !== st.recN) { camDrawKind(pid, ui); if (!R || R.n === 1) camDrawShutter(pid, ui); camHud(pid, ui); }
+    var R = CAM_REC[pid], n0 = recMark(R);
+    if (n0 !== st.recN) { camDrawKind(pid, ui); if (!R || n0 === 1) camDrawShutter(pid, ui); camHud(pid, ui); }
     if (st.count) {
       var n = Math.ceil((st.count.end - now) / 1000);
       if (n <= 0) { st.count = null; camDrawShutter(pid, ui); camTake(pid, ui, now); camHud(pid, ui); }

@@ -112,7 +112,7 @@ function snsSave(key, val) {                                 // false = the game
 function snsSavePhoto(p) {                                   // too long for the game? then a copy with less detail is saved
   var q = p.photo, key = PHONE_CONFIG.DB_SNS_PHOTO + p.slot;
   if (p.video) {
-    for (var w = 24, v = p.video; !snsSave(key, snsVideoCode(p, v)) && w >= 12; w -= 12) if (p.video.w > w) v = vidSmaller(p.video, w);
+    vidSaveAny(p.video, function (v) { return snsSave(key, snsVideoCode(p, v)); });
     return;
   }
   for (var k = 48; !snsSave(key, q) && k >= 24; k -= 24) if (q.w > k && typeof photoSmall === "function") {
@@ -479,7 +479,7 @@ registerApp({
     if (video) {
       var vh = Math.min(0.315, h - 0.105 - lines.length * SNS_TW / SNS_EM * 1.42);
       y = top - vh - 0.052;
-      vpStart(ui, video, SNS_CX, top - 0.007 - vh / 2, vh, { part: "body", max: phoneRoomFor(PHONES[pid], lines.length + 6 + (ui.state.more || 0)) - 2, prog: [SNS_X0, y, 0.036], prompt: ui.t("[PAUSE / PLAY]", "[PAUSE / PLAY] 一時停止・再生") });
+      vpStart(ui, video, SNS_CX, top - 0.007 - vh / 2, vh, { part: "body", max: phoneRoomFor(PHONES[pid], lines.length + 7 + (ui.state.more || 0)) - 2, prog: [SNS_X0, y, 0.036], prompt: vpPrompt(ui, video), full: true });
       y -= 0.046;
     } else if (photo) {
       var ph = Math.min(0.355, h - 0.02 - lines.length * SNS_TW / SNS_EM * 1.42), why = typeof realPhotoWhyNot === "function" ? realPhotoWhyNot(pid, photo) : null;
@@ -612,7 +612,7 @@ registerApp({
     snsBtn(ui, 0, -0.325, 0.57, 0.115, SNSC.post, "#ffffff", "VIDEO ONLY", "動画だけ投稿", t("[VIDEO ONLY] Post it without a text", "[VIDEO ONLY] 文なしで、すぐに投稿する"), "only");
     if (snsPhotos(pid).length > 1) snsBtn(ui, 0, -0.452, 0.57, 0.095, "#6a3ab8", "#ffffff", "SLIDESHOW", "写真から動画を作る", t("[SLIDESHOW] Make a video from 2 - 6 photos", "[SLIDESHOW] 写真 2～6 枚から動画を作る"), "slides");
     snsLine(ui, 0, 0.022, 0.03, snsCut(snsDate(v.time, pid) + (v.filter && v.filter !== "NORMAL" ? "  #" + v.filter : ""), 18), SNSC.dim, "center");
-    vpStart(ui, v, 0, 0.29, 0.325, { max: phoneRoomFor(ph, ph.labelReq.length + 6) - 2, prog: [SNS_X0, 0.082, 0.036], prompt: t("[PAUSE / PLAY]", "[PAUSE / PLAY] 一時停止・再生") });
+    vpStart(ui, v, 0, 0.29, 0.325, { max: phoneRoomFor(ph, ph.labelReq.length + 7) - 2, prog: [SNS_X0, 0.082, 0.036], prompt: vpPrompt(ui, v), full: true });
     vpButtons(ui, -0.052, 0.082, 0.07, 0.15, 0.185);
     var L = [t("Post this video", "この動画を投稿"), snsDate(v.time, pid)], ink = {};
     ink[L[0]] = [SNSC.name, 18];

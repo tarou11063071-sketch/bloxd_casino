@@ -5,7 +5,7 @@
 //   left click    photo (sound + a short flash, the game goes on)
 //   right click   zoom 1x > 2x > ... > 1x
 //   crouch        menu on the phone (cammenu): PHOTO / VIDEO, selfie, filter, timer, flash, ALBUM, HOME, CLOSE
-// VIDEO: left click = record, again = stop. REC [1/6] and a bar at the top of the screen; then the phone shows the video.
+// VIDEO: left click = record, again = stop. REC [1/8] (seconds) and a bar at the top of the screen; then it plays in full screen (03_movie.js).
 // On touch screens a button PHOTO appears (client option touchscreenActionButton), a tap zooms.
 // Getting hurt ends it, so the hands are free. Zoom, texts and tint come back on every way out,
 // also after the code was replaced (DB_CAM_VIEW and DB_CAM_HINT).
@@ -76,9 +76,9 @@ function camViewText(V, now) {
   try { api.setClientOption(pid, "middleTextLower", [{ str: head + "\n", style: { color: color, fontSize: "22px", fontWeight: "700" } }, { str: help, style: { color: "#ffffff", fontSize: "16px" } }]); }
   catch (e) { psafe(function () { api.setClientOption(pid, "middleTextLower", head + "\n" + help); }, null); }
 }
-// Top of the screen in VIDEO mode: [MODE: VIDEO], while recording REC [3/6] [###---]
+// Top of the screen in VIDEO mode: [MODE: VIDEO], while recording REC [3/8] [###-----]
 function camViewTop(V, video, R) {
-  var pid = V.pid, all = PHONE_CONFIG.CAM_VIDEO_FRAMES, on = recShown(pid), s = !video ? "" : on ? recText(R) : R ? tl(pid, "SAVING ...", "保存中 ...") : "[MODE: VIDEO]", bar = R ? "  " + recBar(R.n, all) : "";
+  var pid = V.pid, on = recShown(pid), s = !video ? "" : on ? recText(R) : R ? tl(pid, "SAVING ...", "保存中 ...") : "[MODE: VIDEO]", bar = R ? "  " + recBarOf(R) : "";
   if (V.top === s + bar) return;
   V.top = s + bar;
   try { api.setClientOption(pid, "middleTextTop", s ? [{ str: s, style: { color: on ? "#ff2828" : "#ffffff", fontSize: on ? "28px" : "20px", fontWeight: "700" } }, { str: bar, style: { color: "#ff8080", fontSize: "22px", fontWeight: "700" } }] : ""); }
@@ -127,7 +127,7 @@ function camViewStand(V, p, blend) {
 function camViewShoot(V, now) {
   var pid = V.pid, set = camSet(pid), max = PHONE_CONFIG.CAM_MAX_PHOTOS;
   if (V.count) { V.count = null; camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.5, 0.8); camViewSay(V, "Timer stopped", "タイマーを止めました", "#ffb060"); return; }
-  if (CAM_REC[pid]) { recStop(pid); camViewText(V, now); return; }
+  if (CAM_REC[pid]) { recStop(pid, true); camViewText(V, now); return; }
   if (camVideoOn(pid)) { if (!vidLeft(pid)) { vidRoom(pid); camViewSay(V, "VIDEO ALBUM FULL  Crouch > ALBUM > VIDEO > delete one", "動画アルバムがいっぱい  しゃがむ > アルバム > ビデオ で消せます", "#ff8080", 3500); return; } }
   else if (!camLeft(pid)) { camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.6, 0.6); camViewSay(V, "ALBUM FULL " + max + "/" + max + "  Crouch > ALBUM > delete one", "アルバムがいっぱい " + max + "/" + max + "  しゃがむ > アルバム で消せます", "#ff8080", 3500); return; }
   if (set.timer) { V.count = { end: now + set.timer * 1000, n: set.timer }; camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.7, 1); camViewText(V, now); return; }
@@ -145,14 +145,10 @@ function camViewSees(V, range) {
   for (var i = 0; i < ents.length; i++) if (ents[i].self) { if (selfie) ents[i].fwd = V.face.slice(); else ents[i].hide = true; }
   return { v: v, ents: ents, p: p || v.o };
 }
-function camViewFrame(V, sun) {                                        // one frame of a video
-  var C = PHONE_CONFIG, s = CAM_VIEW[V.pid] === V ? camViewSees(V, C.CAM_VIDEO_RANGE) : null;
-  return s && camNewJob({ o: s.v.o, at: s.v.at, locate: s.v.locate, w: C.CAM_VIDEO_COLS, h: C.CAM_VIDEO_ROWS, range: C.CAM_VIDEO_RANGE, ents: s.ents, flash: false, sun: sun });
-}
 function camViewTake(V, now) {
   var pid = V.pid, set = camSet(pid);
   if (camVideoOn(pid)) {
-    recStart(pid, function (sun) { return camViewFrame(V, sun); }, { filter: set.filter, mode: V.mode, zoom: V.zoom, pos: camPos(pid) || [0, 0, 0], time: now }, now);
+    recStart(pid, function () { return CAM_VIEW[pid] === V ? camViewSees(V, PHONE_CONFIG.CAM_VIDEO_RANGE) : null; }, { filter: set.filter, mode: V.mode, zoom: V.zoom, pos: camPos(pid) || [0, 0, 0], time: now }, now);
     V.say = null; camViewText(V, now);
     return;
   }

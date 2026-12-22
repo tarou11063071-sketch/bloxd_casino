@@ -120,17 +120,22 @@ var PHONE_CONFIG = {
   CAM_PHONE_SIZE: 1.2,            // the phone looks this much bigger while the camera is open (at DISTANCE 1.15): bigger finder, wider photo
   CAM_PALETTE: 64,                // colors per saved photo (at most 64)
   CAM_MAX_PHOTOS: 8,              // photos kept per player
-  // VIDEO (03_video.js): a row of small photos
-  CAM_VIDEO_FRAMES: 6,            // frames per video (2 - 12)
-  CAM_VIDEO_INTERVAL_MS: 500,     // time between two frames (400 - 600)
+  // REAL VIDEO (03_movie.js): the game plays the video in full screen
+  CAM_TRACK_MS: 100,              // where the camera and everybody is: one note every ... ms
+  CAM_MOVIE_LEAD_MS: 100,         // people are sent this much ahead, because they reach the player later than the camera
+  CAM_MOVIE_WALK: true,           // arms and legs move (api.animateEntity)
+  // VIDEO (03_video.js): the picture on the phone, a row of small photos
+  CAM_VIDEO_SECONDS: 8,           // longest video (2 - 12)
+  CAM_VIDEO_INTERVAL_MS: 250,     // time between two frames: 4 per second
   CAM_VIDEO_COLS: 36,             // pixels per frame: 36 x 24 = 864 rays, a quarter of a photo
   CAM_VIDEO_ROWS: 24,
   CAM_VIDEO_RANGE: 48,            // farthest block a video can show
-  CAM_VIDEO_PIXELS_PER_TICK: 110, // a frame takes about 8 ticks, so the colors are ready when the next frame is taken
+  CAM_VIDEO_PIXELS_PER_TICK: 180, // a frame takes about 6 ticks; the rest is calculated while the player watches the video in full screen
   CAM_VIDEO_READS_PER_TICK: 4000, // brakes for one tick, like CAM_READS_PER_TICK and CAM_MS_PER_TICK
   CAM_VIDEO_MS_PER_TICK: 14,
   CAM_MAX_VIDEOS: 4,              // videos kept per player
   CAM_SLIDE_MS: 1000,             // SLIDESHOW: time for each photo
+  CAM_SLIDE_MAX: 6,               // and most photos
   CAM_TEXT_MERGE: 20,             // neighbors in the text photo that differ less share one color (0 = exact)
   CAM_TEXT_FIT: 8,                // text photo in the HUD: number in PHOTO_FITS, 8 = none (each player: /photo_text). The lines of
                                   // the HUD are 1.6 letters high, so rows of small blocks have dark gaps between them

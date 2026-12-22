@@ -377,7 +377,8 @@ function camBodyLight(job, d, h) {
 // ---- One photo ------------------------------------------------------------------------------
 // opt: { o: ray start, at(u, v) -> direction (u, v: -0.5..0.5, v up), locate(pos) -> [u, v], w, h, range, ents, flash }
 function camNewJob(opt) {
-  opt.cache = {}; opt.ox = Math.floor(opt.o[0]); opt.oy = Math.floor(opt.o[1]); opt.oz = Math.floor(opt.o[2]);
+  var q = opt.prev, near = q && Math.abs(q.ox - opt.o[0]) < 60 && Math.abs(q.oy - opt.o[1]) < 60 && Math.abs(q.oz - opt.o[2]) < 60;      // the next frame of a video knows the blocks already
+  opt.cache = near ? q.cache : {}; opt.ox = near ? q.ox : Math.floor(opt.o[0]); opt.oy = near ? q.oy : Math.floor(opt.o[1]); opt.oz = near ? q.oz : Math.floor(opt.o[2]); opt.prev = null;
   opt.reads = 0; opt.i = 0; opt.out = []; opt.seen = {}; opt.pass = []; opt.range = Math.min(opt.range, 150); opt.edges = null; opt.all = opt.w * opt.h;
   var a = opt.at(0, 0), b = opt.at(1 / opt.w, 0); opt.sun = opt.sun || camSunFor(a);                    // step = width of a pixel, one block away
   opt.step = Math.sqrt(Math.pow(a[0] - b[0], 2) + Math.pow(a[1] - b[1], 2) + Math.pow(a[2] - b[2], 2)) || 0.01;

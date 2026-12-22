@@ -791,7 +791,7 @@ function phoneClicked(pid, targetId) {
 // Main click entry. altClick: right click / tap (toggles the phone item).
 function phoneHandleClick(pid, targetId, altClick) {
   if (camViewClick(pid, altClick)) return true;
-  if (camRealClick(pid)) return true;
+  if (camRealClick(pid, altClick)) return true;
   if (PHONES[pid]) {
     var id = phoneClicked(pid, targetId);
     if (id !== null) return phonePress(pid, id);

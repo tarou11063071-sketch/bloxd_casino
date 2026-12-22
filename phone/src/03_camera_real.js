@@ -11,6 +11,7 @@
 // who was hidden come back on every way out, also after the code was replaced (DB_CAM_VIEW = "real").
 // Limits: blocks that changed since then look like now, and the game only draws what is near the
 // player, so it works within CAM_REAL_DIST blocks. Farther away the calculated photo is shown.
+// Videos are shown the same way, with a camera and people that move: 03_movie.js (opt.movie).
 //   openRealPhoto(playerId, photo, opt)   for other apps too. true = it opened
 // ============================================================================
 var CAM_REAL = {};                 // player id -> open view
@@ -60,7 +61,7 @@ function camRealOn(pid) {
   if (d.camReal === undefined) d.camReal = dbGetP(pid, PHONE_CONFIG.DB_PHOTO_REAL) !== "off";
   return d.camReal && !CAM_REAL_REFUSED;
 }
-function camRealSet(pid, on) { PD(pid).camReal = on; dbSetP(pid, PHONE_CONFIG.DB_PHOTO_REAL, on ? "on" : "off"); if (on) CAM_REAL_REFUSED = false; }
+function camRealSet(pid, on) { PD(pid).camReal = on; dbSetP(pid, PHONE_CONFIG.DB_PHOTO_REAL, on ? "on" : "off"); if (on) { CAM_REAL_REFUSED = false; MOVIE_PATH = 0; MOVIE_NO_ANIM = false; } }
 function camFar(a, b) { var x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return Math.sqrt(x * x + y * y + z * z); }
 // null = the photo can be shown for real, else the reason as text
 function realPhotoWhyNot(pid, photo) {
@@ -75,19 +76,21 @@ function realPhotoWhyNot(pid, photo) {
 function openRealPhoto(pid, photo, opt) {
   opt = opt || {};
   if (CAM_REAL[pid]) camRealEnd(pid);
-  if (realPhotoWhyNot(pid, photo)) return false;
+  if (!opt.movie && realPhotoWhyNot(pid, photo)) return false;        // a video was checked by openRealVideo
   var r = photo.real, now = Date.now(), f = Math.atan(Math.tan(r.f * Math.PI / 360) * (opt.shot ? 1 : PHONE_CONFIG.CAM_REAL_WIDER)) * 360 / Math.PI;
-  var from = camPos(pid), far = !!from && camFar(from, r.o) > PHONE_CONFIG.CAM_REAL_LOAD, chunks = null;
+  var from = camPos(pid), far = !!from && (opt.movie ? movieReach(opt.movie, from) : camFar(from, r.o)) > PHONE_CONFIG.CAM_REAL_LOAD, chunks = null, hold = far ? PHONE_CONFIG.CAM_REAL_LOAD_MS : 200;
   closePhone(pid, true);                                             // also ends the zoom lens
   dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "real");
   if (far) {                                                         // the world around the player, 4 chunks wide (default: 2)
     chunks = [psafe(function () { return api.getClientOption(pid, "minChunkAddDist"); }, null)];
     psafe(function () { api.setClientOption(pid, "minChunkAddDist", [4, 4]); }, null);
   }
+  var fade = { colour: opt.color || "#000000", outMs: CAM_REAL_FADE, holdMs: hold, inMs: 350 };
   try {
-    api.setClientOption(pid, "gameCamera", {
+    if (opt.movie) movieSend(pid, opt.movie, 0, PD(pid).vidRate === 2 ? 2 : 1, hold + 100, { transition: fade });
+    else api.setClientOption(pid, "gameCamera", {
       mode: "fixed", position: r.o.slice(), lookDirection: r.d.slice(), fov: Math.max(1, Math.min(120, camRound(f, 10))), letterbox: !opt.shot, hideHud: true,
-      transition: { colour: opt.color || "#000000", outMs: CAM_REAL_FADE, holdMs: far ? PHONE_CONFIG.CAM_REAL_LOAD_MS : 200, inMs: 350 }
+      transition: fade
     });
   } catch (e) {
     CAM_REAL_REFUSED = true;
@@ -99,6 +102,7 @@ function openRealPhoto(pid, photo, opt) {
   }
   var hp = camHealth(pid);
   CAM_REAL[pid] = { pid: pid, photo: photo, live: !!opt.live, opt: opt, at: now, cut: now + CAM_REAL_FADE + 50, until: now + (opt.ms || PHONE_CONFIG.CAM_REAL_MS), from: from, hp: hp, chunks: chunks, ids: [], hidden: [], step: 0 };
+  if (opt.movie) movieStart(CAM_REAL[pid], now, hold + 100);
   return true;
 }
 function camHealth(pid) { return typeof api.getHealth === "function" ? psafe(function () { return api.getHealth(pid); }, null) : null; }
@@ -128,6 +132,7 @@ function camRealStage(V) {
   for (i = 0; i < ids.length; i++) if (ids[i] !== pid) camRealHide(V, ids[i], "canSee", false);
   for (i = 0; i < mobs.length && i < 300; i++) { var q = camPos(mobs[i]); if (q && camFar(q, r.o) < 100) camRealHide(V, mobs[i], "canSee", false); }
   for (i = 0; r.who && i < r.who.length; i++) camRealActor(V, r.who[i]);
+  if (V.movie) movieCast(V);
   dbSetP(pid, "phone_mesh_ids", JSON.stringify(V.ids));              // a new code run can remove them
   PD(pid).savedMeshIds = null;
 }
@@ -149,15 +154,23 @@ function camRealActor(V, w) {
     }
     return;
   }
+  camRealPerson(V, w, w.p, w.h || 0);
+}
+// A player: Person mesh with the same skin. Mesh id or null
+function camRealPerson(V, w, p, h) {
   var skin = w.c || {}, basic = {}, k;
   for (k in skin) if (/^(skin|head|eyebrows|eyes|body|legs|shoes)_\d/.test(skin[k])) basic[k] = skin[k];      // parts every world may use
-  var id = camRealMesh(V, "Person", { size: 1, pose: "standing", textures: skin }, w.p, true);
-  if (id === null) id = camRealMesh(V, "Person", { size: 1, pose: "standing", textures: basic }, w.p, true);
-  if (id === null) id = camRealMesh(V, "Person", { size: 1, pose: "standing" }, w.p);
-  if (id === null) return;
+  var id = camRealMesh(V, "Person", { size: 1, pose: "standing", textures: skin }, p, true);
+  if (id === null) id = camRealMesh(V, "Person", { size: 1, pose: "standing", textures: basic }, p, true);
+  if (id === null) id = camRealMesh(V, "Person", { size: 1, pose: "standing" }, p);
+  if (id === null) return null;
   psafe(function () { api.setOtherEntitySetting(V.pid, id, "lockHeadToBody", true); }, null);                    // the body turns too
-  psafe(function () { api.setEntityRotation(id, 0, w.h || 0, 0); }, null);
-  if (w.i) try { api.updateEntityNodeMeshAttachment(id, "ArmRightMesh", "BloxdBlock", { blockName: w.i, size: 0.3 }, [0, -0.5, 0], [0, 0, 0]); } catch (e) {}      // the block in the hand (tools are no blocks)
+  psafe(function () { api.setEntityRotation(id, 0, h, 0); }, null);
+  if (w.i) camRealHand(id, w.i);
+  return id;
+}
+function camRealHand(id, item) {                                     // the block in the hand (tools are no blocks), null: nothing
+  try { if (item) api.updateEntityNodeMeshAttachment(id, "ArmRightMesh", "BloxdBlock", { blockName: item, size: 0.3 }, [0, -0.5, 0], [0, 0, 0]); else api.updateEntityNodeMeshAttachment(id, "ArmRightMesh", null); } catch (e) {}
 }
 function camRealMesh(V, type, opts, p, quiet) {
   if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
@@ -212,7 +225,7 @@ function camRealRestore(pid) {
   for (var i = 0; i < L.length; i++) (function (id) { psafe(function () { api.setOtherEntitySetting(pid, id, id === pid ? "opacity" : "canSee", id === pid ? 1 : true); }, null); })(L[i]);
 }
 function camRealBack(pid, opt, photo) {
-  if (!opt.back || PD(pid).apps.indexOf(opt.back) < 0) return;
+  if (!opt.back || !appOwned(pid, opt.back)) return;
   var ph = openPhone(pid, opt.back);
   if (!ph) return;
   if (opt.back === "camera" && opt.cam) {                            // same zoom and mode as before
@@ -222,9 +235,13 @@ function camRealBack(pid, opt, photo) {
   } else if (opt.back === "gallery" && photo) { ph.appState.gallery = { id: photo.id }; phoneRenderApp(ph); }
 }
 // Click while a real photo is open. true = the click is used up
-function camRealClick(pid) {
-  var V = CAM_REAL[pid];
+function camRealClick(pid, alt) {
+  var V = CAM_REAL[pid], now = Date.now();
   if (!V) return false;
+  if (V.movie && alt && V.step === 1 && !(typeof api.isMobile === "function" && psafe(function () { return api.isMobile(pid); }, false))) {      // video: right click = pause (on touch screens a tap is a right click too: it ends there)
+    if (now - (V.tap || V.at) > 300) { V.tap = now; moviePause(V, now); }
+    return true;
+  }
   if (Date.now() - V.at > 700) camRealClose(pid);                    // not the click that opened it
   return true;
 }
@@ -238,5 +255,6 @@ function camRealTick(now) {
     V.hp = hp;
     var low = typeof api.isPlayerCrouching === "function" && psafe(function () { return api.isPlayerCrouching(pid); }, false) === true;
     if (now >= V.until || low && now - V.at > 700 || !p || V.from && camFar(p, V.from) > 0.8) camRealClose(pid);
+    else if (V.movie) movieTick(V, now);
   }
 }
