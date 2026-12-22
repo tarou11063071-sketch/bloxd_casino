@@ -27,9 +27,11 @@ registerApp({
     for (var k = 0; k < rows.length; k++) {
       var r = rows[k], y = 0.42 - k * 0.12, frac = k === 2 ? r[1] / 100 : r[1] / mx;
       var w = Math.max(0.02, 0.52 * Math.min(1, frac));
-      ui.block(0, y, 0.54, 0.1, "#1c2030", r[0] + ": " + r[2], 0.012);
-      ui.part(-0.26 + w / 2, y - 0.025, w, 0.03, r[3], 0.006, 0.01, r[3], r[0] + ": " + r[2]);
+      ui.block(0, y, 0.54, 0.1, "#1c2030", r[0] + ": " + r[2], 0.012, null);
+      ui.label(0, y + 0.012, 0.52, 0.066, r[0] + ": " + r[2], "#1c2030");
+      ui.part(-0.26 + w / 2, y - 0.033, w, 0.022, r[3], 0.006, 0.01, r[3], r[0] + ": " + r[2]);
     }
+    for (var v = 0; v < rows.length; v++) ui.sign(0.25, 0.437 - v * 0.12, 0.038, v === 2 ? String(Math.round(rows[v][1])) : shortNum(rows[v][1]), "#ffffff", { align: "right" });
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {

@@ -59,7 +59,7 @@ registerApp({
       var a = list[st.page * STORE_ROWS + i];
       if (!a) break;
       var y = 0.38 - i * 0.14, info = appName(pid, a) + " (" + priceText(pid, a) + ") - " + appDesc(pid, a);
-      ui.block(-0.19, y, 0.1, 0.1, a.iconColor, info, 0.022);                                              // icon
+      ui.block(-0.19, y, 0.1, 0.1, a.iconColor, info, 0.022, null);                                              // icon
       if (a.icon) ui.part(-0.19 + a.icon[0] * 0.1, y + a.icon[1] * 0.1, a.icon[2] * 0.1, a.icon[3] * 0.1, a.icon[4], 0.012, 0.008, pShade(a.icon[4], 0.7));
       if (st.view === "manage") ui.button(0.09, y, 0.34, 0.09, PCOL.RED, t("[REMOVE] ", "[削除] ") + appName(pid, a), "remove:" + a.id);
       else ui.button(0.09, y, 0.34, 0.09, PCOL.BLUE, t("[GET] ", "[入手] ") + appName(pid, a) + " (" + priceText(pid, a) + ")", "get:" + a.id);
@@ -67,6 +67,13 @@ registerApp({
     if (!list.length) ui.block(0, 0.3, 0.5, 0.08, "#2a3040", st.view === "manage" ? t("No removable apps", "削除できるアプリはありません") : t("All apps installed", "すべてインストール済み"), 0.01);
     ui.button(-0.15, -0.4, 0.26, 0.07, PCOL.GREY, st.view === "manage" ? t("[SHOW] Store", "[表示] ストア") : t("[SHOW] Manage (remove apps)", "[表示] 管理 (アプリ削除)"), "view");
     if (pages > 1) ui.button(0.15, -0.4, 0.26, 0.07, PCOL.GREY, t("[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "page");
+    // price (or FREE) on the buttons, then the icon details
+    for (var sg = 0; sg < STORE_ROWS; sg++) {
+      var sa = list[st.page * STORE_ROWS + sg];
+      if (sa) ui.sign(0.09, 0.38 - sg * 0.14, 0.045, st.view === "manage" ? "x" : (sa.price ? String(sa.price) : "GET"), "#ffffff");
+    }
+    if (pages > 1) ui.sign(0.15, -0.4, 0.04, (st.page + 1) + "/" + pages + " >", "#ffffff");
+    for (var ia = 0; ia < STORE_ROWS; ia++) { var aa = list[st.page * STORE_ROWS + ia]; if (aa) drawIconArt(ui, aa, -0.19, 0.38 - ia * 0.14, 0.1); }
     var L = [st.view === "manage" ? t("Installed apps (removable)", "インストール済み (削除できる)") : t("Apps you can get", "入手できるアプリ")];
     for (var k = 0; k < list.length; k++) L.push(appName(pid, list[k]) + " (" + priceText(pid, list[k]) + ") " + appDesc(pid, list[k]));
     if (!list.length) L.push("-");
@@ -139,15 +146,25 @@ registerApp({
   render: function (pid, ui) {
     var st = ui.state, t = ui.t;
     if (st.disp === undefined) { st.disp = "0"; st.acc = null; st.op = null; st.fresh = true; }
-    ui.block(0, 0.34, 0.54, 0.14, "#0c1810", t("Display: ", "表示: ") + st.disp, 0.014);
-    ui.part(0, 0.3, 0.5, 0.02, "#40e070", 0.006, 0.004, "#40e070");
+    ui.block(0, 0.34, 0.54, 0.14, "#0c1810", t("Display: ", "表示: ") + st.disp, 0.014, null);
+    ui.part(0, 0.283, 0.5, 0.01, "#40e070", 0.006, 0.004, "#40e070");
     for (var r = 0; r < 4; r++) for (var c = 0; c < 4; c++) {
       var k = CALC_KEYS[r][c];
       var isOp = c === 3 || k === "=" || k === "C";
       var col = k === "C" ? PCOL.RED : k === "=" ? PCOL.GREEN : isOp ? PCOL.ORANGE : "#3a3f48";
       ui.button(-0.2 + c * 0.133, 0.14 - r * 0.135, 0.11, 0.11, col, "[" + k + "]", "k:" + k);
     }
+    this.drawDisp(ui, st);
+    for (var kr = 0; kr < 4; kr++) for (var kc = 0; kc < 4; kc++) ui.sign(-0.2 + kc * 0.133, 0.14 - kr * 0.135, 0.055, CALC_KEYS[kr][kc], "#ffffff");
     ui.hud(["= " + st.disp, st.acc !== null ? (st.acc + " " + (st.op || "")) : ""]);
+  },
+  // the number on the green display; only this is drawn again when a key is pressed
+  drawDisp: function (ui, st) {
+    for (var i = 0; st.dispIds && i < st.dispIds.length; i++) ui.remove(st.dispIds[i]);
+    var s = st.disp.length > 9 && isFinite(Number(st.disp)) ? (Math.abs(Number(st.disp)) >= 1e6 ? (Number(st.disp) < 0 ? "-" : "") + shortNum(Number(st.disp)) : st.disp.slice(0, 9)) : st.disp;
+    var o = { align: "right", maxW: 0.5, display: true, must: true }, draw = function (x) { return ui.sign(0.25, 0.35, 0.09, x, "#60ff90", o); };
+    st.dispIds = draw(s);
+    if (!st.dispIds.length && isFinite(Number(s))) st.dispIds = draw((Number(s) < 0 ? "-" : "") + shortNum(Number(s)));
   },
   onClick: function (pid, btn, ui) {
     var st = ui.state, k = btn.slice(2);
@@ -163,6 +180,7 @@ registerApp({
       st.disp = String(st.acc);
       st.op = k; st.fresh = true;
     }
+    this.drawDisp(ui, st);
     ui.hud(["= " + st.disp, st.acc !== null ? (st.acc + " " + (st.op || "")) : ""]);
     return false;
   }
@@ -176,6 +194,7 @@ registerApp({
   defaultInstalled: true, price: 0, core: true,
   description: "Frame color, wallpaper, language, sound.", descJp: "フレーム色・壁紙・言語・通知音。",
   render: function (pid, ui) {
+    if (ui.state.view === "text") { this.textRender(pid, ui); return; }
     var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme);
     var cell = function (i) { return [((i % 3) - 1) * 0.18, Math.floor(i / 3) * 0.1]; };
     ui.block(0, 0.45, 0.54, 0.04, "#262a34", t("Frame color", "フレームの色"), 0.008);
@@ -195,12 +214,51 @@ registerApp({
     ui.button(-0.18, -0.13, 0.14, 0.065, PCOL.BLUE, "[LANGUAGE] English", "lang:en");
     ui.button(0.0, -0.13, 0.14, 0.065, PCOL.RED, "[言語] 日本語", "lang:jp");
     ui.button(0.18, -0.13, 0.14, 0.065, d.sound ? PCOL.GREEN : PCOL.GREY,
-      t("[SOUND] Notification sound: ", "[通知音] ") + (d.sound ? "ON" : "OFF") + t(" (click = switch)", " (クリックで切替)"), "sound");
+      t("[SOUND] Notification sound: ", "[通知音] ") + (d.sound ? "ON" : "OFF") + t(" (click = switch)", " (クリックで切替)"), "sound", t("SOUND ", "通知音 ") + (d.sound ? "ON" : "OFF"));
+    ui.button(0, -0.27, 0.5, 0.08, PCOL.CYAN, t("[TEXT] Show and fit the screen text", "[文字] 画面の文字の表示と調整"), "text", t("SCREEN TEXT", "画面の文字"));
+    ui.sign(-0.18, -0.13, 0.04, "EN", "#ffffff"); ui.sign(0, -0.13, 0.04, "JP", "#ffffff"); ui.sign(0.18, -0.13, 0.04, d.sound ? "ON" : "OFF", "#ffffff");
+    ui.sign(0, -0.27, 0.045, "TEXT", "#0a3038", { display: true });
     ui.hud([t("Frame: ", "フレーム: ") + (jp ? fr.jp : fr.name), t("Wallpaper: ", "壁紙: ") + (jp ? th.jp : th.name),
             t("Language: English", "言語: 日本語"), t("Notification sound: ", "通知音: ") + (d.sound ? "ON" : "OFF"),
             t("Saved automatically.", "設定は自動で保存されます。")]);
   },
+  // Fit the name tag labels: the sample text should fill the white frame.
+  textRender: function (pid, ui) {
+    var t = ui.t, c = phoneTextCfg(pid);
+    ui.block(0, 0.3, 0.54, 0.16, "#ffffff", null, 0.008);
+    ui.block(0, 0.3, 0.52, 0.14, "#101420", t("Sample: the text should be inside this frame", "見本: 文字がこの枠に収まれば完成"), 0.014, null);
+    ui.label(0, 0.3, 0.52, 0.14, t("TEXT 123", "文字 ABC 123"), "#101420", null, true);
+    ui.button(-0.135, 0.12, 0.25, 0.1, PCOL.BLUE, t("[BIGGER] text", "[大きく] 文字"), "tx:big");
+    ui.button(0.135, 0.12, 0.25, 0.1, PCOL.BLUE, t("[SMALLER] text", "[小さく] 文字"), "tx:small");
+    ui.button(-0.135, 0.0, 0.25, 0.1, PCOL.PURPLE, t("[UP] text", "[上へ] 文字"), "tx:up");
+    ui.button(0.135, 0.0, 0.25, 0.1, PCOL.PURPLE, t("[DOWN] text", "[下へ] 文字"), "tx:down");
+    ui.button(0, -0.13, 0.52, 0.1, PCOL.GREEN, t("[OK] Show text on every screen", "[決定] この大きさで全画面に文字を出す"), "tx:on");
+    ui.button(0, -0.25, 0.52, 0.09, PCOL.RED, t("[OFF] No text (digits stay)", "[使わない] 文字を消す (数字は残る)"), "tx:off");
+    ui.button(0, -0.4, 0.3, 0.07, PCOL.GREY, t("[BACK] Settings", "[戻る] 設定"), "tx:back");
+    ui.sign(-0.135, 0.12, 0.06, "+", "#ffffff", { display: true }); ui.sign(0.135, 0.12, 0.06, "-", "#ffffff", { display: true });
+    ui.sign(-0.135, 0.0, 0.05, "^", "#ffffff", { display: true }); ui.sign(0.135, 0.0, 0.05, "v", "#ffffff", { display: true });
+    ui.sign(0, -0.13, 0.055, "OK", "#ffffff", { display: true }); ui.sign(0, -0.25, 0.05, "OFF", "#ffffff", { display: true });
+    ui.hud([t("Screen text", "画面の文字") + ": " + (c.on ? "ON" : "OFF"),
+            t("1. Make the sample text fit the frame", "1. 見本の文字を枠の大きさに合わせる"), t("2. Move it up / down into the frame", "2. 上へ / 下へ で枠の中に入れる"), t("3. OK", "3. 決定"),
+            t("Values: ", "調整値: ") + "/phone_text " + c.k + " " + c.up]);
+  },
+  textClick: function (pid, b, ui) {
+    var c = phoneTextCfg(pid), t = ui.t;
+    if (b === "back") { ui.state.view = null; return true; }
+    if (b === "big") c.k = Math.max(0.0002, Math.round(c.k / 1.25 * 1e5) / 1e5);        // fewer blocks per px = more px
+    if (b === "small") c.k = Math.min(0.1, Math.round(c.k * 1.25 * 1e5) / 1e5);
+    if (b === "up") c.up = Math.max(-3, Math.round((c.up - 0.05) * 100) / 100);
+    if (b === "down") c.up = Math.min(3, Math.round((c.up + 0.05) * 100) / 100);
+    if (b === "on" || b === "off") {
+      c.on = b === "on";
+      ui.toast(c.on ? t("Screen text ON. Values: /phone_text ", "画面の文字: ON  調整値: /phone_text ") + c.k + " " + c.up : t("Screen text OFF", "画面の文字: OFF"), "#80ff90");
+    }
+    savePhoneText(pid);
+    return true;
+  },
   onClick: function (pid, btn, ui) {
+    if (btn === "text") { ui.state.view = "text"; return true; }
+    if (btn.indexOf("tx:") === 0) return this.textClick(pid, btn.slice(3), ui);
     var d = PD(pid), t = ui.t;
     if (btn === "lang:en" || btn === "lang:jp") { setPlayerLang(pid, btn.slice(5)); return false; }
     if (btn === "sound") { d.sound = !d.sound; markDirty(pid); pSound(pid); return true; }

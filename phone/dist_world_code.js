@@ -6,8 +6,8 @@
 // ----------------------------------------------------------------------------
 // Bloxd.io World Code : Private 3D Smartphone (only the owner can see it)
 // No emoji anywhere (UI / chat / comments). Plain symbols only.
-// Text is shown in the right HUD and in the button prompts (no box text:
-// one phone uses at most MAX_MESHES = 35 meshes).
+// Text: big box digits / letters, optional name tag labels, right HUD, prompts (02_phone_text.js).
+// The game shows each player only the nearest 100 Box meshes, so one phone stays below that.
 // ============================================================================
 
 var CASINO_PRESENT = false;      // the phone is built on its own (not with the casino)
@@ -20,8 +20,9 @@ var PHONE_CONFIG = {
   INVENTORY_SLOTS: 46,            // slots looked at for the Smartphone
   REGIVE_CHECK_MS: 30000,         // every 30 s: a player without a Smartphone gets one (0 = off)
   DB_ITEM_GIVEN: "phone_item_given",
-  SCALE: 0.45,                    // phone size (1 = 0.72 x 1.36 blocks)
-  DISTANCE: 0.9,                  // blocks in front of the eyes (/phone_dist)
+  SCALE: 1.0,                     // phone size (1 = 0.72 x 1.36 blocks)
+  DISTANCE: 1.7,                  // blocks in front of the eyes (/phone_dist)
+  NEAR: 0.5,                      // a wall or the floor is in the way: size and distance x this (looks the same)
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
   Y_OFFSET: -0.12,                // phone center relative to eye height
   AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened (only when FOLLOW is off)
@@ -29,7 +30,7 @@ var PHONE_CONFIG = {
   // and is dragged along when the view leaves it by more than FOLLOW_DEAD_DEG degrees.
   // Inside the dead zone it stays, so every button can still be looked at and clicked.
   FOLLOW: true,                   // /phone_follow on|off
-  FOLLOW_DEAD_DEG: 22,            // gaze angle from the phone center that does not move it (/phone_follow 10-60)
+  FOLLOW_DEAD_DEG: 24,            // gaze angle from the phone center that does not move it (/phone_follow 10-60)
   FOLLOW_SMOOTH: 0.6,             // 0-1, share of the gap closed per update (1 = no delay)
   FOLLOW_MS: 50,                  // update interval (ms)
   FOLLOW_TURN_MS: 500,            // shortest time between two turns of the phone body (4 directions)
@@ -37,7 +38,14 @@ var PHONE_CONFIG = {
   // ---- Meshes -------------------------------------------------------------
   PRIVATE: true,                  // only the owner sees the phone (/phone_private off to test)
   TOTAL_MESH_LIMIT: 398,          // room limit 400
-  MAX_MESHES: 35,                 // per phone, frame + screen together (/phone_max)
+  MAX_MESHES: 90,                 // per phone, frame + screen together (/phone_max)
+  MIN_MESHES: 35,                 // enough for every button; decoration and signs are left out first
+  HARD_MESHES: 98,                // with labels: a player sees only the nearest 100 Box meshes
+  MAX_LABELS: 20,                 // name tag labels per screen
+  LABELS: false,                  // name tag labels for new players (each player: Settings > Text)
+  LABEL_K: 0.005,                 // blocks per font px (guess: fit it with /phone_text)
+  LABEL_UP: 0.3,                  // blocks from the mesh up to its name tag (guess)
+  HUD_COLORS: true,               // colored right HUD
   VIS_REFRESH_PER_TICK: 4,        // meshes per tick that get 'visible for the owner' sent again
   BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
   MESH_HIDE_DIST: 32,
@@ -272,8 +280,9 @@ function vipRank(pid) {
 // 02_phone_os.js  -  App registry, private meshes, phone body (frame / screen /
 //                    status bar), home screen, UI object for apps, clicks, HUD
 // ----------------------------------------------------------------------------
-// Mesh budget per phone (MAX_MESHES 35): body 10 + status bar app mark 1 = 11,
-// an app screen may use up to 24 (ui.meshesLeft()).
+// Mesh budget per phone (ph.max, MAX_MESHES 90, 35 when the world is nearly full):
+// body 10 + status bar app mark 1 = 11, buttons and pictures of an app at most 24.
+// The rest is for extras drawn afterwards: signs (digits / letters), icon art, body details.
 // ============================================================================
 
 // ---- App registry (plugin style) -------------------------------------------
@@ -327,10 +336,12 @@ function phoneToWorld(fr, lx, ly, lz) {
 
 // Create one private mesh: hidden for everyone, visible only for the owner.
 // prompt (optional) = text shown when the owner looks at it; btnId = clickable.
-function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
-  if (ph.chrome.length + ph.content.length >= PHONE_CONFIG.MAX_MESHES) { ph.overBudget = (ph.overBudget || 0) + 1; return null; }
+// isLabel = name tag host, counted on its own.
+function phoneRoom(ph) { return ph.max - (ph.chrome.length + ph.content.length - ph.nLabels); }
+function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isLabel) {
+  if (!isLabel && phoneRoom(ph) <= 0) { ph.overBudget = (ph.overBudget || 0) + 1; return null; }
   if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
-  var S = PHONE_CONFIG.SCALE;
+  var S = ph.S;
   lx *= S; ly *= S; lz *= S; w *= S; h *= S; d *= S;
   var fr = ph.frame;
   var side = Math.abs(fr.Fx) > 0.5;          // front faces along X -> swap width / depth
@@ -354,7 +365,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive) {
   var p = phoneToWorld(fr, lx, ly, lz);
   var y = PHONE_CONFIG.MESH_ANCHOR === "bottom" ? p[1] - h / 2 : p[1];
   psafe(function () { api.setPosition(id, p[0], y, p[2]); }, null);
-  PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, h: h,
+  PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, lw: w, h: h, prompt: prompt || null, color: color, glow: emissive || pShade(color, PHONE_CONFIG.SELF_LIGHT),
                 wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd };
   if (prompt && btnId && !ph.inChrome) noteScreenText(ph, prompt);
   return id;
@@ -383,7 +394,7 @@ function refreshPhoneVisibility(ph, n) {
 function pMove(ph, id, lx, ly, lz) {
   var m = PMESH[id];
   if (!m) return;
-  var S = PHONE_CONFIG.SCALE;
+  var S = ph.S;
   var p = phoneToWorld(ph.frame, lx * S, ly * S, lz * S);
   m.lx = lx * S; m.ly = ly * S; m.lz = lz * S; m.wx = p[0]; m.wy = p[1]; m.wz = p[2];
   var y = PHONE_CONFIG.MESH_ANCHOR === "bottom" ? p[1] - m.h / 2 : p[1];
@@ -433,6 +444,12 @@ function phoneFollow(ph, now) {
     u = [nu[0] / nl, nu[1] / nl, nu[2] / nl];
   }
   ph.vec = [u[0] * vlen, u[1] * vlen, u[2] * vlen];
+  var resized = false;
+  if (now - ph.nearAt >= (ph.near ? 1200 : 300)) {        // quick to come closer, slow to go back
+    ph.nearAt = now;
+    var nb = phoneBlocked(ph, eye);
+    if (nb !== ph.near) { setPhoneNear(ph, nb); resized = true; }
+  }
   ph.origin = [pos[0], pos[1], pos[2]];                   // moving with the player is not "walking away"
   // direction the phone sits in (horizontal), snapped to 4 axes with some hysteresis
   var a = ph.axis, hx = u[0], hz = u[2], turned = false;
@@ -445,9 +462,9 @@ function phoneFollow(ph, now) {
   }
   var cx = eye[0] + ph.vec[0], cy = eye[1] + ph.vec[1], cz = eye[2] + ph.vec[2];
   var fr = ph.frame;
-  if (turned) {
+  if (turned || resized) {
     ph.frame = phoneFrame(cx, cy, cz, -ph.axis[0], -ph.axis[1]);
-    pDeleteList(ph.content);
+    clearContent(ph);
     pDeleteList(ph.chrome);
     buildChrome(ph);
     phoneRenderApp(ph);                                  // timers are kept
@@ -470,6 +487,25 @@ function pDeleteList(list) {
   list.length = 0;
 }
 
+function clearContent(ph) { pDeleteList(ph.content); ph.nLabels = 0; }
+
+// Something solid where the phone would be? Then it comes closer and gets smaller (same look).
+function phoneBlocked(ph, eye) {
+  var S = PHONE_CONFIG.SCALE, D = PHONE_CONFIG.DISTANCE, v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
+  var cx = eye[0] + v[0] / vl * D, cy = eye[1] + v[1] / vl * D, cz = eye[2] + v[2] / vl * D, rx = -ph.axis[1], rz = ph.axis[0];
+  for (var i = 0; i < 6; i++) {
+    var sx = (i % 2 ? 0.4 : -0.4) * S, sy = (Math.floor(i / 2) - 1) * 0.7 * S;
+    var n = blockAt(Math.floor(cx + rx * sx), Math.floor(cy + sy), Math.floor(cz + rz * sx));
+    if (n && !/^air$|water|tall grass|flower|carpet/i.test(n)) return true;
+  }
+  return false;
+}
+function setPhoneNear(ph, near) {
+  var k = near ? PHONE_CONFIG.NEAR : 1, D = PHONE_CONFIG.DISTANCE * k, v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
+  ph.near = near; ph.S = PHONE_CONFIG.SCALE * k;
+  ph.vec = [v[0] / vl * D, v[1] / vl * D, v[2] / vl * D];
+}
+
 // ---- Geometry (local units, phone center = 0,0) -----------------------------
 var PH_W = 0.72, PH_H = 1.36, PH_D = 0.06;          // body
 var SC_W = 0.62, SC_H = 1.18;                        // screen
@@ -485,15 +521,19 @@ function makeUI(ph) {
     state: ph.appState[ph.app] || (ph.appState[ph.app] = {}),
     t: function (en, jp) { return tl(pid, en, jp); },
     // clickable box: base + lighter top edge is drawn by the caller when wanted
-    button: function (x, y, w, h, color, prompt, btnId) {
+    // label: text of the name tag label (left out = made from the prompt, null = none)
+    button: function (x, y, w, h, color, prompt, btnId, label) {
       var id = privateBox(ph, x, y, Z_UI, w, h, 0.025, color, prompt, btnId, pShade(color, 0.75));
       if (id !== null) ph.content.push(id);
+      if (label !== null) this.label(x, y, w, h, label || prompt, color);
+      if (btnId === "back" || btnId === "tx:back") ph.backAt = [x, y];
       return id;
     },
     // decoration; prompt (optional) shows text when looked at
-    block: function (x, y, w, h, color, prompt, depth) {
+    block: function (x, y, w, h, color, prompt, depth, label) {
       var id = privateBox(ph, x, y, Z_UI - 0.004, w, h, depth || 0.018, color, prompt || null, null);
       if (id !== null) ph.content.push(id);
+      if (prompt && label !== null) this.label(x, y, w, h, label || prompt, color);
       return id;
     },
     // picture part: dz = layer offset in front of the UI plane, btnId = click goes there too
@@ -502,7 +542,11 @@ function makeUI(ph) {
       if (id !== null) ph.content.push(id);
       return id;
     },
-    move: function (id, x, y) { pMove(ph, id, x, y, PMESH[id] ? PMESH[id].lz / PHONE_CONFIG.SCALE : Z_UI); },
+    // real text (name tag), drawn after the screen when labels are on. force: also when they are off
+    label: function (x, y, w, h, text, bg, color, force) { ph.labelReq.push([x, y, w, h, text, bg, color || null, !!force]); },
+    // big digits / A-Z made of boxes; call it after the buttons (skipped when the budget is used up)
+    sign: function (x, y, h, str, fg, opt) { return drawSign(ph, x, y, h, str, fg, opt); },
+    move: function (id, x, y) { pMove(ph, id, x, y, PMESH[id] ? PMESH[id].lz / ph.S : Z_UI); },
     remove: function (id) {
       var i = ph.content.indexOf(id);
       if (i >= 0) ph.content.splice(i, 1);
@@ -513,7 +557,7 @@ function makeUI(ph) {
     refresh: function () { phoneRenderApp(ph); },
     open: function (appId) { phoneOpenApp(pid, appId); },
     toast: function (text, color) { pmsg(pid, "[" + tl(pid, "PHONE", "スマホ") + "] " + text, color); },
-    meshesLeft: function () { return PHONE_CONFIG.MAX_MESHES - ph.chrome.length - ph.content.length; }
+    meshesLeft: function () { return phoneRoom(ph); }
   };
 }
 
@@ -537,22 +581,27 @@ function openPhone(pid, appId) {
   var ph = {
     pid: pid, frame: phoneFrame(cx, cy, cz, -fi.f[0], -fi.f[1]), origin: [pos[0], pos[1], pos[2]],
     vec: [fi.f[0] * PHONE_CONFIG.DISTANCE, PHONE_CONFIG.Y_OFFSET, fi.f[1] * PHONE_CONFIG.DISTANCE],   // phone center - eyes
-    axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0,
+    axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, S: PHONE_CONFIG.SCALE,
+    nLabels: 0, labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
     chrome: [], content: [], app: "home", appState: {}, timers: [], hud: [], screenText: []
   };
+  setPhoneNear(ph, phoneBlocked(ph, eye));
+  ph.frame.ox = eye[0] + ph.vec[0]; ph.frame.oy = eye[1] + ph.vec[1]; ph.frame.oz = eye[2] + ph.vec[2];
   PHONES[pid] = ph;
   buildChrome(ph);
   phoneOpenApp(pid, appId || "home");
   return ph;
 }
 
-// Phone body: 10 meshes
+// Phone body: 10 meshes, + 6 details (signal bars, battery case, lens, volume button) when there is room
 //   metal frame (back + sides), black glass front, glowing wallpaper, status bar,
 //   dynamic island, speaker slit, battery, side button, home bar, close button
 function buildChrome(ph) {
   var d = PD(ph.pid), theme = d.theme, fr = frameDef(d.frame), pid = ph.pid;
   var add = function (id) { if (id !== null) ph.chrome.push(id); return id; };
   ph.inChrome = true;
+  ph.max = Math.max(PHONE_CONFIG.MIN_MESHES, Math.min(PHONE_CONFIG.MAX_MESHES, PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT));
+  ph.max = Math.min(ph.max, Math.max(12, PHONE_CONFIG.MAX_MESHES));
   var bd = PH_D * PHONE_CONFIG.BODY_DEPTH;
   add(privateBox(ph, 0, 0, PH_D / 2 - bd / 2, PH_W, PH_H, bd, fr.metal, null, null, pShade(fr.metal, fr.glow)));                // metal frame
   add(privateBox(ph, 0, 0, PH_D / 2 + 0.002, PH_W - 0.035, PH_H - 0.035, 0.008, "#07080a", null, null, "#020203"));             // glass front
@@ -564,6 +613,12 @@ function buildChrome(ph) {
   add(privateBox(ph, PH_W / 2 + 0.01, 0.22, 0, 0.022, 0.16, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));           // side button
   add(privateBox(ph, 0, -0.55, Z_UI, 0.24, 0.026, 0.018, PCOL.HOME_BAR, tl(pid, "[BACK] Home", "[戻る] ホーム"), "__home", "#c8c8cc"));
   add(privateBox(ph, -0.235, STATUS_Y, Z_UI, 0.065, 0.045, 0.02, PCOL.CLOSE, tl(pid, "[CLOSE] Phone", "[閉じる] スマホ"), "__close", "#a02020"));
+  if (ph.max >= 60) {
+    for (var sb = 0; sb < 3; sb++) add(privateBox(ph, 0.125 + sb * 0.019, STATUS_Y - 0.012 + sb * 0.005, Z_UI, 0.012, 0.012 + sb * 0.01, 0.012, "#f0f0f4", null, null, "#e0e0e4"));   // signal
+    add(privateBox(ph, 0.235, STATUS_Y, Z_UI - 0.004, 0.084, 0.042, 0.012, "#e8e8ec", null, null, "#c8c8cc"));                    // battery case
+    add(privateBox(ph, 0.05, STATUS_Y, Z_UI + 0.008, 0.02, 0.02, 0.006, "#203a70", null, null, "#182c58"));                        // camera lens
+    add(privateBox(ph, -PH_W / 2 - 0.01, 0.2, 0, 0.022, 0.24, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));             // volume button
+  }
   ph.inChrome = false;
 }
 
@@ -571,7 +626,7 @@ function closePhone(pid, silent) {
   var ph = PHONES[pid];
   if (!ph) return;
   if (typeof finishPendingDownload === "function") finishPendingDownload(ph);
-  pDeleteList(ph.content);
+  clearContent(ph);
   pDeleteList(ph.chrome);
   ph.timers = [];
   delete PHONES[pid];
@@ -590,7 +645,7 @@ function rebuildPhone(pid) {
   var ph = PHONES[pid];
   if (!ph) return;
   var app = ph.app;
-  pDeleteList(ph.content);
+  clearContent(ph);
   pDeleteList(ph.chrome);
   buildChrome(ph);
   phoneOpenApp(pid, app);
@@ -610,41 +665,60 @@ function phoneOpenApp(pid, appId) {
 function phoneRenderApp(ph) {
   ph.screenText = [];
   ph.overBudget = 0;
-  pDeleteList(ph.content);                 // screen change: old meshes are always removed
+  ph.labelReq = []; ph.signRects = []; ph.backAt = null; ph.clockIds = null;
+  clearContent(ph);                 // screen change: old meshes are always removed
   var ui = makeUI(ph);
   var app = APP_REGISTRY[ph.app];
   // status bar: current app color mark
   ui.part(-0.15, STATUS_Y, 0.05, 0.03, app ? app.iconColor : "#f0f0f0", 0.0, 0.006, app ? app.iconColor : "#f0f0f0");
   if (ph.app === "home") renderHome(ph, ui);
   else psafe(function () { app.render(ph.pid, ui); }, null);
+  if (ph.backAt) ui.sign(ph.backAt[0], ph.backAt[1], 0.042, "<", "#ffffff");
+  flushLabels(ph);
   PD(ph.pid).hudDirty = true;
 }
 
-// ---- Home screen: 3 x 3 icons per page (base + accent = 2 layers) --------------
-var HOME_PER_PAGE = 9;
+// ---- Home screen: big clock + 3 x 3 icons per page (base + accent, then icon art) --------------
+var HOME_PER_PAGE = 9, HOME_CLOCK_Y = 0.415;
 function homeApps(pid) {
   var apps = PD(pid).apps, list = [];
   for (var i = 0; i < APP_ORDER.length; i++) if (apps.indexOf(APP_ORDER[i]) >= 0) list.push(APP_REGISTRY[APP_ORDER[i]]);
   return list;
 }
+function drawHomeClock(ph) {
+  ph.clockText = phoneClock();
+  ph.clockIds = drawSign(ph, 0, HOME_CLOCK_Y, 0.1, ph.clockText, "#ffffff", { display: true, dz: 0.006 });
+}
+function tickHomeClock(ph) {                                // once a minute: only the clock is drawn again
+  if (ph.app !== "home" || !ph.clockIds || ph.clockText === phoneClock()) return;
+  var ui = makeUI(ph);
+  for (var i = 0; i < ph.clockIds.length; i++) ui.remove(ph.clockIds[i]);
+  drawHomeClock(ph);
+}
 function renderHome(ph, ui) {
-  var pid = ph.pid, list = homeApps(pid), st = ui.state;
+  var pid = ph.pid, list = homeApps(pid), st = ui.state, theme = PD(pid).theme;
   var pages = Math.max(1, Math.ceil(list.length / HOME_PER_PAGE));
   st.page = Math.min(st.page || 0, pages - 1);
-  var size = 0.15, gapX = 0.19, gapY = 0.24, top = 0.36;
-  var newest = st.highlight, names = [];
+  var size = 0.145, gapX = 0.19, gapY = 0.215, top = 0.245;
+  var newest = st.highlight, names = [], shown = [];
+  if (ui.meshesLeft() >= 40) ui.part(0, HOME_CLOCK_Y, 0.5, 0.135, pShade(theme, 0.7), -0.008, 0.008, pShade(theme, 0.5));      // clock widget
   for (var k = 0; k < HOME_PER_PAGE; k++) {
     var a = list[st.page * HOME_PER_PAGE + k];
     if (!a) break;
     var x = ((k % 3) - 1) * gapX, y = top - Math.floor(k / 3) * gapY;
     var prompt = tl(pid, "[OPEN] ", "[開く] ") + appName(pid, a);
-    if (newest === a.id) ui.block(x, y, size + 0.04, size + 0.04, "#fff4a0", tl(pid, "NEW", "新着"), 0.01);
-    ui.button(x, y, size, size, a.iconColor, prompt, "__app:" + a.id);
+    if (newest === a.id) ui.block(x, y, size + 0.04, size + 0.04, "#fff4a0", tl(pid, "NEW", "新着"), 0.01, null);
+    ui.button(x, y, size, size, a.iconColor, prompt, "__app:" + a.id, null);
+    ui.label(x, y - size / 2 - 0.028, gapX, 0.045, appName(pid, a), theme, "#ffffff");
     var ic = a.icon;
     if (ic) ui.part(x + ic[0] * size, y + ic[1] * size, ic[2] * size, ic[3] * size, ic[4], 0.016, 0.01, pShade(ic[4], 0.7), prompt, "__app:" + a.id);
+    shown.push([a, x, y, prompt]);
     names.push(appName(pid, a));
   }
-  if (pages > 1) ui.button(0, -0.43, 0.3, 0.06, PCOL.GREY, tl(pid, "[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "__page");
+  if (pages > 1) ui.button(0, -0.43, 0.3, 0.07, PCOL.GREY, tl(pid, "[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "__page");
+  drawHomeClock(ph);
+  if (pages > 1) ui.sign(0, -0.43, 0.045, (st.page + 1) + "/" + pages + " >", "#ffffff");
+  for (var s = 0; s < shown.length; s++) drawIconArt(ui, shown[s][0], shown[s][1], shown[s][2], size, "__app:" + shown[s][0].id, shown[s][3]);
   ui.hud([tl(pid, "Home", "ホーム") + "  (" + tl(pid, "page ", "ページ ") + (st.page + 1) + "/" + pages + ")",
           tl(pid, "Apps: ", "アプリ: ") + list.length, names.join(" / "),
           tl(pid, "Look at an icon and click it.", "アイコンを見てクリックで開きます。")]);
@@ -775,7 +849,225 @@ function flushPhoneHud(now) {
     d.hudDirty = false;
     var txt = phoneHudText(d.pid);
     if (txt === "" && !PHONE_CONFIG.SHOW_HUD_WHEN_CLOSED) continue;
-    psafe(function () { api.setClientOption(d.pid, "RightInfoText", txt); }, null);
+    sendPhoneHud(d.pid, txt);
+  }
+}
+
+// ---------------------------------------------------------------- 02_phone_text.js
+// ============================================================================
+// 02_phone_text.js  -  Text on the phone screen and in the right HUD
+// ----------------------------------------------------------------------------
+// 1) SIGNS  : big digits / letters made of boxes (2-3 boxes per letter: one filled
+//             box plus holes in the color behind it). Always on. Digits, A-Z, arrows.
+// 2) LABELS : real text (Japanese too): the name tag of a tiny hidden mesh on every
+//             button. How big the game draws a name tag is not documented, so each
+//             player fits size and height once: Settings > Text, or /phone_text.
+// 3) HUD    : RightInfoText as colored lines with font sizes (plain text if refused).
+// ============================================================================
+
+// ---- 1) SIGNS ----------------------------------------------------------------
+// glyph = [width, [col, row (from the top), w, h, ink (1 = letter, 0 = hole)] ...], 5 rows
+var PF = [0, 0, 3, 5, 1];
+var PGLYPH = {
+  "0": [3, PF, [1, 1, 1, 3, 0]], "1": [2, [1, 0, 1, 5, 1], [0, 0, 1, 1, 1]], "2": [3, PF, [0, 1, 2, 1, 0], [1, 3, 2, 1, 0]],
+  "3": [3, PF, [0, 1, 2, 1, 0], [0, 3, 2, 1, 0]], "4": [3, [0, 0, 1, 3, 1], [1, 2, 1, 1, 1], [2, 0, 1, 5, 1]],
+  "5": [3, PF, [1, 1, 2, 1, 0], [0, 3, 2, 1, 0]], "6": [3, PF, [1, 1, 2, 1, 0], [1, 3, 1, 1, 0]], "7": [3, [0, 0, 3, 1, 1], [2, 1, 1, 4, 1]],
+  "8": [3, PF, [1, 1, 1, 1, 0], [1, 3, 1, 1, 0]], "9": [3, PF, [1, 1, 1, 1, 0], [0, 3, 2, 1, 0]],
+  A: [3, PF, [1, 1, 1, 1, 0], [1, 3, 1, 2, 0]], B: [3, PF, [1, 1, 1, 1, 0], [1, 3, 1, 1, 0], [2, 2, 1, 1, 0]], C: [3, PF, [1, 1, 2, 3, 0]],
+  D: [3, PF, [1, 1, 1, 3, 0], [2, 0, 1, 1, 0], [2, 4, 1, 1, 0]], E: [3, PF, [1, 1, 2, 1, 0], [1, 3, 2, 1, 0]], F: [3, PF, [1, 1, 2, 1, 0], [1, 3, 2, 2, 0]],
+  G: [3, PF, [1, 1, 2, 1, 0], [1, 2, 1, 2, 0]], H: [3, PF, [1, 0, 1, 2, 0], [1, 3, 1, 2, 0]], I: [1, [0, 0, 1, 5, 1]],
+  J: [3, [2, 0, 1, 5, 1], [0, 4, 2, 1, 1], [0, 3, 1, 1, 1]], K: [3, [0, 0, 1, 5, 1], [1, 2, 1, 1, 1], [2, 0, 1, 2, 1], [2, 3, 1, 2, 1]],
+  L: [3, [0, 0, 1, 5, 1], [1, 4, 2, 1, 1]], M: [5, [0, 0, 5, 1, 1], [0, 1, 1, 4, 1], [2, 1, 1, 4, 1], [4, 1, 1, 4, 1]],
+  N: [4, [0, 0, 1, 5, 1], [3, 0, 1, 5, 1], [1, 1, 1, 1, 1], [2, 2, 1, 1, 1]], O: [3, PF, [1, 1, 1, 3, 0]], P: [3, PF, [1, 1, 1, 1, 0], [1, 3, 2, 2, 0]],
+  Q: [4, PF, [1, 1, 1, 3, 0], [3, 4, 1, 1, 1]], R: [3, PF, [1, 1, 1, 1, 0], [2, 2, 1, 1, 0], [1, 3, 1, 2, 0]], S: [3, PF, [1, 1, 2, 1, 0], [0, 3, 2, 1, 0]],
+  T: [3, [0, 0, 3, 1, 1], [1, 1, 1, 4, 1]], U: [3, PF, [1, 0, 1, 4, 0]], V: [3, [0, 0, 1, 4, 1], [2, 0, 1, 4, 1], [1, 4, 1, 1, 1]],
+  W: [5, [0, 4, 5, 1, 1], [0, 0, 1, 4, 1], [2, 0, 1, 4, 1], [4, 0, 1, 4, 1]], X: [3, [0, 0, 1, 2, 1], [2, 0, 1, 2, 1], [1, 2, 1, 1, 1], [0, 3, 1, 2, 1], [2, 3, 1, 2, 1]],
+  Y: [3, [0, 0, 1, 3, 1], [2, 0, 1, 3, 1], [1, 2, 1, 3, 1]], Z: [3, PF, [0, 1, 2, 1, 0], [1, 3, 2, 1, 0]],
+  x: [3, [0, 1, 1, 1, 1], [2, 1, 1, 1, 1], [1, 2, 1, 1, 1], [0, 3, 1, 1, 1], [2, 3, 1, 1, 1]],
+  ":": [1, [0, 1, 1, 1, 1], [0, 3, 1, 1, 1]], ".": [1, [0, 4, 1, 1, 1]], "-": [3, [0, 2, 3, 1, 1]], "+": [3, [0, 2, 3, 1, 1], [1, 1, 1, 3, 1]],
+  "=": [3, [0, 1, 3, 1, 1], [0, 3, 3, 1, 1]], "/": [3, [2, 0, 1, 2, 1], [1, 2, 1, 1, 1], [0, 3, 1, 2, 1]],
+  "<": [3, [0, 2, 1, 1, 1], [1, 1, 1, 3, 1], [2, 0, 1, 5, 1]], ">": [3, [2, 2, 1, 1, 1], [1, 1, 1, 3, 1], [0, 0, 1, 5, 1]],
+  "^": [5, [2, 1, 1, 1, 1], [1, 2, 3, 1, 1], [0, 3, 5, 1, 1]], "v": [5, [2, 3, 1, 1, 1], [1, 2, 3, 1, 1], [0, 1, 5, 1, 1]], " ": [1]
+};
+function signWidth(str) {                                  // in cells
+  var w = 0;
+  for (var i = 0; i < str.length; i++) w += (PGLYPH[str.charAt(i)] || PGLYPH[" "])[0] + 1;
+  return Math.max(1, w - 1);
+}
+function signCost(str) {                                   // boxes needed
+  var n = 0;
+  for (var i = 0; i < str.length; i++) n += (PGLYPH[str.charAt(i)] || PGLYPH[" "]).length - 1;
+  return n;
+}
+// 950 / 1.2K / 35K / 4.1M
+function shortNum(n) {
+  n = Math.floor(Math.abs(n));
+  if (n < 1000) return String(n);
+  var u = n < 1000000 ? [1000, "K"] : n < 1000000000 ? [1000000, "M"] : [1000000000, "B"], v = Math.floor(n / u[0] * 10) / 10;
+  return (v >= 10 ? Math.floor(v) : v) + u[1];
+}
+// digits while they fit, short form for big amounts
+function signNum(n) { return Math.abs(n) < 1000000 ? String(Math.floor(n)) : shortNum(n); }
+
+// Draw a sign centered at (x, y), letters h high. All or nothing: [] when the budget is used up.
+// opt: { align: "left" | "right", maxW, dz, display: true = shown together with labels }
+// Taken from the mesh behind it: the color of the holes, the prompt and the click.
+function drawSign(ph, x, y, h, str, fg, opt) {
+  str = String(str); opt = opt || {};
+  var btn = null, ids = [], i, k, S = ph.S;
+  for (i = 0; i < ph.content.length; i++) {
+    var m = PMESH[ph.content[i]];
+    if (m && m.color && !m.sign && Math.abs(m.lx - x * S) <= m.lw / 2 && Math.abs(m.ly - y * S) <= m.h / 2 && (!btn || m.lz >= btn.lz)) btn = m;
+  }
+  var bg = btn ? btn.color : PD(ph.pid).theme, bgGlow = btn ? btn.glow : pShade(bg, PHONE_CONFIG.SCREEN_LIGHT);
+  if (labelsOn(ph.pid) && !opt.display) return ids;        // the label says it already
+  var must = opt.must && ph.max >= 60;                     // important number: may go up to HARD_MESHES
+  if ((must ? PHONE_CONFIG.HARD_MESHES - ph.chrome.length - ph.content.length : phoneRoom(ph)) < signCost(str)) return ids;
+  var cells = signWidth(str), px = h / 5;
+  if (opt.maxW && cells * px > opt.maxW) px = opt.maxW / cells;
+  var cx = opt.align === "left" ? x : opt.align === "right" ? x - cells * px : x - cells * px / 2, top = y + px * 2.5, dz = Z_UI + (opt.dz || 0.017);
+  for (i = 0; i < str.length; i++) {
+    var g = PGLYPH[str.charAt(i)] || PGLYPH[" "];
+    for (k = 1; k < g.length; k++) {
+      var q = g[k], col = q[4] ? fg : bg;
+      var id = privateBox(ph, cx + (q[0] + q[2] / 2) * px, top - (q[1] + q[3] / 2) * px, dz + (q[4] ? 0 : 0.007),
+        q[2] * px, q[3] * px, 0.008, col, btn ? btn.prompt : null, btn ? btn.btnId : null, q[4] ? fg : bgGlow, must);
+      if (id !== null) { PMESH[id].sign = true; ph.content.push(id); ids.push(id); }
+    }
+    cx += (g[0] + 1) * px;
+  }
+  if (opt.display) (ph.signRects || (ph.signRects = [])).push([x, y]);
+  return ids;
+}
+
+// ---- 2) LABELS -----------------------------------------------------------------
+// d.text = { on, k: blocks per font px, up: how far the name tag floats above its mesh (blocks) }
+function phoneTextCfg(pid) {
+  var d = PD(pid);
+  if (!d.text) {
+    var t = dbGetJSON(pid, "phone_text", null) || {};
+    d.text = { on: typeof t.on === "boolean" ? t.on : PHONE_CONFIG.LABELS, k: t.k > 0 ? t.k : PHONE_CONFIG.LABEL_K, up: typeof t.up === "number" ? t.up : PHONE_CONFIG.LABEL_UP };
+  }
+  return d.text;
+}
+function savePhoneText(pid) { var t = phoneTextCfg(pid); dbSetP(pid, "phone_text", JSON.stringify({ on: t.on, k: t.k, up: t.up })); }
+function labelsOn(pid) { return !!phoneTextCfg(pid).on; }
+
+function textEm(s) {                                      // width in letters: Japanese 1, others about 0.58
+  var w = 0;
+  for (var i = 0; i < s.length; i++) w += s.charCodeAt(i) > 0x2e7f ? 1 : 0.58;
+  return Math.max(0.5, w);
+}
+var LABEL_MIN = 0.026;                                    // smallest letter height (screen units)
+// "[DEPOSIT] +100 (click = ...)" -> "DEPOSIT +100", or only "+100" when the button is small
+function labelText(prompt, w, h) {
+  var s = String(prompt).replace(/\s*\([^)]*\)/g, "").replace(/\s+/g, " ").trim(), m = /^\[([^\]]+)\]\s*(.*)$/.exec(s);
+  var fit = function (t) { return Math.min(h * 0.68, w * 0.92 / textEm(t)); };
+  if (m) {
+    s = m[2] ? m[1] + " " + m[2] : m[1];
+    if (m[2] && fit(s) < LABEL_MIN) s = m[2];
+  }
+  var size = fit(s);
+  if (size < LABEL_MIN && size < h * 0.68) {
+    while (s.length > 3 && fit(s + "..") < LABEL_MIN) s = s.slice(0, -1);
+    s += ".."; size = fit(s);
+  }
+  return { str: s, size: size };
+}
+function labelColor(bg) {                                  // dark letters on a bright button
+  var v = parseInt(bg.slice(1), 16);
+  return (((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11) > 150 ? "#14161c" : "#ffffff";
+}
+// One label: a tiny hidden mesh below the text; its name tag (only for the owner) is the text.
+function drawLabel(ph, x, y, w, h, text, bg, color) {
+  if (ph.nLabels >= PHONE_CONFIG.MAX_LABELS || ph.chrome.length + ph.content.length >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  var cfg = phoneTextCfg(ph.pid), L = labelText(text, w, h), S = ph.S;
+  if (!L.str) return null;
+  var id = privateBox(ph, x, y - cfg.up / S, Z_UI + 0.05, 0.006, 0.006, 0.006, "#000000", null, null, null, true);
+  if (id === null) return null;
+  PMESH[id].color = null;
+  ph.nLabels++;
+  ph.content.push(id);
+  var px = Math.max(3, Math.min(300, Math.round(L.size * S / cfg.k * 10) / 10));
+  psafe(function () {
+    api.setOtherEntitySetting(ph.pid, id, "nameTagInfo", {
+      backgroundColor: "transparent",
+      content: [{ str: L.str, style: { color: color || labelColor(bg), fontSize: px + "px", fontWeight: "700" } }]
+    });
+  }, null);
+  psafe(function () { api.setOtherEntitySetting(ph.pid, id, "opacity", 0); }, null);   // hides the mesh, not its name tag
+  return id;
+}
+// after a screen is drawn: labels for everything that asked for one
+function flushLabels(ph) {
+  var q = ph.labelReq || [], sr = ph.signRects || [];
+  ph.labelReq = [];
+  for (var i = 0; i < q.length; i++) {
+    var r = q[i], taken = false;
+    for (var k = 0; k < sr.length; k++) if (Math.abs(sr[k][0] - r[0]) < r[2] / 2 && Math.abs(sr[k][1] - r[1]) < r[3] / 2) taken = true;
+    if (!taken && (labelsOn(ph.pid) || r[7])) drawLabel(ph, r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
+  }
+}
+
+// ---- 3) HUD ----------------------------------------------------------------------
+var PHONE_HUD_STYLED = true;                               // set to false when the game refuses styled text
+function hudLine(str, color, size, bold) {
+  return { str: str + "\n", style: { color: color, fontSize: size + "px", fontWeight: bold ? "700" : "400" } };
+}
+// Colors by what a line says: button lines, profit / loss, titles, normal text
+function hudAutoStyle(line) {
+  if (line.indexOf("> ") === 0) return hudLine("  " + line.slice(2), "#8fd0ff", 15, false);
+  if (/^\[ .* \]/.test(line)) return hudLine(line, "#ffd860", 17, true);
+  if (/^  [.@A-Z+] /.test(line)) return hudLine(line, "#a0f0c0", 14, false);          // radar
+  if (/\+\d/.test(line) && !/-\d/.test(line)) return hudLine(line, "#80f0a0", 16, false);
+  if (/-\d/.test(line) && !/\+\d/.test(line)) return hudLine(line, "#ff9090", 16, false);
+  return hudLine(line, "#f2f4f8", 16, false);
+}
+function phoneHudStyled(pid, text) {
+  var L = text.split("\n"), out = [], ph = PHONES[pid], accent = "#ffffff";
+  if (ph && APP_REGISTRY[ph.app]) accent = pTint(APP_REGISTRY[ph.app].iconColor);
+  for (var i = 0; i < L.length; i++) {
+    if (ph && i === 0) out.push(hudLine(L[i], accent, 21, true));
+    else if (i === (ph ? 1 : 0)) out.push(hudLine(L[i], "#ffd860", 18, true));
+    else if (/^-{4,}/.test(L[i])) out.push(hudLine(L[i], "#7a8494", 13, false));
+    else out.push(hudAutoStyle(L[i]));
+  }
+  return out;
+}
+function pTint(hex) {                                      // bright version of an app color (readable on the dark box)
+  var v = parseInt(hex.slice(1), 16), c = [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  for (var i = 0; i < 3; i++) c[i] = Math.floor(130 + c[i] * 0.49);
+  return "#" + ((1 << 24) | (c[0] << 16) | (c[1] << 8) | c[2]).toString(16).slice(1);
+}
+function sendPhoneHud(pid, text) {
+  if (PHONE_HUD_STYLED && PHONE_CONFIG.HUD_COLORS) {
+    try { api.setClientOption(pid, "RightInfoText", phoneHudStyled(pid, text)); return; }
+    catch (e) { PHONE_HUD_STYLED = false; PHONE_ERRORS.push("styled HUD: " + String(e && e.message || e)); }
+  }
+  psafe(function () { api.setClientOption(pid, "RightInfoText", text); }, null);
+}
+
+// ---- App icons: extra parts on top of the base + accent (fractions of the icon size) ----
+var APP_ART = {
+  map: [[0, 0.08, 0.14, 0.14, "#ffffff"], [0, -0.2, 0.1, 0.24, "#ff3838"]],
+  bank: [[0, 0.24, 0.72, 0.14, "#f0d060"], [0, -0.3, 0.74, 0.12, "#f0d060"], [0, -0.02, 0.14, 0.3, "#1f8a48"]],
+  casino: [[-0.14, 0.14, 0.12, 0.12, "#8a1424"], [0.14, -0.14, 0.12, 0.12, "#8a1424"], [0, 0, 0.12, 0.12, "#8a1424"]],
+  board: [[0, 0.16, 0.4, 0.07, "#d86a20"], [0, 0, 0.4, 0.07, "#d86a20"], [-0.06, -0.16, 0.28, 0.07, "#d86a20"]],
+  store: [[0, 0.24, 0.26, 0.14, "#ffffff"], [0, 0.22, 0.14, 0.1, "#1f6ad8"]],
+  settings: [[0, 0, 0.7, 0.16, "#d0d4dc"], [0, 0, 0.16, 0.7, "#d0d4dc"], [0, 0, 0.2, 0.2, "#5a606c"]],
+  stock: [[-0.1, -0.12, 0.16, 0.34, "#30e070"], [-0.3, -0.2, 0.14, 0.18, "#ff5050"]],
+  stats: [[-0.12, 0.16, 0.28, 0.14, "#40d070"], [0, -0.28, 0.52, 0.14, "#ff6060"]],
+  mail: [[-0.14, 0.08, 0.3, 0.07, "#2a9ae0"], [0.14, 0.08, 0.3, 0.07, "#2a9ae0"], [0, 0, 0.14, 0.08, "#2a9ae0"]],
+  calc: [[0, 0.26, 0.56, 0.2, "#c8f0d0"], [0, -0.1, 0.06, 0.36, "#3a3f48"], [0, -0.1, 0.56, 0.06, "#3a3f48"]],
+  blozon: [[-0.02, 0.14, 0.44, 0.26, "#d0a060"], [-0.02, 0.14, 0.08, 0.26, "#f0e0b0"]],
+  games: [[-0.18, 0, 0.18, 0.08, "#ffffff"], [-0.18, 0, 0.08, 0.18, "#ffffff"], [0.18, 0, 0.12, 0.12, "#ff5060"]]
+};
+function drawIconArt(ui, a, x, y, size, btnId, prompt) {
+  var art = APP_ART[a.id];
+  if (!art || ui.meshesLeft() < art.length) return;
+  for (var i = 0; i < art.length; i++) {
+    var q = art[i];
+    ui.part(x + q[0] * size, y + q[1] * size, q[2] * size, q[3] * size, q[4], 0.022 + i * 0.002, 0.012, pShade(q[4], 0.7), prompt, btnId);
   }
 }
 
@@ -938,7 +1230,7 @@ registerApp({
     st.cell = [Math.floor(me[0] / bpc), Math.floor(me[2] / bpc)];
     var targets = mapTargets(pid), others = mapOthers(pid);
     // board + vertical grid lines (rows have gaps: horizontal lines)
-    ui.block(0, MAP_CY, MAP_SIZE + 0.03, MAP_SIZE + 0.03, "#0a0c10", t("Mini map (top = North)", "ミニマップ (上が北)"), 0.008);
+    ui.block(0, MAP_CY, MAP_SIZE + 0.03, MAP_SIZE + 0.03, "#0a0c10", t("Mini map (top = North)", "ミニマップ (上が北)"), 0.008, null);
     for (var v = 1; v < MAP_GRID; v++) ui.part(-MAP_SIZE / 2 + v * cs, MAP_CY, 0.006, MAP_SIZE, "#0a0c10", 0.016, 0.004, "#000000");
     // budget: you 2 + buttons 4 are kept; spots on the grid (and the target, also when
     // outside) next; players if room is left; terrain rows get the rest (5 at least)
@@ -947,7 +1239,7 @@ registerApp({
     for (var q = 0; q < others.length && shownOthers.length < 3 && free - shownT.length - shownOthers.length > MAP_GRID; q++) {
       if (mapScreen(st, others[q].pos).inside) shownOthers.push(others[q]);
     }
-    var runs = mapRuns(sampleMap(pid, st.cell[0], st.cell[1], me[1], bpc), Math.max(MAP_GRID, free - shownT.length - shownOthers.length));
+    var runs = mapRuns(sampleMap(pid, st.cell[0], st.cell[1], me[1], bpc), Math.max(MAP_GRID, Math.min(MAP_GRID * MAP_GRID, free - shownT.length - shownOthers.length - (ui.meshesLeft() > 40 ? 24 : 0))));
     for (var i = 0; i < runs.length; i++) {
       var ru = runs[i];
       ui.part(-MAP_SIZE / 2 + (ru.k0 + ru.n / 2) * cs, MAP_CY + MAP_SIZE / 2 - (ru.r + 0.5) * cs, ru.n * cs, cs * 0.9, ru.col, 0.004, 0.01, pShade(ru.col, 0.45));
@@ -976,6 +1268,10 @@ registerApp({
     ui.button(0.15, -0.17, 0.27, 0.08, PCOL.PURPLE, t("[WARP] ", "[ワープ] ") + tgt.name, "warp");
     ui.button(-0.15, -0.28, 0.27, 0.07, PCOL.GREY, t("[ZOOM] 1 cell = ", "[ズーム] 1マス = ") + bpc + t(" blocks", "ブロック"), "zoom");
     ui.button(0.15, -0.28, 0.27, 0.07, "#c04890", t("[PIN] Save this place", "[ピン] 現在地を登録"), "pin");
+    ui.sign(-0.15, -0.17, 0.05, tgt.letter || "+", labelColor(tgt.color));
+    ui.sign(0.15, -0.17, 0.04, "WARP", "#ffffff");
+    ui.sign(0.15, -0.28, 0.04, "+", "#ffffff");
+    ui.sign(-0.15, -0.28, 0.04, "x" + bpc, "#ffffff");
     st.drawnCell = st.cell.join(","); st.drawnAt = Date.now();
     this.hudLines(pid, ui);
   },
@@ -1076,12 +1372,13 @@ registerApp({
     if (st.amtIdx === undefined) st.amtIdx = 0;
     if (st.target === undefined) st.target = 0;
     // balance card: gold card with a dark stripe
-    ui.block(0, 0.4, 0.54, 0.13, "#c9a046", t("Wallet ", "財布 ") + pfmt(d.coins) + t("  /  Bank ", "  /  銀行 ") + pfmt(d.bank), 0.016);
-    ui.part(0, 0.43, 0.54, 0.025, "#3a2a10", 0.006, 0.004);
+    ui.block(0, 0.4, 0.54, 0.15, "#c9a046", t("Wallet ", "財布 ") + pfmt(d.coins) + t("  /  Bank ", "  /  銀行 ") + pfmt(d.bank), 0.016, null);
+    ui.part(0, 0.455, 0.54, 0.02, "#3a2a10", 0.006, 0.004);
     var row = function (y, en, jp, color, dir) {
-      ui.button(-0.18, y, 0.16, 0.08, color, t(en, jp) + " +100", dir + ":100");
-      ui.button(0, y, 0.16, 0.08, color, t(en, jp) + " +500", dir + ":500");
-      ui.button(0.18, y, 0.16, 0.08, pShade(color, 0.75), t(en, jp) + t(" ALL", " 全部"), dir + ":all");
+      var sg = dir === "dep" ? "+" : "-";
+      ui.button(-0.18, y, 0.16, 0.08, color, t(en, jp) + " +100", dir + ":100", sg + "100");
+      ui.button(0, y, 0.16, 0.08, color, t(en, jp) + " +500", dir + ":500", sg + "500");
+      ui.button(0.18, y, 0.16, 0.08, pShade(color, 0.75), t(en, jp) + t(" ALL", " 全部"), dir + ":all", sg + t("ALL", "全部"));
     };
     row(0.22, "[DEPOSIT]", "[預ける]", PCOL.GREEN, "dep");
     row(0.1, "[WITHDRAW]", "[引き出す]", PCOL.ORANGE, "wd");
@@ -1089,7 +1386,13 @@ registerApp({
     var tg = sendTargets(pid), tname = tg.length ? pname(tg[st.target % tg.length]) : t("nobody online", "オンラインの人なし");
     ui.button(-0.17, -0.12, 0.2, 0.08, PCOL.CYAN, t("[TO] ", "[送り先] ") + tname + t(" (click = next)", " (クリックで切替)"), "target");
     ui.button(0.03, -0.12, 0.16, 0.08, PCOL.GOLD, t("[AMOUNT] ", "[金額] ") + SEND_AMOUNTS[st.amtIdx] + t(" (click = change)", " (クリックで変更)"), "amount");
-    ui.button(0.2, -0.12, 0.14, 0.08, PCOL.PURPLE, t("[SEND] ", "[送金] ") + SEND_AMOUNTS[st.amtIdx] + coinWord(pid) + " -> " + tname, "send");
+    ui.button(0.2, -0.12, 0.14, 0.08, PCOL.PURPLE, t("[SEND] ", "[送金] ") + SEND_AMOUNTS[st.amtIdx] + coinWord(pid) + " -> " + tname, "send", t("SEND", "送金"));
+    // card: bank balance (big); arrows and amounts on the buttons
+    ui.sign(0.24, 0.39, 0.075, signNum(d.bank), "#2a1c06", { align: "right", maxW: 0.36, display: true });
+    ui.sign(-0.18, 0.22, 0.045, "+100", "#ffffff", { maxW: 0.13 }); ui.sign(0, 0.22, 0.045, "+500", "#ffffff", { maxW: 0.13 });
+    ui.sign(-0.18, 0.1, 0.045, "-100", "#ffffff", { maxW: 0.13 }); ui.sign(0, 0.1, 0.045, "-500", "#ffffff", { maxW: 0.13 });
+    ui.sign(0.2, -0.12, 0.04, ">", "#ffffff");
+    ui.sign(-0.24, 0.39, 0.05, "BANK", "#6a4c14", { align: "left", display: true, maxW: 0.11 });
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
@@ -1141,22 +1444,25 @@ registerApp({
     if (og) { st.gs = st.gs || {}; og.render(pid, ui, st.gs[og.id] || (st.gs[og.id] = {})); return; }
     if (st.view === "online") {
       ui.block(0, 0.4, 0.54, 0.08, "#5a0c18", t("ONLINE CASINO", "オンラインカジノ"), 0.012);
-      ui.part(0, 0.4, 0.5, 0.012, "#f0d060", 0.008, 0.004, "#f0d060");
+      ui.part(0, 0.355, 0.5, 0.01, "#f0d060", 0.004, 0.004, "#f0d060");
       for (var i = 0; i < ONLINE_GAMES.length && i < 4; i++) {
         var g = ONLINE_GAMES[i], gy = 0.24 - i * 0.14, gname = isJP(pid) ? g.jp : g.name;
-        ui.button(0, gy, 0.5, 0.11, g.color, t("[PLAY] ", "[遊ぶ] ") + gname, "game:" + i);
+        ui.button(0, gy, 0.5, 0.11, g.color, t("[PLAY] ", "[遊ぶ] ") + gname, "game:" + i, null);
+        ui.label(0.035, gy, 0.4, 0.1, gname, g.color);
         ui.part(-0.21, gy, 0.05, 0.05, "#ffffff", 0.016, 0.008, "#ffffff", t("[PLAY] ", "[遊ぶ] ") + gname, "game:" + i);
       }
       ui.button(0, -0.4, 0.3, 0.07, PCOL.GREY, t("[BACK] Casino", "[戻る] カジノ"), "back");
+      ui.sign(0, 0.405, 0.045, "CASINO", "#ffe080");
+      for (var gs2 = 0; gs2 < ONLINE_GAMES.length && gs2 < 4; gs2++) if (ONLINE_GAMES[gs2].sign) ui.sign(0.03, 0.24 - gs2 * 0.14, 0.05, ONLINE_GAMES[gs2].sign, labelColor(ONLINE_GAMES[gs2].color), { maxW: 0.36 });
       var names = [];
       for (var n = 0; n < ONLINE_GAMES.length; n++) names.push(isJP(pid) ? ONLINE_GAMES[n].jp : ONLINE_GAMES[n].name);
       ui.hud([t("Online Casino (Coins)", "オンラインカジノ (コインで遊ぶ)"), names.join(" / ")]);
       return;
     }
     var chips = PHONE_HOOKS.getChips(pid), jp = PHONE_HOOKS.getJackpot(), vip = vipRank(pid);
-    ui.block(0, 0.41, 0.54, 0.1, "#a01828", t("JACKPOT ", "ジャックポット ") + pfmt(jp), 0.014);
-    ui.part(0, 0.41, 0.46, 0.02, "#f0d060", 0.006, 0.004, "#f0d060");
-    ui.block(-0.14, 0.28, 0.25, 0.09, "#5a2ab0", t("CHIPS ", "チップ ") + pfmt(chips), 0.014);
+    ui.block(0, 0.41, 0.54, 0.1, "#a01828", t("JACKPOT ", "ジャックポット ") + pfmt(jp), 0.014, null);
+    ui.part(0, 0.365, 0.5, 0.01, "#f0d060", 0.006, 0.004, "#f0d060");
+    ui.block(-0.14, 0.28, 0.25, 0.09, "#5a2ab0", t("CHIPS ", "チップ ") + pfmt(chips), 0.014, null);
     ui.block(0.14, 0.28, 0.25, 0.09, "#262a34", "VIP " + vip, 0.014);
     var ex = [["c2h:100", "+100"], ["c2h:500", "+500"], ["c2h:all", t(" ALL", " 全部")],
               ["h2c:100", "+100"], ["h2c:500", "+500"], ["h2c:all", t(" ALL", " 全部")]];
@@ -1166,6 +1472,10 @@ registerApp({
     }
     ui.button(0, -0.16, 0.5, 0.08, "#c88a10", t("[WARP] Casino", "[ワープ] カジノへ"), "warp");
     ui.button(0, -0.28, 0.5, 0.08, "#d83050", t("[OPEN] Online casino", "[開く] オンラインカジノ"), "online");
+    ui.sign(0, 0.417, 0.06, signNum(jp), "#ffe080", { display: true });                  // jackpot
+    ui.sign(-0.14, 0.28, 0.045, signNum(chips), "#ffffff", { display: true, maxW: 0.22 });  // chips
+    ui.sign(0.14, 0.28, 0.04, "VIP", "#ffd860");
+    ui.sign(0, -0.28, 0.042, "ONLINE", "#ffffff"); ui.sign(0, -0.16, 0.042, "WARP", "#ffffff");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
@@ -1261,11 +1571,13 @@ registerApp({
     for (var k = 0; k < pr.length && k < 4; k++) {
       ui.button((k % 2 ? 0.135 : -0.135), -0.13 - Math.floor(k / 2) * 0.1, 0.25, 0.08, PCOL.BLUE, t("[POST] ", "[投稿] ") + t(pr[k][0], pr[k][1]), "preset:" + k);
     }
-    ui.button(-0.21, -0.36, 0.12, 0.08, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev");
-    ui.button(-0.07, -0.36, 0.12, 0.08, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next");
+    ui.button(-0.21, -0.36, 0.12, 0.08, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev", t("PREV", "前へ"));
+    ui.button(-0.07, -0.36, 0.12, 0.08, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next", t("NEXT", "次へ"));
     ui.button(0.07, -0.36, 0.12, 0.08, PCOL.CYAN, t("[REFRESH]", "[更新]"), "refresh");
     ui.button(0.21, -0.36, 0.12, 0.08, PENDING_CHAT[pid] ? PCOL.RED : PCOL.GREEN,
-      PENDING_CHAT[pid] ? t("[CANCEL] Writing", "[取消] 書き込み") : t("[WRITE] Type your post in chat", "[書く] チャットに入力して投稿"), "write");
+      PENDING_CHAT[pid] ? t("[CANCEL] Writing", "[取消] 書き込み") : t("[WRITE] Type your post in chat", "[書く] チャットに入力して投稿"), "write", t("WRITE", "書く"));
+    ui.sign(-0.21, -0.36, 0.045, "<", "#ffffff"); ui.sign(-0.07, -0.36, 0.045, ">", "#ffffff");
+    ui.sign(0.21, -0.36, 0.045, PENDING_CHAT[pid] ? "x" : "+", "#ffffff");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
@@ -1353,7 +1665,7 @@ registerApp({
       var a = list[st.page * STORE_ROWS + i];
       if (!a) break;
       var y = 0.38 - i * 0.14, info = appName(pid, a) + " (" + priceText(pid, a) + ") - " + appDesc(pid, a);
-      ui.block(-0.19, y, 0.1, 0.1, a.iconColor, info, 0.022);                                              // icon
+      ui.block(-0.19, y, 0.1, 0.1, a.iconColor, info, 0.022, null);                                              // icon
       if (a.icon) ui.part(-0.19 + a.icon[0] * 0.1, y + a.icon[1] * 0.1, a.icon[2] * 0.1, a.icon[3] * 0.1, a.icon[4], 0.012, 0.008, pShade(a.icon[4], 0.7));
       if (st.view === "manage") ui.button(0.09, y, 0.34, 0.09, PCOL.RED, t("[REMOVE] ", "[削除] ") + appName(pid, a), "remove:" + a.id);
       else ui.button(0.09, y, 0.34, 0.09, PCOL.BLUE, t("[GET] ", "[入手] ") + appName(pid, a) + " (" + priceText(pid, a) + ")", "get:" + a.id);
@@ -1361,6 +1673,13 @@ registerApp({
     if (!list.length) ui.block(0, 0.3, 0.5, 0.08, "#2a3040", st.view === "manage" ? t("No removable apps", "削除できるアプリはありません") : t("All apps installed", "すべてインストール済み"), 0.01);
     ui.button(-0.15, -0.4, 0.26, 0.07, PCOL.GREY, st.view === "manage" ? t("[SHOW] Store", "[表示] ストア") : t("[SHOW] Manage (remove apps)", "[表示] 管理 (アプリ削除)"), "view");
     if (pages > 1) ui.button(0.15, -0.4, 0.26, 0.07, PCOL.GREY, t("[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "page");
+    // price (or FREE) on the buttons, then the icon details
+    for (var sg = 0; sg < STORE_ROWS; sg++) {
+      var sa = list[st.page * STORE_ROWS + sg];
+      if (sa) ui.sign(0.09, 0.38 - sg * 0.14, 0.045, st.view === "manage" ? "x" : (sa.price ? String(sa.price) : "GET"), "#ffffff");
+    }
+    if (pages > 1) ui.sign(0.15, -0.4, 0.04, (st.page + 1) + "/" + pages + " >", "#ffffff");
+    for (var ia = 0; ia < STORE_ROWS; ia++) { var aa = list[st.page * STORE_ROWS + ia]; if (aa) drawIconArt(ui, aa, -0.19, 0.38 - ia * 0.14, 0.1); }
     var L = [st.view === "manage" ? t("Installed apps (removable)", "インストール済み (削除できる)") : t("Apps you can get", "入手できるアプリ")];
     for (var k = 0; k < list.length; k++) L.push(appName(pid, list[k]) + " (" + priceText(pid, list[k]) + ") " + appDesc(pid, list[k]));
     if (!list.length) L.push("-");
@@ -1433,15 +1752,25 @@ registerApp({
   render: function (pid, ui) {
     var st = ui.state, t = ui.t;
     if (st.disp === undefined) { st.disp = "0"; st.acc = null; st.op = null; st.fresh = true; }
-    ui.block(0, 0.34, 0.54, 0.14, "#0c1810", t("Display: ", "表示: ") + st.disp, 0.014);
-    ui.part(0, 0.3, 0.5, 0.02, "#40e070", 0.006, 0.004, "#40e070");
+    ui.block(0, 0.34, 0.54, 0.14, "#0c1810", t("Display: ", "表示: ") + st.disp, 0.014, null);
+    ui.part(0, 0.283, 0.5, 0.01, "#40e070", 0.006, 0.004, "#40e070");
     for (var r = 0; r < 4; r++) for (var c = 0; c < 4; c++) {
       var k = CALC_KEYS[r][c];
       var isOp = c === 3 || k === "=" || k === "C";
       var col = k === "C" ? PCOL.RED : k === "=" ? PCOL.GREEN : isOp ? PCOL.ORANGE : "#3a3f48";
       ui.button(-0.2 + c * 0.133, 0.14 - r * 0.135, 0.11, 0.11, col, "[" + k + "]", "k:" + k);
     }
+    this.drawDisp(ui, st);
+    for (var kr = 0; kr < 4; kr++) for (var kc = 0; kc < 4; kc++) ui.sign(-0.2 + kc * 0.133, 0.14 - kr * 0.135, 0.055, CALC_KEYS[kr][kc], "#ffffff");
     ui.hud(["= " + st.disp, st.acc !== null ? (st.acc + " " + (st.op || "")) : ""]);
+  },
+  // the number on the green display; only this is drawn again when a key is pressed
+  drawDisp: function (ui, st) {
+    for (var i = 0; st.dispIds && i < st.dispIds.length; i++) ui.remove(st.dispIds[i]);
+    var s = st.disp.length > 9 && isFinite(Number(st.disp)) ? (Math.abs(Number(st.disp)) >= 1e6 ? (Number(st.disp) < 0 ? "-" : "") + shortNum(Number(st.disp)) : st.disp.slice(0, 9)) : st.disp;
+    var o = { align: "right", maxW: 0.5, display: true, must: true }, draw = function (x) { return ui.sign(0.25, 0.35, 0.09, x, "#60ff90", o); };
+    st.dispIds = draw(s);
+    if (!st.dispIds.length && isFinite(Number(s))) st.dispIds = draw((Number(s) < 0 ? "-" : "") + shortNum(Number(s)));
   },
   onClick: function (pid, btn, ui) {
     var st = ui.state, k = btn.slice(2);
@@ -1457,6 +1786,7 @@ registerApp({
       st.disp = String(st.acc);
       st.op = k; st.fresh = true;
     }
+    this.drawDisp(ui, st);
     ui.hud(["= " + st.disp, st.acc !== null ? (st.acc + " " + (st.op || "")) : ""]);
     return false;
   }
@@ -1470,6 +1800,7 @@ registerApp({
   defaultInstalled: true, price: 0, core: true,
   description: "Frame color, wallpaper, language, sound.", descJp: "フレーム色・壁紙・言語・通知音。",
   render: function (pid, ui) {
+    if (ui.state.view === "text") { this.textRender(pid, ui); return; }
     var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme);
     var cell = function (i) { return [((i % 3) - 1) * 0.18, Math.floor(i / 3) * 0.1]; };
     ui.block(0, 0.45, 0.54, 0.04, "#262a34", t("Frame color", "フレームの色"), 0.008);
@@ -1489,12 +1820,51 @@ registerApp({
     ui.button(-0.18, -0.13, 0.14, 0.065, PCOL.BLUE, "[LANGUAGE] English", "lang:en");
     ui.button(0.0, -0.13, 0.14, 0.065, PCOL.RED, "[言語] 日本語", "lang:jp");
     ui.button(0.18, -0.13, 0.14, 0.065, d.sound ? PCOL.GREEN : PCOL.GREY,
-      t("[SOUND] Notification sound: ", "[通知音] ") + (d.sound ? "ON" : "OFF") + t(" (click = switch)", " (クリックで切替)"), "sound");
+      t("[SOUND] Notification sound: ", "[通知音] ") + (d.sound ? "ON" : "OFF") + t(" (click = switch)", " (クリックで切替)"), "sound", t("SOUND ", "通知音 ") + (d.sound ? "ON" : "OFF"));
+    ui.button(0, -0.27, 0.5, 0.08, PCOL.CYAN, t("[TEXT] Show and fit the screen text", "[文字] 画面の文字の表示と調整"), "text", t("SCREEN TEXT", "画面の文字"));
+    ui.sign(-0.18, -0.13, 0.04, "EN", "#ffffff"); ui.sign(0, -0.13, 0.04, "JP", "#ffffff"); ui.sign(0.18, -0.13, 0.04, d.sound ? "ON" : "OFF", "#ffffff");
+    ui.sign(0, -0.27, 0.045, "TEXT", "#0a3038", { display: true });
     ui.hud([t("Frame: ", "フレーム: ") + (jp ? fr.jp : fr.name), t("Wallpaper: ", "壁紙: ") + (jp ? th.jp : th.name),
             t("Language: English", "言語: 日本語"), t("Notification sound: ", "通知音: ") + (d.sound ? "ON" : "OFF"),
             t("Saved automatically.", "設定は自動で保存されます。")]);
   },
+  // Fit the name tag labels: the sample text should fill the white frame.
+  textRender: function (pid, ui) {
+    var t = ui.t, c = phoneTextCfg(pid);
+    ui.block(0, 0.3, 0.54, 0.16, "#ffffff", null, 0.008);
+    ui.block(0, 0.3, 0.52, 0.14, "#101420", t("Sample: the text should be inside this frame", "見本: 文字がこの枠に収まれば完成"), 0.014, null);
+    ui.label(0, 0.3, 0.52, 0.14, t("TEXT 123", "文字 ABC 123"), "#101420", null, true);
+    ui.button(-0.135, 0.12, 0.25, 0.1, PCOL.BLUE, t("[BIGGER] text", "[大きく] 文字"), "tx:big");
+    ui.button(0.135, 0.12, 0.25, 0.1, PCOL.BLUE, t("[SMALLER] text", "[小さく] 文字"), "tx:small");
+    ui.button(-0.135, 0.0, 0.25, 0.1, PCOL.PURPLE, t("[UP] text", "[上へ] 文字"), "tx:up");
+    ui.button(0.135, 0.0, 0.25, 0.1, PCOL.PURPLE, t("[DOWN] text", "[下へ] 文字"), "tx:down");
+    ui.button(0, -0.13, 0.52, 0.1, PCOL.GREEN, t("[OK] Show text on every screen", "[決定] この大きさで全画面に文字を出す"), "tx:on");
+    ui.button(0, -0.25, 0.52, 0.09, PCOL.RED, t("[OFF] No text (digits stay)", "[使わない] 文字を消す (数字は残る)"), "tx:off");
+    ui.button(0, -0.4, 0.3, 0.07, PCOL.GREY, t("[BACK] Settings", "[戻る] 設定"), "tx:back");
+    ui.sign(-0.135, 0.12, 0.06, "+", "#ffffff", { display: true }); ui.sign(0.135, 0.12, 0.06, "-", "#ffffff", { display: true });
+    ui.sign(-0.135, 0.0, 0.05, "^", "#ffffff", { display: true }); ui.sign(0.135, 0.0, 0.05, "v", "#ffffff", { display: true });
+    ui.sign(0, -0.13, 0.055, "OK", "#ffffff", { display: true }); ui.sign(0, -0.25, 0.05, "OFF", "#ffffff", { display: true });
+    ui.hud([t("Screen text", "画面の文字") + ": " + (c.on ? "ON" : "OFF"),
+            t("1. Make the sample text fit the frame", "1. 見本の文字を枠の大きさに合わせる"), t("2. Move it up / down into the frame", "2. 上へ / 下へ で枠の中に入れる"), t("3. OK", "3. 決定"),
+            t("Values: ", "調整値: ") + "/phone_text " + c.k + " " + c.up]);
+  },
+  textClick: function (pid, b, ui) {
+    var c = phoneTextCfg(pid), t = ui.t;
+    if (b === "back") { ui.state.view = null; return true; }
+    if (b === "big") c.k = Math.max(0.0002, Math.round(c.k / 1.25 * 1e5) / 1e5);        // fewer blocks per px = more px
+    if (b === "small") c.k = Math.min(0.1, Math.round(c.k * 1.25 * 1e5) / 1e5);
+    if (b === "up") c.up = Math.max(-3, Math.round((c.up - 0.05) * 100) / 100);
+    if (b === "down") c.up = Math.min(3, Math.round((c.up + 0.05) * 100) / 100);
+    if (b === "on" || b === "off") {
+      c.on = b === "on";
+      ui.toast(c.on ? t("Screen text ON. Values: /phone_text ", "画面の文字: ON  調整値: /phone_text ") + c.k + " " + c.up : t("Screen text OFF", "画面の文字: OFF"), "#80ff90");
+    }
+    savePhoneText(pid);
+    return true;
+  },
   onClick: function (pid, btn, ui) {
+    if (btn === "text") { ui.state.view = "text"; return true; }
+    if (btn.indexOf("tx:") === 0) return this.textClick(pid, btn.slice(3), ui);
     var d = PD(pid), t = ui.t;
     if (btn === "lang:en" || btn === "lang:jp") { setPlayerLang(pid, btn.slice(5)); return false; }
     if (btn === "sound") { d.sound = !d.sound; markDirty(pid); pSound(pid); return true; }
@@ -1549,11 +1919,13 @@ function ogGroupDel(ui, ids) { for (var i = 0; ids && i < ids.length; i++) ui.re
 function ogPanel(ui, color, title, accent) {               // background + title strip with a gold line
   ui.part(0, -0.02, 0.6, 0.92, color, -0.014, 0.004);
   ui.part(0, 0.44, 0.56, 0.05, accent, -0.004, 0.008, null, title);
+  ui.label(0, 0.44, 0.56, 0.05, title, accent);
 }
 function ogBetBtn(ui, gs, x, y, locked) {                // one button: click = next bet
   if (gs.bet === undefined) gs.bet = 0;
   ui.button(x, y, 0.2, 0.075, locked ? PCOL.GREY : "#c8a020",
     ui.t("[BET] ", "[ベット] ") + OG_BETS[gs.bet] + coinWord(ui.pid) + ui.t(" (click = change)", " (クリックで変更)"), "bet");
+  ui.sign(x, y, 0.045, String(OG_BETS[gs.bet]), "#2a1c06", { maxW: 0.17 });
 }
 function ogBetClick(btn, gs, busy) {
   if (btn !== "bet") return false;
@@ -1583,7 +1955,7 @@ function ogSymName(pid, i) { return isJP(pid) ? OG_SYMS[i][1] : OG_SYMS[i][0]; }
 // ---- MINI SLOT --------------------------------------------------------------
 var OG_CELL_X = [-0.165, 0, 0.165], OG_CELL_Y = 0.2, OG_CELL = 0.15;
 registerOnlineGame({
-  id: "slot", name: "MINI SLOT", jp: "ミニスロット", color: "#d83050",
+  id: "slot", name: "MINI SLOT", jp: "ミニスロット", sign: "SLOT", color: "#d83050",
   render: function (pid, ui, gs) {
     var t = ui.t;
     if (!gs.cells) gs.cells = [ogPick(), ogPick(), ogPick()];
@@ -1598,6 +1970,7 @@ registerOnlineGame({
     for (var i = 0; i < 3; i++) gs.ids.push(this.cell(ui, gs, i));
     ogBetBtn(ui, gs, -0.15, 0.03, gs.busy);
     ui.button(0.13, 0.03, 0.24, 0.09, gs.busy ? PCOL.GREY : "#e02828", t("[SPIN] ", "[スピン] ") + OG_BETS[gs.bet] + coinWord(pid), "spin");
+    ui.sign(0.13, 0.03, 0.05, "SPIN", "#ffffff");
     ogFooter(ui, gs, t("3 of a kind = BIG WIN", "3つそろうと大当たり"), -0.1);
     var pay3 = [], pay2 = [];
     for (var p = 0; p < OG_SYMS.length; p++) { pay3.push(ogSymName(pid, p) + " x" + OG_SYMS[p][4]); pay2.push(OG_SYMS[p][5]); }
@@ -1652,7 +2025,7 @@ registerOnlineGame({
 // ---- COIN FLIP --------------------------------------------------------------
 var OG_COIN_Y = 0.2;
 registerOnlineGame({
-  id: "flip", name: "COIN FLIP", jp: "コインフリップ", color: "#e0a020",
+  id: "flip", name: "COIN FLIP", jp: "コインフリップ", sign: "FLIP", color: "#e0a020",
   render: function (pid, ui, gs) {
     var t = ui.t;
     if (!gs.side) gs.side = "H";
@@ -1661,8 +2034,10 @@ registerOnlineGame({
     gs.coin = this.coin(ui, gs.face || gs.side, 1);
     ogBetBtn(ui, gs, -0.15, 0.0, gs.busy);
     ui.button(0.13, 0.0, 0.24, 0.085, gs.busy ? PCOL.GREY : "#e02828", t("[FLIP] ", "[投げる] ") + OG_BETS[gs.bet] + coinWord(pid), "flip");
+    ui.sign(0.13, 0.0, 0.05, "FLIP", "#ffffff");
     ui.button(-0.13, -0.11, 0.24, 0.085, gs.side === "H" ? "#f0c030" : "#3a3f48", t("[PICK] HEADS (x2)", "[選ぶ] 表 (x2)"), "pick:H");
     ui.button(0.13, -0.11, 0.24, 0.085, gs.side === "T" ? "#c8ccd8" : "#3a3f48", t("[PICK] TAILS (x2)", "[選ぶ] 裏 (x2)"), "pick:T");
+    ui.sign(-0.13, -0.11, 0.042, "HEAD", gs.side === "H" ? "#2a1c06" : "#ffffff"); ui.sign(0.13, -0.11, 0.042, "TAIL", gs.side === "T" ? "#20242c" : "#ffffff");
     ogFooter(ui, gs, t("Pick a side and FLIP", "表か裏を選んで投げる"), -0.22);
     ui.hud([t("COIN FLIP", "コインフリップ"), t("Bet: ", "ベット: ") + OG_BETS[gs.bet] + "   " + t("Side: ", "選択: ") + (gs.side === "H" ? t("HEADS", "表") : t("TAILS", "裏")),
             t("Coins: ", "コイン: ") + pfmt(PD(pid).coins), t("Win = x2", "当たり = 2倍"), gs.msg || ""]);
@@ -1713,7 +2088,7 @@ registerOnlineGame({
 function ogHlWins(n, dir) { return dir === "H" ? 13 - n : n - 1; }
 function ogCardName(n) { return n === 1 ? "A" : n === 11 ? "J" : n === 12 ? "Q" : n === 13 ? "K" : String(n); }
 registerOnlineGame({
-  id: "hilo", name: "HIGH & LOW", jp: "ハイ＆ロー", color: "#2a8ae0",
+  id: "hilo", name: "HIGH & LOW", jp: "ハイ＆ロー", sign: "HI LO", color: "#2a8ae0",
   render: function (pid, ui, gs) {
     var t = ui.t;
     if (!gs.n) { gs.n = 1 + Math.floor(Math.random() * 13); gs.suit = Math.floor(Math.random() * 4); }
@@ -1731,8 +2106,11 @@ registerOnlineGame({
     var mh = this.mult(gs, "H"), ml = this.mult(gs, "L");
     ui.button(-0.13, -0.02, 0.24, 0.085, mh ? "#28a048" : PCOL.GREY, t("[HIGH] x", "[ハイ] x") + mh, "hl:H");
     ui.button(0.13, -0.02, 0.24, 0.085, ml ? "#d03030" : PCOL.GREY, t("[LOW] x", "[ロー] x") + ml, "hl:L");
-    if (live) ui.button(0, -0.12, 0.42, 0.075, "#e0b030", t("[CASH OUT] ", "[精算] ") + Math.floor(gs.pot) + coinWord(pid), "cash");
-    else ogBetBtn(ui, gs, 0, -0.12, false);
+    ui.sign(-0.13, -0.02, 0.055, "^", "#ffffff"); ui.sign(0.13, -0.02, 0.055, "v", "#ffffff");
+    if (live) {
+      ui.button(0, -0.12, 0.42, 0.075, "#e0b030", t("[CASH OUT] ", "[精算] ") + Math.floor(gs.pot) + coinWord(pid), "cash", t("CASH OUT +", "精算 +") + Math.floor(gs.pot));
+      ui.sign(0, -0.12, 0.045, "+" + signNum(Math.floor(gs.pot)), "#2a1c06", { maxW: 0.38 });
+    } else ogBetBtn(ui, gs, 0, -0.12, false);
     ogFooter(ui, gs, t("Next card higher or lower?", "次のカードは上か下か?"), -0.23);
     ui.hud([t("HIGH & LOW", "ハイ＆ロー"), t("Now: ", "今のカード: ") + ogCardName(gs.n) + "   " + t("Bet: ", "ベット: ") + OG_BETS[gs.bet],
             live ? t("Pot: ", "獲得予定: ") + Math.floor(gs.pot) + "   " + t("Streak: ", "連続: ") + gs.streak : t("Same number = lose", "同じ数字は負け"),
@@ -1745,7 +2123,8 @@ registerOnlineGame({
     ui.part(x, y, w, h, "#fafafa", -0.002, 0.006, "#d8d8d8");
     ui.part(x - w * 0.32, y + h * 0.36, w * 0.16, h * 0.1, col, 0.004, 0.004);
     ui.part(x + w * 0.32, y - h * 0.36, w * 0.16, h * 0.1, col, 0.004, 0.004);
-    ui.block(x, y, w * 0.6, h * 0.4, col, ui.t("CARD ", "カード ") + ogCardName(n), 0.012);
+    if (!ui.sign(x, y, h * 0.42, ogCardName(n), col, { display: true, maxW: w * 0.6 }).length)      // rank as a big letter
+      ui.block(x, y, w * 0.6, h * 0.4, col, ui.t("CARD ", "カード ") + ogCardName(n), 0.012, null);
   },
   mult: function (gs, dir) {
     var w = ogHlWins(gs.n, dir);
@@ -1831,11 +2210,14 @@ registerApp({
     ui.block(0, 0.34, 0.54, 0.06, "#f08a10", "BLOZON - " + (jp ? cat.jp : cat.id), 0.012);
     for (var i = 0; i < cat.items.length; i++) {
       var it = cat.items[i], y = 0.22 - i * 0.12, can = coins >= it[2], nm = blozonItemName(pid, it);
-      ui.block(-0.08, y, 0.38, 0.1, "#26262c", nm + " x" + it[1], 0.012);
+      ui.block(-0.08, y, 0.38, 0.1, "#26262c", nm + " x" + it[1], 0.012, null);
+      ui.label(-0.045, y, 0.3, 0.075, nm + " x" + it[1], "#26262c");
       ui.part(-0.23, y, 0.06, 0.06, it[4], 0.006, 0.01, pShade(it[4], 0.6));
       ui.button(0.19, y, 0.15, 0.1, can ? "#f08a10" : "#6a3030",
         t("[BUY] ", "[購入] ") + nm + " x" + it[1] + " (" + it[2] + coinWord(pid) + ")", "buy:" + i);
     }
+    for (var pc = 0; pc < cat.items.length; pc++) ui.sign(0.19, 0.22 - pc * 0.12, 0.045, String(cat.items[pc][2]), "#ffffff", { maxW: 0.13, display: true });
+    ui.sign(0, 0.34, 0.044, "SHOP", "#18181c");
     var L = ["BLOZON - " + (jp ? cat.jp : cat.id), t("Coins: ", "コイン: ") + pfmt(coins)];
     for (var k = 0; k < cat.items.length; k++) L.push(blozonItemName(pid, cat.items[k]) + " x" + cat.items[k][1] + " : " + cat.items[k][2] + coinWord(pid));
     ui.hud(L);
@@ -1903,8 +2285,9 @@ registerApp({
                 ["GUESS", "#20a060", t("GUESS - find the number", "数当て - 1から100の数を当てる")]];
     for (var i = 0; i < list.length; i++) {
       ui.part(0, 0.3 - i * 0.2, 0.52, 0.17, "#20242c", -0.006, 0.004);
-      ui.button(0, 0.32 - i * 0.2, 0.46, 0.1, list[i][1], t("[PLAY] ", "[遊ぶ] ") + list[i][2], "play:" + list[i][0]);
+      ui.button(0, 0.32 - i * 0.2, 0.46, 0.1, list[i][1], t("[PLAY] ", "[遊ぶ] ") + list[i][2], "play:" + list[i][0], list[i][2].split(" - ")[0]);
     }
+    ui.sign(0, 0.32, 0.05, "TAP", "#ffffff"); ui.sign(0, 0.12, 0.05, "MEMORY", "#ffffff"); ui.sign(0, -0.08, 0.05, "1-100", "#ffffff");
     var d = PD(pid);
     ui.hud([t("GAMES", "ゲーム"), t("Rewards today: ", "今日の報酬: ") + (d.gameEarned || 0) + " / " + GAMES_DAILY_CAP + coinWord(pid),
             t("TAP RUSH: 2 per hit", "タップラッシュ: 1回 2コイン"), t("MEMORY: 10 per level", "メモリー: 1レベル 10コイン"), t("GUESS: 70 - 10 per try", "数当て: 70 - 1回ごとに10")]);
@@ -1931,7 +2314,7 @@ registerApp({
     st.cells = [];
     for (var i = 0; i < 9; i++) st.cells.push(this.tapCell(ui, st, i));
     var t = ui.t;
-    if (!st.run) ui.button(0, -0.24, 0.4, 0.08, "#d83050", t("[START] 20 seconds", "[スタート] 20秒"), "start");
+    if (!st.run) ui.button(0, -0.24, 0.4, 0.08, "#d83050", t("[START] 20 seconds", "[スタート] 20秒"), "start"), ui.sign(0, -0.24, 0.05, "START", "#ffffff");
     ui.block(0, -0.33, 0.54, 0.06, "#262a34", st.msg || t("Hit the yellow square", "黄色のマスを押そう"), 0.012);
     this.back(ui);
     ui.hud([t("TAP RUSH", "タップラッシュ"), st.run ? this.tapHud(ui, st) : t("20 seconds. 2 Coins per hit.", "20秒間。1回 2コイン。"), st.msg || ""]);
@@ -1984,7 +2367,7 @@ registerApp({
     st.pads = [];
     for (var i = 0; i < 4; i++) st.pads.push(this.memPad(ui, i, false));
     var t = ui.t;
-    if (!st.run) ui.button(0, -0.13, 0.4, 0.08, "#2a6ae0", t("[START]", "[スタート]"), "start");
+    if (!st.run) ui.button(0, -0.13, 0.4, 0.08, "#2a6ae0", t("[START]", "[スタート]"), "start"), ui.sign(0, -0.13, 0.05, "START", "#ffffff");
     ui.block(0, -0.26, 0.54, 0.06, "#262a34", st.msg || t("Watch, then repeat", "光る順番を覚えて同じように押す"), 0.012);
     this.back(ui);
     ui.hud([t("MEMORY", "メモリー"), st.run ? t("Level ", "レベル ") + st.seq.length : t("10 Coins per level", "1レベル 10コイン"), st.msg || ""]);
@@ -2042,6 +2425,9 @@ registerApp({
     for (var lp = 0; lp < 7; lp++) ui.part(-0.15 + lp * 0.05, -0.17, 0.03, 0.03, lp < 7 - st.tries ? "#40e060" : "#303640", 0.004, 0.006);
     ui.block(0, -0.27, 0.54, 0.06, "#262a34", st.msg || t("Find the number", "数を当てよう"), 0.012);
     this.back(ui);
+    ui.sign(0, 0.3, 0.1, String(st.val), "#60ff90", { display: true });
+    for (var sg = 0; sg < 4; sg++) ui.sign(-0.195 + sg * 0.13, 0.05, 0.042, (steps[sg] > 0 ? "+" : "") + steps[sg], "#ffffff", { maxW: 0.095 });
+    ui.sign(0, -0.07, 0.05, "OK", "#ffffff"); ui.sign(0, 0.17, 0.038, st.lo + "-" + st.hi, "#c8d0e0", { display: true });
     ui.hud([t("GUESS", "数当て"), t("Range: ", "範囲: ") + st.lo + " - " + st.hi, t("Tries left: ", "残り回数: ") + (7 - st.tries), st.msg || ""]);
   },
   guessClick: function (pid, btn, ui, st) {
@@ -2128,10 +2514,10 @@ registerApp({
       var s = STOCKS[i], y = 0.41 - i * 0.11, p = stockPrice(s.id), ch = stockChange(s.id), hold = stockHold(pid, s.id);
       var up = ch >= 0, sel = st.sel === i;
       ui.button(-0.14, y, 0.26, 0.09, sel ? pShade(s.color, 1.3) : s.color,
-        t("[CHART] ", "[チャート] ") + stockName(pid, s) + " " + p + " (" + (up ? "+" : "") + ch + "%)" + t("  held ", "  保有 ") + hold.q, "sel:" + i);
+        t("[CHART] ", "[チャート] ") + stockName(pid, s) + " " + p + " (" + (up ? "+" : "") + ch + "%)" + t("  held ", "  保有 ") + hold.q, "sel:" + i, stockName(pid, s) + " " + p);
       ui.part(0.03, y, 0.04, up ? 0.06 : 0.03, up ? "#30e070" : "#ff4040", 0.004, 0.012, up ? "#30e070" : "#ff4040");
-      ui.button(0.12, y, 0.1, 0.08, "#1f8a48", t("[BUY] ", "[買う] ") + stockName(pid, s) + " x" + q + " (" + pfmt(p * q) + coinWord(pid) + ")", "buy:" + i);
-      ui.button(0.23, y, 0.1, 0.08, "#b83030", t("[SELL] ", "[売る] ") + stockName(pid, s) + " x" + q + " (" + pfmt(p * q) + coinWord(pid) + ")", "sell:" + i);
+      ui.button(0.12, y, 0.1, 0.08, "#1f8a48", t("[BUY] ", "[買う] ") + stockName(pid, s) + " x" + q + " (" + pfmt(p * q) + coinWord(pid) + ")", "buy:" + i, t("BUY", "買う"));
+      ui.button(0.23, y, 0.1, 0.08, "#b83030", t("[SELL] ", "[売る] ") + stockName(pid, s) + " x" + q + " (" + pfmt(p * q) + coinWord(pid) + ")", "sell:" + i, t("SELL", "売る"));
     }
     // chart of the selected one: 6 bars, height = price
     var ss = STOCKS[st.sel], h = STOCK_STATE.hist[ss.id], mx = 1, mn = 1e9;
@@ -2143,6 +2529,10 @@ registerApp({
         stockName(pid, ss) + " " + h[b]);
     }
     ui.button(0.19, -0.39, 0.16, 0.07, PCOL.GOLD, t("[AMOUNT] x", "[数量] x") + q + t(" (click = change)", " (クリックで変更)"), "qty");
+    // prices on the name buttons (green = up, red = down), amount, B / S
+    for (var pr = 0; pr < STOCKS.length; pr++) ui.sign(-0.02, 0.41 - pr * 0.11, 0.05, signNum(stockPrice(STOCKS[pr].id)), "#ffffff", { align: "right", maxW: 0.22 });
+    ui.sign(0.19, -0.39, 0.042, "x" + q, "#2a1c06", { maxW: 0.14 });
+    if (ui.meshesLeft() >= STOCKS.length * 3) for (var bs = 0; bs < STOCKS.length; bs++) { ui.sign(0.12, 0.41 - bs * 0.11, 0.04, "+", "#ffffff"); ui.sign(0.23, 0.41 - bs * 0.11, 0.04, "-", "#ffffff"); }
     st.drawnVersion = STOCK_STATE.version;
     this.hudLines(pid, ui);
   },
@@ -2220,9 +2610,11 @@ registerApp({
     for (var k = 0; k < rows.length; k++) {
       var r = rows[k], y = 0.42 - k * 0.12, frac = k === 2 ? r[1] / 100 : r[1] / mx;
       var w = Math.max(0.02, 0.52 * Math.min(1, frac));
-      ui.block(0, y, 0.54, 0.1, "#1c2030", r[0] + ": " + r[2], 0.012);
-      ui.part(-0.26 + w / 2, y - 0.025, w, 0.03, r[3], 0.006, 0.01, r[3], r[0] + ": " + r[2]);
+      ui.block(0, y, 0.54, 0.1, "#1c2030", r[0] + ": " + r[2], 0.012, null);
+      ui.label(0, y + 0.012, 0.52, 0.066, r[0] + ": " + r[2], "#1c2030");
+      ui.part(-0.26 + w / 2, y - 0.033, w, 0.022, r[3], 0.006, 0.01, r[3], r[0] + ": " + r[2]);
     }
+    for (var v = 0; v < rows.length; v++) ui.sign(0.25, 0.437 - v * 0.12, 0.038, v === 2 ? String(Math.round(rows[v][1])) : shortNum(rows[v][1]), "#ffffff", { align: "right" });
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
@@ -2279,17 +2671,18 @@ registerApp({
       if (m) { ui.block(0.02, y, 0.5, 0.085, "#eef4fa", m.from + ": " + m.text, 0.012); ui.part(-0.25, y, 0.03, 0.085, authorColor(m.from), 0.0, 0.016); }
       else ui.block(0, y, 0.54, 0.085, "#2a3040", t("(no mail)", "(メッセージなし)"), 0.008);
     }
-    ui.button(-0.135, 0.0, 0.25, 0.07, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev");
-    ui.button(0.135, 0.0, 0.25, 0.07, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next");
+    ui.button(-0.135, 0.0, 0.25, 0.07, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev", t("PREV", "前へ"));
+    ui.button(0.135, 0.0, 0.25, 0.07, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next", t("NEXT", "次へ"));
     var tg = sendTargets(pid), tname = tg.length ? pname(tg[st.target % tg.length]) : t("nobody online", "オンラインの人なし");
     ui.button(0, -0.1, 0.52, 0.07, PCOL.CYAN, t("[TO] ", "[宛先] ") + tname + t(" (click = next)", " (クリックで切替)"), "target");
     for (var k = 0; k < MAIL_PRESETS.length; k++) {
       ui.button((k % 2 ? 0.135 : -0.135), -0.2 - Math.floor(k / 2) * 0.09, 0.25, 0.075, PCOL.BLUE,
-        t("[SEND] ", "[送信] ") + t(MAIL_PRESETS[k][0], MAIL_PRESETS[k][1]) + " -> " + tname, "preset:" + k);
+        t("[SEND] ", "[送信] ") + t(MAIL_PRESETS[k][0], MAIL_PRESETS[k][1]) + " -> " + tname, "preset:" + k, t(MAIL_PRESETS[k][0], MAIL_PRESETS[k][1]));
     }
     var waiting = PENDING_CHAT[pid] && PENDING_CHAT[pid].mailTo !== undefined;
     ui.button(0, -0.4, 0.4, 0.07, waiting ? PCOL.RED : PCOL.GREEN,
-      waiting ? t("[CANCEL] Writing", "[取消] 入力") : t("[WRITE] Type a message in chat -> ", "[書く] チャットに入力して送信 -> ") + tname, "write");
+      waiting ? t("[CANCEL] Writing", "[取消] 入力") : t("[WRITE] Type a message in chat -> ", "[書く] チャットに入力して送信 -> ") + tname, "write", waiting ? t("CANCEL", "取消") : t("WRITE", "書く"));
+    ui.sign(-0.135, 0.0, 0.042, "<", "#ffffff"); ui.sign(0.135, 0.0, 0.042, ">", "#ffffff"); ui.sign(0, -0.1, 0.042, "TO", "#0a3038"); ui.sign(0, -0.4, 0.045, waiting ? "x" : "+", "#ffffff");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
@@ -2374,12 +2767,32 @@ function phoneCommand(pid, command) {
         PHONE_CONFIG.FOLLOW_DEAD_DEG + "   (/phone_follow on|off|10-60)");
       return true;
     }
+    case "phone_text": {                // name tag labels: /phone_text (fit screen) | on | off | <blocks per px> <up>
+      var tc = phoneTextCfg(pid), tk = parseFloat(arg), tu = parseFloat(parts[2]);
+      if (arg === "on" || arg === "off") tc.on = arg === "on";
+      else if (tk > 0 && tk <= 0.1) { tc.on = true; tc.k = tk; if (tu >= -3 && tu <= 3) tc.up = tu; }
+      else {
+        if (!PHONES[pid]) openPhone(pid, "home");
+        if (PHONES[pid]) { PHONES[pid].appState.settings = PHONES[pid].appState.settings || {}; PHONES[pid].appState.settings.view = "text"; phoneOpenApp(pid, "settings"); }
+        return true;
+      }
+      savePhoneText(pid);
+      if (PHONES[pid]) rebuildPhone(pid);
+      pmsg(pid, "[PHONE] " + tl(pid, "screen text ", "画面の文字 ") + (tc.on ? "ON" : "OFF") + "  /phone_text " + tc.k + " " + tc.up);
+      return true;
+    }
+    case "phone_hud":                   // colored / plain right HUD
+      PHONE_CONFIG.HUD_COLORS = arg !== "plain";
+      PHONE_HUD_STYLED = true;
+      PD(pid).hudDirty = true;
+      pmsg(pid, "[PHONE] HUD " + (PHONE_CONFIG.HUD_COLORS ? "color" : "plain") + "   (/phone_hud color|plain)");
+      return true;
     case "phone_max": {
       var n = parseInt(arg, 10);
-      if (n >= 12 && n <= 60) PHONE_CONFIG.MAX_MESHES = n;
+      if (n >= 12 && n <= 90) PHONE_CONFIG.MAX_MESHES = n;
       var ph0 = PHONES[pid];
-      pmsg(pid, "[PHONE] max meshes " + PHONE_CONFIG.MAX_MESHES + "  now used " + (ph0 ? ph0.chrome.length + ph0.content.length : 0) +
-        "  over budget " + (ph0 ? ph0.overBudget || 0 : 0) + "  all phones " + PMESH_COUNT + "  FAILED " + PMESH_FAILED + "   (/phone_max 12-60)");
+      pmsg(pid, "[PHONE] max meshes " + PHONE_CONFIG.MAX_MESHES + "  now used " + (ph0 ? ph0.chrome.length + ph0.content.length - ph0.nLabels : 0) + " + labels " + (ph0 ? ph0.nLabels : 0) +
+        "  over budget " + (ph0 ? ph0.overBudget || 0 : 0) + "  all phones " + PMESH_COUNT + "  FAILED " + PMESH_FAILED + "   (/phone_max 12-90)");
       if (ph0 && n) rebuildPhone(pid);
       return true;
     }
@@ -2590,6 +3003,7 @@ PHONE_CB.tick = function (ms) {
             continue;
           }
         }
+        tickHomeClock(p2);
         var app = APP_REGISTRY[p2.app];
         if (app && app.onTick) { var ui = makeUI(p2); psafe(function () { app.onTick(p2.pid, ui, now); }, null); }
       }

@@ -37,8 +37,9 @@ registerApp({
                 ["GUESS", "#20a060", t("GUESS - find the number", "数当て - 1から100の数を当てる")]];
     for (var i = 0; i < list.length; i++) {
       ui.part(0, 0.3 - i * 0.2, 0.52, 0.17, "#20242c", -0.006, 0.004);
-      ui.button(0, 0.32 - i * 0.2, 0.46, 0.1, list[i][1], t("[PLAY] ", "[遊ぶ] ") + list[i][2], "play:" + list[i][0]);
+      ui.button(0, 0.32 - i * 0.2, 0.46, 0.1, list[i][1], t("[PLAY] ", "[遊ぶ] ") + list[i][2], "play:" + list[i][0], list[i][2].split(" - ")[0]);
     }
+    ui.sign(0, 0.32, 0.05, "TAP", "#ffffff"); ui.sign(0, 0.12, 0.05, "MEMORY", "#ffffff"); ui.sign(0, -0.08, 0.05, "1-100", "#ffffff");
     var d = PD(pid);
     ui.hud([t("GAMES", "ゲーム"), t("Rewards today: ", "今日の報酬: ") + (d.gameEarned || 0) + " / " + GAMES_DAILY_CAP + coinWord(pid),
             t("TAP RUSH: 2 per hit", "タップラッシュ: 1回 2コイン"), t("MEMORY: 10 per level", "メモリー: 1レベル 10コイン"), t("GUESS: 70 - 10 per try", "数当て: 70 - 1回ごとに10")]);
@@ -65,7 +66,7 @@ registerApp({
     st.cells = [];
     for (var i = 0; i < 9; i++) st.cells.push(this.tapCell(ui, st, i));
     var t = ui.t;
-    if (!st.run) ui.button(0, -0.24, 0.4, 0.08, "#d83050", t("[START] 20 seconds", "[スタート] 20秒"), "start");
+    if (!st.run) ui.button(0, -0.24, 0.4, 0.08, "#d83050", t("[START] 20 seconds", "[スタート] 20秒"), "start"), ui.sign(0, -0.24, 0.05, "START", "#ffffff");
     ui.block(0, -0.33, 0.54, 0.06, "#262a34", st.msg || t("Hit the yellow square", "黄色のマスを押そう"), 0.012);
     this.back(ui);
     ui.hud([t("TAP RUSH", "タップラッシュ"), st.run ? this.tapHud(ui, st) : t("20 seconds. 2 Coins per hit.", "20秒間。1回 2コイン。"), st.msg || ""]);
@@ -118,7 +119,7 @@ registerApp({
     st.pads = [];
     for (var i = 0; i < 4; i++) st.pads.push(this.memPad(ui, i, false));
     var t = ui.t;
-    if (!st.run) ui.button(0, -0.13, 0.4, 0.08, "#2a6ae0", t("[START]", "[スタート]"), "start");
+    if (!st.run) ui.button(0, -0.13, 0.4, 0.08, "#2a6ae0", t("[START]", "[スタート]"), "start"), ui.sign(0, -0.13, 0.05, "START", "#ffffff");
     ui.block(0, -0.26, 0.54, 0.06, "#262a34", st.msg || t("Watch, then repeat", "光る順番を覚えて同じように押す"), 0.012);
     this.back(ui);
     ui.hud([t("MEMORY", "メモリー"), st.run ? t("Level ", "レベル ") + st.seq.length : t("10 Coins per level", "1レベル 10コイン"), st.msg || ""]);
@@ -176,6 +177,9 @@ registerApp({
     for (var lp = 0; lp < 7; lp++) ui.part(-0.15 + lp * 0.05, -0.17, 0.03, 0.03, lp < 7 - st.tries ? "#40e060" : "#303640", 0.004, 0.006);
     ui.block(0, -0.27, 0.54, 0.06, "#262a34", st.msg || t("Find the number", "数を当てよう"), 0.012);
     this.back(ui);
+    ui.sign(0, 0.3, 0.1, String(st.val), "#60ff90", { display: true });
+    for (var sg = 0; sg < 4; sg++) ui.sign(-0.195 + sg * 0.13, 0.05, 0.042, (steps[sg] > 0 ? "+" : "") + steps[sg], "#ffffff", { maxW: 0.095 });
+    ui.sign(0, -0.07, 0.05, "OK", "#ffffff"); ui.sign(0, 0.17, 0.038, st.lo + "-" + st.hi, "#c8d0e0", { display: true });
     ui.hud([t("GUESS", "数当て"), t("Range: ", "範囲: ") + st.lo + " - " + st.hi, t("Tries left: ", "残り回数: ") + (7 - st.tries), st.msg || ""]);
   },
   guessClick: function (pid, btn, ui, st) {

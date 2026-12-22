@@ -63,10 +63,10 @@ registerApp({
       var s = STOCKS[i], y = 0.41 - i * 0.11, p = stockPrice(s.id), ch = stockChange(s.id), hold = stockHold(pid, s.id);
       var up = ch >= 0, sel = st.sel === i;
       ui.button(-0.14, y, 0.26, 0.09, sel ? pShade(s.color, 1.3) : s.color,
-        t("[CHART] ", "[チャート] ") + stockName(pid, s) + " " + p + " (" + (up ? "+" : "") + ch + "%)" + t("  held ", "  保有 ") + hold.q, "sel:" + i);
+        t("[CHART] ", "[チャート] ") + stockName(pid, s) + " " + p + " (" + (up ? "+" : "") + ch + "%)" + t("  held ", "  保有 ") + hold.q, "sel:" + i, stockName(pid, s) + " " + p);
       ui.part(0.03, y, 0.04, up ? 0.06 : 0.03, up ? "#30e070" : "#ff4040", 0.004, 0.012, up ? "#30e070" : "#ff4040");
-      ui.button(0.12, y, 0.1, 0.08, "#1f8a48", t("[BUY] ", "[買う] ") + stockName(pid, s) + " x" + q + " (" + pfmt(p * q) + coinWord(pid) + ")", "buy:" + i);
-      ui.button(0.23, y, 0.1, 0.08, "#b83030", t("[SELL] ", "[売る] ") + stockName(pid, s) + " x" + q + " (" + pfmt(p * q) + coinWord(pid) + ")", "sell:" + i);
+      ui.button(0.12, y, 0.1, 0.08, "#1f8a48", t("[BUY] ", "[買う] ") + stockName(pid, s) + " x" + q + " (" + pfmt(p * q) + coinWord(pid) + ")", "buy:" + i, t("BUY", "買う"));
+      ui.button(0.23, y, 0.1, 0.08, "#b83030", t("[SELL] ", "[売る] ") + stockName(pid, s) + " x" + q + " (" + pfmt(p * q) + coinWord(pid) + ")", "sell:" + i, t("SELL", "売る"));
     }
     // chart of the selected one: 6 bars, height = price
     var ss = STOCKS[st.sel], h = STOCK_STATE.hist[ss.id], mx = 1, mn = 1e9;
@@ -78,6 +78,10 @@ registerApp({
         stockName(pid, ss) + " " + h[b]);
     }
     ui.button(0.19, -0.39, 0.16, 0.07, PCOL.GOLD, t("[AMOUNT] x", "[数量] x") + q + t(" (click = change)", " (クリックで変更)"), "qty");
+    // prices on the name buttons (green = up, red = down), amount, B / S
+    for (var pr = 0; pr < STOCKS.length; pr++) ui.sign(-0.02, 0.41 - pr * 0.11, 0.05, signNum(stockPrice(STOCKS[pr].id)), "#ffffff", { align: "right", maxW: 0.22 });
+    ui.sign(0.19, -0.39, 0.042, "x" + q, "#2a1c06", { maxW: 0.14 });
+    if (ui.meshesLeft() >= STOCKS.length * 3) for (var bs = 0; bs < STOCKS.length; bs++) { ui.sign(0.12, 0.41 - bs * 0.11, 0.04, "+", "#ffffff"); ui.sign(0.23, 0.41 - bs * 0.11, 0.04, "-", "#ffffff"); }
     st.drawnVersion = STOCK_STATE.version;
     this.hudLines(pid, ui);
   },

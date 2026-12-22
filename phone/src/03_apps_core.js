@@ -156,7 +156,7 @@ registerApp({
     st.cell = [Math.floor(me[0] / bpc), Math.floor(me[2] / bpc)];
     var targets = mapTargets(pid), others = mapOthers(pid);
     // board + vertical grid lines (rows have gaps: horizontal lines)
-    ui.block(0, MAP_CY, MAP_SIZE + 0.03, MAP_SIZE + 0.03, "#0a0c10", t("Mini map (top = North)", "ミニマップ (上が北)"), 0.008);
+    ui.block(0, MAP_CY, MAP_SIZE + 0.03, MAP_SIZE + 0.03, "#0a0c10", t("Mini map (top = North)", "ミニマップ (上が北)"), 0.008, null);
     for (var v = 1; v < MAP_GRID; v++) ui.part(-MAP_SIZE / 2 + v * cs, MAP_CY, 0.006, MAP_SIZE, "#0a0c10", 0.016, 0.004, "#000000");
     // budget: you 2 + buttons 4 are kept; spots on the grid (and the target, also when
     // outside) next; players if room is left; terrain rows get the rest (5 at least)
@@ -165,7 +165,7 @@ registerApp({
     for (var q = 0; q < others.length && shownOthers.length < 3 && free - shownT.length - shownOthers.length > MAP_GRID; q++) {
       if (mapScreen(st, others[q].pos).inside) shownOthers.push(others[q]);
     }
-    var runs = mapRuns(sampleMap(pid, st.cell[0], st.cell[1], me[1], bpc), Math.max(MAP_GRID, free - shownT.length - shownOthers.length));
+    var runs = mapRuns(sampleMap(pid, st.cell[0], st.cell[1], me[1], bpc), Math.max(MAP_GRID, Math.min(MAP_GRID * MAP_GRID, free - shownT.length - shownOthers.length - (ui.meshesLeft() > 40 ? 24 : 0))));
     for (var i = 0; i < runs.length; i++) {
       var ru = runs[i];
       ui.part(-MAP_SIZE / 2 + (ru.k0 + ru.n / 2) * cs, MAP_CY + MAP_SIZE / 2 - (ru.r + 0.5) * cs, ru.n * cs, cs * 0.9, ru.col, 0.004, 0.01, pShade(ru.col, 0.45));
@@ -194,6 +194,10 @@ registerApp({
     ui.button(0.15, -0.17, 0.27, 0.08, PCOL.PURPLE, t("[WARP] ", "[ワープ] ") + tgt.name, "warp");
     ui.button(-0.15, -0.28, 0.27, 0.07, PCOL.GREY, t("[ZOOM] 1 cell = ", "[ズーム] 1マス = ") + bpc + t(" blocks", "ブロック"), "zoom");
     ui.button(0.15, -0.28, 0.27, 0.07, "#c04890", t("[PIN] Save this place", "[ピン] 現在地を登録"), "pin");
+    ui.sign(-0.15, -0.17, 0.05, tgt.letter || "+", labelColor(tgt.color));
+    ui.sign(0.15, -0.17, 0.04, "WARP", "#ffffff");
+    ui.sign(0.15, -0.28, 0.04, "+", "#ffffff");
+    ui.sign(-0.15, -0.28, 0.04, "x" + bpc, "#ffffff");
     st.drawnCell = st.cell.join(","); st.drawnAt = Date.now();
     this.hudLines(pid, ui);
   },
@@ -294,12 +298,13 @@ registerApp({
     if (st.amtIdx === undefined) st.amtIdx = 0;
     if (st.target === undefined) st.target = 0;
     // balance card: gold card with a dark stripe
-    ui.block(0, 0.4, 0.54, 0.13, "#c9a046", t("Wallet ", "財布 ") + pfmt(d.coins) + t("  /  Bank ", "  /  銀行 ") + pfmt(d.bank), 0.016);
-    ui.part(0, 0.43, 0.54, 0.025, "#3a2a10", 0.006, 0.004);
+    ui.block(0, 0.4, 0.54, 0.15, "#c9a046", t("Wallet ", "財布 ") + pfmt(d.coins) + t("  /  Bank ", "  /  銀行 ") + pfmt(d.bank), 0.016, null);
+    ui.part(0, 0.455, 0.54, 0.02, "#3a2a10", 0.006, 0.004);
     var row = function (y, en, jp, color, dir) {
-      ui.button(-0.18, y, 0.16, 0.08, color, t(en, jp) + " +100", dir + ":100");
-      ui.button(0, y, 0.16, 0.08, color, t(en, jp) + " +500", dir + ":500");
-      ui.button(0.18, y, 0.16, 0.08, pShade(color, 0.75), t(en, jp) + t(" ALL", " 全部"), dir + ":all");
+      var sg = dir === "dep" ? "+" : "-";
+      ui.button(-0.18, y, 0.16, 0.08, color, t(en, jp) + " +100", dir + ":100", sg + "100");
+      ui.button(0, y, 0.16, 0.08, color, t(en, jp) + " +500", dir + ":500", sg + "500");
+      ui.button(0.18, y, 0.16, 0.08, pShade(color, 0.75), t(en, jp) + t(" ALL", " 全部"), dir + ":all", sg + t("ALL", "全部"));
     };
     row(0.22, "[DEPOSIT]", "[預ける]", PCOL.GREEN, "dep");
     row(0.1, "[WITHDRAW]", "[引き出す]", PCOL.ORANGE, "wd");
@@ -307,7 +312,13 @@ registerApp({
     var tg = sendTargets(pid), tname = tg.length ? pname(tg[st.target % tg.length]) : t("nobody online", "オンラインの人なし");
     ui.button(-0.17, -0.12, 0.2, 0.08, PCOL.CYAN, t("[TO] ", "[送り先] ") + tname + t(" (click = next)", " (クリックで切替)"), "target");
     ui.button(0.03, -0.12, 0.16, 0.08, PCOL.GOLD, t("[AMOUNT] ", "[金額] ") + SEND_AMOUNTS[st.amtIdx] + t(" (click = change)", " (クリックで変更)"), "amount");
-    ui.button(0.2, -0.12, 0.14, 0.08, PCOL.PURPLE, t("[SEND] ", "[送金] ") + SEND_AMOUNTS[st.amtIdx] + coinWord(pid) + " -> " + tname, "send");
+    ui.button(0.2, -0.12, 0.14, 0.08, PCOL.PURPLE, t("[SEND] ", "[送金] ") + SEND_AMOUNTS[st.amtIdx] + coinWord(pid) + " -> " + tname, "send", t("SEND", "送金"));
+    // card: bank balance (big); arrows and amounts on the buttons
+    ui.sign(0.24, 0.39, 0.075, signNum(d.bank), "#2a1c06", { align: "right", maxW: 0.36, display: true });
+    ui.sign(-0.18, 0.22, 0.045, "+100", "#ffffff", { maxW: 0.13 }); ui.sign(0, 0.22, 0.045, "+500", "#ffffff", { maxW: 0.13 });
+    ui.sign(-0.18, 0.1, 0.045, "-100", "#ffffff", { maxW: 0.13 }); ui.sign(0, 0.1, 0.045, "-500", "#ffffff", { maxW: 0.13 });
+    ui.sign(0.2, -0.12, 0.04, ">", "#ffffff");
+    ui.sign(-0.24, 0.39, 0.05, "BANK", "#6a4c14", { align: "left", display: true, maxW: 0.11 });
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
@@ -359,22 +370,25 @@ registerApp({
     if (og) { st.gs = st.gs || {}; og.render(pid, ui, st.gs[og.id] || (st.gs[og.id] = {})); return; }
     if (st.view === "online") {
       ui.block(0, 0.4, 0.54, 0.08, "#5a0c18", t("ONLINE CASINO", "オンラインカジノ"), 0.012);
-      ui.part(0, 0.4, 0.5, 0.012, "#f0d060", 0.008, 0.004, "#f0d060");
+      ui.part(0, 0.355, 0.5, 0.01, "#f0d060", 0.004, 0.004, "#f0d060");
       for (var i = 0; i < ONLINE_GAMES.length && i < 4; i++) {
         var g = ONLINE_GAMES[i], gy = 0.24 - i * 0.14, gname = isJP(pid) ? g.jp : g.name;
-        ui.button(0, gy, 0.5, 0.11, g.color, t("[PLAY] ", "[遊ぶ] ") + gname, "game:" + i);
+        ui.button(0, gy, 0.5, 0.11, g.color, t("[PLAY] ", "[遊ぶ] ") + gname, "game:" + i, null);
+        ui.label(0.035, gy, 0.4, 0.1, gname, g.color);
         ui.part(-0.21, gy, 0.05, 0.05, "#ffffff", 0.016, 0.008, "#ffffff", t("[PLAY] ", "[遊ぶ] ") + gname, "game:" + i);
       }
       ui.button(0, -0.4, 0.3, 0.07, PCOL.GREY, t("[BACK] Casino", "[戻る] カジノ"), "back");
+      ui.sign(0, 0.405, 0.045, "CASINO", "#ffe080");
+      for (var gs2 = 0; gs2 < ONLINE_GAMES.length && gs2 < 4; gs2++) if (ONLINE_GAMES[gs2].sign) ui.sign(0.03, 0.24 - gs2 * 0.14, 0.05, ONLINE_GAMES[gs2].sign, labelColor(ONLINE_GAMES[gs2].color), { maxW: 0.36 });
       var names = [];
       for (var n = 0; n < ONLINE_GAMES.length; n++) names.push(isJP(pid) ? ONLINE_GAMES[n].jp : ONLINE_GAMES[n].name);
       ui.hud([t("Online Casino (Coins)", "オンラインカジノ (コインで遊ぶ)"), names.join(" / ")]);
       return;
     }
     var chips = PHONE_HOOKS.getChips(pid), jp = PHONE_HOOKS.getJackpot(), vip = vipRank(pid);
-    ui.block(0, 0.41, 0.54, 0.1, "#a01828", t("JACKPOT ", "ジャックポット ") + pfmt(jp), 0.014);
-    ui.part(0, 0.41, 0.46, 0.02, "#f0d060", 0.006, 0.004, "#f0d060");
-    ui.block(-0.14, 0.28, 0.25, 0.09, "#5a2ab0", t("CHIPS ", "チップ ") + pfmt(chips), 0.014);
+    ui.block(0, 0.41, 0.54, 0.1, "#a01828", t("JACKPOT ", "ジャックポット ") + pfmt(jp), 0.014, null);
+    ui.part(0, 0.365, 0.5, 0.01, "#f0d060", 0.006, 0.004, "#f0d060");
+    ui.block(-0.14, 0.28, 0.25, 0.09, "#5a2ab0", t("CHIPS ", "チップ ") + pfmt(chips), 0.014, null);
     ui.block(0.14, 0.28, 0.25, 0.09, "#262a34", "VIP " + vip, 0.014);
     var ex = [["c2h:100", "+100"], ["c2h:500", "+500"], ["c2h:all", t(" ALL", " 全部")],
               ["h2c:100", "+100"], ["h2c:500", "+500"], ["h2c:all", t(" ALL", " 全部")]];
@@ -384,6 +398,10 @@ registerApp({
     }
     ui.button(0, -0.16, 0.5, 0.08, "#c88a10", t("[WARP] Casino", "[ワープ] カジノへ"), "warp");
     ui.button(0, -0.28, 0.5, 0.08, "#d83050", t("[OPEN] Online casino", "[開く] オンラインカジノ"), "online");
+    ui.sign(0, 0.417, 0.06, signNum(jp), "#ffe080", { display: true });                  // jackpot
+    ui.sign(-0.14, 0.28, 0.045, signNum(chips), "#ffffff", { display: true, maxW: 0.22 });  // chips
+    ui.sign(0.14, 0.28, 0.04, "VIP", "#ffd860");
+    ui.sign(0, -0.28, 0.042, "ONLINE", "#ffffff"); ui.sign(0, -0.16, 0.042, "WARP", "#ffffff");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
@@ -479,11 +497,13 @@ registerApp({
     for (var k = 0; k < pr.length && k < 4; k++) {
       ui.button((k % 2 ? 0.135 : -0.135), -0.13 - Math.floor(k / 2) * 0.1, 0.25, 0.08, PCOL.BLUE, t("[POST] ", "[投稿] ") + t(pr[k][0], pr[k][1]), "preset:" + k);
     }
-    ui.button(-0.21, -0.36, 0.12, 0.08, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev");
-    ui.button(-0.07, -0.36, 0.12, 0.08, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next");
+    ui.button(-0.21, -0.36, 0.12, 0.08, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev", t("PREV", "前へ"));
+    ui.button(-0.07, -0.36, 0.12, 0.08, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next", t("NEXT", "次へ"));
     ui.button(0.07, -0.36, 0.12, 0.08, PCOL.CYAN, t("[REFRESH]", "[更新]"), "refresh");
     ui.button(0.21, -0.36, 0.12, 0.08, PENDING_CHAT[pid] ? PCOL.RED : PCOL.GREEN,
-      PENDING_CHAT[pid] ? t("[CANCEL] Writing", "[取消] 書き込み") : t("[WRITE] Type your post in chat", "[書く] チャットに入力して投稿"), "write");
+      PENDING_CHAT[pid] ? t("[CANCEL] Writing", "[取消] 書き込み") : t("[WRITE] Type your post in chat", "[書く] チャットに入力して投稿"), "write", t("WRITE", "書く"));
+    ui.sign(-0.21, -0.36, 0.045, "<", "#ffffff"); ui.sign(-0.07, -0.36, 0.045, ">", "#ffffff");
+    ui.sign(0.21, -0.36, 0.045, PENDING_CHAT[pid] ? "x" : "+", "#ffffff");
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {

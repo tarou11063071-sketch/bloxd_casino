@@ -3,8 +3,8 @@
 // ----------------------------------------------------------------------------
 // Bloxd.io World Code : Private 3D Smartphone (only the owner can see it)
 // No emoji anywhere (UI / chat / comments). Plain symbols only.
-// Text is shown in the right HUD and in the button prompts (no box text:
-// one phone uses at most MAX_MESHES = 35 meshes).
+// Text: big box digits / letters, optional name tag labels, right HUD, prompts (02_phone_text.js).
+// The game shows each player only the nearest 100 Box meshes, so one phone stays below that.
 // ============================================================================
 
 var CASINO_PRESENT = false;      // the phone is built on its own (not with the casino)
@@ -17,8 +17,9 @@ var PHONE_CONFIG = {
   INVENTORY_SLOTS: 46,            // slots looked at for the Smartphone
   REGIVE_CHECK_MS: 30000,         // every 30 s: a player without a Smartphone gets one (0 = off)
   DB_ITEM_GIVEN: "phone_item_given",
-  SCALE: 0.45,                    // phone size (1 = 0.72 x 1.36 blocks)
-  DISTANCE: 0.9,                  // blocks in front of the eyes (/phone_dist)
+  SCALE: 1.0,                     // phone size (1 = 0.72 x 1.36 blocks)
+  DISTANCE: 1.7,                  // blocks in front of the eyes (/phone_dist)
+  NEAR: 0.5,                      // a wall or the floor is in the way: size and distance x this (looks the same)
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
   Y_OFFSET: -0.12,                // phone center relative to eye height
   AUTO_CLOSE_DIST: 4,             // closes when the player moves this far from where it opened (only when FOLLOW is off)
@@ -26,7 +27,7 @@ var PHONE_CONFIG = {
   // and is dragged along when the view leaves it by more than FOLLOW_DEAD_DEG degrees.
   // Inside the dead zone it stays, so every button can still be looked at and clicked.
   FOLLOW: true,                   // /phone_follow on|off
-  FOLLOW_DEAD_DEG: 22,            // gaze angle from the phone center that does not move it (/phone_follow 10-60)
+  FOLLOW_DEAD_DEG: 24,            // gaze angle from the phone center that does not move it (/phone_follow 10-60)
   FOLLOW_SMOOTH: 0.6,             // 0-1, share of the gap closed per update (1 = no delay)
   FOLLOW_MS: 50,                  // update interval (ms)
   FOLLOW_TURN_MS: 500,            // shortest time between two turns of the phone body (4 directions)
@@ -34,7 +35,14 @@ var PHONE_CONFIG = {
   // ---- Meshes -------------------------------------------------------------
   PRIVATE: true,                  // only the owner sees the phone (/phone_private off to test)
   TOTAL_MESH_LIMIT: 398,          // room limit 400
-  MAX_MESHES: 35,                 // per phone, frame + screen together (/phone_max)
+  MAX_MESHES: 90,                 // per phone, frame + screen together (/phone_max)
+  MIN_MESHES: 35,                 // enough for every button; decoration and signs are left out first
+  HARD_MESHES: 98,                // with labels: a player sees only the nearest 100 Box meshes
+  MAX_LABELS: 20,                 // name tag labels per screen
+  LABELS: false,                  // name tag labels for new players (each player: Settings > Text)
+  LABEL_K: 0.005,                 // blocks per font px (guess: fit it with /phone_text)
+  LABEL_UP: 0.3,                  // blocks from the mesh up to its name tag (guess)
+  HUD_COLORS: true,               // colored right HUD
   VIS_REFRESH_PER_TICK: 4,        // meshes per tick that get 'visible for the owner' sent again
   BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
   MESH_HIDE_DIST: 32,

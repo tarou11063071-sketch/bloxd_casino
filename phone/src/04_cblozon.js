@@ -38,11 +38,14 @@ registerApp({
     ui.block(0, 0.34, 0.54, 0.06, "#f08a10", "BLOZON - " + (jp ? cat.jp : cat.id), 0.012);
     for (var i = 0; i < cat.items.length; i++) {
       var it = cat.items[i], y = 0.22 - i * 0.12, can = coins >= it[2], nm = blozonItemName(pid, it);
-      ui.block(-0.08, y, 0.38, 0.1, "#26262c", nm + " x" + it[1], 0.012);
+      ui.block(-0.08, y, 0.38, 0.1, "#26262c", nm + " x" + it[1], 0.012, null);
+      ui.label(-0.045, y, 0.3, 0.075, nm + " x" + it[1], "#26262c");
       ui.part(-0.23, y, 0.06, 0.06, it[4], 0.006, 0.01, pShade(it[4], 0.6));
       ui.button(0.19, y, 0.15, 0.1, can ? "#f08a10" : "#6a3030",
         t("[BUY] ", "[購入] ") + nm + " x" + it[1] + " (" + it[2] + coinWord(pid) + ")", "buy:" + i);
     }
+    for (var pc = 0; pc < cat.items.length; pc++) ui.sign(0.19, 0.22 - pc * 0.12, 0.045, String(cat.items[pc][2]), "#ffffff", { maxW: 0.13, display: true });
+    ui.sign(0, 0.34, 0.044, "SHOP", "#18181c");
     var L = ["BLOZON - " + (jp ? cat.jp : cat.id), t("Coins: ", "コイン: ") + pfmt(coins)];
     for (var k = 0; k < cat.items.length; k++) L.push(blozonItemName(pid, cat.items[k]) + " x" + cat.items[k][1] + " : " + cat.items[k][2] + coinWord(pid));
     ui.hud(L);

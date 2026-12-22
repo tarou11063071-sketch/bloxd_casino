@@ -12,11 +12,12 @@ const given = [];
 const shop = { items: [] };
 const WORLD = new Map();
 const dropped = {};
-const hud = {}, sounds = [];
+const hud = {}, hudStyled = {}, sounds = [];
+let refuseStyled = false;
 const api = {
   attemptCreateMeshEntity(kind, o, x) {
     if (kind !== "Box" || x !== "" || typeof o.width !== "number") throw new Error("bad create args");
-    const id = nextId++; meshes.set(id, { o, pos: null, everyone: true, seenBy: new Set() }); return id;
+    const id = nextId++; meshes.set(id, { o, pos: null, everyone: true, seenBy: new Set(), set: {} }); return id;
   },
   setPosition(id, x, y, z) {
     if (pos[id]) { pos[id] = [x, y, z]; return; }
@@ -26,7 +27,7 @@ const api = {
   },
   deleteMeshEntity(id) { if (!meshes.delete(id)) throw new Error("delete missing " + id); },
   setTargetedPlayerSettingForEveryone(id, k, v) { if (k === "canSee") meshes.get(id).everyone = v; },
-  setOtherEntitySetting(p, id, k, v) { if (k === "canSee" && v) meshes.get(id).seenBy.add(p); },
+  setOtherEntitySetting(p, id, k, v) { const m = meshes.get(id); if (k === "canSee" && v) m.seenBy.add(p); else { m.set[k] = v; if (ctx.PMESH[id].pid !== p) throw new Error("setting for a stranger"); } },
   getPlayerDbValue(p, k) { return db[p + k] === undefined ? null : db[p + k]; },
   setPlayerDbValue(p, k, v) { db[p + k] = v; },
   sendMessage(p, t) { chat.push(p + ": " + t); },
@@ -36,11 +37,17 @@ const api = {
   getPlayerFacingInfo(p) { const q = pos[p]; return { camPos: [q[0], q[1] + 1.6, q[2]], dir: facing[p] }; },
   getHeldItem(p) { return held[p]; },
   setBlock(x, y, z, n) { WORLD.set(x + "," + y + "," + z, n); },
-  getBlock(x, y, z) { const w = WORLD.get(x + "," + y + "," + z); if (w) return w; if (y > 5) return "Air"; if (x > 10 && x < 20) return "Water"; return z < -10 ? "Sand" : "Grass"; },
+  getBlock(x, y, z) { const w = WORLD.get(x + "," + y + "," + z); if (w) return w; if (y >= 5) return "Air"; if (x > 10 && x < 20) return "Water"; return z < -10 ? "Sand" : "Grass"; },
   configureShopCategory(c, o) { shop.cat = [c, o]; }, createShopItem(c, k, it) { shop.items.push(k); },
   getItemSlot(p, i) { const mine = given.filter((g) => g[0] === p && !dropped[p]); const g = mine[i]; return g ? { name: g[1], amount: 1, attributes: { customDisplayName: g[2] } } : null; },
   giveItem(p, type, n, attr) { if (type === "Stick") throw new Error("unknown item"); given.push([p, type, attr && attr.customDisplayName]); },
-  setClientOption(p, k, v) { if (k === "RightInfoText") hud[p] = v; },
+  setClientOption(p, k, v) { if (k !== "RightInfoText") return;
+    if (typeof v !== "string") {                       // CustomTextStyling: [{ str, style: { color, fontSize, fontWeight } }]
+      if (refuseStyled) throw new Error("bad styled text");
+      if (!Array.isArray(v) || !v.every((s) => typeof s.str === "string" && /^#[0-9a-f]{6}$/.test(s.style.color) && /^\d+px$/.test(s.style.fontSize))) throw new Error("bad HUD " + JSON.stringify(v));
+      hudStyled[p] = v; v = v.map((s) => s.str).join("");
+    }
+    hud[p] = v; },
   playSound(p, name) { sounds.push(p + ":" + name); }
 };
 class FakeDate extends Date { static now() { return clock; } }
@@ -90,10 +97,12 @@ check(ctx.PPD.p1.lang === "jp", "Japanese is the default");
 
 // ---- open: body, privacy, Japanese prompts, HUD
 ctx.playerCommand("p1", "/phone"); screenCheck("p1", "open");
-check(!!ctx.PHONES.p1 && ctx.PHONES.p1.chrome.length === 10, "phone body 10 meshes (" + ctx.PHONES.p1.chrome.length + ")");
+check(!!ctx.PHONES.p1 && ctx.PHONES.p1.chrome.length === 16, "phone body 10 meshes + 6 details (" + ctx.PHONES.p1.chrome.length + ")");
 check(privacyOk(), "only the owner can see the phone");
 check(hasPrompt("p1", "[開く] 銀行") && hasPrompt("p1", "[戻る] ホーム") && hasPrompt("p1", "[閉じる] スマホ"), "Japanese prompts on home");
-check(ctx.PHONES.p1.content.length === 1 + 6 * 2, "home: status mark + 6 icons x 2 layers (" + ctx.PHONES.p1.content.length + ")");
+{ const ph = ctx.PHONES.p1, signs = ph.content.filter((id) => ctx.PMESH[id].sign);
+  check(ph.clockIds.length >= 8 && signs.length === ph.clockIds.length && ph.nLabels === 0, "home: big clock (" + ph.clockIds.length + "), no labels by default");
+  const t0 = ph.clockText, n0 = ph.content.length; tick(61000); check(ph.clockText !== t0 && ph.app === "home" && Math.abs(ph.content.length - n0) < 9, "clock goes on, only the clock is drawn again"); }
 tick(300); check(/ホーム/.test(hud.p1) && /コイン: 1,000/.test(hud.p1) && /\[ \d\d:\d\d \]/.test(hud.p1), "HUD: clock, app, coins\n" + hud.p1);
 const bezel = meshes.get(ctx.PHONES.p1.chrome[0]).pos;
 check(bezel[2] > 0.4 && Math.abs(bezel[0]) < 0.01, "phone in front of player " + bezel);
@@ -137,7 +146,7 @@ press("p1", "[開く] マップ");
   // crowded: 2 pins + 4 players near -> still within the budget
   press("p1", "[ピン]"); pos.p2 = [41, 5, 2]; pos.p3 = [43, 5, -1]; pos.p4 = [38, 5, 3]; pos.p5 = [44, 5, 4];
   ctx.phoneRenderApp(ctx.PHONES.p1); screenCheck("p1", "crowded map");
-  check(ctx.PHONES.p1.overBudget === 0 && phoneMeshes("p1") <= 35 && hasPrompt("p1", "[ワープ]") && hasPrompt("p1", "[ピン]"), "crowded map fits, buttons kept (" + phoneMeshes("p1") + ")");
+  check(ctx.PHONES.p1.overBudget === 0 && phoneMeshes("p1") <= 98 && hasPrompt("p1", "[ワープ]") && hasPrompt("p1", "[ピン]"), "crowded map fits, buttons kept (" + phoneMeshes("p1") + ")");
   delete pos.p3; delete pos.p4; delete pos.p5;
   pos.p2 = [3, 5, 0];
 }
@@ -199,7 +208,8 @@ press("p1", "[戻る] ホーム");
 ctx.PPD.p1.coins = 10000;
 const openApp = (name) => { if (!hasPrompt("p1", "[開く] " + name)) press("p1", "[次へ] ページ"); press("p1", "[開く] " + name); };
 openApp("マーケット");
-{ const p0 = ctx.stockPrice("BLX");
+{ const v0 = ctx.STOCK_STATE.version; while (ctx.STOCK_STATE.version === v0) tick(50);      // right after a price update
+  const p0 = ctx.stockPrice("BLX");
   press("p1", "[数量]"); press("p1", "[買う] BLOXD株 x10");
   check(ctx.PPD.p1.stocks.BLX.q === 10 && ctx.PPD.p1.coins === 10000 - p0 * 10, "buy 10 BLOXD");
   tick(31000);
@@ -236,6 +246,9 @@ press("p1", "[戻る] ホーム");
 // ---- calculator
 openApp("電卓");
 ["1", "2", "+", "3", "0", "x", "2", "="].forEach((k) => press("p1", "[" + k + "]"));
+check(ctx.PHONES.p1.appState.calc.dispIds.length >= 5, "calculator shows its number on the screen");
+["7", "6", "5", "4", "3", "2", "1", "0"].forEach((k) => press("p1", "[" + k + "]")); check(ctx.PHONES.p1.appState.calc.dispIds.length > 3, "long number is shown too");
+press("p1", "[C]"); ["1", "2", "+", "3", "0", "x", "2", "="].forEach((k) => press("p1", "[" + k + "]"));
 check(ctx.PHONES.p1.appState.calc.disp === "84", "12+30=42, x2 = 84 (" + ctx.PHONES.p1.appState.calc.disp + ")");
 press("p1", "[戻る] ホーム");
 
@@ -339,7 +352,7 @@ ctx.playerCommand("p1", "/phone");
   tick(300); ctx.openPhone("p1", "home");
   const ph = ctx.PHONES.p1, ids = () => ph.chrome.concat(ph.content);
   const c0 = ctx.PMESH[ph.chrome[0]].wz;
-  check(Math.abs(c0 - (0 + 0.9 - 0.0)) < 0.2, "phone starts in front, z=" + c0);
+  check(Math.abs(c0 - 1.7) < 0.2, "phone starts in front, z=" + c0);
   // 1) small gaze change inside the dead zone: phone stays
   facing.p1 = [Math.sin(0.2), 0, Math.cos(0.2)]; tick(500);
   check(Math.abs(ctx.PMESH[ph.chrome[0]].wz - c0) < 1e-6, "phone stays inside the dead zone");
@@ -354,7 +367,7 @@ ctx.playerCommand("p1", "/phone");
   const ang = Math.acos((vx * 1) / vl) * 180 / Math.PI;
   check(ang <= ctx.PHONE_CONFIG.FOLLOW_DEAD_DEG + 1.5, "phone followed the view, angle " + ang.toFixed(1));
   check(ph.axis[0] === 1, "phone turned to face the player along x");
-  check(ids().length <= 35 && ids().every((id) => meshes.has(id)), "all meshes still alive after turn");
+  check(ids().length <= 98 && ids().every((id) => meshes.has(id)), "all meshes still alive after turn");
   // 4) the real position of every mesh equals what the sim stored (ray pick uses it)
   check(ids().every((id) => { const mm = ctx.PMESH[id], g = meshes.get(id).pos; return Math.abs(g[0] - mm.wx) < 1e-6 && Math.abs(g[2] - mm.wz) < 1e-6; }), "mesh positions match stored world position");
   // 5) look up: phone rises
@@ -367,7 +380,46 @@ ctx.playerCommand("p1", "/phone");
   check(Math.abs(ctx.PMESH[ph.chrome[0]].wx - keep) < 1e-6, "follow off keeps the phone still");
   ctx.playerCommand("p1", "/phone_follow on"); ctx.closePhone("p1", true);
 }
-check(maxMeshes <= 35, "max meshes per phone " + maxMeshes);
+// ---- text: labels (name tags), fit screen, small budget, near mode, plain HUD ----
+{
+  ctx.playerCommand("p1", "/lang jp"); pos.p1 = [0, 5, 0]; facing.p1 = [0, 0, 1]; tick(300);
+  const txt = () => ctx.PHONES.p1.content.filter((id) => meshes.get(id).set.nameTagInfo).map((id) => meshes.get(id).set.nameTagInfo.content[0]);
+  ctx.playerCommand("p1", "/phone_text"); tick(300);
+  check(ctx.PHONES.p1.app === "settings" && txt().length === 1 && txt()[0].str === "文字 ABC 123", "fit screen shows one sample " + JSON.stringify(txt()));
+  const px = () => parseFloat(txt()[0].style.fontSize), px0 = px();
+  press("p1", "[大きく]"); check(px() > px0 * 1.2, "bigger"); press("p1", "[小さく]"); check(Math.abs(px() - px0) < 1, "smaller");
+  const host = () => ctx.PHONES.p1.content.find((id) => meshes.get(id).set.nameTagInfo), hy = meshes.get(host()).pos[1];
+  press("p1", "[下へ]"); check(meshes.get(host()).pos[1] < hy - 0.04, "text goes down"); press("p1", "[上へ]");
+  press("p1", "[決定]"); check(ctx.phoneTextCfg("p1").on && meshes.get(host()).set.opacity === 0, "labels on"); press("p1", "[戻る] 設定");
+  let most = 0;
+  for (const a of ctx.PPD.p1.apps.concat("home")) {
+    ctx.phoneOpenApp("p1", a); tick(300);
+    const ph = ctx.PHONES.p1, L = txt();
+    most = Math.max(most, ph.chrome.length + ph.content.length);
+    check(L.length > 0 && L.length === ph.nLabels && L.length <= 20 && !ph.overBudget, "labels in " + a + " (" + L.length + ")");
+    check(L.every((s) => s.str && !/undefined|NaN|\[/.test(s.str)), "label texts in " + a + ": " + L.map((s) => s.str).join(" | "));
+    if (process.env.SHOW) console.log(a, ph.chrome.length + ph.content.length, L.map((s) => s.str).join(" | "));
+  }
+  check(txt().some((s) => s.str === "銀行"), "icon names on home"); check(most < 100, "below the 100 meshes a player can see (" + most + ")");
+  check(JSON.parse(db.p1phone_text).on === true, "label setting saved");
+  ctx.playerCommand("p1", "/phone_text off"); check(!txt().length && ctx.PHONES.p1.nLabels === 0, "labels off");
+  // small budget: every button is still there, signs are left out
+  ctx.playerCommand("p1", "/phone_max 35");
+  for (const a of ctx.PPD.p1.apps) { ctx.phoneOpenApp("p1", a); check(phoneMeshes("p1") <= 35 && !ctx.PHONES.p1.overBudget, "35 meshes: " + a + " over " + ctx.PHONES.p1.overBudget); }
+  ctx.playerCommand("p1", "/phone_max 90"); ctx.phoneOpenApp("p1", "home");
+  // wall 1 block ahead: closer and smaller; wall gone: back again
+  const w = () => meshes.get(ctx.PHONES.p1.chrome[0]).o.width;
+  check(Math.abs(w() - 0.72) < 1e-6, "full size in the open");
+  for (let x = -2; x <= 2; x++) for (let y = 5; y <= 8; y++) WORLD.set(x + "," + y + ",1", "Stone");
+  tick(1000); check(Math.abs(w() - 0.36) < 1e-6 && ctx.PMESH[ctx.PHONES.p1.chrome[0]].wz < 1, "wall: near and small");
+  for (const k of [...WORLD.keys()]) if (/,1$/.test(k) && WORLD.get(k) === "Stone") WORLD.set(k, "Air");
+  tick(2000); check(Math.abs(w() - 0.72) < 1e-6, "wall gone: full size");
+  check(hudStyled.p1[0].style.fontSize === "21px" && hudStyled.p1.some((s) => s.style.color === "#8fd0ff"), "colored HUD");
+  refuseStyled = true; const n = ctx.PHONE_ERRORS.length; ctx.phoneOpenApp("p1", "bank"); tick(400);
+  check(/銀行/.test(hud.p1) && ctx.PHONE_ERRORS.length === n + 1, "plain HUD when styled text is refused"); refuseStyled = false;
+  ctx.closePhone("p1", true); check(!Object.keys(ctx.PMESH).length, "no mesh left");
+}
+check(maxMeshes <= 98, "max meshes per phone " + maxMeshes);
 console.log("max meshes per phone:", maxMeshes);
 const emoji = chat.concat(Object.values(hud)).filter((l) => /\p{Extended_Pictographic}/u.test(l));
 check(!emoji.length, "no emoji " + emoji.join("|"));

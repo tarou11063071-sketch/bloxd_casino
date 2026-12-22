@@ -28,11 +28,13 @@ function ogGroupDel(ui, ids) { for (var i = 0; ids && i < ids.length; i++) ui.re
 function ogPanel(ui, color, title, accent) {               // background + title strip with a gold line
   ui.part(0, -0.02, 0.6, 0.92, color, -0.014, 0.004);
   ui.part(0, 0.44, 0.56, 0.05, accent, -0.004, 0.008, null, title);
+  ui.label(0, 0.44, 0.56, 0.05, title, accent);
 }
 function ogBetBtn(ui, gs, x, y, locked) {                // one button: click = next bet
   if (gs.bet === undefined) gs.bet = 0;
   ui.button(x, y, 0.2, 0.075, locked ? PCOL.GREY : "#c8a020",
     ui.t("[BET] ", "[ベット] ") + OG_BETS[gs.bet] + coinWord(ui.pid) + ui.t(" (click = change)", " (クリックで変更)"), "bet");
+  ui.sign(x, y, 0.045, String(OG_BETS[gs.bet]), "#2a1c06", { maxW: 0.17 });
 }
 function ogBetClick(btn, gs, busy) {
   if (btn !== "bet") return false;
@@ -62,7 +64,7 @@ function ogSymName(pid, i) { return isJP(pid) ? OG_SYMS[i][1] : OG_SYMS[i][0]; }
 // ---- MINI SLOT --------------------------------------------------------------
 var OG_CELL_X = [-0.165, 0, 0.165], OG_CELL_Y = 0.2, OG_CELL = 0.15;
 registerOnlineGame({
-  id: "slot", name: "MINI SLOT", jp: "ミニスロット", color: "#d83050",
+  id: "slot", name: "MINI SLOT", jp: "ミニスロット", sign: "SLOT", color: "#d83050",
   render: function (pid, ui, gs) {
     var t = ui.t;
     if (!gs.cells) gs.cells = [ogPick(), ogPick(), ogPick()];
@@ -77,6 +79,7 @@ registerOnlineGame({
     for (var i = 0; i < 3; i++) gs.ids.push(this.cell(ui, gs, i));
     ogBetBtn(ui, gs, -0.15, 0.03, gs.busy);
     ui.button(0.13, 0.03, 0.24, 0.09, gs.busy ? PCOL.GREY : "#e02828", t("[SPIN] ", "[スピン] ") + OG_BETS[gs.bet] + coinWord(pid), "spin");
+    ui.sign(0.13, 0.03, 0.05, "SPIN", "#ffffff");
     ogFooter(ui, gs, t("3 of a kind = BIG WIN", "3つそろうと大当たり"), -0.1);
     var pay3 = [], pay2 = [];
     for (var p = 0; p < OG_SYMS.length; p++) { pay3.push(ogSymName(pid, p) + " x" + OG_SYMS[p][4]); pay2.push(OG_SYMS[p][5]); }
@@ -131,7 +134,7 @@ registerOnlineGame({
 // ---- COIN FLIP --------------------------------------------------------------
 var OG_COIN_Y = 0.2;
 registerOnlineGame({
-  id: "flip", name: "COIN FLIP", jp: "コインフリップ", color: "#e0a020",
+  id: "flip", name: "COIN FLIP", jp: "コインフリップ", sign: "FLIP", color: "#e0a020",
   render: function (pid, ui, gs) {
     var t = ui.t;
     if (!gs.side) gs.side = "H";
@@ -140,8 +143,10 @@ registerOnlineGame({
     gs.coin = this.coin(ui, gs.face || gs.side, 1);
     ogBetBtn(ui, gs, -0.15, 0.0, gs.busy);
     ui.button(0.13, 0.0, 0.24, 0.085, gs.busy ? PCOL.GREY : "#e02828", t("[FLIP] ", "[投げる] ") + OG_BETS[gs.bet] + coinWord(pid), "flip");
+    ui.sign(0.13, 0.0, 0.05, "FLIP", "#ffffff");
     ui.button(-0.13, -0.11, 0.24, 0.085, gs.side === "H" ? "#f0c030" : "#3a3f48", t("[PICK] HEADS (x2)", "[選ぶ] 表 (x2)"), "pick:H");
     ui.button(0.13, -0.11, 0.24, 0.085, gs.side === "T" ? "#c8ccd8" : "#3a3f48", t("[PICK] TAILS (x2)", "[選ぶ] 裏 (x2)"), "pick:T");
+    ui.sign(-0.13, -0.11, 0.042, "HEAD", gs.side === "H" ? "#2a1c06" : "#ffffff"); ui.sign(0.13, -0.11, 0.042, "TAIL", gs.side === "T" ? "#20242c" : "#ffffff");
     ogFooter(ui, gs, t("Pick a side and FLIP", "表か裏を選んで投げる"), -0.22);
     ui.hud([t("COIN FLIP", "コインフリップ"), t("Bet: ", "ベット: ") + OG_BETS[gs.bet] + "   " + t("Side: ", "選択: ") + (gs.side === "H" ? t("HEADS", "表") : t("TAILS", "裏")),
             t("Coins: ", "コイン: ") + pfmt(PD(pid).coins), t("Win = x2", "当たり = 2倍"), gs.msg || ""]);
@@ -192,7 +197,7 @@ registerOnlineGame({
 function ogHlWins(n, dir) { return dir === "H" ? 13 - n : n - 1; }
 function ogCardName(n) { return n === 1 ? "A" : n === 11 ? "J" : n === 12 ? "Q" : n === 13 ? "K" : String(n); }
 registerOnlineGame({
-  id: "hilo", name: "HIGH & LOW", jp: "ハイ＆ロー", color: "#2a8ae0",
+  id: "hilo", name: "HIGH & LOW", jp: "ハイ＆ロー", sign: "HI LO", color: "#2a8ae0",
   render: function (pid, ui, gs) {
     var t = ui.t;
     if (!gs.n) { gs.n = 1 + Math.floor(Math.random() * 13); gs.suit = Math.floor(Math.random() * 4); }
@@ -210,8 +215,11 @@ registerOnlineGame({
     var mh = this.mult(gs, "H"), ml = this.mult(gs, "L");
     ui.button(-0.13, -0.02, 0.24, 0.085, mh ? "#28a048" : PCOL.GREY, t("[HIGH] x", "[ハイ] x") + mh, "hl:H");
     ui.button(0.13, -0.02, 0.24, 0.085, ml ? "#d03030" : PCOL.GREY, t("[LOW] x", "[ロー] x") + ml, "hl:L");
-    if (live) ui.button(0, -0.12, 0.42, 0.075, "#e0b030", t("[CASH OUT] ", "[精算] ") + Math.floor(gs.pot) + coinWord(pid), "cash");
-    else ogBetBtn(ui, gs, 0, -0.12, false);
+    ui.sign(-0.13, -0.02, 0.055, "^", "#ffffff"); ui.sign(0.13, -0.02, 0.055, "v", "#ffffff");
+    if (live) {
+      ui.button(0, -0.12, 0.42, 0.075, "#e0b030", t("[CASH OUT] ", "[精算] ") + Math.floor(gs.pot) + coinWord(pid), "cash", t("CASH OUT +", "精算 +") + Math.floor(gs.pot));
+      ui.sign(0, -0.12, 0.045, "+" + signNum(Math.floor(gs.pot)), "#2a1c06", { maxW: 0.38 });
+    } else ogBetBtn(ui, gs, 0, -0.12, false);
     ogFooter(ui, gs, t("Next card higher or lower?", "次のカードは上か下か?"), -0.23);
     ui.hud([t("HIGH & LOW", "ハイ＆ロー"), t("Now: ", "今のカード: ") + ogCardName(gs.n) + "   " + t("Bet: ", "ベット: ") + OG_BETS[gs.bet],
             live ? t("Pot: ", "獲得予定: ") + Math.floor(gs.pot) + "   " + t("Streak: ", "連続: ") + gs.streak : t("Same number = lose", "同じ数字は負け"),
@@ -224,7 +232,8 @@ registerOnlineGame({
     ui.part(x, y, w, h, "#fafafa", -0.002, 0.006, "#d8d8d8");
     ui.part(x - w * 0.32, y + h * 0.36, w * 0.16, h * 0.1, col, 0.004, 0.004);
     ui.part(x + w * 0.32, y - h * 0.36, w * 0.16, h * 0.1, col, 0.004, 0.004);
-    ui.block(x, y, w * 0.6, h * 0.4, col, ui.t("CARD ", "カード ") + ogCardName(n), 0.012);
+    if (!ui.sign(x, y, h * 0.42, ogCardName(n), col, { display: true, maxW: w * 0.6 }).length)      // rank as a big letter
+      ui.block(x, y, w * 0.6, h * 0.4, col, ui.t("CARD ", "カード ") + ogCardName(n), 0.012, null);
   },
   mult: function (gs, dir) {
     var w = ogHlWins(gs.n, dir);

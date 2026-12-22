@@ -54,12 +54,32 @@ function phoneCommand(pid, command) {
         PHONE_CONFIG.FOLLOW_DEAD_DEG + "   (/phone_follow on|off|10-60)");
       return true;
     }
+    case "phone_text": {                // name tag labels: /phone_text (fit screen) | on | off | <blocks per px> <up>
+      var tc = phoneTextCfg(pid), tk = parseFloat(arg), tu = parseFloat(parts[2]);
+      if (arg === "on" || arg === "off") tc.on = arg === "on";
+      else if (tk > 0 && tk <= 0.1) { tc.on = true; tc.k = tk; if (tu >= -3 && tu <= 3) tc.up = tu; }
+      else {
+        if (!PHONES[pid]) openPhone(pid, "home");
+        if (PHONES[pid]) { PHONES[pid].appState.settings = PHONES[pid].appState.settings || {}; PHONES[pid].appState.settings.view = "text"; phoneOpenApp(pid, "settings"); }
+        return true;
+      }
+      savePhoneText(pid);
+      if (PHONES[pid]) rebuildPhone(pid);
+      pmsg(pid, "[PHONE] " + tl(pid, "screen text ", "画面の文字 ") + (tc.on ? "ON" : "OFF") + "  /phone_text " + tc.k + " " + tc.up);
+      return true;
+    }
+    case "phone_hud":                   // colored / plain right HUD
+      PHONE_CONFIG.HUD_COLORS = arg !== "plain";
+      PHONE_HUD_STYLED = true;
+      PD(pid).hudDirty = true;
+      pmsg(pid, "[PHONE] HUD " + (PHONE_CONFIG.HUD_COLORS ? "color" : "plain") + "   (/phone_hud color|plain)");
+      return true;
     case "phone_max": {
       var n = parseInt(arg, 10);
-      if (n >= 12 && n <= 60) PHONE_CONFIG.MAX_MESHES = n;
+      if (n >= 12 && n <= 90) PHONE_CONFIG.MAX_MESHES = n;
       var ph0 = PHONES[pid];
-      pmsg(pid, "[PHONE] max meshes " + PHONE_CONFIG.MAX_MESHES + "  now used " + (ph0 ? ph0.chrome.length + ph0.content.length : 0) +
-        "  over budget " + (ph0 ? ph0.overBudget || 0 : 0) + "  all phones " + PMESH_COUNT + "  FAILED " + PMESH_FAILED + "   (/phone_max 12-60)");
+      pmsg(pid, "[PHONE] max meshes " + PHONE_CONFIG.MAX_MESHES + "  now used " + (ph0 ? ph0.chrome.length + ph0.content.length - ph0.nLabels : 0) + " + labels " + (ph0 ? ph0.nLabels : 0) +
+        "  over budget " + (ph0 ? ph0.overBudget || 0 : 0) + "  all phones " + PMESH_COUNT + "  FAILED " + PMESH_FAILED + "   (/phone_max 12-90)");
       if (ph0 && n) rebuildPhone(pid);
       return true;
     }
@@ -270,6 +290,7 @@ PHONE_CB.tick = function (ms) {
             continue;
           }
         }
+        tickHomeClock(p2);
         var app = APP_REGISTRY[p2.app];
         if (app && app.onTick) { var ui = makeUI(p2); psafe(function () { app.onTick(p2.pid, ui, now); }, null); }
       }
