@@ -1,0 +1,214 @@
+// ============================================================================
+// 03_camera_real.js  -  REAL PHOTO: the game itself draws the picture
+// ----------------------------------------------------------------------------
+// Bloxd has no screenshot API, but the client option gameCamera can stand still at any place with
+// any direction and field of view. A photo remembers exactly that, so it can be looked at again in
+// full screen with the real blocks, light, water and sky: no HUD, black bars, no phone.
+//   after the shutter   the place as it is, for a moment (white fade = flash)
+//   from GALLERY        the people of that moment stand there again (Person meshes with their own
+//                       skin parts, only for the viewer); whoever is there now is hidden meanwhile
+// A click, walking, crouching, getting hurt or CAM_REAL_MS ends it. The view, the tint and everybody
+// who was hidden come back on every way out, also after the code was replaced (DB_CAM_VIEW = "real").
+// Limits: blocks that changed since then look like now, and the game only draws what is near the
+// player, so it works within CAM_REAL_DIST blocks. Farther away the calculated photo is shown.
+//   openRealPhoto(playerId, photo, opt)   for other apps too. true = it opened
+// ============================================================================
+var CAM_REAL = {};                 // player id -> open view
+var CAM_REAL_REFUSED = false;      // the game does not take this camera: calculated photos only
+var CAM_REAL_FADE = 200;           // ms until the fade covers the screen (the game's shortest)
+var CAM_SKIN_PARTS = ["skin", "hat", "head", "eyebrows", "eyes", "back", "body", "legs", "shoes", "hands"];
+var CAM_TINTS = { MONO: [0.55, 0.55, 0.55, 0.42], SEPIA: [0.55, 0.36, 0.14, 0.36], VIVID: [1, 0.62, 0.3, 0.07], NIGHT: [0.04, 0.55, 0.12, 0.36] };     // cameraTint: r, g, b, strength (0..1)
+
+function camRound(v, n) { return Math.round(v * n) / n; }
+// What the camera needs to stand there again. v = view of the finder / the selfie camera
+function camRealShot(v) {
+  var d = v.at(0, 0);
+  return { o: v.o.map(function (q) { return camRound(q, 100); }), d: d.map(function (q) { return camRound(q, 10000); }), f: camRound(camAngle(v.at(0, -0.5), v.at(0, 0.5)), 10) };
+}
+// Everybody in the picture, for later: place, heading, skin parts (players) or type (mobs)
+function camRealCast(ents, seen) {
+  var out = [], people = 0, beasts = 0;
+  for (var i = 0; i < ents.length; i++) {
+    var e = ents[i];
+    if (!seen[i] || (e.mob ? beasts >= PHONE_CONFIG.CAM_REAL_MOBS : people >= PHONE_CONFIG.CAM_REAL_PEOPLE)) continue;
+    var w = { p: e.pos.map(function (q) { return camRound(q, 100); }), h: camRound(Math.atan2(e.fwd[0], e.fwd[1]), 100) };
+    if (e.mob) { w.m = e.name; beasts++; } else { w.c = camSkin(e.id); people++; }
+    out.push(w);
+  }
+  return out;
+}
+function camSkin(id) {
+  var c = {};
+  if (typeof api.getPlayerCosmetic !== "function") return c;
+  for (var i = 0; i < CAM_SKIN_PARTS.length; i++) {
+    var v = null;
+    try { v = api.getPlayerCosmetic(id, CAM_SKIN_PARTS[i]); } catch (e) {}
+    if (typeof v === "string" && v && !/_none$/.test(v)) c[CAM_SKIN_PARTS[i]] = v;         // "..._none" can not be used
+  }
+  return c;
+}
+function camRealOk(r) {
+  var three = function (a) { return a && a.length === 3 && isFinite(a[0]) && isFinite(a[1]) && isFinite(a[2]); };
+  return !!(r && three(r.o) && three(r.d) && r.f > 0.5 && r.f < 170);
+}
+
+function camRealOn(pid) {
+  var d = PD(pid);
+  if (d.camReal === undefined) d.camReal = dbGetP(pid, PHONE_CONFIG.DB_PHOTO_REAL) !== "off";
+  return d.camReal && !CAM_REAL_REFUSED;
+}
+function camRealSet(pid, on) { PD(pid).camReal = on; dbSetP(pid, PHONE_CONFIG.DB_PHOTO_REAL, on ? "on" : "off"); if (on) CAM_REAL_REFUSED = false; }
+function camFar(a, b) { var x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return Math.sqrt(x * x + y * y + z * z); }
+// null = the photo can be shown for real, else the reason as text
+function realPhotoWhyNot(pid, photo) {
+  if (!camRealOn(pid)) return tl(pid, "Real view is off (/photo_real on).", "本物の表示はオフです (/photo_real on)。");
+  if (!photo || !camRealOk(photo.real)) return tl(pid, "This photo was taken before the real view existed.", "この写真は古い形式なので、本物の表示はできません。");
+  var p = camPos(pid), d = p ? camFar(p, photo.real.o) : 1e9;
+  if (d > PHONE_CONFIG.CAM_REAL_DIST) return tl(pid, "Real view: go within " + PHONE_CONFIG.CAM_REAL_DIST + " blocks of the place (now " + Math.round(d) + ").", "本物の表示: 撮影場所の " + PHONE_CONFIG.CAM_REAL_DIST + "m 以内で見られます (今 " + Math.round(d) + "m)。");
+  return null;
+}
+
+// opt: { live: the place as it is now, ms, back: app that opens again, cam: { zoom, mode }, color: of the fade }
+function openRealPhoto(pid, photo, opt) {
+  opt = opt || {};
+  if (CAM_REAL[pid]) camRealEnd(pid);
+  if (realPhotoWhyNot(pid, photo)) return false;
+  var r = photo.real, now = Date.now(), f = Math.atan(Math.tan(r.f * Math.PI / 360) * PHONE_CONFIG.CAM_REAL_WIDER) * 360 / Math.PI;
+  closePhone(pid, true);                                             // also ends the zoom lens
+  dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "real");
+  try {
+    api.setClientOption(pid, "gameCamera", {
+      mode: "fixed", position: r.o.slice(), lookDirection: r.d.slice(), fov: Math.max(1, Math.min(120, camRound(f, 10))), letterbox: true, hideHud: true,
+      transition: { colour: opt.color || "#000000", outMs: CAM_REAL_FADE, holdMs: 200, inMs: 350 }
+    });
+  } catch (e) {
+    CAM_REAL_REFUSED = true;
+    PHONE_ERRORS.push("real photo: " + String(e && e.message || e));
+    camResetView(pid);
+    camRealBack(pid, opt);
+    return false;
+  }
+  var hp = camHealth(pid);
+  CAM_REAL[pid] = { pid: pid, photo: photo, live: !!opt.live, opt: opt, at: now, cut: now + CAM_REAL_FADE + 50, until: now + (opt.ms || PHONE_CONFIG.CAM_REAL_MS), from: camPos(pid), hp: hp, ids: [], hidden: [], step: 0 };
+  return true;
+}
+function camHealth(pid) { return typeof api.getHealth === "function" ? psafe(function () { return api.getHealth(pid); }, null) : null; }
+
+// The fade covers the screen: change the scene
+function camRealStage(V) {
+  var pid = V.pid, r = V.photo.real, tint = CAM_TINTS[V.photo.filter], selfie = V.photo.mode === "SELFIE", i;
+  V.step = 1;
+  if (tint) {
+    V.tint = [psafe(function () { return api.getClientOption(pid, "cameraTint"); }, null)];
+    psafe(function () { api.setClientOption(pid, "cameraTint", tint.slice()); }, null);
+  }
+  // the photographer is not in the photo; later nobody of today is
+  if (!V.live || !selfie) camRealHide(V, pid, "opacity", 0);
+  if (V.live) return;
+  var ids = onlineIds(), mobs = psafe(function () { return api.getMobIds(); }, null) || [];
+  for (i = 0; i < ids.length; i++) if (ids[i] !== pid) camRealHide(V, ids[i], "canSee", false);
+  for (i = 0; i < mobs.length && i < 300; i++) { var q = camPos(mobs[i]); if (q && camFar(q, r.o) < 100) camRealHide(V, mobs[i], "canSee", false); }
+  for (i = 0; r.who && i < r.who.length; i++) camRealActor(V, r.who[i]);
+  dbSetP(pid, "phone_mesh_ids", JSON.stringify(V.ids));              // a new code run can remove them
+  PD(pid).savedMeshIds = null;
+}
+function camRealHide(V, id, key, value) {
+  var was = psafe(function () { return typeof api.getOtherEntitySetting === "function" ? api.getOtherEntitySetting(V.pid, id, key) : null; }, null);
+  if (was === value) return;                                         // somebody else hides this one: leave it
+  if (was === null || was === undefined) was = key === "opacity" ? 1 : true;
+  if (psafe(function () { api.setOtherEntitySetting(V.pid, id, key, value); return true; }, false)) V.hidden.push([id, key, was]);
+}
+// One person (or mob) of the photo, visible only for the viewer
+function camRealActor(V, w) {
+  if (!w || !w.p || w.p.length !== 3) return;
+  if (w.m) {
+    var P = camMobParts(w.m), fx = Math.sin(w.h || 0), fz = Math.cos(w.h || 0), side = Math.abs(fx) > Math.abs(fz);
+    for (var i = 0; i < P.length; i++) {
+      var q = P[i], c = pColor(q[5]);
+      camRealMesh(V, "Box", { width: 2 * (side ? q[4] : q[2]), height: 2 * q[3], depth: 2 * (side ? q[2] : q[4]), diffuseColor: c, emissiveColor: pColor(pShade(q[5], 0.25)) },
+        [w.p[0] + fx * q[0], w.p[1] + q[1] - (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? q[3] : 0), w.p[2] + fz * q[0]]);
+    }
+    return;
+  }
+  var skin = w.c || {}, basic = {}, k;
+  for (k in skin) if (/^(skin|head|eyebrows|eyes|body|legs|shoes)_\d/.test(skin[k])) basic[k] = skin[k];      // parts every world may use
+  var id = camRealMesh(V, "Person", { size: 1, pose: "standing", textures: skin }, w.p, true);
+  if (id === null) id = camRealMesh(V, "Person", { size: 1, pose: "standing", textures: basic }, w.p, true);
+  if (id === null) id = camRealMesh(V, "Person", { size: 1, pose: "standing" }, w.p);
+  if (id === null) return;
+  psafe(function () { api.setOtherEntitySetting(V.pid, id, "lockHeadToBody", true); }, null);                    // the body turns too
+  psafe(function () { api.setEntityRotation(id, 0, w.h || 0, 0); }, null);
+}
+function camRealMesh(V, type, opts, p, quiet) {
+  if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  var id = null, make = function () { return api.attemptCreateMeshEntity(type, opts, ""); };
+  if (quiet) { try { id = make(); } catch (e) { return null; } } else id = psafe(make, null);
+  if (id === null || id === undefined) return null;
+  PMESH_COUNT++;
+  PMESH[id] = { id: id, pid: V.pid, btnId: null };
+  V.ids.push(id);
+  psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
+  psafe(function () { api.setOtherEntitySetting(V.pid, id, "canSee", true); }, null);
+  psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
+  psafe(function () { api.setPosition(id, p[0], p[1], p[2]); }, null);
+  return id;
+}
+
+// Fade out; the scene is put back when the screen is dark
+function camRealClose(pid) {
+  var V = CAM_REAL[pid], now = Date.now();
+  if (!V || V.step === 2) return;
+  if (V.step === 0) { camRealEnd(pid, true); return; }
+  V.step = 2; V.end = now + CAM_REAL_FADE + 50;
+  if (!psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", transition: { colour: "#000000", outMs: CAM_REAL_FADE, holdMs: 150, inMs: 250 } }); return true; }, false)) camRealEnd(pid, true);
+}
+// Everything back at once. again = open the app it came from
+function camRealEnd(pid, again) {
+  var V = CAM_REAL[pid];
+  if (!V) return;
+  delete CAM_REAL[pid];
+  if (V.step !== 2) psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
+  if (V.tint) psafe(function () { api.setClientOption(pid, "cameraTint", V.tint[0] || null); }, null);
+  var here = {}, L = onlineIds().concat(V.live ? [] : psafe(function () { return api.getMobIds(); }, null) || []), i;
+  for (i = 0; i < L.length; i++) here[L[i]] = true;
+  for (i = 0; i < V.hidden.length; i++) if (here[V.hidden[i][0]]) (function (q) { psafe(function () { api.setOtherEntitySetting(pid, q[0], q[1], q[2]); }, null); })(V.hidden[i]);
+  if (V.ids.length) { pDeleteList(V.ids); dbSetP(pid, "phone_mesh_ids", "[]"); }
+  dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "");
+  if (again) camRealBack(pid, V.opt, V.photo);
+}
+// The last run of the code ended while a real photo was open: nobody knows who was hidden, so everybody is shown
+function camRealRestore(pid) {
+  psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
+  psafe(function () { api.setClientOption(pid, "cameraTint", null); }, null);
+  var L = onlineIds().concat(psafe(function () { return api.getMobIds(); }, null) || []);
+  for (var i = 0; i < L.length; i++) (function (id) { psafe(function () { api.setOtherEntitySetting(pid, id, id === pid ? "opacity" : "canSee", id === pid ? 1 : true); }, null); })(L[i]);
+}
+function camRealBack(pid, opt, photo) {
+  if (!opt.back || PD(pid).apps.indexOf(opt.back) < 0) return;
+  var ph = openPhone(pid, opt.back);
+  if (!ph) return;
+  if (opt.back === "camera" && opt.cam) {                            // same zoom and mode as before
+    var st = camState(ph);
+    st.mode = opt.cam.mode; st.zoom = opt.cam.zoom;
+    if (st.zoom !== 1 || st.mode !== "PHOTO") camApplyLens(ph, Date.now());
+  } else if (opt.back === "gallery" && photo) { ph.appState.gallery = { id: photo.id }; phoneRenderApp(ph); }
+}
+// Click while a real photo is open. true = the click is used up
+function camRealClick(pid) {
+  var V = CAM_REAL[pid];
+  if (!V) return false;
+  if (Date.now() - V.at > 700) camRealClose(pid);                    // not the click that opened it
+  return true;
+}
+function camRealTick(now) {
+  for (var k in CAM_REAL) {
+    var V = CAM_REAL[k], pid = V.pid;
+    if (V.step === 0) { if (now >= V.cut) camRealStage(V); continue; }
+    if (V.step === 2) { if (now >= V.end) camRealEnd(pid, true); continue; }
+    var hp = camHealth(pid), p = camPos(pid);
+    if (typeof hp === "number" && typeof V.hp === "number" && hp < V.hp - 0.01) { camRealEnd(pid); continue; }      // under attack: hands free at once
+    V.hp = hp;
+    var low = typeof api.isPlayerCrouching === "function" && psafe(function () { return api.isPlayerCrouching(pid); }, false) === true;
+    if (now >= V.until || low && now - V.at > 700 || !p || V.from && camFar(p, V.from) > 0.8) camRealClose(pid);
+  }
+}

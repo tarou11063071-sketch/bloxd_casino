@@ -8,8 +8,8 @@
 //   finder         4 corner brackets = edge of the photo, focus frame, 3 x 3 guide lines
 //   small buttons  ZOOM  FILTER  TIMER  FLASH  GRID
 //   big buttons    last photo (GALLERY), SHUTTER, MODE (PHOTO / SELFIE), BACK
-// SHUTTER -> CAPTURING... (5 ticks) -> flash, shutter sound, PHOTO SAVED -> the photo in the
-// finder (boxes) and in the HUD (all 384 pixels) for a moment.
+// SHUTTER -> CAPTURING... (12 ticks) -> flash, shutter sound, PHOTO SAVED -> the real picture in full
+// screen (03_camera_real.js), or the calculated photo in the finder and in the HUD.
 // ============================================================================
 var CAM_LENSES = ["auto", "fov", "zoom", "off"];
 var CAM_STRIP_Y = 0.448, CAM_SUB_Y = -0.065, CAM_MAIN_Y = -0.285;
@@ -74,6 +74,7 @@ function camSetView(ph, zoom, dir) {
 function camResetView(pid) {
   var how = dbGetP(pid, PHONE_CONFIG.DB_CAM_VIEW);
   if (how) {
+    if (how === "real") camRealRestore(pid);
     if (how === "fov") psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
     dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "");
   }
@@ -364,7 +365,7 @@ function camTake(pid, ui, now) {
   var ents = camEntities(v.o, PHONE_CONFIG.CAM_RANGE, pid);
   for (var i = 0; i < ents.length; i++) if (ents[i].self && !selfie) ents[i].hide = true;
   st.job = camNewJob({ o: v.o, at: v.at, locate: v.locate, w: PHONE_CONFIG.CAM_COLS, h: PHONE_CONFIG.CAM_ROWS, range: PHONE_CONFIG.CAM_RANGE, ents: ents, flash: set.flash });
-  st.meta = { filter: set.filter, mode: st.mode, zoom: st.zoom, pos: camPos(pid) || v.o, time: now };
+  st.meta = { filter: set.filter, mode: st.mode, zoom: st.zoom, pos: camPos(pid) || v.o, time: now, real: camRealShot(v) };
   camPart(ui, "strip", null);
   camDrawFinder(pid, ui); camDrawFocus(pid, ui); camDrawOver(pid, ui);
 }
@@ -518,6 +519,9 @@ registerApp({
       }
       var photo = camFinish(pid, st);                                  // saved: shutter sound, flash, then the photo
       camSound(pid, PHONE_CONFIG.CAM_SOUND_SHUTTER, 1, 1);
+      // the real picture in full screen; the camera opens again after it
+      if (photo && openRealPhoto(pid, photo, { live: true, ms: PHONE_CONFIG.CAM_REAL_REVIEW_MS, back: "camera", cam: { zoom: st.zoom, mode: st.mode }, color: camSet(pid).flash ? "#ffffff" : "#000000" })) return;
+      if (PHONES[pid] !== ph) return;
       if (photo) { st.review = { photo: photo, until: now + 1600 }; st.show = { photo: photo, until: now + 4500 }; }
       if (camSet(pid).flash) st.plate = { until: now + 130 };
       camDrawFinder(pid, ui); camDrawFocus(pid, ui); camDrawSelfie(pid, ui); camDrawSub(pid, ui); camDrawThumb(pid, ui); camDrawOver(pid, ui);

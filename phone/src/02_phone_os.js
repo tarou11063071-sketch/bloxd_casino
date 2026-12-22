@@ -64,7 +64,7 @@ function phoneToWorld(fr, lx, ly, lz) {
 // Create one private mesh: hidden for everyone, visible only for the owner.
 // prompt (optional) = text shown when the owner looks at it; btnId = clickable.
 // isLabel = name tag host, counted on its own.
-function phoneRoom(ph) { return ph.max - (ph.chrome.length + ph.content.length - ph.nLabels); }
+function phoneRoom(ph) { var n = ph.chrome.length + ph.content.length; return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n); }
 function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isLabel) {
   if (!isLabel && phoneRoom(ph) <= 0) { ph.overBudget = (ph.overBudget || 0) + 1; return null; }
   if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
@@ -301,6 +301,7 @@ function phoneFacing(pid) {
 }
 
 function openPhone(pid, appId) {
+  if (CAM_REAL[pid]) camRealEnd(pid);
   if (PHONES[pid]) closePhone(pid, true);
   var pos = psafe(function () { return api.getPosition(pid); }, null);
   if (!pos) return null;
@@ -364,7 +365,7 @@ function buildChrome(ph) {
 }
 
 // Camera body: 4 metal bars and 4 black glass bars around a real hole (the finder)
-var CAM_W = 0.56, CAM_H = CAM_W * 2 / 3, CAM_Y = 0.198;      // finder 3:2 like the photo (24 x 16), center y
+var CAM_W = 0.56, CAM_H = CAM_W * 2 / 3, CAM_Y = 0.198;      // finder 3:2 like the photo (48 x 32), center y
 function buildHollowBody(ph, add, fr, bd) {
   var pid = ph.pid, h2 = CAM_W / 2, top = CAM_Y + CAM_H / 2, bot = CAM_Y - CAM_H / 2, i, gx = PH_W / 2 - 0.0175, gy = PH_H / 2 - 0.0175;
   var metal = function (x, y, w, h) { add(privateBox(ph, x, y, PH_D / 2 - bd / 2, w, h, bd, fr.metal, null, null, pShade(fr.metal, fr.glow))); };
@@ -405,6 +406,7 @@ function closePhone(pid, silent) {
 }
 
 function togglePhone(pid) {
+  if (CAM_REAL[pid]) { camRealEnd(pid); return; }
   if (PHONES[pid]) closePhone(pid);
   else openPhone(pid, "home");
 }
@@ -592,6 +594,7 @@ function heldIsPhone(pid) {
 
 // Main click entry. altClick: right click / tap (toggles the phone item).
 function phoneHandleClick(pid, targetId, altClick) {
+  if (camRealClick(pid)) return true;
   if (PHONES[pid]) {
     if (targetId !== undefined && targetId !== null && PMESH[targetId] && PMESH[targetId].pid === pid && PMESH[targetId].btnId) {
       return phonePress(pid, targetId);

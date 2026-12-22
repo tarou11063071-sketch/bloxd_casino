@@ -63,11 +63,16 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[CAMERA] lens = " + camLensName(pid) + (camLensName(pid) === "auto" ? " (" + camLensMode(pid) + ")" : "") + "   /cam_lens auto | fov | zoom | off");
       return true;
     }
-    case "photo_text": {                // text photo in the HUD: /photo_text <1-7> (7 = off)
+    case "photo_real": {                // the game's own picture in full screen: on | off
+      if (arg === "on" || arg === "off") camRealSet(pid, arg === "on");
+      pmsg(pid, "[CAMERA] real photo = " + (camRealOn(pid) ? "ON" : CAM_REAL_REFUSED ? "OFF (the game refused it: /phone_errors)" : "OFF") + "   /photo_real on | off");
+      return true;
+    }
+    case "photo_text": {                // text photo in the HUD: /photo_text <1-9> (9 = off)
       var fit = parseInt(arg, 10);
       if (fit >= 1 && fit <= PHOTO_FITS.length) photoFitSet(pid, fit - 1);
       var F = photoFit(pid);
-      pmsg(pid, "[GALLERY] photo text = " + (photoFitNo(pid) + 1) + (F ? " (" + F.chars + " blocks per pixel, " + F.size + "px)" : " (OFF)") + "   /photo_text 1-" + PHOTO_FITS.length);
+      pmsg(pid, "[GALLERY] photo text = " + (photoFitNo(pid) + 1) + (F ? " (" + F.chars + " blocks per pixel, " + F.size + "px, " + F.cols + " x " + Math.round(F.cols * 2 / 3) + ")" : " (OFF)") + "   /photo_text 1-" + PHOTO_FITS.length);
       return true;
     }
     case "phone_text": {                // name tag labels: /phone_text (fit screen) | on | off | <blocks per px> <up> <method>
@@ -198,7 +203,7 @@ function cleanOldPhoneMeshes(pid) {
   return list.length;
 }
 function savePhoneMeshIds(pid) {
-  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content) : [];
+  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content) : CAM_REAL[pid] ? CAM_REAL[pid].ids : [];
   var txt = JSON.stringify(ids);
   if (PD(pid).savedMeshIds === txt) return;
   PD(pid).savedMeshIds = txt;
@@ -216,6 +221,7 @@ PHONE_CB.onPlayerJoin = function (playerId) {
 };
 
 PHONE_CB.onPlayerLeave = function (playerId) {
+  camRealEnd(playerId);
   closePhone(playerId, true);
   delete PENDING_CHAT[playerId];
   delete PENDING_REOPEN[playerId];
@@ -254,7 +260,7 @@ PHONE_CB.onPlayerDamagingMeshEntity = function (playerId, damagedId) {
 };
 
 // While the camera is in the hands a click is the shutter: nobody gets hit, no block breaks
-function phoneCameraInHand(pid) { var ph = PHONES[pid]; return !!(ph && ph.hollow); }
+function phoneCameraInHand(pid) { var ph = PHONES[pid]; return !!(ph && ph.hollow || CAM_REAL[pid]); }
 PHONE_CB.onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingMob = function (playerId) {
   if (phoneCameraInHand(playerId)) { phoneHandleClick(playerId, null, false); return "preventDamage"; }
 };
@@ -277,6 +283,7 @@ PHONE_CB.tick = function (ms) {
       var ids = onlineIds();
       for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); camRestoreView(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
     }
+    camRealTick(now);
     // timed actions of open phones (download animation etc.)
     for (var k in PHONES) {
       var ph = PHONES[k];
@@ -340,6 +347,7 @@ PHONE_CB.tick = function (ms) {
 };
 
 PHONE_CB.onClose = function () {
+  for (var v in CAM_REAL) camRealEnd(CAM_REAL[v].pid);
   for (var k in PHONES) closePhone(PHONES[k].pid, true);
   for (var p in PPD) savePhoneData(PPD[p].pid);
 };

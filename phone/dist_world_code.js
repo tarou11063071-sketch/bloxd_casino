@@ -60,15 +60,24 @@ var PHONE_CONFIG = {
   RAY_MAX_DIST: 4,
 
   // ---- Camera / Gallery -----------------------------------------------------
-  CAM_COLS: 24,                   // a photo is CAM_COLS x CAM_ROWS pixels (384), one ray each
-  CAM_ROWS: 16,
+  // Real photo (03_camera_real.js): the game's own picture from the place of the photo, full screen
+  CAM_REAL_DIST: 48,              // works this near to the place (the game only draws what is near the player)
+  CAM_REAL_MS: 60000,             // longest look from GALLERY
+  CAM_REAL_REVIEW_MS: 2600,       // after the shutter
+  CAM_REAL_WIDER: 1.12,           // a little more than the finder showed (black bars cover some of it)
+  CAM_REAL_PEOPLE: 6,             // people / mobs that are remembered with their place and look
+  CAM_REAL_MOBS: 3,
+  // Calculated photo: on the phone, in the HUD, and wherever the real one can not be shown
+  CAM_COLS: 48,                   // CAM_COLS x CAM_ROWS pixels (1536), one ray each
+  CAM_ROWS: 32,
   CAM_RANGE: 60,                  // farthest block a photo can show
-  CAM_PIXELS_PER_TICK: 80,        // 384 pixels = 5 ticks (0.25 s)
+  CAM_PIXELS_PER_TICK: 128,       // 1536 pixels = 12 ticks (0.6 s)
+  CAM_SHADOW: 22,                 // blocks a shadow can reach (0 = no shadows)
   CAM_READS_PER_TICK: 6000,       // brakes: a tick stops earlier after this many api.getBlock calls
   CAM_MS_PER_TICK: 30,            // or this many ms (the photo then takes a few ticks more)
   CAM_GRAIN: 0.05,                // blocks differ in brightness by this much (0 = flat areas)
   CAM_PHONE_SIZE: 1.5,            // the phone is held closer while the camera is open: bigger finder, wider photo
-  CAM_PALETTE: 40,                // colors per saved photo (at most 64)
+  CAM_PALETTE: 56,                // colors per saved photo (at most 64)
   CAM_MAX_PHOTOS: 8,              // photos kept per player
   CAM_TEXT_FIT: 0,                // text photo in the HUD: number in PHOTO_FITS (each player: VIEW in GALLERY, /photo_text)
   CAM_SELFIE_NEAR: 5,             // players this near always count as subjects of a selfie
@@ -84,9 +93,10 @@ var PHONE_CONFIG = {
 
   // ---- Data -----------------------------------------------------------------
   DB_PHOTOS: "phone_photos_hd",   // JSON list of photos (03_camera_engine.js)
-  DB_PHOTO_FIT: "phone_photo_fit",
+  DB_PHOTO_FIT: "phone_photo_fit2",
+  DB_PHOTO_REAL: "phone_photo_real",
   DB_CAM_SET: "phone_cam_set",    // filter, timer, flash, grid
-  DB_CAM_VIEW: "phone_cam_view",  // "fov" / "zoom" while the view is magnified (put back on the next join / code change)
+  DB_CAM_VIEW: "phone_cam_view",  // "fov" / "zoom" / "real" while the view is changed (put back on the next join / code change)
   DB_CAM_LENS: "phone_cam_lens",
   DB_APPS_VER: "phone_apps_ver",
   DB_COINS: "casino_coins",
@@ -375,7 +385,7 @@ function phoneToWorld(fr, lx, ly, lz) {
 // Create one private mesh: hidden for everyone, visible only for the owner.
 // prompt (optional) = text shown when the owner looks at it; btnId = clickable.
 // isLabel = name tag host, counted on its own.
-function phoneRoom(ph) { return ph.max - (ph.chrome.length + ph.content.length - ph.nLabels); }
+function phoneRoom(ph) { var n = ph.chrome.length + ph.content.length; return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n); }
 function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isLabel) {
   if (!isLabel && phoneRoom(ph) <= 0) { ph.overBudget = (ph.overBudget || 0) + 1; return null; }
   if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
@@ -612,6 +622,7 @@ function phoneFacing(pid) {
 }
 
 function openPhone(pid, appId) {
+  if (CAM_REAL[pid]) camRealEnd(pid);
   if (PHONES[pid]) closePhone(pid, true);
   var pos = psafe(function () { return api.getPosition(pid); }, null);
   if (!pos) return null;
@@ -675,7 +686,7 @@ function buildChrome(ph) {
 }
 
 // Camera body: 4 metal bars and 4 black glass bars around a real hole (the finder)
-var CAM_W = 0.56, CAM_H = CAM_W * 2 / 3, CAM_Y = 0.198;      // finder 3:2 like the photo (24 x 16), center y
+var CAM_W = 0.56, CAM_H = CAM_W * 2 / 3, CAM_Y = 0.198;      // finder 3:2 like the photo (48 x 32), center y
 function buildHollowBody(ph, add, fr, bd) {
   var pid = ph.pid, h2 = CAM_W / 2, top = CAM_Y + CAM_H / 2, bot = CAM_Y - CAM_H / 2, i, gx = PH_W / 2 - 0.0175, gy = PH_H / 2 - 0.0175;
   var metal = function (x, y, w, h) { add(privateBox(ph, x, y, PH_D / 2 - bd / 2, w, h, bd, fr.metal, null, null, pShade(fr.metal, fr.glow))); };
@@ -716,6 +727,7 @@ function closePhone(pid, silent) {
 }
 
 function togglePhone(pid) {
+  if (CAM_REAL[pid]) { camRealEnd(pid); return; }
   if (PHONES[pid]) closePhone(pid);
   else openPhone(pid, "home");
 }
@@ -903,6 +915,7 @@ function heldIsPhone(pid) {
 
 // Main click entry. altClick: right click / tap (toggles the phone item).
 function phoneHandleClick(pid, targetId, altClick) {
+  if (camRealClick(pid)) return true;
   if (PHONES[pid]) {
     if (targetId !== undefined && targetId !== null && PMESH[targetId] && PMESH[targetId].pid === pid && PMESH[targetId].btnId) {
       return phonePress(pid, targetId);
@@ -1755,7 +1768,7 @@ registerApp({
 // ============================================================================
 // 03_camera_engine.js  -  HD PHOTO ENGINE (used by CAMERA, GALLERY and a later SNS app)
 // ----------------------------------------------------------------------------
-// Bloxd has no screenshot API. A photo is 24 x 16 = 384 pixels: one ray per pixel goes from
+// Bloxd has no screenshot API. A calculated photo is 48 x 32 = 1536 pixels: one ray per pixel goes from
 // the eyes through the finder, block by block, until it meets a block, a player or a mob.
 // The finder is a real 3:2 hole in the phone, so the photo shows what is seen through it.
 //   side of the block  top 1.15, side X 0.95, side Z 0.85, bottom 0.70
@@ -1763,14 +1776,17 @@ registerApp({
 //   haze               far blocks fade into the sky: 35 % at 60 blocks
 //   players and mobs   boxes for head, body and legs, cut by the same ray; names -> subjects
 //   glass and water    let the color behind shine through
-// 80 pixels per tick = 5 ticks; brakes for slow moments: CAM_READS_PER_TICK, CAM_MS_PER_TICK.
+//   sun                a second ray to the sun = shadows of trees, houses, people; darker corners
+// 128 pixels per tick = 12 ticks; brakes for slow moments: CAM_READS_PER_TICK, CAM_MS_PER_TICK.
+// The game's own picture in full screen (the better one, when the player is near): 03_camera_real.js
 //
-// Saved photo (about 0.9 KB): PD(pid).photos <-> player data "phone_photos_hd", JSON list, newest first
-//   { id, w: 24, h: 16, pal: "rrggbbrrggbb..." (palette), px: "aab..." (one letter per pixel = place
-//     in the palette), filter, mode, zoom, subjects: [names], dist: [blocks], pos: [x, y, z], time, fav }
+// Saved photo (about 2.5 KB): PD(pid).photos <-> player data "phone_photos_hd", JSON list, newest first
+//   { id, w: 48, h: 32, pal: "rrggbbrrggbb..." (palette), px: "aab..." (one letter per pixel = place
+//     in the palette), filter, mode, zoom, subjects: [names], dist: [blocks], pos: [x, y, z], time, fav,
+//     real: { o: [camera], d: [direction], f: height of the view in degrees, who: [{ p, h, c: skin parts | m: mob }] } }
 //
 // For other apps:  getPlayerPhotos(playerId)  buildPhotoRichText(photo)  photoColors(photo)
-//   drawPhoto(ui, photo, x, y, w, opt)  photoCaption(playerId, photo)
+//   drawPhoto(ui, photo, x, y, w, opt)  photoCaption(playerId, photo)  openRealPhoto(playerId, photo)
 //   openSnsComposerWithPhoto(playerId, photo)  PHOTO_HOOKS { saved, deleted, share }
 // ============================================================================
 var CAM_FILTERS = ["NORMAL", "MONO", "SEPIA", "VIVID", "NIGHT"];
@@ -1979,9 +1995,9 @@ function camGrain(p, face) {
   var n = (p[0] * 73 + p[1] * 151 + p[2] * 283 + (p[0] * p[2] + p[1] * 7) * 31) % 17;
   return 1 + PHONE_CONFIG.CAM_GRAIN * ((n < 0 ? n + 17 : n) / 8 - 1) * (face === "top" ? 0.7 : 1);
 }
-function camBlockColor(b, face, t, job, at) {
+function camBlockColor(b, face, t, job, at, dark) {
   var c = face === "top" ? b.top : face === "bottom" ? b.bottom : b.side;
-  return b.glow ? camShadeAt(c, 1.15, t * 0.4, job) : camShadeAt(c, CAM_LIGHT[face] * (at ? camGrain(at, face) : 1), t, job);
+  return b.glow ? camShadeAt(c, 1.15, t * 0.4, job) : camShadeAt(c, CAM_LIGHT[face] * (at ? camGrain(at, face) : 1) * (dark || 1), t, job);
 }
 // One ray -> color; who = index of the player / mob that was hit, or -1
 function camSample(job, d) {
@@ -1993,9 +2009,35 @@ function camSample(job, d) {
   }
   var hit = camRay(job, job.o, d, near ? Math.min(job.range, near.t) : job.range), c;
   if (near && !hit.block) c = camShadeAt(camRgb(near.c), near.light, near.t, job);
-  else { who = -1; c = hit.block ? camBlockColor(hit.block, hit.face, hit.t, job, hit.at) : camSky(d[1]); }
+  else { who = -1; c = hit.block ? camBlockColor(hit.block, hit.face, hit.t, job, hit.at, job.live || hit.block.glow ? 1 : camShadow(job, d, hit)) : camSky(d[1]); }
   for (i = job.pass.length - 1; i >= 0; i--) { var p = job.pass[i]; c = camMix(camBlockColor(p[0], p[1], p[2], job), c, p[0].clear); }
   return { c: c, who: who };
+}
+
+// ---- Shadows: a second ray from the spot to the sun, and darker corners where blocks meet ----
+var CAM_SUN = [0.447, 0.805, 0.39];
+function camSolid(job, x, y, z) {
+  var key = (x - job.ox + 200) * 262144 + (y - job.oy + 200) * 512 + (z - job.oz + 200), b = job.cache[key];
+  if (b === undefined) { job.reads++; b = job.cache[key] = camBlock(blockAt(x, y, z)); }
+  return !b.skip && !b.clear && !b.unloaded && !b.glow;
+}
+function camShadow(job, d, hit) {
+  var p = [job.o[0] + d[0] * hit.t, job.o[1] + d[1] * hit.t, job.o[2] + d[2] * hit.t], a = hit.face === "x" ? 0 : hit.face === "z" ? 2 : 1, n = d[a] > 0 ? -1 : 1, f = 1, i, k;
+  if (n * CAM_SUN[a] > 0 && PHONE_CONFIG.CAM_SHADOW > 0) {
+    var s = p.slice(), pass = job.pass, dark = false;
+    s[a] += n * 0.01;
+    dark = !!camRay(job, s, CAM_SUN, PHONE_CONFIG.CAM_SHADOW).block;
+    job.pass = pass;
+    for (i = 0; !dark && i < job.ents.length; i++) { var e = job.ents[i]; if (Math.abs(e.pos[0] - p[0]) < 3 && Math.abs(e.pos[2] - p[2]) < 3 && camHitEntity(e, s, CAM_SUN)) dark = true; }
+    if (dark) f = 0.68;
+  }
+  if (hit.t < 40) for (i = 0; i < 3; i++) if (i !== a) for (k = -1; k <= 1; k += 2) {
+    var q = hit.at.slice(), u = p[i] - hit.at[i];
+    q[a] += n; q[i] += k;
+    var near = k < 0 ? 1 - u : u;                                    // 1 = right at that edge
+    if (near > 0.35 && camSolid(job, q[0], q[1], q[2])) f *= 1 - 0.3 * (near - 0.35) * (near - 0.35) / 0.4225;
+  }
+  return f;
 }
 
 // ---- One photo ------------------------------------------------------------------------------
@@ -2048,16 +2090,24 @@ function camMakePhoto(job, o) {
     for (i = 0; i < job.ents.length; i++) if (!job.ents[i].mob && job.ents[i].dist <= PHONE_CONFIG.CAM_SELFIE_NEAR) put(job.ents[i]);
   }
   for (i = 0; i < job.ents.length; i++) if (job.seen[i]) put(job.ents[i]);
-  return { id: "p_" + o.time, w: job.w, h: job.h, pal: P.pal, px: P.px, filter: o.filter, mode: o.mode, zoom: o.zoom, subjects: names, dist: dist,
+  P = { id: "p_" + o.time, w: job.w, h: job.h, pal: P.pal, px: P.px, filter: o.filter, mode: o.mode, zoom: o.zoom, subjects: names, dist: dist,
            pos: [Math.round(o.pos[0]), Math.round(o.pos[1]), Math.round(o.pos[2])], time: o.time, fav: false };
+  if (o.real) {                                                      // for the real view: place, direction, everybody in it
+    var seen = {};
+    for (i = 0; i < job.ents.length; i++) if (job.seen[i] || o.mode === "SELFIE" && job.ents[i].self) seen[i] = true;
+    P.real = { o: o.real.o, d: o.real.d, f: o.real.f, who: camRealCast(job.ents, seen) };
+  }
+  return P;
 }
 
-// ---- Palette: 384 colors -> at most CAM_PALETTE colors + one letter per pixel ----------------------
+// ---- Palette: all colors -> at most CAM_PALETTE colors + one letter per pixel ----------------------
 var CAM_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 function camPack(rgb) {
   var i, k, c, max = Math.max(2, Math.min(64, PHONE_CONFIG.CAM_PALETTE)), box = [[]], same = {};
   rgb = rgb.map(function (q) { return [0, 1, 2].map(function (n) { return Math.max(0, Math.min(255, Math.round(q[n]))); }); });
-  for (i = 0; i < rgb.length; i++) { k = rgb[i].join(); if (!same[k]) { same[k] = true; box[0].push(rgb[i]); } }
+  // colors that are nearly the same are looked at once (many pixels, little time)
+  var keys = rgb.map(function (q) { return (q[0] >> 2) * 4096 + (q[1] >> 2) * 64 + (q[2] >> 2); }), found = {};
+  for (i = 0; i < rgb.length; i++) if (!same[keys[i]]) { same[keys[i]] = true; box[0].push(rgb[i]); }
   // split the group with the widest range of colors until there are enough groups
   var wide = function (b) {
     var best = [-1, 0];
@@ -2082,9 +2132,9 @@ function camPack(rgb) {
   var pick = [], sum = [];
   for (k = 0; k < P.length; k++) sum.push([0, 0, 0, 0]);
   for (i = 0; i < rgb.length; i++) {
-    var best = 0, bd = 1e9;
-    for (k = 0; k < P.length; k++) { var r = rgb[i][0] - P[k][0], g = rgb[i][1] - P[k][1], bl = rgb[i][2] - P[k][2], d = r * r * 0.7 + g * g + bl * bl * 0.5; if (d < bd) { bd = d; best = k; } }
-    pick.push(best); c = sum[best]; c[0] += rgb[i][0]; c[1] += rgb[i][1]; c[2] += rgb[i][2]; c[3]++;
+    var best = found[keys[i]], bd = 1e9;
+    if (best === undefined) for (best = k = 0; k < P.length; k++) { var r = rgb[i][0] - P[k][0], g = rgb[i][1] - P[k][1], bl = rgb[i][2] - P[k][2], d = r * r * 0.7 + g * g + bl * bl * 0.5; if (d < bd) { bd = d; best = k; } }
+    found[keys[i]] = best; pick.push(best); c = sum[best]; c[0] += rgb[i][0]; c[1] += rgb[i][1]; c[2] += rgb[i][2]; c[3]++;
   }
   var pal = "", px = "", no = [], used = 0;
   for (i = 0; i < pick.length; i++) {
@@ -2098,6 +2148,7 @@ function photoOk(p) {
   if (!p || !p.id || !(p.w > 0) || !(p.h > 0) || typeof p.pal !== "string" || typeof p.px !== "string" || p.px.length !== p.w * p.h) return false;
   for (var i = 0; i < p.px.length; i++) if ((CAM_LETTERS.indexOf(p.px.charAt(i)) + 1) * 6 > p.pal.length || CAM_LETTERS.indexOf(p.px.charAt(i)) < 0) return false;
   p.subjects = p.subjects || []; p.pos = p.pos || [0, 0, 0];
+  if (p.real && !camRealOk(p.real)) delete p.real;
   return true;
 }
 // All pixels of a photo: ["#rrggbb", ...], row by row from the top left
@@ -2110,7 +2161,9 @@ function photoColors(photo) {
 // ---- Photo as text: h rows of w colored full blocks ------------------------------------------------
 // A letter is about twice as high as wide, so 2 blocks side by side make one square pixel.
 // How the HUD spaces its lines is not documented: every player can choose what looks right.
-var PHOTO_FITS = [{ chars: 2, size: 14 }, { chars: 2, size: 18 }, { chars: 2, size: 10 }, { chars: 1, size: 18 }, { chars: 1, size: 24 }, { chars: 1, size: 12 }, null];   // null = no text photo
+// cols = pixels per row that are shown: 24 = half the detail with bigger letters, 48 = everything.
+var PHOTO_FITS = [{ chars: 2, size: 14, cols: 24 }, { chars: 2, size: 7, cols: 48 }, { chars: 2, size: 9, cols: 48 }, { chars: 1, size: 9, cols: 48 }, { chars: 2, size: 18, cols: 24 }, { chars: 2, size: 10, cols: 24 },
+                  { chars: 1, size: 18, cols: 24 }, { chars: 1, size: 24, cols: 24 }, null];   // null = no text photo
 function photoFitNo(pid) {
   var d = PD(pid);
   if (d.photoFit === undefined) { var v = dbGetP(pid, PHONE_CONFIG.DB_PHOTO_FIT); d.photoFit = typeof v === "number" && v >= 0 && v < PHOTO_FITS.length ? Math.floor(v) : PHONE_CONFIG.CAM_TEXT_FIT; }
@@ -2119,16 +2172,33 @@ function photoFitNo(pid) {
 function photoFit(pid) { return PHOTO_FITS[photoFitNo(pid)]; }
 function photoFitSet(pid, n) { PD(pid).photoFit = n; dbSetP(pid, PHONE_CONFIG.DB_PHOTO_FIT, n); PD(pid).hudDirty = true; }
 // Rich text for RightInfoText, messages ...: [{ str, style: { color, fontSize } }]. Neighbours of one color share an entry.
-// opt (optional): { chars: blocks per pixel, size: font size in px }
+// opt (optional): { chars: blocks per pixel, size: font size in px, cols: most pixels per row }
 function buildPhotoRichText(photo, opt) {
   opt = opt || PHOTO_FITS[PHONE_CONFIG.CAM_TEXT_FIT] || PHOTO_FITS[0];
-  var C = photoColors(photo), out = [], one = opt.chars === 1 ? "\u2588" : "\u2588\u2588", size = opt.size + "px";
+  if (opt.cols && photo.w >= opt.cols * 2) photo = photoHalf(photo);
+  var C = photoColors(photo), out = [], one = opt.chars === 1 ? "\u2588" : "\u2588\u2588", size = Math.round(opt.size * (opt.cols || photo.w) / photo.w) + "px";
   for (var y = 0; y < photo.h; y++) for (var x = 0; x < photo.w; x++) {
     var c = C[y * photo.w + x], last = out[out.length - 1];
     if (x && last.style.color === c) last.str += one; else out.push({ str: one, style: { color: c, fontSize: size } });
     if (x === photo.w - 1) out[out.length - 1].str += "\n";
   }
   return out;
+}
+
+// The same photo with half as many pixels per side (4 pixels become one)
+var PHOTO_HALF = { of: null, is: null };
+function photoHalf(photo) {
+  var of = photo.pal + photo.px;
+  if (PHOTO_HALF.of === of) return PHOTO_HALF.is;
+  var C = photoColors(photo).map(camRgb), w = photo.w >> 1, h = photo.h >> 1, out = [], x, y, k;
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+    var i = y * 2 * photo.w + x * 2, a = C[i], b = C[i + 1], c = C[i + photo.w], d = C[i + photo.w + 1], q = [];
+    for (k = 0; k < 3; k++) q.push((a[k] + b[k] + c[k] + d[k]) / 4);
+    out.push(q);
+  }
+  var P = camPack(out);
+  PHOTO_HALF = { of: of, is: { w: w, h: h, pal: P.pal, px: P.px } };
+  return PHOTO_HALF.is;
 }
 
 // ---- Photo store ------------------------------------------------------------------------------
@@ -2164,7 +2234,13 @@ function photoAdd(pid, photo) {
   var L = photosOf(pid);
   if (L.length >= PHONE_CONFIG.CAM_MAX_PHOTOS) return false;
   L.unshift(photo);
-  if (!photosSave(pid)) { L.shift(); return false; }
+  var ok = photosSave(pid);
+  if (!ok && photo.w > 24) {                                         // too long to save? then with less detail
+    var S = photoHalf(photo);
+    photo.w = S.w; photo.h = S.h; photo.pal = S.pal; photo.px = S.px;
+    ok = photosSave(pid);
+  }
+  if (!ok) { L.shift(); return false; }
   photoCall("saved", pid, photo);
   return true;
 }
@@ -2241,6 +2317,222 @@ function drawPhoto(ui, photo, x, y, w, opt) {
   return ids;
 }
 
+// ---------------------------------------------------------------- 03_camera_real.js
+// ============================================================================
+// 03_camera_real.js  -  REAL PHOTO: the game itself draws the picture
+// ----------------------------------------------------------------------------
+// Bloxd has no screenshot API, but the client option gameCamera can stand still at any place with
+// any direction and field of view. A photo remembers exactly that, so it can be looked at again in
+// full screen with the real blocks, light, water and sky: no HUD, black bars, no phone.
+//   after the shutter   the place as it is, for a moment (white fade = flash)
+//   from GALLERY        the people of that moment stand there again (Person meshes with their own
+//                       skin parts, only for the viewer); whoever is there now is hidden meanwhile
+// A click, walking, crouching, getting hurt or CAM_REAL_MS ends it. The view, the tint and everybody
+// who was hidden come back on every way out, also after the code was replaced (DB_CAM_VIEW = "real").
+// Limits: blocks that changed since then look like now, and the game only draws what is near the
+// player, so it works within CAM_REAL_DIST blocks. Farther away the calculated photo is shown.
+//   openRealPhoto(playerId, photo, opt)   for other apps too. true = it opened
+// ============================================================================
+var CAM_REAL = {};                 // player id -> open view
+var CAM_REAL_REFUSED = false;      // the game does not take this camera: calculated photos only
+var CAM_REAL_FADE = 200;           // ms until the fade covers the screen (the game's shortest)
+var CAM_SKIN_PARTS = ["skin", "hat", "head", "eyebrows", "eyes", "back", "body", "legs", "shoes", "hands"];
+var CAM_TINTS = { MONO: [0.55, 0.55, 0.55, 0.42], SEPIA: [0.55, 0.36, 0.14, 0.36], VIVID: [1, 0.62, 0.3, 0.07], NIGHT: [0.04, 0.55, 0.12, 0.36] };     // cameraTint: r, g, b, strength (0..1)
+
+function camRound(v, n) { return Math.round(v * n) / n; }
+// What the camera needs to stand there again. v = view of the finder / the selfie camera
+function camRealShot(v) {
+  var d = v.at(0, 0);
+  return { o: v.o.map(function (q) { return camRound(q, 100); }), d: d.map(function (q) { return camRound(q, 10000); }), f: camRound(camAngle(v.at(0, -0.5), v.at(0, 0.5)), 10) };
+}
+// Everybody in the picture, for later: place, heading, skin parts (players) or type (mobs)
+function camRealCast(ents, seen) {
+  var out = [], people = 0, beasts = 0;
+  for (var i = 0; i < ents.length; i++) {
+    var e = ents[i];
+    if (!seen[i] || (e.mob ? beasts >= PHONE_CONFIG.CAM_REAL_MOBS : people >= PHONE_CONFIG.CAM_REAL_PEOPLE)) continue;
+    var w = { p: e.pos.map(function (q) { return camRound(q, 100); }), h: camRound(Math.atan2(e.fwd[0], e.fwd[1]), 100) };
+    if (e.mob) { w.m = e.name; beasts++; } else { w.c = camSkin(e.id); people++; }
+    out.push(w);
+  }
+  return out;
+}
+function camSkin(id) {
+  var c = {};
+  if (typeof api.getPlayerCosmetic !== "function") return c;
+  for (var i = 0; i < CAM_SKIN_PARTS.length; i++) {
+    var v = null;
+    try { v = api.getPlayerCosmetic(id, CAM_SKIN_PARTS[i]); } catch (e) {}
+    if (typeof v === "string" && v && !/_none$/.test(v)) c[CAM_SKIN_PARTS[i]] = v;         // "..._none" can not be used
+  }
+  return c;
+}
+function camRealOk(r) {
+  var three = function (a) { return a && a.length === 3 && isFinite(a[0]) && isFinite(a[1]) && isFinite(a[2]); };
+  return !!(r && three(r.o) && three(r.d) && r.f > 0.5 && r.f < 170);
+}
+
+function camRealOn(pid) {
+  var d = PD(pid);
+  if (d.camReal === undefined) d.camReal = dbGetP(pid, PHONE_CONFIG.DB_PHOTO_REAL) !== "off";
+  return d.camReal && !CAM_REAL_REFUSED;
+}
+function camRealSet(pid, on) { PD(pid).camReal = on; dbSetP(pid, PHONE_CONFIG.DB_PHOTO_REAL, on ? "on" : "off"); if (on) CAM_REAL_REFUSED = false; }
+function camFar(a, b) { var x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return Math.sqrt(x * x + y * y + z * z); }
+// null = the photo can be shown for real, else the reason as text
+function realPhotoWhyNot(pid, photo) {
+  if (!camRealOn(pid)) return tl(pid, "Real view is off (/photo_real on).", "本物の表示はオフです (/photo_real on)。");
+  if (!photo || !camRealOk(photo.real)) return tl(pid, "This photo was taken before the real view existed.", "この写真は古い形式なので、本物の表示はできません。");
+  var p = camPos(pid), d = p ? camFar(p, photo.real.o) : 1e9;
+  if (d > PHONE_CONFIG.CAM_REAL_DIST) return tl(pid, "Real view: go within " + PHONE_CONFIG.CAM_REAL_DIST + " blocks of the place (now " + Math.round(d) + ").", "本物の表示: 撮影場所の " + PHONE_CONFIG.CAM_REAL_DIST + "m 以内で見られます (今 " + Math.round(d) + "m)。");
+  return null;
+}
+
+// opt: { live: the place as it is now, ms, back: app that opens again, cam: { zoom, mode }, color: of the fade }
+function openRealPhoto(pid, photo, opt) {
+  opt = opt || {};
+  if (CAM_REAL[pid]) camRealEnd(pid);
+  if (realPhotoWhyNot(pid, photo)) return false;
+  var r = photo.real, now = Date.now(), f = Math.atan(Math.tan(r.f * Math.PI / 360) * PHONE_CONFIG.CAM_REAL_WIDER) * 360 / Math.PI;
+  closePhone(pid, true);                                             // also ends the zoom lens
+  dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "real");
+  try {
+    api.setClientOption(pid, "gameCamera", {
+      mode: "fixed", position: r.o.slice(), lookDirection: r.d.slice(), fov: Math.max(1, Math.min(120, camRound(f, 10))), letterbox: true, hideHud: true,
+      transition: { colour: opt.color || "#000000", outMs: CAM_REAL_FADE, holdMs: 200, inMs: 350 }
+    });
+  } catch (e) {
+    CAM_REAL_REFUSED = true;
+    PHONE_ERRORS.push("real photo: " + String(e && e.message || e));
+    camResetView(pid);
+    camRealBack(pid, opt);
+    return false;
+  }
+  var hp = camHealth(pid);
+  CAM_REAL[pid] = { pid: pid, photo: photo, live: !!opt.live, opt: opt, at: now, cut: now + CAM_REAL_FADE + 50, until: now + (opt.ms || PHONE_CONFIG.CAM_REAL_MS), from: camPos(pid), hp: hp, ids: [], hidden: [], step: 0 };
+  return true;
+}
+function camHealth(pid) { return typeof api.getHealth === "function" ? psafe(function () { return api.getHealth(pid); }, null) : null; }
+
+// The fade covers the screen: change the scene
+function camRealStage(V) {
+  var pid = V.pid, r = V.photo.real, tint = CAM_TINTS[V.photo.filter], selfie = V.photo.mode === "SELFIE", i;
+  V.step = 1;
+  if (tint) {
+    V.tint = [psafe(function () { return api.getClientOption(pid, "cameraTint"); }, null)];
+    psafe(function () { api.setClientOption(pid, "cameraTint", tint.slice()); }, null);
+  }
+  // the photographer is not in the photo; later nobody of today is
+  if (!V.live || !selfie) camRealHide(V, pid, "opacity", 0);
+  if (V.live) return;
+  var ids = onlineIds(), mobs = psafe(function () { return api.getMobIds(); }, null) || [];
+  for (i = 0; i < ids.length; i++) if (ids[i] !== pid) camRealHide(V, ids[i], "canSee", false);
+  for (i = 0; i < mobs.length && i < 300; i++) { var q = camPos(mobs[i]); if (q && camFar(q, r.o) < 100) camRealHide(V, mobs[i], "canSee", false); }
+  for (i = 0; r.who && i < r.who.length; i++) camRealActor(V, r.who[i]);
+  dbSetP(pid, "phone_mesh_ids", JSON.stringify(V.ids));              // a new code run can remove them
+  PD(pid).savedMeshIds = null;
+}
+function camRealHide(V, id, key, value) {
+  var was = psafe(function () { return typeof api.getOtherEntitySetting === "function" ? api.getOtherEntitySetting(V.pid, id, key) : null; }, null);
+  if (was === value) return;                                         // somebody else hides this one: leave it
+  if (was === null || was === undefined) was = key === "opacity" ? 1 : true;
+  if (psafe(function () { api.setOtherEntitySetting(V.pid, id, key, value); return true; }, false)) V.hidden.push([id, key, was]);
+}
+// One person (or mob) of the photo, visible only for the viewer
+function camRealActor(V, w) {
+  if (!w || !w.p || w.p.length !== 3) return;
+  if (w.m) {
+    var P = camMobParts(w.m), fx = Math.sin(w.h || 0), fz = Math.cos(w.h || 0), side = Math.abs(fx) > Math.abs(fz);
+    for (var i = 0; i < P.length; i++) {
+      var q = P[i], c = pColor(q[5]);
+      camRealMesh(V, "Box", { width: 2 * (side ? q[4] : q[2]), height: 2 * q[3], depth: 2 * (side ? q[2] : q[4]), diffuseColor: c, emissiveColor: pColor(pShade(q[5], 0.25)) },
+        [w.p[0] + fx * q[0], w.p[1] + q[1] - (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? q[3] : 0), w.p[2] + fz * q[0]]);
+    }
+    return;
+  }
+  var skin = w.c || {}, basic = {}, k;
+  for (k in skin) if (/^(skin|head|eyebrows|eyes|body|legs|shoes)_\d/.test(skin[k])) basic[k] = skin[k];      // parts every world may use
+  var id = camRealMesh(V, "Person", { size: 1, pose: "standing", textures: skin }, w.p, true);
+  if (id === null) id = camRealMesh(V, "Person", { size: 1, pose: "standing", textures: basic }, w.p, true);
+  if (id === null) id = camRealMesh(V, "Person", { size: 1, pose: "standing" }, w.p);
+  if (id === null) return;
+  psafe(function () { api.setOtherEntitySetting(V.pid, id, "lockHeadToBody", true); }, null);                    // the body turns too
+  psafe(function () { api.setEntityRotation(id, 0, w.h || 0, 0); }, null);
+}
+function camRealMesh(V, type, opts, p, quiet) {
+  if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  var id = null, make = function () { return api.attemptCreateMeshEntity(type, opts, ""); };
+  if (quiet) { try { id = make(); } catch (e) { return null; } } else id = psafe(make, null);
+  if (id === null || id === undefined) return null;
+  PMESH_COUNT++;
+  PMESH[id] = { id: id, pid: V.pid, btnId: null };
+  V.ids.push(id);
+  psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
+  psafe(function () { api.setOtherEntitySetting(V.pid, id, "canSee", true); }, null);
+  psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
+  psafe(function () { api.setPosition(id, p[0], p[1], p[2]); }, null);
+  return id;
+}
+
+// Fade out; the scene is put back when the screen is dark
+function camRealClose(pid) {
+  var V = CAM_REAL[pid], now = Date.now();
+  if (!V || V.step === 2) return;
+  if (V.step === 0) { camRealEnd(pid, true); return; }
+  V.step = 2; V.end = now + CAM_REAL_FADE + 50;
+  if (!psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", transition: { colour: "#000000", outMs: CAM_REAL_FADE, holdMs: 150, inMs: 250 } }); return true; }, false)) camRealEnd(pid, true);
+}
+// Everything back at once. again = open the app it came from
+function camRealEnd(pid, again) {
+  var V = CAM_REAL[pid];
+  if (!V) return;
+  delete CAM_REAL[pid];
+  if (V.step !== 2) psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
+  if (V.tint) psafe(function () { api.setClientOption(pid, "cameraTint", V.tint[0] || null); }, null);
+  var here = {}, L = onlineIds().concat(V.live ? [] : psafe(function () { return api.getMobIds(); }, null) || []), i;
+  for (i = 0; i < L.length; i++) here[L[i]] = true;
+  for (i = 0; i < V.hidden.length; i++) if (here[V.hidden[i][0]]) (function (q) { psafe(function () { api.setOtherEntitySetting(pid, q[0], q[1], q[2]); }, null); })(V.hidden[i]);
+  if (V.ids.length) { pDeleteList(V.ids); dbSetP(pid, "phone_mesh_ids", "[]"); }
+  dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "");
+  if (again) camRealBack(pid, V.opt, V.photo);
+}
+// The last run of the code ended while a real photo was open: nobody knows who was hidden, so everybody is shown
+function camRealRestore(pid) {
+  psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
+  psafe(function () { api.setClientOption(pid, "cameraTint", null); }, null);
+  var L = onlineIds().concat(psafe(function () { return api.getMobIds(); }, null) || []);
+  for (var i = 0; i < L.length; i++) (function (id) { psafe(function () { api.setOtherEntitySetting(pid, id, id === pid ? "opacity" : "canSee", id === pid ? 1 : true); }, null); })(L[i]);
+}
+function camRealBack(pid, opt, photo) {
+  if (!opt.back || PD(pid).apps.indexOf(opt.back) < 0) return;
+  var ph = openPhone(pid, opt.back);
+  if (!ph) return;
+  if (opt.back === "camera" && opt.cam) {                            // same zoom and mode as before
+    var st = camState(ph);
+    st.mode = opt.cam.mode; st.zoom = opt.cam.zoom;
+    if (st.zoom !== 1 || st.mode !== "PHOTO") camApplyLens(ph, Date.now());
+  } else if (opt.back === "gallery" && photo) { ph.appState.gallery = { id: photo.id }; phoneRenderApp(ph); }
+}
+// Click while a real photo is open. true = the click is used up
+function camRealClick(pid) {
+  var V = CAM_REAL[pid];
+  if (!V) return false;
+  if (Date.now() - V.at > 700) camRealClose(pid);                    // not the click that opened it
+  return true;
+}
+function camRealTick(now) {
+  for (var k in CAM_REAL) {
+    var V = CAM_REAL[k], pid = V.pid;
+    if (V.step === 0) { if (now >= V.cut) camRealStage(V); continue; }
+    if (V.step === 2) { if (now >= V.end) camRealEnd(pid, true); continue; }
+    var hp = camHealth(pid), p = camPos(pid);
+    if (typeof hp === "number" && typeof V.hp === "number" && hp < V.hp - 0.01) { camRealEnd(pid); continue; }      // under attack: hands free at once
+    V.hp = hp;
+    var low = typeof api.isPlayerCrouching === "function" && psafe(function () { return api.isPlayerCrouching(pid); }, false) === true;
+    if (now >= V.until || low && now - V.at > 700 || !p || V.from && camFar(p, V.from) > 0.8) camRealClose(pid);
+  }
+}
+
 // ---------------------------------------------------------------- 03_camera_ui.js
 // ============================================================================
 // 03_camera_ui.js  -  CAMERA: finder, focus, timer, flash, zoom lens, selfie
@@ -2252,8 +2544,8 @@ function drawPhoto(ui, photo, x, y, w, opt) {
 //   finder         4 corner brackets = edge of the photo, focus frame, 3 x 3 guide lines
 //   small buttons  ZOOM  FILTER  TIMER  FLASH  GRID
 //   big buttons    last photo (GALLERY), SHUTTER, MODE (PHOTO / SELFIE), BACK
-// SHUTTER -> CAPTURING... (5 ticks) -> flash, shutter sound, PHOTO SAVED -> the photo in the
-// finder (boxes) and in the HUD (all 384 pixels) for a moment.
+// SHUTTER -> CAPTURING... (12 ticks) -> flash, shutter sound, PHOTO SAVED -> the real picture in full
+// screen (03_camera_real.js), or the calculated photo in the finder and in the HUD.
 // ============================================================================
 var CAM_LENSES = ["auto", "fov", "zoom", "off"];
 var CAM_STRIP_Y = 0.448, CAM_SUB_Y = -0.065, CAM_MAIN_Y = -0.285;
@@ -2318,6 +2610,7 @@ function camSetView(ph, zoom, dir) {
 function camResetView(pid) {
   var how = dbGetP(pid, PHONE_CONFIG.DB_CAM_VIEW);
   if (how) {
+    if (how === "real") camRealRestore(pid);
     if (how === "fov") psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
     dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "");
   }
@@ -2608,7 +2901,7 @@ function camTake(pid, ui, now) {
   var ents = camEntities(v.o, PHONE_CONFIG.CAM_RANGE, pid);
   for (var i = 0; i < ents.length; i++) if (ents[i].self && !selfie) ents[i].hide = true;
   st.job = camNewJob({ o: v.o, at: v.at, locate: v.locate, w: PHONE_CONFIG.CAM_COLS, h: PHONE_CONFIG.CAM_ROWS, range: PHONE_CONFIG.CAM_RANGE, ents: ents, flash: set.flash });
-  st.meta = { filter: set.filter, mode: st.mode, zoom: st.zoom, pos: camPos(pid) || v.o, time: now };
+  st.meta = { filter: set.filter, mode: st.mode, zoom: st.zoom, pos: camPos(pid) || v.o, time: now, real: camRealShot(v) };
   camPart(ui, "strip", null);
   camDrawFinder(pid, ui); camDrawFocus(pid, ui); camDrawOver(pid, ui);
 }
@@ -2762,6 +3055,9 @@ registerApp({
       }
       var photo = camFinish(pid, st);                                  // saved: shutter sound, flash, then the photo
       camSound(pid, PHONE_CONFIG.CAM_SOUND_SHUTTER, 1, 1);
+      // the real picture in full screen; the camera opens again after it
+      if (photo && openRealPhoto(pid, photo, { live: true, ms: PHONE_CONFIG.CAM_REAL_REVIEW_MS, back: "camera", cam: { zoom: st.zoom, mode: st.mode }, color: camSet(pid).flash ? "#ffffff" : "#000000" })) return;
+      if (PHONES[pid] !== ph) return;
       if (photo) { st.review = { photo: photo, until: now + 1600 }; st.show = { photo: photo, until: now + 4500 }; }
       if (camSet(pid).flash) st.plate = { until: now + 130 };
       camDrawFinder(pid, ui); camDrawFocus(pid, ui); camDrawSelfie(pid, ui); camDrawSub(pid, ui); camDrawThumb(pid, ui); camDrawOver(pid, ui);
@@ -2782,7 +3078,8 @@ registerApp({
 // ---------------------------------------------------------------- 03_gallery.js
 // ============================================================================
 // 03_gallery.js  -  GALLERY: one big photo, newest first
-//   On the phone: the photo as boxes (as many as fit). In the right HUD: all 24 x 16 pixels as
+//   Click the photo: the real picture in full screen (03_camera_real.js), when the place is near.
+//   On the phone: the photo as boxes (as many as fit). In the right HUD: its pixels as
 //   colored blocks, and below it date, place, zoom, filter and who is in the picture.
 //   PREV / NEXT, FAV, DELETE (asks once), POST TO SNS, CAMERA, VIEW (size of the HUD photo)
 // ============================================================================
@@ -2810,7 +3107,10 @@ registerApp({
       return;
     }
     st.id = p.id;
-    var fit = photoFitNo(pid), E = photoExif(pid, p);
+    var fit = photoFitNo(pid), E = photoExif(pid, p), why = realPhotoWhyNot(pid, p), big = t("[REAL PHOTO] Full screen", "[REAL PHOTO] 本物の画面を全画面で見る");
+    E.push(why || t("Click the photo = real picture, full screen", "写真をクリック = 本物の画面で全画面表示"));
+    st.near = !why;
+    ui.zone(0, 0.26, 0.56, 0.374, "real");
     ui.block(0, 0.26, 0.576, 0.389, p.fav ? gold : "#e8ecf2", E.join("  "), 0.012, null);
     ui.button(-0.216, y1, 0.13, 0.1, PCOL.GREY, t("[PREV] Newer photo", "[PREV] 新しい写真"), "newer", "PREV");
     ui.button(-0.072, y1, 0.13, 0.1, p.fav ? gold : "#3a3520", p.fav ? t("[FAV: ON] Remove from favorites", "[FAV: ON] お気に入りを外す") : t("[FAV: OFF] Add to favorites", "[FAV: OFF] お気に入りに追加"), "fav", "FAV");
@@ -2818,10 +3118,15 @@ registerApp({
     ui.button(0.216, y1, 0.13, 0.1, PCOL.GREY, t("[NEXT] Older photo", "[NEXT] 古い写真"), "older", "NEXT");
     ui.button(-0.144, y2, 0.274, 0.1, "#c8386e", t("[POST TO SNS] Use this photo", "[POST TO SNS] この写真を投稿する"), "sns", "POST TO SNS");
     ui.button(0.072, y2, 0.13, 0.1, "#2a3a4a", t("[VIEW] Photo in the HUD: ", "[VIEW] 右上の写真の見え方: ") + (PHOTO_FITS[fit] ? (fit + 1) + "/" + PHOTO_FITS.length : "OFF"), "view", "VIEW");
-    if (text) for (var k = 0; k < E.length; k++) ui.label(0, 0.035 - k * 0.046, 0.56, 0.046, E[k], PD(pid).theme, "#ffffff");      // below the photo
-    var extra = text ? 0 : 28;                                            // boxes for the marks on the buttons
-    drawPhoto(ui, p, 0, 0.26, 0.56, { dz: 0.008, prompt: E.join("  "), max: Math.max(1, ui.meshesLeft() - (ui.meshesLeft() > 60 ? extra : 0)) });
+    if (text) for (var k = 0; k < Math.min(4, E.length); k++) ui.label(0, 0.035 - k * 0.046, 0.56, 0.046, E[k], PD(pid).theme, "#ffffff");      // below the photo
+    var extra = text ? 0 : why ? 28 : 33;                                            // boxes for the marks on the buttons
+    drawPhoto(ui, p, 0, 0.26, 0.56, { dz: 0.008, prompt: why ? E.join("  ") : big, btn: "real", max: Math.max(1, ui.meshesLeft() - (ui.meshesLeft() > 60 ? extra : 0)) });
     if (text || ui.meshesLeft() < 20) { ui.hud(this.lines(pid, i, L.length, E), p); return; }
+    if (!why) {                                                           // full screen mark in the corner of the photo
+      ui.part(0.24, 0.108, 0.06, 0.05, "#10141a", 0.016, 0.006, "#10141a");
+      ui.part(0.224, 0.12, 0.02, 0.006, "#ffffff", 0.022, 0.006, "#ffffff"); ui.part(0.217, 0.114, 0.006, 0.018, "#ffffff", 0.022, 0.006, "#ffffff");
+      ui.part(0.256, 0.096, 0.02, 0.006, "#ffffff", 0.022, 0.006, "#ffffff"); ui.part(0.263, 0.102, 0.006, 0.018, "#ffffff", 0.022, 0.006, "#ffffff");
+    }
     var c = p.fav ? "#1c1608" : gold, q = function (x, y, w, h, col) { ui.part(x, y, w, h, col, 0.016, 0.006, col); };
     ui.sign(-0.216, y1, 0.05, "<", "#ffffff"); ui.sign(0.216, y1, 0.05, ">", "#ffffff");
     q(-0.072, y1, 0.056, 0.02, c); q(-0.072, y1, 0.02, 0.056, c);                                                   // favorite
@@ -2833,11 +3138,21 @@ registerApp({
     ui.hud(this.lines(pid, i, L.length, E), p);
   },
   lines: function (pid, i, n, E) { return [tl(pid, "Photo ", "写真 ") + (i + 1) + "/" + n].concat(E); },
+  onTick: function (pid, ui) {                                             // walked near the place, or away from it
+    var L = photosOf(pid), p = L[this.index(pid, ui.state.id)];
+    if (p && ui.state.near !== !realPhotoWhyNot(pid, p)) phoneRenderApp(PHONES[pid]);
+  },
   onClick: function (pid, btn, ui) {
     var st = ui.state, L = photosOf(pid), i = this.index(pid, st.id), p = L[i];
     if (btn !== "delete") st.sure = null;
     if (btn === "camera") { ui.open("camera"); return false; }
     if (!p) return true;
+    if (btn === "real") {
+      var why = realPhotoWhyNot(pid, p);
+      if (why) { pmsg(pid, "[GALLERY] " + why, "#ffb060"); return true; }
+      openRealPhoto(pid, p, { back: "gallery" });
+      return false;
+    }
     if (btn === "view") { photoFitSet(pid, (photoFitNo(pid) + 1) % PHOTO_FITS.length); return true; }
     if (btn === "newer" || btn === "older") { st.id = L[(i + (btn === "older" ? 1 : L.length - 1)) % L.length].id; return true; }
     if (btn === "fav") { p.fav = !p.fav; photosSave(pid); return true; }
@@ -4042,11 +4357,16 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[CAMERA] lens = " + camLensName(pid) + (camLensName(pid) === "auto" ? " (" + camLensMode(pid) + ")" : "") + "   /cam_lens auto | fov | zoom | off");
       return true;
     }
-    case "photo_text": {                // text photo in the HUD: /photo_text <1-7> (7 = off)
+    case "photo_real": {                // the game's own picture in full screen: on | off
+      if (arg === "on" || arg === "off") camRealSet(pid, arg === "on");
+      pmsg(pid, "[CAMERA] real photo = " + (camRealOn(pid) ? "ON" : CAM_REAL_REFUSED ? "OFF (the game refused it: /phone_errors)" : "OFF") + "   /photo_real on | off");
+      return true;
+    }
+    case "photo_text": {                // text photo in the HUD: /photo_text <1-9> (9 = off)
       var fit = parseInt(arg, 10);
       if (fit >= 1 && fit <= PHOTO_FITS.length) photoFitSet(pid, fit - 1);
       var F = photoFit(pid);
-      pmsg(pid, "[GALLERY] photo text = " + (photoFitNo(pid) + 1) + (F ? " (" + F.chars + " blocks per pixel, " + F.size + "px)" : " (OFF)") + "   /photo_text 1-" + PHOTO_FITS.length);
+      pmsg(pid, "[GALLERY] photo text = " + (photoFitNo(pid) + 1) + (F ? " (" + F.chars + " blocks per pixel, " + F.size + "px, " + F.cols + " x " + Math.round(F.cols * 2 / 3) + ")" : " (OFF)") + "   /photo_text 1-" + PHOTO_FITS.length);
       return true;
     }
     case "phone_text": {                // name tag labels: /phone_text (fit screen) | on | off | <blocks per px> <up> <method>
@@ -4177,7 +4497,7 @@ function cleanOldPhoneMeshes(pid) {
   return list.length;
 }
 function savePhoneMeshIds(pid) {
-  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content) : [];
+  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content) : CAM_REAL[pid] ? CAM_REAL[pid].ids : [];
   var txt = JSON.stringify(ids);
   if (PD(pid).savedMeshIds === txt) return;
   PD(pid).savedMeshIds = txt;
@@ -4195,6 +4515,7 @@ PHONE_CB.onPlayerJoin = function (playerId) {
 };
 
 PHONE_CB.onPlayerLeave = function (playerId) {
+  camRealEnd(playerId);
   closePhone(playerId, true);
   delete PENDING_CHAT[playerId];
   delete PENDING_REOPEN[playerId];
@@ -4233,7 +4554,7 @@ PHONE_CB.onPlayerDamagingMeshEntity = function (playerId, damagedId) {
 };
 
 // While the camera is in the hands a click is the shutter: nobody gets hit, no block breaks
-function phoneCameraInHand(pid) { var ph = PHONES[pid]; return !!(ph && ph.hollow); }
+function phoneCameraInHand(pid) { var ph = PHONES[pid]; return !!(ph && ph.hollow || CAM_REAL[pid]); }
 PHONE_CB.onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingMob = function (playerId) {
   if (phoneCameraInHand(playerId)) { phoneHandleClick(playerId, null, false); return "preventDamage"; }
 };
@@ -4256,6 +4577,7 @@ PHONE_CB.tick = function (ms) {
       var ids = onlineIds();
       for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); camRestoreView(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
     }
+    camRealTick(now);
     // timed actions of open phones (download animation etc.)
     for (var k in PHONES) {
       var ph = PHONES[k];
@@ -4319,6 +4641,7 @@ PHONE_CB.tick = function (ms) {
 };
 
 PHONE_CB.onClose = function () {
+  for (var v in CAM_REAL) camRealEnd(CAM_REAL[v].pid);
   for (var k in PHONES) closePhone(PHONES[k].pid, true);
   for (var p in PPD) savePhoneData(PPD[p].pid);
 };

@@ -1,6 +1,7 @@
 // ============================================================================
 // 03_gallery.js  -  GALLERY: one big photo, newest first
-//   On the phone: the photo as boxes (as many as fit). In the right HUD: all 24 x 16 pixels as
+//   Click the photo: the real picture in full screen (03_camera_real.js), when the place is near.
+//   On the phone: the photo as boxes (as many as fit). In the right HUD: its pixels as
 //   colored blocks, and below it date, place, zoom, filter and who is in the picture.
 //   PREV / NEXT, FAV, DELETE (asks once), POST TO SNS, CAMERA, VIEW (size of the HUD photo)
 // ============================================================================
@@ -28,7 +29,10 @@ registerApp({
       return;
     }
     st.id = p.id;
-    var fit = photoFitNo(pid), E = photoExif(pid, p);
+    var fit = photoFitNo(pid), E = photoExif(pid, p), why = realPhotoWhyNot(pid, p), big = t("[REAL PHOTO] Full screen", "[REAL PHOTO] 本物の画面を全画面で見る");
+    E.push(why || t("Click the photo = real picture, full screen", "写真をクリック = 本物の画面で全画面表示"));
+    st.near = !why;
+    ui.zone(0, 0.26, 0.56, 0.374, "real");
     ui.block(0, 0.26, 0.576, 0.389, p.fav ? gold : "#e8ecf2", E.join("  "), 0.012, null);
     ui.button(-0.216, y1, 0.13, 0.1, PCOL.GREY, t("[PREV] Newer photo", "[PREV] 新しい写真"), "newer", "PREV");
     ui.button(-0.072, y1, 0.13, 0.1, p.fav ? gold : "#3a3520", p.fav ? t("[FAV: ON] Remove from favorites", "[FAV: ON] お気に入りを外す") : t("[FAV: OFF] Add to favorites", "[FAV: OFF] お気に入りに追加"), "fav", "FAV");
@@ -36,10 +40,15 @@ registerApp({
     ui.button(0.216, y1, 0.13, 0.1, PCOL.GREY, t("[NEXT] Older photo", "[NEXT] 古い写真"), "older", "NEXT");
     ui.button(-0.144, y2, 0.274, 0.1, "#c8386e", t("[POST TO SNS] Use this photo", "[POST TO SNS] この写真を投稿する"), "sns", "POST TO SNS");
     ui.button(0.072, y2, 0.13, 0.1, "#2a3a4a", t("[VIEW] Photo in the HUD: ", "[VIEW] 右上の写真の見え方: ") + (PHOTO_FITS[fit] ? (fit + 1) + "/" + PHOTO_FITS.length : "OFF"), "view", "VIEW");
-    if (text) for (var k = 0; k < E.length; k++) ui.label(0, 0.035 - k * 0.046, 0.56, 0.046, E[k], PD(pid).theme, "#ffffff");      // below the photo
-    var extra = text ? 0 : 28;                                            // boxes for the marks on the buttons
-    drawPhoto(ui, p, 0, 0.26, 0.56, { dz: 0.008, prompt: E.join("  "), max: Math.max(1, ui.meshesLeft() - (ui.meshesLeft() > 60 ? extra : 0)) });
+    if (text) for (var k = 0; k < Math.min(4, E.length); k++) ui.label(0, 0.035 - k * 0.046, 0.56, 0.046, E[k], PD(pid).theme, "#ffffff");      // below the photo
+    var extra = text ? 0 : why ? 28 : 33;                                            // boxes for the marks on the buttons
+    drawPhoto(ui, p, 0, 0.26, 0.56, { dz: 0.008, prompt: why ? E.join("  ") : big, btn: "real", max: Math.max(1, ui.meshesLeft() - (ui.meshesLeft() > 60 ? extra : 0)) });
     if (text || ui.meshesLeft() < 20) { ui.hud(this.lines(pid, i, L.length, E), p); return; }
+    if (!why) {                                                           // full screen mark in the corner of the photo
+      ui.part(0.24, 0.108, 0.06, 0.05, "#10141a", 0.016, 0.006, "#10141a");
+      ui.part(0.224, 0.12, 0.02, 0.006, "#ffffff", 0.022, 0.006, "#ffffff"); ui.part(0.217, 0.114, 0.006, 0.018, "#ffffff", 0.022, 0.006, "#ffffff");
+      ui.part(0.256, 0.096, 0.02, 0.006, "#ffffff", 0.022, 0.006, "#ffffff"); ui.part(0.263, 0.102, 0.006, 0.018, "#ffffff", 0.022, 0.006, "#ffffff");
+    }
     var c = p.fav ? "#1c1608" : gold, q = function (x, y, w, h, col) { ui.part(x, y, w, h, col, 0.016, 0.006, col); };
     ui.sign(-0.216, y1, 0.05, "<", "#ffffff"); ui.sign(0.216, y1, 0.05, ">", "#ffffff");
     q(-0.072, y1, 0.056, 0.02, c); q(-0.072, y1, 0.02, 0.056, c);                                                   // favorite
@@ -51,11 +60,21 @@ registerApp({
     ui.hud(this.lines(pid, i, L.length, E), p);
   },
   lines: function (pid, i, n, E) { return [tl(pid, "Photo ", "写真 ") + (i + 1) + "/" + n].concat(E); },
+  onTick: function (pid, ui) {                                             // walked near the place, or away from it
+    var L = photosOf(pid), p = L[this.index(pid, ui.state.id)];
+    if (p && ui.state.near !== !realPhotoWhyNot(pid, p)) phoneRenderApp(PHONES[pid]);
+  },
   onClick: function (pid, btn, ui) {
     var st = ui.state, L = photosOf(pid), i = this.index(pid, st.id), p = L[i];
     if (btn !== "delete") st.sure = null;
     if (btn === "camera") { ui.open("camera"); return false; }
     if (!p) return true;
+    if (btn === "real") {
+      var why = realPhotoWhyNot(pid, p);
+      if (why) { pmsg(pid, "[GALLERY] " + why, "#ffb060"); return true; }
+      openRealPhoto(pid, p, { back: "gallery" });
+      return false;
+    }
     if (btn === "view") { photoFitSet(pid, (photoFitNo(pid) + 1) % PHOTO_FITS.length); return true; }
     if (btn === "newer" || btn === "older") { st.id = L[(i + (btn === "older" ? 1 : L.length - 1)) % L.length].id; return true; }
     if (btn === "fav") { p.fav = !p.fav; photosSave(pid); return true; }

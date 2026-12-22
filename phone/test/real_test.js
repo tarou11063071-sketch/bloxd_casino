@@ -1,0 +1,105 @@
+// phone/test/real_test.js - REAL PHOTO (fixed game camera) against a mock that checks the documented options.
+//   node build.js && node test/real_test.js [other code file]
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const code = fs.readFileSync(path.join(__dirname, "..", process.argv[2] || "dist_world_code.js"), "utf8");
+let clock = 1766000000000, nextId = 1, refuse = null, badSkin = null, badPerson = false;
+const errors = [], chat = [], db = {}, meshes = new Map(), hud = {}, sounds = [], opt = {}, cams = [], set = {}, crouch = {}, hp = {};
+const pos = { p1: [0.5, 5, 0.5], p2: [1.5, 5, 8.5] }, facing = { p1: [0, 0, 1], p2: [0.6, 0, -0.8], p3: [0, 0, 1], p4: [0, 0, 1] }, mobs = { m1: ["Pig", [-1.5, 5, 9.5]] };
+const names = { p1: "Taro", p2: "Ken", p3: "Yui", p4: "Mio" };
+const skins = { p1: { skin: "skin_0_2", head: "head_1_0", body: "body_2_3", hat: "hat_none" }, p2: { skin: "skin_0_7", head: "head_4_1", eyes: "eyes_1_1", body: "body_5_5", legs: "legs_1_2", shoes: "shoes_0_1", back: "back_secret" } };
+const key = (p, id, k) => p + ">" + id + "." + k, three = (a) => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite), alive = (id) => pos[id] || mobs[id] || meshes.has(id);
+const api = {
+  attemptCreateMeshEntity(type, o) {
+    if (type === "Person") {
+      if (badPerson) throw new Error("no person");
+      if (Object.values(o.textures || {}).some((t) => /_none$/.test(t) || t === badSkin)) throw new Error("skin not allowed");
+    } else if (type !== "Box" || !(o.width > 0 && o.height > 0 && o.depth > 0)) throw new Error("bad mesh");
+    const id = nextId++; meshes.set(id, { type, o, pos: null, everyone: true, rot: null }); return id;
+  },
+  setPosition(id, x, y, z) { if (![x, y, z].every(Number.isFinite)) throw new Error("NaN"); meshes.get(id).pos = [x, y, z]; }, deleteMeshEntity(id) { if (!meshes.delete(id)) throw new Error("delete missing " + id); },
+  setEntityRotation(id, x, y, z) { meshes.get(id).rot = [x, y, z]; }, setTargetedPlayerSettingForEveryone(id, k, v) { if (k === "canSee") meshes.get(id).everyone = v; },
+  setOtherEntitySetting(p, id, k, v) { if (!pos[p] || !alive(id)) throw new Error("no entity " + id); set[key(p, id, k)] = v; }, getOtherEntitySetting: (p, id, k) => { const v = set[key(p, id, k)]; return v === undefined ? (k === "opacity" ? 1 : true) : v; },
+  getPlayerDbValue: (p, k) => (db[p + k] === undefined ? null : db[p + k]), setPlayerDbValue(p, k, v) { db[p + k] = v; }, sendMessage(p, t) { chat.push(typeof t === "string" ? t : JSON.stringify(t)); }, getEntityName: (p) => names[p] || p,
+  getPlayerIds: () => Object.keys(pos), getPosition(p) { if (!alive(p)) throw new Error("gone"); return (pos[p] || mobs[p][1]).slice(); }, getPlayerFacingInfo(p) { const q = pos[p]; return { camPos: [q[0], q[1] + 1.6, q[2]], dir: facing[p] }; },
+  getHeldItem: () => null, setBlock() {}, configureShopCategory() {}, createShopItem() {}, getItemSlot: () => ({ name: "Smartphone" }), giveItem() {}, getBlock: (x, y, z) => (y >= 5 ? "Air" : y === 4 ? "Grass Block" : "Dirt"),
+  getMobIds: () => Object.keys(mobs), getEntityType: (id) => (mobs[id] ? mobs[id][0] : "Player"), getClientOption: (p, k) => (k === "playerZoom" ? 0 : opt[p + k] === undefined ? null : opt[p + k]), setCameraZoom() {}, setCameraDirection() {},
+  getPlayerCosmetic(p, part) { const v = skins[p] && skins[p][part]; if (!v) throw new Error("none"); return v; }, getHealth: (p) => (hp[p] === undefined ? 100 : hp[p]), isPlayerCrouching: (p) => !!crouch[p], playSound(p, n) { sounds.push(n); },
+  setClientOption(p, k, v) {
+    if (!pos[p]) throw new Error("no player");
+    if (k === "gameCamera") {
+      if (refuse === v.mode) throw new Error("bad camera");
+      if (!["default", "fixed", "follow"].includes(v.mode)) throw new Error("mode");
+      if (v.mode === "fixed" && !(three(v.position) && three(v.lookDirection) && v.fov >= 1 && v.fov <= 120)) throw new Error("bad fixed camera " + JSON.stringify(v));
+      const t = v.transition; if (t && !(t.outMs >= 200 && t.outMs <= 5000 && t.inMs >= 200 && t.inMs <= 5000 && (t.holdMs || 0) <= 5000 && /^#[0-9a-f]{6}$/.test(t.colour))) throw new Error("bad transition");
+      cams.push(v);
+    }
+    if (k === "cameraTint" && v !== null && !(v.length === 4 && v.every((q) => q >= 0 && q <= 1))) throw new Error("bad tint");
+    opt[p + k] = v; if (k === "RightInfoText") hud[p] = typeof v === "string" ? v : v.map((s) => s.str).join("");
+  }
+};
+const boot = () => { const c = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(c); vm.runInContext(code, c); return c; };
+let ctx = boot();
+const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); }, near = (a, b, e) => Math.abs(a - b) <= e;
+const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
+const press = (b) => { tick(300); ctx.phonePressBtn("p1", b); }, cam = () => cams[cams.length - 1] || { mode: "default" }, st = () => ctx.PHONES.p1.appState.camera, last = () => ctx.getPlayerPhotos("p1")[0];
+const people = () => [...meshes.values()].filter((m) => m.type === "Person"), sees = (id) => api.getOtherEntitySetting("p1", id, "canSee"), solid = () => api.getOtherEntitySetting("p1", "p1", "opacity") === 1;
+const normal = (what) => { check(cam().mode === "default" && !opt.p1cameraTint && !db.p1phone_cam_view && !Object.keys(ctx.CAM_REAL).length, what + ": camera and tint are normal"); check(sees("p2") && sees("m1") && solid(), what + ": everybody is visible again"); check(!people().length, what + ": the people of the photo are gone"); };
+const drop = (re) => { errors.splice(0, errors.length, ...errors.filter((e) => !re.test(e))); ctx.PHONE_ERRORS.length = 0; };
+ctx.onPlayerJoin("p1"); tick(100); ctx.phoneTextCfg("p1").seen = true;
+
+// ---- after the shutter: the game's own picture, then the camera again
+ctx.openPhone("p1", "camera"); tick(1200);
+{
+  const want = ctx.camCenterDir(ctx.PHONES.p1), v = ctx.camFinderView(ctx.PHONES.p1, st()), high = ctx.camAngle(v.at(0, -0.5), v.at(0, 0.5)); let n = 0;
+  sounds.length = 0; press("shutter"); while (!ctx.CAM_REAL.p1 && n++ < 30) tick(50);
+  const c = cam(); check(n >= 10 && n <= 15 && c.mode === "fixed", "opens when the photo is saved " + n + " " + c.mode); check(sounds.filter((s) => s === "cameraShutter").length === 1 && chat.some((q) => /PHOTO SAVED \(1\/8\)/.test(q)), "sound and message");
+  check(near(c.position[0], 0.5, 0.02) && near(c.position[1], 6.6, 0.02) && near(c.position[2], 0.5, 0.02) && ctx.camAngle(c.lookDirection, want) < 0.1, "from the eyes, where the finder looked"); check(near(c.fov, high * 1.12, 0.5), "same part of the world: " + c.fov + " / " + high.toFixed(1));
+  check(c.hideHud && c.letterbox && c.transition.colour === "#ffffff", "no HUD, black bars, white fade = flash"); check(!ctx.PHONES.p1 && !meshes.size, "the phone is out of the picture");
+  tick(300); check(!solid() && sees("p2") && sees("m1") && !people().length, "right after the shot: the world as it is, without the photographer");
+  check(ctx.onPlayerDamagingOtherPlayer("p1", "p2") === "preventDamage" && ctx.onPlayerAttemptBreakBlock("p1", 0, 4, 0) === "preventChange", "clicks do nothing in the world"); check(cam().mode === "fixed", "a click right after the shot does not end it");
+  tick(2300); check(cam().mode === "default" && cam().transition, "fades back"); tick(400); check(ctx.PHONES.p1 && ctx.PHONES.p1.app === "camera", "the camera is open again"); normal("after the shot");
+}
+{ // zoom and mode stay
+  let g = 0; while (st().zoom !== 3 && g++ < 6) press("zoom"); tick(1000); press("shutter"); tick(1000); const w = cams.filter((c) => c.mode === "fixed").pop(); check(cam().mode === "fixed" && w.fov < 9, "zoom 3: narrow view " + w.fov); tick(3300);
+  check(st().zoom === 3 && ctx.PHONES.p1.lens === 3 && cam().mode === "follow", "still zoomed after the photo"); press("zoom"); press("zoom"); tick(500);
+  press("mode"); tick(2500); press("shutter"); tick(1100); const c = cam(); check(c.mode === "fixed" && c.position[2] > 0.8 && c.lookDirection[2] < -0.7 && solid(), "selfie: from the phone to the face, with me in it"); tick(3300); check(st().mode === "SELFIE", "still in selfie mode"); press("mode");
+}
+
+// ---- GALLERY: the people of that moment, also when they are somewhere else now
+while (ctx.camSet("p1").filter !== "SEPIA") press("filter"); press("flash"); tick(600); press("shutter"); tick(4600); const P = last();
+check(P.subjects.includes("Ken") && P.subjects.includes("Pig") && P.real.who.length === 2 && JSON.parse(db.p1phone_photos_hd)[0].real.who.length === 2, "saved with the people " + JSON.stringify(P.real)); check(cams.filter((c) => c.mode === "fixed").pop().transition.colour === "#000000", "flash off: dark fade");
+pos.p2 = [20, 5, 20]; pos.p3 = [0.5, 5, 5.5]; pos.p4 = [3, 5, 5]; set[key("p1", "p4", "canSee")] = false; mobs.m1[1] = [9, 5, 9]; mobs.m2 = ["Cow", [2, 5, 6]];
+const open = () => { if (!ctx.PHONES.p1 || ctx.PHONES.p1.app !== "gallery") ctx.openPhone("p1", "gallery"); ctx.PHONES.p1.appState.gallery = { id: P.id }; ctx.phoneRenderApp(ctx.PHONES.p1); press("real"); };
+{
+  press("gallery"); tick(300); check(/写真をクリック = 本物の画面/.test(hud.p1), "HUD says what a click does\n" + hud.p1.replace(/\u2588/g, ""));
+  const ph = ctx.PHONES.p1, w = ctx.phoneToWorld(ph.frame, 0, 0.26 * ph.S, 0.06 * ph.S); facing.p1 = ctx.camDir([0.5, 6.6, 0.5], w); tick(100); ctx.PPD.p1.lastClick = 0; ctx.phoneHandleClick("p1", null, false); facing.p1 = [0, 0, 1];      // look at the photo and click
+  check(ctx.CAM_REAL.p1 && cam().mode === "fixed" && !ctx.PHONES.p1, "click on the photo"); check(sees("p3"), "nothing changes before the screen is dark"); tick(300);
+  check(!sees("p2") && !sees("p3") && !sees("p4") && !sees("m1") && !sees("m2") && !solid(), "whoever is there now is hidden"); check(opt.p1cameraTint && opt.p1cameraTint[0] > opt.p1cameraTint[2], "SEPIA tint");
+  const K = people()[0], id = [...meshes.keys()].find((i) => meshes.get(i) === K); check(people().length === 1 && K.o.textures.body === "body_5_5" && K.o.textures.skin === "skin_0_7" && K.pos.join() === "1.5,5,8.5", "Ken stands where he stood, with his skin " + JSON.stringify(K));
+  check(near(K.rot[1], Math.atan2(0.6, -0.8), 0.02) && set[key("p1", id, "lockHeadToBody")] === true, "and looks the same way " + K.rot); check([...meshes.values()].filter((m) => m.type === "Box").length === 3, "the pig is there"); check([...meshes.values()].every((m) => !m.everyone), "only the viewer sees them");
+  ctx.phoneHandleClick("p1", null, false); check(ctx.CAM_REAL.p1.step === 1, "too early"); tick(600); ctx.onPlayerClick("p1", false); check(cam().mode === "default" && people().length === 1, "click: fades out first"); tick(300); normal("click"); check(sees("p3") && sees("m2") && !sees("p4"), "who was hidden before stays hidden");
+  check(ctx.PHONES.p1 && ctx.PHONES.p1.app === "gallery" && ctx.PHONES.p1.appState.gallery.id === P.id, "back at the same photo");
+}
+// ---- every way out
+const outs = {
+  walking: () => { pos.p1 = [0.5, 5, 2]; tick(400); pos.p1 = [0.5, 5, 0.5]; }, crouching: () => { crouch.p1 = true; tick(400); crouch.p1 = false; }, hurt: () => { hp.p1 = 80; tick(50); check(!ctx.PHONES.p1, "hurt: hands free"); hp.p1 = undefined; }, time: () => tick(60500),
+  command: () => ctx.playerCommand("p1", "/phone"), app: () => ctx.openPhone("p1", "home"), again: () => { ctx.openRealPhoto("p1", P); tick(1000); ctx.camRealClose("p1"); tick(300); }, closeAll: () => (ctx.onClose || ctx.PHONE_CB.onClose)(),
+  leave: () => { ctx.onPlayerLeave("p1"); check(!Object.keys(ctx.CAM_REAL).length && !meshes.size, "left: nothing stays"); ctx.onPlayerJoin("p1"); ctx.phoneTextCfg("p1").seen = true; }, somebodyLeft: () => { const k = pos.p3; delete pos.p3; delete mobs.m2; tick(100); ctx.camRealClose("p1"); tick(300); pos.p3 = k; mobs.m2 = ["Cow", [2, 5, 6]]; },
+  newCode: () => { tick(1200); ctx = boot(); tick(200); ctx.phoneTextCfg("p1").seen = true; check(!meshes.size, "new code: old meshes gone " + meshes.size); }
+};
+for (const k in outs) { open(); tick(900); check(cam().mode === "fixed" && people().length === 1, "open before " + k); outs[k](); normal(k); check(!ctx.PHONES.p1 || !ctx.CAM_REAL.p1, "one at a time"); tick(200); if (ctx.PHONES.p1) ctx.closePhone("p1", true); check(!meshes.size, "no mesh left after " + k + " " + meshes.size); }
+
+// ---- too far away, old photos, switched off
+{
+  pos.p1 = [80.5, 5, 0.5]; open(); check(!ctx.CAM_REAL.p1 && chat.some((c) => /48m 以内/.test(c)), "too far"); tick(300); check(/今 80m/.test(hud.p1), "HUD: how far\n" + hud.p1.replace(/\u2588/g, "")); pos.p1 = [40.5, 5, 0.5]; ctx.closePhone("p1", true); open(); check(ctx.CAM_REAL.p1, "near enough"); tick(900); ctx.camRealEnd("p1"); pos.p1 = [0.5, 5, 0.5];
+  ctx.playerCommand("p1", "/photo_real off"); open(); check(!ctx.CAM_REAL.p1, "/photo_real off"); ctx.phoneOpenApp("p1", "camera"); tick(800); press("shutter"); tick(1100); check(st().review && cam().mode === "default", "off: calculated photo"); tick(4000); ctx.playerCommand("p1", "/photo_real on"); ctx.closePhone("p1", true);
+}
+// ---- the game refuses things
+{
+  badSkin = "back_secret"; open(); tick(900); check(people().length === 1 && people()[0].o.textures.body === "body_5_5" && !people()[0].o.textures.back, "a part that is not allowed is left out"); ctx.camRealEnd("p1"); badSkin = "skin_0_7"; open(); tick(900); check(people().length === 1 && !people()[0].o.textures, "standard look"); ctx.camRealEnd("p1"); badSkin = null;
+  badPerson = true; open(); tick(900); check(ctx.CAM_REAL.p1 && !people().length, "no people: still the place"); ctx.camRealEnd("p1"); badPerson = false; drop(/no person/); normal("refused people");
+  refuse = "fixed"; ctx.openPhone("p1", "camera"); tick(800); press("shutter"); tick(1200); check(!ctx.CAM_REAL.p1 && ctx.PHONES.p1 && ctx.PHONES.p1.app === "camera" && !db.p1phone_cam_view, "camera refused: the phone comes back"); drop(/bad camera/); press("shutter"); tick(1100); check(st().review, "from then on the calculated photo"); tick(3000); refuse = null; ctx.playerCommand("p1", "/photo_real on"); check(ctx.camRealOn("p1"), "can be tried again"); ctx.closePhone("p1", true);
+}
+check(db.p1phone_photos_hd.length / ctx.photosOf("p1").length < 3000, "size per photo " + db.p1phone_photos_hd.length / ctx.photosOf("p1").length); check(!ctx.PHONE_ERRORS.length, "errors " + ctx.PHONE_ERRORS.join(" | ")); check(![...chat, ...Object.values(hud)].some((l) => /\p{Extended_Pictographic}/u.test(l)), "no emoji");
+if (errors.length) { console.error("FAILED (" + errors.length + "):\n" + errors.slice(0, 25).map((e) => e.slice(0, 500)).join("\n")); process.exit(1); }
+console.log("[real_test] OK");

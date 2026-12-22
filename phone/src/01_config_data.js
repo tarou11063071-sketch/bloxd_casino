@@ -57,15 +57,24 @@ var PHONE_CONFIG = {
   RAY_MAX_DIST: 4,
 
   // ---- Camera / Gallery -----------------------------------------------------
-  CAM_COLS: 24,                   // a photo is CAM_COLS x CAM_ROWS pixels (384), one ray each
-  CAM_ROWS: 16,
+  // Real photo (03_camera_real.js): the game's own picture from the place of the photo, full screen
+  CAM_REAL_DIST: 48,              // works this near to the place (the game only draws what is near the player)
+  CAM_REAL_MS: 60000,             // longest look from GALLERY
+  CAM_REAL_REVIEW_MS: 2600,       // after the shutter
+  CAM_REAL_WIDER: 1.12,           // a little more than the finder showed (black bars cover some of it)
+  CAM_REAL_PEOPLE: 6,             // people / mobs that are remembered with their place and look
+  CAM_REAL_MOBS: 3,
+  // Calculated photo: on the phone, in the HUD, and wherever the real one can not be shown
+  CAM_COLS: 48,                   // CAM_COLS x CAM_ROWS pixels (1536), one ray each
+  CAM_ROWS: 32,
   CAM_RANGE: 60,                  // farthest block a photo can show
-  CAM_PIXELS_PER_TICK: 80,        // 384 pixels = 5 ticks (0.25 s)
+  CAM_PIXELS_PER_TICK: 128,       // 1536 pixels = 12 ticks (0.6 s)
+  CAM_SHADOW: 22,                 // blocks a shadow can reach (0 = no shadows)
   CAM_READS_PER_TICK: 6000,       // brakes: a tick stops earlier after this many api.getBlock calls
   CAM_MS_PER_TICK: 30,            // or this many ms (the photo then takes a few ticks more)
   CAM_GRAIN: 0.05,                // blocks differ in brightness by this much (0 = flat areas)
   CAM_PHONE_SIZE: 1.5,            // the phone is held closer while the camera is open: bigger finder, wider photo
-  CAM_PALETTE: 40,                // colors per saved photo (at most 64)
+  CAM_PALETTE: 56,                // colors per saved photo (at most 64)
   CAM_MAX_PHOTOS: 8,              // photos kept per player
   CAM_TEXT_FIT: 0,                // text photo in the HUD: number in PHOTO_FITS (each player: VIEW in GALLERY, /photo_text)
   CAM_SELFIE_NEAR: 5,             // players this near always count as subjects of a selfie
@@ -81,9 +90,10 @@ var PHONE_CONFIG = {
 
   // ---- Data -----------------------------------------------------------------
   DB_PHOTOS: "phone_photos_hd",   // JSON list of photos (03_camera_engine.js)
-  DB_PHOTO_FIT: "phone_photo_fit",
+  DB_PHOTO_FIT: "phone_photo_fit2",
+  DB_PHOTO_REAL: "phone_photo_real",
   DB_CAM_SET: "phone_cam_set",    // filter, timer, flash, grid
-  DB_CAM_VIEW: "phone_cam_view",  // "fov" / "zoom" while the view is magnified (put back on the next join / code change)
+  DB_CAM_VIEW: "phone_cam_view",  // "fov" / "zoom" / "real" while the view is changed (put back on the next join / code change)
   DB_CAM_LENS: "phone_cam_lens",
   DB_APPS_VER: "phone_apps_ver",
   DB_COINS: "casino_coins",

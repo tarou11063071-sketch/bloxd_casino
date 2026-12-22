@@ -1,7 +1,7 @@
 // ============================================================================
 // 03_camera_engine.js  -  HD PHOTO ENGINE (used by CAMERA, GALLERY and a later SNS app)
 // ----------------------------------------------------------------------------
-// Bloxd has no screenshot API. A photo is 24 x 16 = 384 pixels: one ray per pixel goes from
+// Bloxd has no screenshot API. A calculated photo is 48 x 32 = 1536 pixels: one ray per pixel goes from
 // the eyes through the finder, block by block, until it meets a block, a player or a mob.
 // The finder is a real 3:2 hole in the phone, so the photo shows what is seen through it.
 //   side of the block  top 1.15, side X 0.95, side Z 0.85, bottom 0.70
@@ -9,14 +9,17 @@
 //   haze               far blocks fade into the sky: 35 % at 60 blocks
 //   players and mobs   boxes for head, body and legs, cut by the same ray; names -> subjects
 //   glass and water    let the color behind shine through
-// 80 pixels per tick = 5 ticks; brakes for slow moments: CAM_READS_PER_TICK, CAM_MS_PER_TICK.
+//   sun                a second ray to the sun = shadows of trees, houses, people; darker corners
+// 128 pixels per tick = 12 ticks; brakes for slow moments: CAM_READS_PER_TICK, CAM_MS_PER_TICK.
+// The game's own picture in full screen (the better one, when the player is near): 03_camera_real.js
 //
-// Saved photo (about 0.9 KB): PD(pid).photos <-> player data "phone_photos_hd", JSON list, newest first
-//   { id, w: 24, h: 16, pal: "rrggbbrrggbb..." (palette), px: "aab..." (one letter per pixel = place
-//     in the palette), filter, mode, zoom, subjects: [names], dist: [blocks], pos: [x, y, z], time, fav }
+// Saved photo (about 2.5 KB): PD(pid).photos <-> player data "phone_photos_hd", JSON list, newest first
+//   { id, w: 48, h: 32, pal: "rrggbbrrggbb..." (palette), px: "aab..." (one letter per pixel = place
+//     in the palette), filter, mode, zoom, subjects: [names], dist: [blocks], pos: [x, y, z], time, fav,
+//     real: { o: [camera], d: [direction], f: height of the view in degrees, who: [{ p, h, c: skin parts | m: mob }] } }
 //
 // For other apps:  getPlayerPhotos(playerId)  buildPhotoRichText(photo)  photoColors(photo)
-//   drawPhoto(ui, photo, x, y, w, opt)  photoCaption(playerId, photo)
+//   drawPhoto(ui, photo, x, y, w, opt)  photoCaption(playerId, photo)  openRealPhoto(playerId, photo)
 //   openSnsComposerWithPhoto(playerId, photo)  PHOTO_HOOKS { saved, deleted, share }
 // ============================================================================
 var CAM_FILTERS = ["NORMAL", "MONO", "SEPIA", "VIVID", "NIGHT"];
@@ -225,9 +228,9 @@ function camGrain(p, face) {
   var n = (p[0] * 73 + p[1] * 151 + p[2] * 283 + (p[0] * p[2] + p[1] * 7) * 31) % 17;
   return 1 + PHONE_CONFIG.CAM_GRAIN * ((n < 0 ? n + 17 : n) / 8 - 1) * (face === "top" ? 0.7 : 1);
 }
-function camBlockColor(b, face, t, job, at) {
+function camBlockColor(b, face, t, job, at, dark) {
   var c = face === "top" ? b.top : face === "bottom" ? b.bottom : b.side;
-  return b.glow ? camShadeAt(c, 1.15, t * 0.4, job) : camShadeAt(c, CAM_LIGHT[face] * (at ? camGrain(at, face) : 1), t, job);
+  return b.glow ? camShadeAt(c, 1.15, t * 0.4, job) : camShadeAt(c, CAM_LIGHT[face] * (at ? camGrain(at, face) : 1) * (dark || 1), t, job);
 }
 // One ray -> color; who = index of the player / mob that was hit, or -1
 function camSample(job, d) {
@@ -239,9 +242,35 @@ function camSample(job, d) {
   }
   var hit = camRay(job, job.o, d, near ? Math.min(job.range, near.t) : job.range), c;
   if (near && !hit.block) c = camShadeAt(camRgb(near.c), near.light, near.t, job);
-  else { who = -1; c = hit.block ? camBlockColor(hit.block, hit.face, hit.t, job, hit.at) : camSky(d[1]); }
+  else { who = -1; c = hit.block ? camBlockColor(hit.block, hit.face, hit.t, job, hit.at, job.live || hit.block.glow ? 1 : camShadow(job, d, hit)) : camSky(d[1]); }
   for (i = job.pass.length - 1; i >= 0; i--) { var p = job.pass[i]; c = camMix(camBlockColor(p[0], p[1], p[2], job), c, p[0].clear); }
   return { c: c, who: who };
+}
+
+// ---- Shadows: a second ray from the spot to the sun, and darker corners where blocks meet ----
+var CAM_SUN = [0.447, 0.805, 0.39];
+function camSolid(job, x, y, z) {
+  var key = (x - job.ox + 200) * 262144 + (y - job.oy + 200) * 512 + (z - job.oz + 200), b = job.cache[key];
+  if (b === undefined) { job.reads++; b = job.cache[key] = camBlock(blockAt(x, y, z)); }
+  return !b.skip && !b.clear && !b.unloaded && !b.glow;
+}
+function camShadow(job, d, hit) {
+  var p = [job.o[0] + d[0] * hit.t, job.o[1] + d[1] * hit.t, job.o[2] + d[2] * hit.t], a = hit.face === "x" ? 0 : hit.face === "z" ? 2 : 1, n = d[a] > 0 ? -1 : 1, f = 1, i, k;
+  if (n * CAM_SUN[a] > 0 && PHONE_CONFIG.CAM_SHADOW > 0) {
+    var s = p.slice(), pass = job.pass, dark = false;
+    s[a] += n * 0.01;
+    dark = !!camRay(job, s, CAM_SUN, PHONE_CONFIG.CAM_SHADOW).block;
+    job.pass = pass;
+    for (i = 0; !dark && i < job.ents.length; i++) { var e = job.ents[i]; if (Math.abs(e.pos[0] - p[0]) < 3 && Math.abs(e.pos[2] - p[2]) < 3 && camHitEntity(e, s, CAM_SUN)) dark = true; }
+    if (dark) f = 0.68;
+  }
+  if (hit.t < 40) for (i = 0; i < 3; i++) if (i !== a) for (k = -1; k <= 1; k += 2) {
+    var q = hit.at.slice(), u = p[i] - hit.at[i];
+    q[a] += n; q[i] += k;
+    var near = k < 0 ? 1 - u : u;                                    // 1 = right at that edge
+    if (near > 0.35 && camSolid(job, q[0], q[1], q[2])) f *= 1 - 0.3 * (near - 0.35) * (near - 0.35) / 0.4225;
+  }
+  return f;
 }
 
 // ---- One photo ------------------------------------------------------------------------------
@@ -294,16 +323,24 @@ function camMakePhoto(job, o) {
     for (i = 0; i < job.ents.length; i++) if (!job.ents[i].mob && job.ents[i].dist <= PHONE_CONFIG.CAM_SELFIE_NEAR) put(job.ents[i]);
   }
   for (i = 0; i < job.ents.length; i++) if (job.seen[i]) put(job.ents[i]);
-  return { id: "p_" + o.time, w: job.w, h: job.h, pal: P.pal, px: P.px, filter: o.filter, mode: o.mode, zoom: o.zoom, subjects: names, dist: dist,
+  P = { id: "p_" + o.time, w: job.w, h: job.h, pal: P.pal, px: P.px, filter: o.filter, mode: o.mode, zoom: o.zoom, subjects: names, dist: dist,
            pos: [Math.round(o.pos[0]), Math.round(o.pos[1]), Math.round(o.pos[2])], time: o.time, fav: false };
+  if (o.real) {                                                      // for the real view: place, direction, everybody in it
+    var seen = {};
+    for (i = 0; i < job.ents.length; i++) if (job.seen[i] || o.mode === "SELFIE" && job.ents[i].self) seen[i] = true;
+    P.real = { o: o.real.o, d: o.real.d, f: o.real.f, who: camRealCast(job.ents, seen) };
+  }
+  return P;
 }
 
-// ---- Palette: 384 colors -> at most CAM_PALETTE colors + one letter per pixel ----------------------
+// ---- Palette: all colors -> at most CAM_PALETTE colors + one letter per pixel ----------------------
 var CAM_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 function camPack(rgb) {
   var i, k, c, max = Math.max(2, Math.min(64, PHONE_CONFIG.CAM_PALETTE)), box = [[]], same = {};
   rgb = rgb.map(function (q) { return [0, 1, 2].map(function (n) { return Math.max(0, Math.min(255, Math.round(q[n]))); }); });
-  for (i = 0; i < rgb.length; i++) { k = rgb[i].join(); if (!same[k]) { same[k] = true; box[0].push(rgb[i]); } }
+  // colors that are nearly the same are looked at once (many pixels, little time)
+  var keys = rgb.map(function (q) { return (q[0] >> 2) * 4096 + (q[1] >> 2) * 64 + (q[2] >> 2); }), found = {};
+  for (i = 0; i < rgb.length; i++) if (!same[keys[i]]) { same[keys[i]] = true; box[0].push(rgb[i]); }
   // split the group with the widest range of colors until there are enough groups
   var wide = function (b) {
     var best = [-1, 0];
@@ -328,9 +365,9 @@ function camPack(rgb) {
   var pick = [], sum = [];
   for (k = 0; k < P.length; k++) sum.push([0, 0, 0, 0]);
   for (i = 0; i < rgb.length; i++) {
-    var best = 0, bd = 1e9;
-    for (k = 0; k < P.length; k++) { var r = rgb[i][0] - P[k][0], g = rgb[i][1] - P[k][1], bl = rgb[i][2] - P[k][2], d = r * r * 0.7 + g * g + bl * bl * 0.5; if (d < bd) { bd = d; best = k; } }
-    pick.push(best); c = sum[best]; c[0] += rgb[i][0]; c[1] += rgb[i][1]; c[2] += rgb[i][2]; c[3]++;
+    var best = found[keys[i]], bd = 1e9;
+    if (best === undefined) for (best = k = 0; k < P.length; k++) { var r = rgb[i][0] - P[k][0], g = rgb[i][1] - P[k][1], bl = rgb[i][2] - P[k][2], d = r * r * 0.7 + g * g + bl * bl * 0.5; if (d < bd) { bd = d; best = k; } }
+    found[keys[i]] = best; pick.push(best); c = sum[best]; c[0] += rgb[i][0]; c[1] += rgb[i][1]; c[2] += rgb[i][2]; c[3]++;
   }
   var pal = "", px = "", no = [], used = 0;
   for (i = 0; i < pick.length; i++) {
@@ -344,6 +381,7 @@ function photoOk(p) {
   if (!p || !p.id || !(p.w > 0) || !(p.h > 0) || typeof p.pal !== "string" || typeof p.px !== "string" || p.px.length !== p.w * p.h) return false;
   for (var i = 0; i < p.px.length; i++) if ((CAM_LETTERS.indexOf(p.px.charAt(i)) + 1) * 6 > p.pal.length || CAM_LETTERS.indexOf(p.px.charAt(i)) < 0) return false;
   p.subjects = p.subjects || []; p.pos = p.pos || [0, 0, 0];
+  if (p.real && !camRealOk(p.real)) delete p.real;
   return true;
 }
 // All pixels of a photo: ["#rrggbb", ...], row by row from the top left
@@ -356,7 +394,9 @@ function photoColors(photo) {
 // ---- Photo as text: h rows of w colored full blocks ------------------------------------------------
 // A letter is about twice as high as wide, so 2 blocks side by side make one square pixel.
 // How the HUD spaces its lines is not documented: every player can choose what looks right.
-var PHOTO_FITS = [{ chars: 2, size: 14 }, { chars: 2, size: 18 }, { chars: 2, size: 10 }, { chars: 1, size: 18 }, { chars: 1, size: 24 }, { chars: 1, size: 12 }, null];   // null = no text photo
+// cols = pixels per row that are shown: 24 = half the detail with bigger letters, 48 = everything.
+var PHOTO_FITS = [{ chars: 2, size: 14, cols: 24 }, { chars: 2, size: 7, cols: 48 }, { chars: 2, size: 9, cols: 48 }, { chars: 1, size: 9, cols: 48 }, { chars: 2, size: 18, cols: 24 }, { chars: 2, size: 10, cols: 24 },
+                  { chars: 1, size: 18, cols: 24 }, { chars: 1, size: 24, cols: 24 }, null];   // null = no text photo
 function photoFitNo(pid) {
   var d = PD(pid);
   if (d.photoFit === undefined) { var v = dbGetP(pid, PHONE_CONFIG.DB_PHOTO_FIT); d.photoFit = typeof v === "number" && v >= 0 && v < PHOTO_FITS.length ? Math.floor(v) : PHONE_CONFIG.CAM_TEXT_FIT; }
@@ -365,16 +405,33 @@ function photoFitNo(pid) {
 function photoFit(pid) { return PHOTO_FITS[photoFitNo(pid)]; }
 function photoFitSet(pid, n) { PD(pid).photoFit = n; dbSetP(pid, PHONE_CONFIG.DB_PHOTO_FIT, n); PD(pid).hudDirty = true; }
 // Rich text for RightInfoText, messages ...: [{ str, style: { color, fontSize } }]. Neighbours of one color share an entry.
-// opt (optional): { chars: blocks per pixel, size: font size in px }
+// opt (optional): { chars: blocks per pixel, size: font size in px, cols: most pixels per row }
 function buildPhotoRichText(photo, opt) {
   opt = opt || PHOTO_FITS[PHONE_CONFIG.CAM_TEXT_FIT] || PHOTO_FITS[0];
-  var C = photoColors(photo), out = [], one = opt.chars === 1 ? "\u2588" : "\u2588\u2588", size = opt.size + "px";
+  if (opt.cols && photo.w >= opt.cols * 2) photo = photoHalf(photo);
+  var C = photoColors(photo), out = [], one = opt.chars === 1 ? "\u2588" : "\u2588\u2588", size = Math.round(opt.size * (opt.cols || photo.w) / photo.w) + "px";
   for (var y = 0; y < photo.h; y++) for (var x = 0; x < photo.w; x++) {
     var c = C[y * photo.w + x], last = out[out.length - 1];
     if (x && last.style.color === c) last.str += one; else out.push({ str: one, style: { color: c, fontSize: size } });
     if (x === photo.w - 1) out[out.length - 1].str += "\n";
   }
   return out;
+}
+
+// The same photo with half as many pixels per side (4 pixels become one)
+var PHOTO_HALF = { of: null, is: null };
+function photoHalf(photo) {
+  var of = photo.pal + photo.px;
+  if (PHOTO_HALF.of === of) return PHOTO_HALF.is;
+  var C = photoColors(photo).map(camRgb), w = photo.w >> 1, h = photo.h >> 1, out = [], x, y, k;
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+    var i = y * 2 * photo.w + x * 2, a = C[i], b = C[i + 1], c = C[i + photo.w], d = C[i + photo.w + 1], q = [];
+    for (k = 0; k < 3; k++) q.push((a[k] + b[k] + c[k] + d[k]) / 4);
+    out.push(q);
+  }
+  var P = camPack(out);
+  PHOTO_HALF = { of: of, is: { w: w, h: h, pal: P.pal, px: P.px } };
+  return PHOTO_HALF.is;
 }
 
 // ---- Photo store ------------------------------------------------------------------------------
@@ -410,7 +467,13 @@ function photoAdd(pid, photo) {
   var L = photosOf(pid);
   if (L.length >= PHONE_CONFIG.CAM_MAX_PHOTOS) return false;
   L.unshift(photo);
-  if (!photosSave(pid)) { L.shift(); return false; }
+  var ok = photosSave(pid);
+  if (!ok && photo.w > 24) {                                         // too long to save? then with less detail
+    var S = photoHalf(photo);
+    photo.w = S.w; photo.h = S.h; photo.pal = S.pal; photo.px = S.px;
+    ok = photosSave(pid);
+  }
+  if (!ok) { L.shift(); return false; }
   photoCall("saved", pid, photo);
   return true;
 }
