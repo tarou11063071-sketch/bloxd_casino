@@ -24,6 +24,7 @@ const api = {
     const id = "m" + nextId++; apiMeshes.set(id, { opts, pos: null }); return id;
   },
   setPosition(id, x, y, z) {
+    if (positions[id]) { positions[id] = [x, y, z]; return; }
     if (!apiMeshes.has(id)) throw new Error("setPosition on missing mesh " + id);
     if (![x, y, z].every(Number.isFinite)) throw new Error("NaN position");
     apiMeshes.get(id).pos = [x, y, z];
@@ -66,7 +67,7 @@ check(coins("p1") === 1000 && chips("p1") === 0, "start balance");
 
 // Place every machine
 const types = ["cashier", "slot", "roulette", "bj", "highlow", "poker"];
-types.forEach((t, i) => { positions.p1 = [i * 6, 5, 0]; check(ctx.playerCommand("p1", "/place " + t) === true, "place " + t); });
+types.forEach((t, i) => { positions.p1 = [i * 8, 5, 0]; check(ctx.playerCommand("p1", "/place " + t) === true, "place " + t); });
 const ids = Object.keys(ctx.ACTIVE_MACHINES);
 console.log("machines:", ids.join(", "), "meshes:", ctx.MESH_COUNT, "api:", apiMeshes.size);
 check(ids.length === 6, "6 machines placed");
@@ -104,6 +105,7 @@ for (let r = 0; r < 5; r++) {
 }
 press("p1", "roulette_1", "BET EVEN"); tick(16000); check(ctx.ACTIVE_MACHINES.roulette_1.phase !== "open", "roulette countdown spin"); tick(12000);
 
+press("p1", "bj_1", "SEAT 2");
 // Blackjack: 25 hands, hit until 17 then stand
 for (let h = 0; h < 25; h++) {
   press("p1", "bj_1", "DEAL"); tick(1600);
@@ -128,6 +130,7 @@ ctx.onPlayerLeave("p1"); check(!ctx.ACTIVE_MACHINES.bj_1.roundActive || true, "l
 ctx.onPlayerJoin("p1"); ctx.PDATA.p1.chips = 100000;
 
 // High & Low
+press("p1", "highlow_1", "SEAT 2");
 for (let g = 0; g < 20; g++) {
   press("p1", "highlow_1", "START"); tick(200);
   const m = ctx.ACTIVE_MACHINES.highlow_1;
@@ -143,6 +146,7 @@ for (let g = 0; g < 20; g++) {
 check(!ctx.ACTIVE_MACHINES.highlow_1.roundActive, "highlow ended");
 
 // Video poker: hold pairs
+press("p1", "poker_1", "SEAT 2");
 for (let g = 0; g < 20; g++) {
   press("p1", "poker_1", "DEAL"); tick(1000);
   const m = ctx.ACTIVE_MACHINES.poker_1;

@@ -39,6 +39,7 @@ function promptJp(p) {
     return (x[1] === "COINS" ? "コインをチップに交換" : "チップをコインに交換") + " " + (x[3] === "ALL" ? "全部" : x[3]) + " (" + x[1] + " -> " + x[2] + ")";
   if ((x = /^(.+) of (Spades|Hearts|Diamonds|Clubs)(  \[ HOLD \])?$/.exec(p)))
     return PROMPT_JP_SUIT[x[2]] + "の " + x[1] + (x[3] ? "  [ キープ (HOLD) ]" : "");
+  if ((x = /^CHAIR (\d+): /.exec(p))) return "席" + x[1] + "のいす: 座る / 立つ";
   if ((x = /^SEAT (\d+): FREE - click to SIT \/ (.*)$/.exec(p))) return x[2];
   if ((x = /^SEAT (\d+): (.*)  \(yours: click to leave \/ (.*)\)$/.exec(p))) return "席" + x[1] + ": " + x[2] + "  (" + x[3] + ")";
   if ((x = /^RECRUIT players \/ (.*)$/.exec(p))) return x[1];
@@ -209,6 +210,7 @@ Machine.prototype.meshCount = function () {
 Machine.prototype.destroy = function () {
   this.dead = true;
   if (this.dealer) removeDealer(this);
+  if (this.seats) tblAllStand(this);
   var b = this.blocks || [];
   for (var i = 0; i < b.length; i++) { var p = b[i]; safeCall(function () { api.setBlock(p[0], p[1], p[2], "Air"); }, null); }
   this.blocks = [];
@@ -545,8 +547,8 @@ function drawCard(m, card, cx, cy, cz, faceUp, prompt, onPress) {
   var i, p, z = 0.008, dz = 0.016;
   if (label === "10") {
     var one = glyphParts("1"), zero = glyphParts("0");
-    for (i = 0; i < one.length; i++) { p = one[i]; add(p[0] - 0.115, p[1] + 0.12, z, p[2], p[3], dz, col); }
-    for (i = 0; i < zero.length; i++) { p = zero[i]; add(p[0] * 0.9 + 0.06, p[1] + 0.12, z, p[2], p[3], dz, col); }
+    for (i = 0; i < one.length; i++) { p = one[i]; add(p[0] - 0.15, p[1] + 0.12, z, p[2], p[3], dz, col); }
+    for (i = 0; i < zero.length; i++) { p = zero[i]; add(p[0] * 0.9 + 0.025, p[1] + 0.12, z, p[2], p[3], dz, col); }
   } else {
     var gp = glyphParts(label);
     for (i = 0; i < gp.length; i++) { p = gp[i]; add(p[0], p[1] + 0.12, z, p[2], p[3], dz, col); }
@@ -596,21 +598,6 @@ function tableRail(m, w, d, y, zc) {
   m.box(0, y, zc + d / 2, w + 0.16, 0.12, 0.16, c);
   m.box(-w / 2, y, zc, 0.16, 0.12, d, c);
   m.box(w / 2, y, zc, 0.16, 0.12, d, c);
-}
-
-// Front rail with a rounded (kidney) front: 3 steps each side + felt filling.
-// 6 meshes for the front instead of 1.
-function tableRailCurved(m, w, d, y, zc) {
-  var c = "#2a140a", z0 = zc + d / 2, h = w / 2;
-  m.box(-h, y, zc, 0.16, 0.12, d, c);
-  m.box(h, y, zc, 0.16, 0.12, d, c);
-  var segs = [[-h - 0.08, -0.38 * w, 0], [-0.38 * w, -0.18 * w, 0.07], [-0.18 * w, 0.18 * w, 0.13],
-              [0.18 * w, 0.38 * w, 0.07], [0.38 * w, h + 0.08, 0]];
-  for (var i = 0; i < segs.length; i++) {
-    var s = segs[i];
-    m.box((s[0] + s[1]) / 2, y, z0 + s[2], s[1] - s[0], 0.12, 0.16, c);
-  }
-  m.box(0, y - 0.07, z0 + 0.06, 0.76 * w, 0.06, 0.14, COL.FELT);          // felt under the bulge
 }
 
 // ---- Real blocks around a machine (stools, carpet, pillars): no meshes -------

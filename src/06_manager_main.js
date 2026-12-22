@@ -14,9 +14,9 @@ var MACHINE_TYPES = {
   slot:     { build: buildSlot,      est: 71, name: "Slot Machine" },
   bslot:    { build: buildBlockSlot, est: 8,  name: "Block Slot" },          // real-block reels, 6 meshes
   roulette: { build: buildRoulette,  est: 75, name: "Roulette" },          // + 5 chip markers
-  bj:       { build: buildBlackjack, est: 40 + 3 * CARD_MESH_EST, name: "Blackjack" },        // + the recruiting sign (about 65) while it is up
-  highlow:  { build: buildHighLow,   est: 70 + 2 * CARD_MESH_EST, name: "High & Low" },
-  poker:    { build: buildPoker,     est: 30 + 5 * CARD_MESH_EST, name: "Video Poker" },
+  bj:       { build: buildBlackjack, est: 40 + 3 * CARD_MESH_EST, grid: true, name: "Blackjack" },        // + the recruiting sign (about 65) while it is up
+  highlow:  { build: buildHighLow,   est: 70 + 2 * CARD_MESH_EST, grid: true, name: "High & Low" },
+  poker:    { build: buildPoker,     est: 30 + 5 * CARD_MESH_EST, grid: true, name: "Video Poker" },
   cashier:  { build: buildCashier,   est: 19, name: "Cashier" }
 };
 var TYPE_ALIAS = {
@@ -38,6 +38,7 @@ function reservedMeshes() {
 function placeMachine(type, ox, oy, oz, fx, fz) {
   var def = MACHINE_TYPES[type];
   if (!def) return { error: "type" };
+  if (def.grid) { ox = Math.floor(ox) + 0.5; oz = Math.floor(oz) + 0.5; }     // body = whole blocks: keep it on the block grid
   if (reservedMeshes() + def.est > CONFIG.MESH_HARD_LIMIT) makeRoomForMachine(def.est, ox, oy, oz);
   if (reservedMeshes() + def.est > CONFIG.MESH_HARD_LIMIT) return { error: "limit" };
   var n = (MACHINE_COUNTERS[type] || 0) + 1;
@@ -377,6 +378,12 @@ function handleCommand(pid, command) {
       for (var ck in ACTIVE_MACHINES) { nall++; if (ACTIVE_MACHINES[ck].sleeping) nsl++; }
       msg(pid, "[CULL] " + (CONFIG.CULL ? "ON" : "OFF") + "  distance " + CONFIG.CULL_DIST + "  asleep " + nsl + "/" + nall +
         "  meshes " + MESH_COUNT + "/" + CONFIG.MESH_HARD_LIMIT + "   (/casino_cull on|off|10-200)", C_SYS);
+      return true;
+    }
+    case "casino_sit": {                 // card tables: really sit on the chair (position + pose)
+      if (arg === "on" || arg === "off") SEAT_CONFIG.SIT = arg === "on";
+      if (!SEAT_CONFIG.SIT) for (var tk in ACTIVE_MACHINES) if (ACTIVE_MACHINES[tk].seats) tblAllStand(ACTIVE_MACHINES[tk]);
+      msg(pid, "[SEAT] sitting on chairs " + (SEAT_CONFIG.SIT ? "ON" : "OFF") + "   (/casino_sit on|off)", C_SYS);
       return true;
     }
     case "casino_list": {

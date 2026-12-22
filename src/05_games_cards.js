@@ -8,6 +8,12 @@
 // Alone at a table it plays like a single-player machine (press DEAL / START).
 // ============================================================================
 
+// Table geometry (table-local). The body is exactly 7 x 3 x 1 real blocks, so its top is y = 1.
+var TBL_W = 7, TBL_D = 3, TBL_FELT = 1.03, TBL_CHAIR_Z = 2.05, TBL_PLACE_W = 1.62;
+var TBL_SEAT_X = [-2.55, -0.85, 0.85, 2.55];
+var TBL_CARD_Y = TBL_FELT + CARD_H / 2 + 0.02, TBL_CARD_Z = 0.5;
+var TBL_STACK_Z = 0.045;         // overlapping cards: each one a little in front of the last
+
 // Clear table meshes some seconds after a round when nobody starts a new one
 function scheduleTableClear(m, ms) {
   var token = (m.clearToken || 0) + 1;
@@ -47,6 +53,7 @@ function tblStartRound(m, pid) {
   m.roundActive = true;
   m.round = round;
   m.owner = round[0].pid;
+  round.sort(function (a, b) { return a.slot - b.slot; });          // play from the left to the right
   m.lastAct = Date.now();
   return round;
 }
@@ -68,7 +75,7 @@ function tblEndRound(m) {
 // RTP with basic strategy ~ 99.0% (house edge ~0.4% + ~0.6% for no split).
 // Several players: each has own hand and bet; they play in seat order, then the dealer.
 // ============================================================================
-var BJ_DEALER_Y = 1.86, BJ_DEALER_Z = -0.56, BJ_PLAYER_Y = 1.27, BJ_PLAYER_Z = 0.22, BJ_ROW_W = 2.7;
+var BJ_DEALER_Y = 2.03, BJ_DEALER_Z = -0.86, BJ_ROW_W = 3.2, BJ_SEAT_W = 1.56;
 
 function bjValue(cards) {
   var total = 0, aces = 0;
@@ -88,29 +95,18 @@ function handStr(cards) {
 }
 
 function buildBlackjack(m) {
-  m.box(0, 0.45, 0, 3.2, 0.9, 1.9, COL.WOOD);
-  m.box(0, 0.93, 0.05, 3.0, 0.06, 1.7, COL.FELT);
-  m.box(0, 1.25, -0.62, 3.0, 0.6, 0.36, COL.WOOD_DARK);             // dealer riser
-  m.box(0, 1.555, -0.62, 3.0, 0.02, 0.36, COL.FELT_DARK);
-  m.box(1.35, 1.1, -0.2, 0.3, 0.26, 0.42, "#1c1c1c");                // shoe
-  m.box(1.35, 1.25, -0.08, 0.22, 0.04, 0.12, COL.CARD_BACK);
-  m.box(0, 0.965, 0.22, 2.9, 0.01, 0.02, COL.GOLD);                   // player line
-  tableRailCurved(m, 3.0, 1.7, 1.0, 0.05);
-  drawGlyphs(m, "21", 0, 1.25, -0.43, 1.3, COL.GOLD);                  // "21" on the dealer riser
-  m.box(-0.9, 1.0, -0.3, 0.8, 0.05, 0.16, "#1a1a1a");                  // chip tray
-  m.furn(-2, 0, 2, CONFIG.FURN.STOOL); m.furn(-1, 0, 2, CONFIG.FURN.STOOL);   // 4 stools, middle free
-  m.furn(1, 0, 2, CONFIG.FURN.STOOL); m.furn(2, 0, 2, CONFIG.FURN.STOOL);
-  m.furn(0, 0, 2, CONFIG.FURN.CARPET);
+  tblBase(m);
+  m.box(0, 1.37, -0.95, 3.6, 0.68, 0.44, COL.WOOD_DARK);             // dealer riser
+  m.box(0, 1.715, -0.95, 3.6, 0.02, 0.44, COL.FELT_DARK);
+  m.box(2.5, 1.18, -0.8, 0.4, 0.3, 0.6, "#1c1c1c");                  // shoe
+  m.box(2.5, 1.35, -0.6, 0.3, 0.04, 0.16, COL.CARD_BACK);
+  m.box(0, TBL_FELT + 0.006, 0.1, 6.5, 0.012, 0.03, COL.GOLD);        // line between dealer and players
+  drawGlyphs(m, "21", 0, 1.38, -0.71, 1.7, COL.GOLD);                 // "21" on the dealer riser
+  m.box(-2.5, 1.06, -0.8, 1.1, 0.06, 0.4, "#1a1a1a");                 // chip tray
 
-  var y = 1.0, z = 0.72;
-  m.button(-1.0, y, z, 0.32, 0.08, 0.24, COL.BTN_BLUE, "DEAL", function (pid) { bjDeal(m, pid); });
-  m.button(-0.6, y, z, 0.32, 0.08, 0.24, COL.BTN_GREEN, "HIT", function (pid) { bjHit(m, pid); });
-  m.button(-0.2, y, z, 0.32, 0.08, 0.24, COL.BTN_RED, "STAND", function (pid) { bjStand(m, pid); });
-  m.button(0.2, y, z, 0.32, 0.08, 0.24, COL.BTN_GOLD, "DOUBLE", function (pid) { bjDouble(m, pid); });
-  addBetButtons(m, 0.62, y, z, 0.27, tblBetSelect(m));
-
-  m.seatCfg = { max: 4, order: [1, 2, 0, 3], need: 36, joinInRound: false, padY: 0.975, signY: 3.3, signZ: -0.2,
-                pads: [[-1.05, 0.46], [-0.35, 0.46], [0.35, 0.46], [1.05, 0.46]], recruitBtn: [0, 0.46, 0.18] };
+  m.seatCfg = { max: 4, order: [1, 2, 0, 3], need: 40, joinInRound: false, signY: 3.6, signZ: -0.3,
+                actions: [{ k: "DEAL", c: COL.BTN_BLUE, host: true, f: bjDeal }, { k: "HIT", c: COL.BTN_GREEN, f: bjHit },
+                          { k: "STAND", c: COL.BTN_RED, f: bjStand }, { k: "DOUBLE", c: COL.BTN_GOLD, f: bjDouble }] };
   tblInit(m);
   tblPads(m);
   m.shoe = newDeck(6);
@@ -166,19 +162,12 @@ function bjDraw(m) {
   return m.shoe.pop();
 }
 
-// hand positions: one player in the middle, several players side by side
-function bjSeatPos(m, s) {
-  var n = m.round.length, i = Math.max(0, m.round.indexOf(s));
-  if (n <= 1) return { x: 0, w: BJ_ROW_W };
-  var sp = n === 2 ? 1.3 : n === 3 ? 0.95 : 0.78, w = n === 2 ? 1.2 : n === 3 ? 0.9 : 0.7;
-  return { x: (i - (n - 1) / 2) * sp, w: w };
-}
+// every hand stands in front of its own chair
 function bjLayoutSeat(m, s) {
-  var pos = bjSeatPos(m, s);
-  for (var i = 0; i < s.objs.length; i++) moveCard(m, s.objs[i], pos.x + rowX(i, s.objs.length, pos.w), BJ_PLAYER_Y, BJ_PLAYER_Z);
+  for (var i = 0; i < s.objs.length; i++) moveCard(m, s.objs[i], TBL_SEAT_X[s.slot] + rowX(i, s.objs.length, BJ_SEAT_W), TBL_CARD_Y, TBL_CARD_Z + i * TBL_STACK_Z);
 }
 function bjLayoutDealer(m) {
-  for (var i = 0; i < m.dObjs.length; i++) moveCard(m, m.dObjs[i], rowX(i, m.dObjs.length, BJ_ROW_W), BJ_DEALER_Y, BJ_DEALER_Z);
+  for (var i = 0; i < m.dObjs.length; i++) moveCard(m, m.dObjs[i], rowX(i, m.dObjs.length, BJ_ROW_W), BJ_DEALER_Y, BJ_DEALER_Z + i * 0.01);
 }
 
 function bjAddCard(m, s, faceUp) {          // s = seat, or null for the dealer
@@ -186,8 +175,7 @@ function bjAddCard(m, s, faceUp) {          // s = seat, or null for the dealer
   if (s) {
     s.hand.push(card);
     n = s.hand.length;
-    var pos = bjSeatPos(m, s);
-    s.objs.push(drawCard(m, card, pos.x + rowX(n - 1, n, pos.w), BJ_PLAYER_Y, BJ_PLAYER_Z, faceUp));
+    s.objs.push(drawCard(m, card, TBL_SEAT_X[s.slot] + rowX(n - 1, n, BJ_SEAT_W), TBL_CARD_Y, TBL_CARD_Z + (n - 1) * TBL_STACK_Z, faceUp));
     bjLayoutSeat(m, s);
   } else {
     m.dHand.push(card);
@@ -216,8 +204,7 @@ function bjMarkTurn(m) {
   if (!m.roundActive || m.phaseBJ !== "player") return;
   var s = m.round[m.turnIdx];
   if (!s) return;
-  var pos = bjSeatPos(m, s);
-  m.turnMark = m.box(pos.x, BJ_PLAYER_Y + 0.43, BJ_PLAYER_Z, Math.min(0.6, pos.w), 0.05, 0.05, COL.LAMP_ON, { emissive: COL.LAMP_ON });
+  m.turnMark = m.box(TBL_SEAT_X[s.slot], TBL_CARD_Y + 0.4, TBL_CARD_Z, 1.2, 0.05, 0.05, COL.LAMP_ON, { emissive: COL.LAMP_ON });
 }
 
 function bjDeal(m, pid) {
@@ -250,7 +237,7 @@ function bjCheckInitial(m) {
     bjSettle(m);
     return;
   }
-  for (i = 0; i < m.round.length; i++) if (m.round[i].nat && PDATA[m.round[i].pid]) { msgT(m.round[i].pid, C_WIN, "bjBlackjack"); fxBurst(m, 0, 1.5, 0.2, "#ffd040", 50); }
+  for (i = 0; i < m.round.length; i++) if (m.round[i].nat && PDATA[m.round[i].pid]) { msgT(m.round[i].pid, C_WIN, "bjBlackjack"); fxBurst(m, TBL_SEAT_X[m.round[i].slot], 1.6, 0.5, "#ffd040", 50); }
   bjNextTurn(m);
 }
 
@@ -381,8 +368,8 @@ function bjSettle(m) {
 // Every seat has its own lane (own bet, pot, streak); lanes run independently.
 // ============================================================================
 var HL_MAX_STREAK = 10;
-var HL_Y = 1.28, HL_Z = 0.05;
-var HL_LANE_X = [-1.23, -0.41, 0.41, 1.23];
+var HL_Y = TBL_CARD_Y, HL_Z = TBL_CARD_Z, HL_TRACK_Y = TBL_CARD_Y + 0.43;
+var HL_LANE_X = TBL_SEAT_X;                       // one lane in front of every chair
 var HL_LAMP_COL = ["#40e060", "#40e060", "#40e060", "#a8e040", "#e8e040", "#f0b030", "#f08020", "#f06020", "#f04020", "#ffd040"];
 var HL_BULBS = 12;
 
@@ -394,9 +381,9 @@ function hlMult(s, dir) {
   var E = (s.streak === 0) ? 0.96 : 0.995;
   return E * 12 / wins;
 }
-function hlBaseX(s) { return HL_LANE_X[s.slot] - 0.2; }
-function hlNextX(s) { return HL_LANE_X[s.slot] + 0.2; }
-function hlBulbX(i) { return -1.5 + i * (3.0 / (HL_BULBS - 1)); }
+function hlBaseX(s) { return HL_LANE_X[s.slot] - 0.36; }
+function hlNextX(s) { return HL_LANE_X[s.slot] + 0.36; }
+function hlBulbX(i) { return -3.2 + i * (6.4 / (HL_BULBS - 1)); }
 
 // arrow made of stacked bars: up = apex on top
 function hlArrow(m, x, y, z, up, color) {
@@ -406,39 +393,25 @@ function hlArrow(m, x, y, z, up, color) {
 }
 
 function buildHighLow(m) {
-  m.box(0, 0.45, 0, 3.5, 0.9, 1.6, COL.WOOD);
-  m.box(0, 0.93, 0.05, 3.3, 0.06, 1.4, COL.FELT);
-  m.box(0, 0.965, 0.76, 3.2, 0.012, 0.03, COL.GOLD);                          // gold inlay along the front
-  m.box(0, 1.5, -0.62, 3.5, 1.2, 0.1, "#0e1a3c");                             // navy backboard
-  m.box(0, 2.12, -0.58, 3.5, 0.1, 0.14, COL.GOLD);                            // gold top / bottom bars
-  m.box(0, 0.94 + 0.02, -0.58, 3.5, 0.06, 0.14, COL.GOLD);
-  tableRail(m, 3.3, 1.4, 1.0, 0.05);
-  drawGlyphs(m, "HLo", 0, 1.62, -0.55, 1.15, COL.GOLD);                      // title
-  hlArrow(m, -1.35, 1.55, -0.55, true, "#40e070");                            // neon arrows
-  hlArrow(m, 1.35, 1.55, -0.55, false, "#ff5050");
-  m.furn(-1, 0, 2, CONFIG.FURN.STOOL); m.furn(1, 0, 2, CONFIG.FURN.STOOL);
-  m.furn(0, 0, 2, CONFIG.FURN.CARPET);
+  tblBase(m, "#0b4f28");
+  m.box(0, TBL_FELT + 0.006, 0.12, 6.5, 0.012, 0.03, COL.GOLD);              // gold inlay
+  m.box(0, 1.85, -1.32, 6.9, 1.6, 0.1, "#0e1a3c");                            // navy backboard
+  m.box(0, 2.67, -1.28, 6.9, 0.1, 0.14, COL.GOLD);                            // gold top / bottom bars
+  m.box(0, 1.14, -1.24, 6.9, 0.06, 0.1, COL.GOLD);
+  drawGlyphs(m, "HLo", 0, 2.1, -1.25, 1.9, COL.GOLD);                         // title
+  hlArrow(m, -2.4, 2.05, -1.25, true, "#40e070");                              // neon arrows
+  hlArrow(m, 2.4, 2.05, -1.25, false, "#ff5050");
   // marquee bulbs on the top bar + one bright chaser lamp
   m.bulbs = [];
-  for (var b = 0; b < HL_BULBS; b++) m.bulbs.push(m.box(hlBulbX(b), 2.2, -0.55, 0.09, 0.09, 0.05, "#5a4a18"));
-  m.chaser = m.box(hlBulbX(0), 2.2, -0.52, 0.12, 0.12, 0.05, "#fff0a0", { emissive: "#fff0a0" });
+  for (var b = 0; b < HL_BULBS; b++) m.bulbs.push(m.box(hlBulbX(b), 2.78, -1.25, 0.12, 0.12, 0.05, "#5a4a18"));
+  m.chaser = m.box(hlBulbX(0), 2.78, -1.22, 0.16, 0.16, 0.05, "#fff0a0", { emissive: "#fff0a0" });
   m.chaseIdx = 0; m.chaseAt = 0;
-  // lane mats and streak tracks
-  m.mats = [];
-  for (var l = 0; l < 4; l++) {
-    m.mats.push(m.box(HL_LANE_X[l], 0.968, HL_Z + 0.03, 0.78, 0.014, 0.5, "#0b4f28"));
-    m.box(HL_LANE_X[l], 1.72, HL_Z - 0.02, 0.78, 0.07, 0.02, "#2a2418");
-  }
+  // streak tracks above the cards of every lane
+  for (var l = 0; l < 4; l++) m.box(HL_LANE_X[l], HL_TRACK_Y, HL_Z - 0.02, 1.3, 0.1, 0.02, "#2a2418");
 
-  var y = 1.0, z = 0.66;
-  m.button(-1.3, y, z, 0.32, 0.08, 0.24, COL.BTN_BLUE, "START", function (pid) { hlStart(m, pid); });
-  m.button(-0.88, y, z, 0.32, 0.08, 0.24, COL.BTN_GREEN, "HIGH", function (pid) { hlGuess(m, pid, "HIGH"); });
-  m.button(-0.46, y, z, 0.32, 0.08, 0.24, COL.BTN_RED, "LOW", function (pid) { hlGuess(m, pid, "LOW"); });
-  m.button(-0.02, y, z, 0.36, 0.08, 0.24, COL.BTN_GOLD, "CASH OUT", function (pid) { hlCashOut(m, pid); });
-  addBetButtons(m, 0.62, y, z, 0.26, tblBetSelect(m));
-
-  m.seatCfg = { max: 4, order: [1, 2, 0, 3], need: 40, joinInRound: true, padY: 0.985, signY: 3.4, signZ: -0.3,
-                pads: [[HL_LANE_X[0], 0.42], [HL_LANE_X[1], 0.42], [HL_LANE_X[2], 0.42], [HL_LANE_X[3], 0.42]], recruitBtn: [0, 0.42, 0.28] };
+  m.seatCfg = { max: 4, order: [1, 2, 0, 3], need: 45, joinInRound: true, signY: 4.0, signZ: -0.4,
+                actions: [{ k: "START", c: COL.BTN_BLUE, f: hlStart }, { k: "HIGH", c: COL.BTN_GREEN, f: function (m, pid) { hlGuess(m, pid, "HIGH"); } },
+                          { k: "LOW", c: COL.BTN_RED, f: function (m, pid) { hlGuess(m, pid, "LOW"); } }, { k: "CASH OUT", c: COL.BTN_GOLD, f: hlCashOut }] };
   tblInit(m);
   tblPads(m);
   m.flash = {};
@@ -455,7 +428,7 @@ function buildHighLow(m) {
     if (m.roundActive && now >= m.chaseAt) {                           // chaser lamp runs along the bulbs
       m.chaseAt = now + 120;
       m.chaseIdx = (m.chaseIdx + 1) % HL_BULBS;
-      if (m.chaser !== null) m.move(m.chaser, hlBulbX(m.chaseIdx), 2.2, -0.52);
+      if (m.chaser !== null) m.move(m.chaser, hlBulbX(m.chaseIdx), 2.78, -1.22);
     }
     for (var i = 0; i < m.seats.length; i++) {
       var s = m.seats[i];
@@ -507,7 +480,7 @@ function hlSlide(m, obj, x0, y0, x1, y1, z) {
 // colored glow on the lane mat for a moment
 function hlFlash(m, slot, color) {
   if (m.flash[slot] !== undefined && m.flash[slot] !== null) m.del(m.flash[slot]);
-  m.flash[slot] = m.box(HL_LANE_X[slot], 0.978, HL_Z + 0.03, 0.8, 0.012, 0.52, color, { emissive: color });
+  m.flash[slot] = m.box(HL_LANE_X[slot], TBL_FELT + 0.012, 0.78, TBL_PLACE_W, 0.012, 1.1, color, { emissive: color });
   m.after(1800, function () { if (m.flash[slot] !== undefined && m.flash[slot] !== null) { m.del(m.flash[slot]); m.flash[slot] = null; } });
 }
 
@@ -552,10 +525,10 @@ function hlGuess(m, pid, dir) {
     } else if ((dir === "HIGH" && b > a) || (dir === "LOW" && b < a)) {
       s.pot = s.pot * mult;
       s.streak++;
-      var lamp = m.box(HL_LANE_X[s.slot] - 0.36 + (s.streak - 1) * 0.08, 1.72, HL_Z, 0.06, 0.06, 0.03, HL_LAMP_COL[s.streak - 1], { emissive: HL_LAMP_COL[s.streak - 1] });
+      var lamp = m.box(HL_LANE_X[s.slot] - 0.54 + (s.streak - 1) * 0.12, HL_TRACK_Y, HL_Z, 0.09, 0.08, 0.03, HL_LAMP_COL[s.streak - 1], { emissive: HL_LAMP_COL[s.streak - 1] });
       if (lamp !== null) s.lamps.push(lamp);
       msgT(pid, C_WIN, "hlCorrect", fmtNum(Math.floor(s.pot)), mult.toFixed(2));
-      fxBurst(m, HL_LANE_X[s.slot] + 0.2, 1.5, HL_Z + 0.2, "#60ff80", 12);
+      fxBurst(m, hlNextX(s), 1.5, HL_Z + 0.2, "#60ff80", 12);
       hlFlash(m, s.slot, "#30c060");
       sfxAt(m.origin, "win", 0.6, 1 + 0.07 * s.streak);
     } else {
@@ -621,7 +594,7 @@ function hlEnd(m, s, payout) {
 // on their own hand at the same time.
 // ============================================================================
 var PK_PAY = { royal: 250, sf: 50, "4k": 25, fh: 9, fl: 6, st: 4, "3k": 3, "2p": 2, jb: 1 };
-var PK_X = [-1.0, -0.5, 0, 0.5, 1.0], PK_Y = 1.3, PK_Z = 0.05, PK_HOLD_UP = 0.18;
+var PK_STEP = 0.3, PK_HOLD_UP = 0.16;
 
 function pkEvaluate(hand) {
   var counts = {}, suits = {}, vals = [], i;
@@ -657,29 +630,20 @@ function pkEvaluate(hand) {
 }
 
 function buildPoker(m) {
-  m.box(0, 0.45, 0, 3.0, 0.9, 1.5, COL.WOOD);
-  m.box(0, 0.93, 0.05, 2.8, 0.06, 1.3, COL.FELT);
-  m.box(0, 1.75, -0.6, 2.8, 1.0, 0.08, "#101a3a");                     // pay board
-  m.box(0, 2.27, -0.6, 2.8, 0.05, 0.12, COL.GOLD);
-  m.box(0, 1.23, -0.6, 2.8, 0.05, 0.12, COL.GOLD);
-  tableRail(m, 2.8, 1.3, 1.0, 0.05);
-  m.furn(-1, 0, 2, CONFIG.FURN.STOOL); m.furn(1, 0, 2, CONFIG.FURN.STOOL);
-  m.furn(0, 0, 2, CONFIG.FURN.CARPET);
+  tblBase(m);
+  m.box(0, 1.95, -1.32, 5.2, 1.5, 0.08, "#101a3a");                    // pay board
+  m.box(0, 2.72, -1.3, 5.3, 0.07, 0.12, COL.GOLD);
+  m.box(0, 1.18, -1.3, 5.3, 0.07, 0.12, COL.GOLD);
   // pay-board bars (longer bar = bigger hand), lit like a video poker screen
-  var bars = [["#ffd040", 2.2], ["#ff6060", 1.8], ["#60c0ff", 1.4], ["#60ff80", 1.0], ["#ffffff", 0.6]];
-  for (var bi = 0; bi < bars.length; bi++) m.box(0, 2.12 - bi * 0.17, -0.55, bars[bi][1], 0.08, 0.02, bars[bi][0], { emissive: bars[bi][0] });
-  m.box(0, 0.98, PK_Z - 0.1, 2.8, 0.04, 0.24, COL.WOOD_DARK);           // card rail
+  var bars = [["#ffd040", 4.4], ["#ff6060", 3.6], ["#60c0ff", 2.8], ["#60ff80", 2.0], ["#ffffff", 1.2]];
+  for (var bi = 0; bi < bars.length; bi++) m.box(0, 2.5 - bi * 0.25, -1.26, bars[bi][1], 0.13, 0.02, bars[bi][0], { emissive: bars[bi][0] });
+  m.box(0, TBL_FELT + 0.006, 0.1, 6.5, 0.012, 0.03, COL.GOLD);          // line in front of the hands
 
-  var y = 1.0, z = 0.66;
-  m.button(-1.1, y, z, 0.34, 0.08, 0.24, COL.BTN_BLUE, "DEAL", function (pid) { pkDeal(m, pid); });
-  m.button(-0.68, y, z, 0.34, 0.08, 0.24, COL.BTN_GREEN, "DRAW", function (pid) { pkDraw(m, pid); });
-  addBetButtons(m, 0.55, y, z, 0.28, tblBetSelect(m));
-
-  m.seatCfg = { max: 4, order: [0, 1, 2, 3], need: 55, joinInRound: false, padY: 0.975, signY: 3.5, signZ: -0.3,
-                pads: [[-0.78, 0.36], [0.78, 0.36], [-0.78, 0.13], [0.78, 0.13]], recruitBtn: [0, 0.25, 0.4] };
+  m.seatCfg = { max: 4, order: [1, 2, 0, 3], need: 60, joinInRound: false, signY: 4.0, signZ: -0.4,
+                actions: [{ k: "DEAL", c: COL.BTN_BLUE, host: true, f: pkDeal }, { k: "DRAW", c: COL.BTN_GREEN, f: pkDraw }] };
   tblInit(m);
   tblPads(m);
-  m.round = []; m.pkSolo = true; m.deck = [];
+  m.round = []; m.deck = [];
   m.phasePK = "idle";
   m.seatBusy = function (s) { return m.roundActive && m.round.indexOf(s) >= 0 && s.phase !== "done"; };
   m.seatCleanup = function (s) { pkClearSeat(m, s); };
@@ -720,13 +684,9 @@ function buildPoker(m) {
   };
 }
 
-// hand position: alone = big centered row, several players = 2 x 2 small rows
-function pkPos(m, s, i) {
-  if (m.pkSolo) return [PK_X[i], PK_Y];
-  return [(s.slot % 2 ? 0.78 : -0.78) + (i - 2) * 0.25, s.slot < 2 ? 1.3 : 2.0];
-}
-function pkHoldUp(m) { return m.pkSolo ? PK_HOLD_UP : 0.1; }
-function pkCardY(m, s, i) { return pkPos(m, s, i)[1] + (s.holds[i] ? pkHoldUp(m) : 0); }
+// every hand stands in front of its own chair: [x, z] of card i
+function pkPos(s, i) { return [TBL_SEAT_X[s.slot] + (i - 2) * PK_STEP, TBL_CARD_Z + i * TBL_STACK_Z]; }
+function pkCardY(s, i) { return TBL_CARD_Y + (s.holds[i] ? PK_HOLD_UP : 0); }
 
 function pkClearSeat(m, s) {
   if (!s.objs) return;
@@ -744,8 +704,8 @@ function pkInitSeat(m, s) {
 }
 
 function pkDrawCardObj(m, s, i) {
-  var p = pkPos(m, s, i);
-  s.objs[i] = drawCard(m, s.hand[i], p[0], pkCardY(m, s, i), PK_Z, true,
+  var p = pkPos(s, i);
+  s.objs[i] = drawCard(m, s.hand[i], p[0], pkCardY(s, i), p[1], true,
     cardLongLabel(s.hand[i]) + "  [ HOLD ]", function (pid) { pkToggle(m, pid, s, i); });
 }
 
@@ -754,7 +714,6 @@ function pkDeal(m, pid) {
   if (m.roundActive && mine && m.round.indexOf(mine) >= 0) { msgT(pid, C_INFO, "pkHoldHint"); return; }
   var round = tblStartRound(m, pid);
   if (!round) return;
-  m.pkSolo = round.length === 1;
   m.deck = newDeck(1);
   m.phasePK = "deal";
   var k, j, n = 0;
@@ -787,10 +746,10 @@ function pkToggle(m, pid, s, i) {
   if (!m.roundActive || s.phase !== "hold" || s.lock) return;
   s.lastAct = Date.now(); s.at = Date.now();
   s.holds[i] = !s.holds[i];
-  var p = pkPos(m, s, i);
-  moveCard(m, s.objs[i], p[0], pkCardY(m, s, i), PK_Z);
+  var p = pkPos(s, i);
+  moveCard(m, s.objs[i], p[0], pkCardY(s, i), p[1]);
   if (s.holds[i]) {
-    s.frames[i] = m.box(p[0], pkCardY(m, s, i), PK_Z - CARD_D - 0.015, CARD_W + 0.09, CARD_H + 0.09, 0.02, COL.HOLD, { emissive: COL.HOLD });
+    s.frames[i] = m.box(p[0], pkCardY(s, i), p[1] - CARD_D - 0.02, CARD_W + 0.09, CARD_H + 0.09, 0.02, COL.HOLD, { emissive: COL.HOLD });
   } else if (s.frames[i] !== null) {
     m.del(s.frames[i]); s.frames[i] = null;
   }
@@ -823,7 +782,7 @@ function pkSeatFinish(m, s) {
   // lower held cards, remove frames
   for (var i = 0; i < 5; i++) {
     if (s.frames[i] !== null) { m.del(s.frames[i]); s.frames[i] = null; }
-    if (s.holds[i]) { s.holds[i] = false; var p = pkPos(m, s, i); moveCard(m, s.objs[i], p[0], p[1], PK_Z); }
+    if (s.holds[i]) { s.holds[i] = false; var p = pkPos(s, i); moveCard(m, s.objs[i], p[0], TBL_CARD_Y, p[1]); }
   }
   if (pay > 0) giveChips(pid, pay);
   seatNote(m, s, pay > s.curBet ? "win" : pay === s.curBet ? "push" : "lose", pay - s.curBet);

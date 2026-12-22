@@ -672,9 +672,9 @@ var PRESET_MACHINES = [
       { type: "slot",     right: -5,  forward: 3,  turn: 0 },
       { type: "bslot",    right: -9,  forward: 3,  turn: 0 },
       { type: "roulette", right: 5,   forward: 4,  turn: 0 },
-      { type: "bj",       right: -5,  forward: 9,  turn: 0 },
-      { type: "highlow",  right: 0,   forward: 9,  turn: 0 },
-      { type: "poker",    right: 5,   forward: 9,  turn: 0 }
+      { type: "bj",       right: -9,  forward: 11, turn: 0 },
+      { type: "highlow",  right: 0,   forward: 11, turn: 0 },
+      { type: "poker",    right: 9,   forward: 11, turn: 0 }
     ]
   },
   {
@@ -1159,6 +1159,7 @@ function promptJp(p) {
     return (x[1] === "COINS" ? "コインをチップに交換" : "チップをコインに交換") + " " + (x[3] === "ALL" ? "全部" : x[3]) + " (" + x[1] + " -> " + x[2] + ")";
   if ((x = /^(.+) of (Spades|Hearts|Diamonds|Clubs)(  \[ HOLD \])?$/.exec(p)))
     return PROMPT_JP_SUIT[x[2]] + "の " + x[1] + (x[3] ? "  [ キープ (HOLD) ]" : "");
+  if ((x = /^CHAIR (\d+): /.exec(p))) return "席" + x[1] + "のいす: 座る / 立つ";
   if ((x = /^SEAT (\d+): FREE - click to SIT \/ (.*)$/.exec(p))) return x[2];
   if ((x = /^SEAT (\d+): (.*)  \(yours: click to leave \/ (.*)\)$/.exec(p))) return "席" + x[1] + ": " + x[2] + "  (" + x[3] + ")";
   if ((x = /^RECRUIT players \/ (.*)$/.exec(p))) return x[1];
@@ -1329,6 +1330,7 @@ Machine.prototype.meshCount = function () {
 Machine.prototype.destroy = function () {
   this.dead = true;
   if (this.dealer) removeDealer(this);
+  if (this.seats) tblAllStand(this);
   var b = this.blocks || [];
   for (var i = 0; i < b.length; i++) { var p = b[i]; safeCall(function () { api.setBlock(p[0], p[1], p[2], "Air"); }, null); }
   this.blocks = [];
@@ -1665,8 +1667,8 @@ function drawCard(m, card, cx, cy, cz, faceUp, prompt, onPress) {
   var i, p, z = 0.008, dz = 0.016;
   if (label === "10") {
     var one = glyphParts("1"), zero = glyphParts("0");
-    for (i = 0; i < one.length; i++) { p = one[i]; add(p[0] - 0.115, p[1] + 0.12, z, p[2], p[3], dz, col); }
-    for (i = 0; i < zero.length; i++) { p = zero[i]; add(p[0] * 0.9 + 0.06, p[1] + 0.12, z, p[2], p[3], dz, col); }
+    for (i = 0; i < one.length; i++) { p = one[i]; add(p[0] - 0.15, p[1] + 0.12, z, p[2], p[3], dz, col); }
+    for (i = 0; i < zero.length; i++) { p = zero[i]; add(p[0] * 0.9 + 0.025, p[1] + 0.12, z, p[2], p[3], dz, col); }
   } else {
     var gp = glyphParts(label);
     for (i = 0; i < gp.length; i++) { p = gp[i]; add(p[0], p[1] + 0.12, z, p[2], p[3], dz, col); }
@@ -1716,21 +1718,6 @@ function tableRail(m, w, d, y, zc) {
   m.box(0, y, zc + d / 2, w + 0.16, 0.12, 0.16, c);
   m.box(-w / 2, y, zc, 0.16, 0.12, d, c);
   m.box(w / 2, y, zc, 0.16, 0.12, d, c);
-}
-
-// Front rail with a rounded (kidney) front: 3 steps each side + felt filling.
-// 6 meshes for the front instead of 1.
-function tableRailCurved(m, w, d, y, zc) {
-  var c = "#2a140a", z0 = zc + d / 2, h = w / 2;
-  m.box(-h, y, zc, 0.16, 0.12, d, c);
-  m.box(h, y, zc, 0.16, 0.12, d, c);
-  var segs = [[-h - 0.08, -0.38 * w, 0], [-0.38 * w, -0.18 * w, 0.07], [-0.18 * w, 0.18 * w, 0.13],
-              [0.18 * w, 0.38 * w, 0.07], [0.38 * w, h + 0.08, 0]];
-  for (var i = 0; i < segs.length; i++) {
-    var s = segs[i];
-    m.box((s[0] + s[1]) / 2, y, z0 + s[2], s[1] - s[0], 0.12, 0.16, c);
-  }
-  m.box(0, y - 0.07, z0 + 0.06, 0.76 * w, 0.06, 0.14, COL.FELT);          // felt under the bulge
 }
 
 // ---- Real blocks around a machine (stools, carpet, pillars): no meshes -------
@@ -2542,6 +2529,12 @@ function bslotFinish(m) {
 // Alone at a table it plays like a single-player machine (press DEAL / START).
 // ============================================================================
 
+// Table geometry (table-local). The body is exactly 7 x 3 x 1 real blocks, so its top is y = 1.
+var TBL_W = 7, TBL_D = 3, TBL_FELT = 1.03, TBL_CHAIR_Z = 2.05, TBL_PLACE_W = 1.62;
+var TBL_SEAT_X = [-2.55, -0.85, 0.85, 2.55];
+var TBL_CARD_Y = TBL_FELT + CARD_H / 2 + 0.02, TBL_CARD_Z = 0.5;
+var TBL_STACK_Z = 0.045;         // overlapping cards: each one a little in front of the last
+
 // Clear table meshes some seconds after a round when nobody starts a new one
 function scheduleTableClear(m, ms) {
   var token = (m.clearToken || 0) + 1;
@@ -2581,6 +2574,7 @@ function tblStartRound(m, pid) {
   m.roundActive = true;
   m.round = round;
   m.owner = round[0].pid;
+  round.sort(function (a, b) { return a.slot - b.slot; });          // play from the left to the right
   m.lastAct = Date.now();
   return round;
 }
@@ -2602,7 +2596,7 @@ function tblEndRound(m) {
 // RTP with basic strategy ~ 99.0% (house edge ~0.4% + ~0.6% for no split).
 // Several players: each has own hand and bet; they play in seat order, then the dealer.
 // ============================================================================
-var BJ_DEALER_Y = 1.86, BJ_DEALER_Z = -0.56, BJ_PLAYER_Y = 1.27, BJ_PLAYER_Z = 0.22, BJ_ROW_W = 2.7;
+var BJ_DEALER_Y = 2.03, BJ_DEALER_Z = -0.86, BJ_ROW_W = 3.2, BJ_SEAT_W = 1.56;
 
 function bjValue(cards) {
   var total = 0, aces = 0;
@@ -2622,29 +2616,18 @@ function handStr(cards) {
 }
 
 function buildBlackjack(m) {
-  m.box(0, 0.45, 0, 3.2, 0.9, 1.9, COL.WOOD);
-  m.box(0, 0.93, 0.05, 3.0, 0.06, 1.7, COL.FELT);
-  m.box(0, 1.25, -0.62, 3.0, 0.6, 0.36, COL.WOOD_DARK);             // dealer riser
-  m.box(0, 1.555, -0.62, 3.0, 0.02, 0.36, COL.FELT_DARK);
-  m.box(1.35, 1.1, -0.2, 0.3, 0.26, 0.42, "#1c1c1c");                // shoe
-  m.box(1.35, 1.25, -0.08, 0.22, 0.04, 0.12, COL.CARD_BACK);
-  m.box(0, 0.965, 0.22, 2.9, 0.01, 0.02, COL.GOLD);                   // player line
-  tableRailCurved(m, 3.0, 1.7, 1.0, 0.05);
-  drawGlyphs(m, "21", 0, 1.25, -0.43, 1.3, COL.GOLD);                  // "21" on the dealer riser
-  m.box(-0.9, 1.0, -0.3, 0.8, 0.05, 0.16, "#1a1a1a");                  // chip tray
-  m.furn(-2, 0, 2, CONFIG.FURN.STOOL); m.furn(-1, 0, 2, CONFIG.FURN.STOOL);   // 4 stools, middle free
-  m.furn(1, 0, 2, CONFIG.FURN.STOOL); m.furn(2, 0, 2, CONFIG.FURN.STOOL);
-  m.furn(0, 0, 2, CONFIG.FURN.CARPET);
+  tblBase(m);
+  m.box(0, 1.37, -0.95, 3.6, 0.68, 0.44, COL.WOOD_DARK);             // dealer riser
+  m.box(0, 1.715, -0.95, 3.6, 0.02, 0.44, COL.FELT_DARK);
+  m.box(2.5, 1.18, -0.8, 0.4, 0.3, 0.6, "#1c1c1c");                  // shoe
+  m.box(2.5, 1.35, -0.6, 0.3, 0.04, 0.16, COL.CARD_BACK);
+  m.box(0, TBL_FELT + 0.006, 0.1, 6.5, 0.012, 0.03, COL.GOLD);        // line between dealer and players
+  drawGlyphs(m, "21", 0, 1.38, -0.71, 1.7, COL.GOLD);                 // "21" on the dealer riser
+  m.box(-2.5, 1.06, -0.8, 1.1, 0.06, 0.4, "#1a1a1a");                 // chip tray
 
-  var y = 1.0, z = 0.72;
-  m.button(-1.0, y, z, 0.32, 0.08, 0.24, COL.BTN_BLUE, "DEAL", function (pid) { bjDeal(m, pid); });
-  m.button(-0.6, y, z, 0.32, 0.08, 0.24, COL.BTN_GREEN, "HIT", function (pid) { bjHit(m, pid); });
-  m.button(-0.2, y, z, 0.32, 0.08, 0.24, COL.BTN_RED, "STAND", function (pid) { bjStand(m, pid); });
-  m.button(0.2, y, z, 0.32, 0.08, 0.24, COL.BTN_GOLD, "DOUBLE", function (pid) { bjDouble(m, pid); });
-  addBetButtons(m, 0.62, y, z, 0.27, tblBetSelect(m));
-
-  m.seatCfg = { max: 4, order: [1, 2, 0, 3], need: 36, joinInRound: false, padY: 0.975, signY: 3.3, signZ: -0.2,
-                pads: [[-1.05, 0.46], [-0.35, 0.46], [0.35, 0.46], [1.05, 0.46]], recruitBtn: [0, 0.46, 0.18] };
+  m.seatCfg = { max: 4, order: [1, 2, 0, 3], need: 40, joinInRound: false, signY: 3.6, signZ: -0.3,
+                actions: [{ k: "DEAL", c: COL.BTN_BLUE, host: true, f: bjDeal }, { k: "HIT", c: COL.BTN_GREEN, f: bjHit },
+                          { k: "STAND", c: COL.BTN_RED, f: bjStand }, { k: "DOUBLE", c: COL.BTN_GOLD, f: bjDouble }] };
   tblInit(m);
   tblPads(m);
   m.shoe = newDeck(6);
@@ -2700,19 +2683,12 @@ function bjDraw(m) {
   return m.shoe.pop();
 }
 
-// hand positions: one player in the middle, several players side by side
-function bjSeatPos(m, s) {
-  var n = m.round.length, i = Math.max(0, m.round.indexOf(s));
-  if (n <= 1) return { x: 0, w: BJ_ROW_W };
-  var sp = n === 2 ? 1.3 : n === 3 ? 0.95 : 0.78, w = n === 2 ? 1.2 : n === 3 ? 0.9 : 0.7;
-  return { x: (i - (n - 1) / 2) * sp, w: w };
-}
+// every hand stands in front of its own chair
 function bjLayoutSeat(m, s) {
-  var pos = bjSeatPos(m, s);
-  for (var i = 0; i < s.objs.length; i++) moveCard(m, s.objs[i], pos.x + rowX(i, s.objs.length, pos.w), BJ_PLAYER_Y, BJ_PLAYER_Z);
+  for (var i = 0; i < s.objs.length; i++) moveCard(m, s.objs[i], TBL_SEAT_X[s.slot] + rowX(i, s.objs.length, BJ_SEAT_W), TBL_CARD_Y, TBL_CARD_Z + i * TBL_STACK_Z);
 }
 function bjLayoutDealer(m) {
-  for (var i = 0; i < m.dObjs.length; i++) moveCard(m, m.dObjs[i], rowX(i, m.dObjs.length, BJ_ROW_W), BJ_DEALER_Y, BJ_DEALER_Z);
+  for (var i = 0; i < m.dObjs.length; i++) moveCard(m, m.dObjs[i], rowX(i, m.dObjs.length, BJ_ROW_W), BJ_DEALER_Y, BJ_DEALER_Z + i * 0.01);
 }
 
 function bjAddCard(m, s, faceUp) {          // s = seat, or null for the dealer
@@ -2720,8 +2696,7 @@ function bjAddCard(m, s, faceUp) {          // s = seat, or null for the dealer
   if (s) {
     s.hand.push(card);
     n = s.hand.length;
-    var pos = bjSeatPos(m, s);
-    s.objs.push(drawCard(m, card, pos.x + rowX(n - 1, n, pos.w), BJ_PLAYER_Y, BJ_PLAYER_Z, faceUp));
+    s.objs.push(drawCard(m, card, TBL_SEAT_X[s.slot] + rowX(n - 1, n, BJ_SEAT_W), TBL_CARD_Y, TBL_CARD_Z + (n - 1) * TBL_STACK_Z, faceUp));
     bjLayoutSeat(m, s);
   } else {
     m.dHand.push(card);
@@ -2750,8 +2725,7 @@ function bjMarkTurn(m) {
   if (!m.roundActive || m.phaseBJ !== "player") return;
   var s = m.round[m.turnIdx];
   if (!s) return;
-  var pos = bjSeatPos(m, s);
-  m.turnMark = m.box(pos.x, BJ_PLAYER_Y + 0.43, BJ_PLAYER_Z, Math.min(0.6, pos.w), 0.05, 0.05, COL.LAMP_ON, { emissive: COL.LAMP_ON });
+  m.turnMark = m.box(TBL_SEAT_X[s.slot], TBL_CARD_Y + 0.4, TBL_CARD_Z, 1.2, 0.05, 0.05, COL.LAMP_ON, { emissive: COL.LAMP_ON });
 }
 
 function bjDeal(m, pid) {
@@ -2784,7 +2758,7 @@ function bjCheckInitial(m) {
     bjSettle(m);
     return;
   }
-  for (i = 0; i < m.round.length; i++) if (m.round[i].nat && PDATA[m.round[i].pid]) { msgT(m.round[i].pid, C_WIN, "bjBlackjack"); fxBurst(m, 0, 1.5, 0.2, "#ffd040", 50); }
+  for (i = 0; i < m.round.length; i++) if (m.round[i].nat && PDATA[m.round[i].pid]) { msgT(m.round[i].pid, C_WIN, "bjBlackjack"); fxBurst(m, TBL_SEAT_X[m.round[i].slot], 1.6, 0.5, "#ffd040", 50); }
   bjNextTurn(m);
 }
 
@@ -2915,8 +2889,8 @@ function bjSettle(m) {
 // Every seat has its own lane (own bet, pot, streak); lanes run independently.
 // ============================================================================
 var HL_MAX_STREAK = 10;
-var HL_Y = 1.28, HL_Z = 0.05;
-var HL_LANE_X = [-1.23, -0.41, 0.41, 1.23];
+var HL_Y = TBL_CARD_Y, HL_Z = TBL_CARD_Z, HL_TRACK_Y = TBL_CARD_Y + 0.43;
+var HL_LANE_X = TBL_SEAT_X;                       // one lane in front of every chair
 var HL_LAMP_COL = ["#40e060", "#40e060", "#40e060", "#a8e040", "#e8e040", "#f0b030", "#f08020", "#f06020", "#f04020", "#ffd040"];
 var HL_BULBS = 12;
 
@@ -2928,9 +2902,9 @@ function hlMult(s, dir) {
   var E = (s.streak === 0) ? 0.96 : 0.995;
   return E * 12 / wins;
 }
-function hlBaseX(s) { return HL_LANE_X[s.slot] - 0.2; }
-function hlNextX(s) { return HL_LANE_X[s.slot] + 0.2; }
-function hlBulbX(i) { return -1.5 + i * (3.0 / (HL_BULBS - 1)); }
+function hlBaseX(s) { return HL_LANE_X[s.slot] - 0.36; }
+function hlNextX(s) { return HL_LANE_X[s.slot] + 0.36; }
+function hlBulbX(i) { return -3.2 + i * (6.4 / (HL_BULBS - 1)); }
 
 // arrow made of stacked bars: up = apex on top
 function hlArrow(m, x, y, z, up, color) {
@@ -2940,39 +2914,25 @@ function hlArrow(m, x, y, z, up, color) {
 }
 
 function buildHighLow(m) {
-  m.box(0, 0.45, 0, 3.5, 0.9, 1.6, COL.WOOD);
-  m.box(0, 0.93, 0.05, 3.3, 0.06, 1.4, COL.FELT);
-  m.box(0, 0.965, 0.76, 3.2, 0.012, 0.03, COL.GOLD);                          // gold inlay along the front
-  m.box(0, 1.5, -0.62, 3.5, 1.2, 0.1, "#0e1a3c");                             // navy backboard
-  m.box(0, 2.12, -0.58, 3.5, 0.1, 0.14, COL.GOLD);                            // gold top / bottom bars
-  m.box(0, 0.94 + 0.02, -0.58, 3.5, 0.06, 0.14, COL.GOLD);
-  tableRail(m, 3.3, 1.4, 1.0, 0.05);
-  drawGlyphs(m, "HLo", 0, 1.62, -0.55, 1.15, COL.GOLD);                      // title
-  hlArrow(m, -1.35, 1.55, -0.55, true, "#40e070");                            // neon arrows
-  hlArrow(m, 1.35, 1.55, -0.55, false, "#ff5050");
-  m.furn(-1, 0, 2, CONFIG.FURN.STOOL); m.furn(1, 0, 2, CONFIG.FURN.STOOL);
-  m.furn(0, 0, 2, CONFIG.FURN.CARPET);
+  tblBase(m, "#0b4f28");
+  m.box(0, TBL_FELT + 0.006, 0.12, 6.5, 0.012, 0.03, COL.GOLD);              // gold inlay
+  m.box(0, 1.85, -1.32, 6.9, 1.6, 0.1, "#0e1a3c");                            // navy backboard
+  m.box(0, 2.67, -1.28, 6.9, 0.1, 0.14, COL.GOLD);                            // gold top / bottom bars
+  m.box(0, 1.14, -1.24, 6.9, 0.06, 0.1, COL.GOLD);
+  drawGlyphs(m, "HLo", 0, 2.1, -1.25, 1.9, COL.GOLD);                         // title
+  hlArrow(m, -2.4, 2.05, -1.25, true, "#40e070");                              // neon arrows
+  hlArrow(m, 2.4, 2.05, -1.25, false, "#ff5050");
   // marquee bulbs on the top bar + one bright chaser lamp
   m.bulbs = [];
-  for (var b = 0; b < HL_BULBS; b++) m.bulbs.push(m.box(hlBulbX(b), 2.2, -0.55, 0.09, 0.09, 0.05, "#5a4a18"));
-  m.chaser = m.box(hlBulbX(0), 2.2, -0.52, 0.12, 0.12, 0.05, "#fff0a0", { emissive: "#fff0a0" });
+  for (var b = 0; b < HL_BULBS; b++) m.bulbs.push(m.box(hlBulbX(b), 2.78, -1.25, 0.12, 0.12, 0.05, "#5a4a18"));
+  m.chaser = m.box(hlBulbX(0), 2.78, -1.22, 0.16, 0.16, 0.05, "#fff0a0", { emissive: "#fff0a0" });
   m.chaseIdx = 0; m.chaseAt = 0;
-  // lane mats and streak tracks
-  m.mats = [];
-  for (var l = 0; l < 4; l++) {
-    m.mats.push(m.box(HL_LANE_X[l], 0.968, HL_Z + 0.03, 0.78, 0.014, 0.5, "#0b4f28"));
-    m.box(HL_LANE_X[l], 1.72, HL_Z - 0.02, 0.78, 0.07, 0.02, "#2a2418");
-  }
+  // streak tracks above the cards of every lane
+  for (var l = 0; l < 4; l++) m.box(HL_LANE_X[l], HL_TRACK_Y, HL_Z - 0.02, 1.3, 0.1, 0.02, "#2a2418");
 
-  var y = 1.0, z = 0.66;
-  m.button(-1.3, y, z, 0.32, 0.08, 0.24, COL.BTN_BLUE, "START", function (pid) { hlStart(m, pid); });
-  m.button(-0.88, y, z, 0.32, 0.08, 0.24, COL.BTN_GREEN, "HIGH", function (pid) { hlGuess(m, pid, "HIGH"); });
-  m.button(-0.46, y, z, 0.32, 0.08, 0.24, COL.BTN_RED, "LOW", function (pid) { hlGuess(m, pid, "LOW"); });
-  m.button(-0.02, y, z, 0.36, 0.08, 0.24, COL.BTN_GOLD, "CASH OUT", function (pid) { hlCashOut(m, pid); });
-  addBetButtons(m, 0.62, y, z, 0.26, tblBetSelect(m));
-
-  m.seatCfg = { max: 4, order: [1, 2, 0, 3], need: 40, joinInRound: true, padY: 0.985, signY: 3.4, signZ: -0.3,
-                pads: [[HL_LANE_X[0], 0.42], [HL_LANE_X[1], 0.42], [HL_LANE_X[2], 0.42], [HL_LANE_X[3], 0.42]], recruitBtn: [0, 0.42, 0.28] };
+  m.seatCfg = { max: 4, order: [1, 2, 0, 3], need: 45, joinInRound: true, signY: 4.0, signZ: -0.4,
+                actions: [{ k: "START", c: COL.BTN_BLUE, f: hlStart }, { k: "HIGH", c: COL.BTN_GREEN, f: function (m, pid) { hlGuess(m, pid, "HIGH"); } },
+                          { k: "LOW", c: COL.BTN_RED, f: function (m, pid) { hlGuess(m, pid, "LOW"); } }, { k: "CASH OUT", c: COL.BTN_GOLD, f: hlCashOut }] };
   tblInit(m);
   tblPads(m);
   m.flash = {};
@@ -2989,7 +2949,7 @@ function buildHighLow(m) {
     if (m.roundActive && now >= m.chaseAt) {                           // chaser lamp runs along the bulbs
       m.chaseAt = now + 120;
       m.chaseIdx = (m.chaseIdx + 1) % HL_BULBS;
-      if (m.chaser !== null) m.move(m.chaser, hlBulbX(m.chaseIdx), 2.2, -0.52);
+      if (m.chaser !== null) m.move(m.chaser, hlBulbX(m.chaseIdx), 2.78, -1.22);
     }
     for (var i = 0; i < m.seats.length; i++) {
       var s = m.seats[i];
@@ -3041,7 +3001,7 @@ function hlSlide(m, obj, x0, y0, x1, y1, z) {
 // colored glow on the lane mat for a moment
 function hlFlash(m, slot, color) {
   if (m.flash[slot] !== undefined && m.flash[slot] !== null) m.del(m.flash[slot]);
-  m.flash[slot] = m.box(HL_LANE_X[slot], 0.978, HL_Z + 0.03, 0.8, 0.012, 0.52, color, { emissive: color });
+  m.flash[slot] = m.box(HL_LANE_X[slot], TBL_FELT + 0.012, 0.78, TBL_PLACE_W, 0.012, 1.1, color, { emissive: color });
   m.after(1800, function () { if (m.flash[slot] !== undefined && m.flash[slot] !== null) { m.del(m.flash[slot]); m.flash[slot] = null; } });
 }
 
@@ -3086,10 +3046,10 @@ function hlGuess(m, pid, dir) {
     } else if ((dir === "HIGH" && b > a) || (dir === "LOW" && b < a)) {
       s.pot = s.pot * mult;
       s.streak++;
-      var lamp = m.box(HL_LANE_X[s.slot] - 0.36 + (s.streak - 1) * 0.08, 1.72, HL_Z, 0.06, 0.06, 0.03, HL_LAMP_COL[s.streak - 1], { emissive: HL_LAMP_COL[s.streak - 1] });
+      var lamp = m.box(HL_LANE_X[s.slot] - 0.54 + (s.streak - 1) * 0.12, HL_TRACK_Y, HL_Z, 0.09, 0.08, 0.03, HL_LAMP_COL[s.streak - 1], { emissive: HL_LAMP_COL[s.streak - 1] });
       if (lamp !== null) s.lamps.push(lamp);
       msgT(pid, C_WIN, "hlCorrect", fmtNum(Math.floor(s.pot)), mult.toFixed(2));
-      fxBurst(m, HL_LANE_X[s.slot] + 0.2, 1.5, HL_Z + 0.2, "#60ff80", 12);
+      fxBurst(m, hlNextX(s), 1.5, HL_Z + 0.2, "#60ff80", 12);
       hlFlash(m, s.slot, "#30c060");
       sfxAt(m.origin, "win", 0.6, 1 + 0.07 * s.streak);
     } else {
@@ -3155,7 +3115,7 @@ function hlEnd(m, s, payout) {
 // on their own hand at the same time.
 // ============================================================================
 var PK_PAY = { royal: 250, sf: 50, "4k": 25, fh: 9, fl: 6, st: 4, "3k": 3, "2p": 2, jb: 1 };
-var PK_X = [-1.0, -0.5, 0, 0.5, 1.0], PK_Y = 1.3, PK_Z = 0.05, PK_HOLD_UP = 0.18;
+var PK_STEP = 0.3, PK_HOLD_UP = 0.16;
 
 function pkEvaluate(hand) {
   var counts = {}, suits = {}, vals = [], i;
@@ -3191,29 +3151,20 @@ function pkEvaluate(hand) {
 }
 
 function buildPoker(m) {
-  m.box(0, 0.45, 0, 3.0, 0.9, 1.5, COL.WOOD);
-  m.box(0, 0.93, 0.05, 2.8, 0.06, 1.3, COL.FELT);
-  m.box(0, 1.75, -0.6, 2.8, 1.0, 0.08, "#101a3a");                     // pay board
-  m.box(0, 2.27, -0.6, 2.8, 0.05, 0.12, COL.GOLD);
-  m.box(0, 1.23, -0.6, 2.8, 0.05, 0.12, COL.GOLD);
-  tableRail(m, 2.8, 1.3, 1.0, 0.05);
-  m.furn(-1, 0, 2, CONFIG.FURN.STOOL); m.furn(1, 0, 2, CONFIG.FURN.STOOL);
-  m.furn(0, 0, 2, CONFIG.FURN.CARPET);
+  tblBase(m);
+  m.box(0, 1.95, -1.32, 5.2, 1.5, 0.08, "#101a3a");                    // pay board
+  m.box(0, 2.72, -1.3, 5.3, 0.07, 0.12, COL.GOLD);
+  m.box(0, 1.18, -1.3, 5.3, 0.07, 0.12, COL.GOLD);
   // pay-board bars (longer bar = bigger hand), lit like a video poker screen
-  var bars = [["#ffd040", 2.2], ["#ff6060", 1.8], ["#60c0ff", 1.4], ["#60ff80", 1.0], ["#ffffff", 0.6]];
-  for (var bi = 0; bi < bars.length; bi++) m.box(0, 2.12 - bi * 0.17, -0.55, bars[bi][1], 0.08, 0.02, bars[bi][0], { emissive: bars[bi][0] });
-  m.box(0, 0.98, PK_Z - 0.1, 2.8, 0.04, 0.24, COL.WOOD_DARK);           // card rail
+  var bars = [["#ffd040", 4.4], ["#ff6060", 3.6], ["#60c0ff", 2.8], ["#60ff80", 2.0], ["#ffffff", 1.2]];
+  for (var bi = 0; bi < bars.length; bi++) m.box(0, 2.5 - bi * 0.25, -1.26, bars[bi][1], 0.13, 0.02, bars[bi][0], { emissive: bars[bi][0] });
+  m.box(0, TBL_FELT + 0.006, 0.1, 6.5, 0.012, 0.03, COL.GOLD);          // line in front of the hands
 
-  var y = 1.0, z = 0.66;
-  m.button(-1.1, y, z, 0.34, 0.08, 0.24, COL.BTN_BLUE, "DEAL", function (pid) { pkDeal(m, pid); });
-  m.button(-0.68, y, z, 0.34, 0.08, 0.24, COL.BTN_GREEN, "DRAW", function (pid) { pkDraw(m, pid); });
-  addBetButtons(m, 0.55, y, z, 0.28, tblBetSelect(m));
-
-  m.seatCfg = { max: 4, order: [0, 1, 2, 3], need: 55, joinInRound: false, padY: 0.975, signY: 3.5, signZ: -0.3,
-                pads: [[-0.78, 0.36], [0.78, 0.36], [-0.78, 0.13], [0.78, 0.13]], recruitBtn: [0, 0.25, 0.4] };
+  m.seatCfg = { max: 4, order: [1, 2, 0, 3], need: 60, joinInRound: false, signY: 4.0, signZ: -0.4,
+                actions: [{ k: "DEAL", c: COL.BTN_BLUE, host: true, f: pkDeal }, { k: "DRAW", c: COL.BTN_GREEN, f: pkDraw }] };
   tblInit(m);
   tblPads(m);
-  m.round = []; m.pkSolo = true; m.deck = [];
+  m.round = []; m.deck = [];
   m.phasePK = "idle";
   m.seatBusy = function (s) { return m.roundActive && m.round.indexOf(s) >= 0 && s.phase !== "done"; };
   m.seatCleanup = function (s) { pkClearSeat(m, s); };
@@ -3254,13 +3205,9 @@ function buildPoker(m) {
   };
 }
 
-// hand position: alone = big centered row, several players = 2 x 2 small rows
-function pkPos(m, s, i) {
-  if (m.pkSolo) return [PK_X[i], PK_Y];
-  return [(s.slot % 2 ? 0.78 : -0.78) + (i - 2) * 0.25, s.slot < 2 ? 1.3 : 2.0];
-}
-function pkHoldUp(m) { return m.pkSolo ? PK_HOLD_UP : 0.1; }
-function pkCardY(m, s, i) { return pkPos(m, s, i)[1] + (s.holds[i] ? pkHoldUp(m) : 0); }
+// every hand stands in front of its own chair: [x, z] of card i
+function pkPos(s, i) { return [TBL_SEAT_X[s.slot] + (i - 2) * PK_STEP, TBL_CARD_Z + i * TBL_STACK_Z]; }
+function pkCardY(s, i) { return TBL_CARD_Y + (s.holds[i] ? PK_HOLD_UP : 0); }
 
 function pkClearSeat(m, s) {
   if (!s.objs) return;
@@ -3278,8 +3225,8 @@ function pkInitSeat(m, s) {
 }
 
 function pkDrawCardObj(m, s, i) {
-  var p = pkPos(m, s, i);
-  s.objs[i] = drawCard(m, s.hand[i], p[0], pkCardY(m, s, i), PK_Z, true,
+  var p = pkPos(s, i);
+  s.objs[i] = drawCard(m, s.hand[i], p[0], pkCardY(s, i), p[1], true,
     cardLongLabel(s.hand[i]) + "  [ HOLD ]", function (pid) { pkToggle(m, pid, s, i); });
 }
 
@@ -3288,7 +3235,6 @@ function pkDeal(m, pid) {
   if (m.roundActive && mine && m.round.indexOf(mine) >= 0) { msgT(pid, C_INFO, "pkHoldHint"); return; }
   var round = tblStartRound(m, pid);
   if (!round) return;
-  m.pkSolo = round.length === 1;
   m.deck = newDeck(1);
   m.phasePK = "deal";
   var k, j, n = 0;
@@ -3321,10 +3267,10 @@ function pkToggle(m, pid, s, i) {
   if (!m.roundActive || s.phase !== "hold" || s.lock) return;
   s.lastAct = Date.now(); s.at = Date.now();
   s.holds[i] = !s.holds[i];
-  var p = pkPos(m, s, i);
-  moveCard(m, s.objs[i], p[0], pkCardY(m, s, i), PK_Z);
+  var p = pkPos(s, i);
+  moveCard(m, s.objs[i], p[0], pkCardY(s, i), p[1]);
   if (s.holds[i]) {
-    s.frames[i] = m.box(p[0], pkCardY(m, s, i), PK_Z - CARD_D - 0.015, CARD_W + 0.09, CARD_H + 0.09, 0.02, COL.HOLD, { emissive: COL.HOLD });
+    s.frames[i] = m.box(p[0], pkCardY(s, i), p[1] - CARD_D - 0.02, CARD_W + 0.09, CARD_H + 0.09, 0.02, COL.HOLD, { emissive: COL.HOLD });
   } else if (s.frames[i] !== null) {
     m.del(s.frames[i]); s.frames[i] = null;
   }
@@ -3357,7 +3303,7 @@ function pkSeatFinish(m, s) {
   // lower held cards, remove frames
   for (var i = 0; i < 5; i++) {
     if (s.frames[i] !== null) { m.del(s.frames[i]); s.frames[i] = null; }
-    if (s.holds[i]) { s.holds[i] = false; var p = pkPos(m, s, i); moveCard(m, s.objs[i], p[0], p[1], PK_Z); }
+    if (s.holds[i]) { s.holds[i] = false; var p = pkPos(s, i); moveCard(m, s.objs[i], p[0], TBL_CARD_Y, p[1]); }
   }
   if (pay > 0) giveChips(pid, pay);
   seatNote(m, s, pay > s.curBet ? "win" : pay === s.curBet ? "push" : "lose", pay - s.curBet);
@@ -3386,8 +3332,11 @@ function pkCheckEnd(m) {
 // 05_table_seats.js  -  Seats, recruiting and the "RECRUITING" sign for the card tables
 //                       (Blackjack / High & Low / Video Poker)
 // ----------------------------------------------------------------------------
-// Up to 4 players sit at a table: click a seat pad on the felt (free = green,
-// taken = gold, yours = blue). Click the RECRUIT button and a big sign
+// Up to 4 players sit at a table (7 x 3 blocks). Every player has an own place: a chair,
+// a mat, a glowing seat plate on the table edge and (while seated) own action and bet
+// buttons. Click a chair or its plate (free = green, taken = gold) to sit: the player is
+// moved onto the chair in the "sitting" pose. Walking away from the chair = standing up.
+// Click the RECRUIT button and a big sign
 // "募集中" (recruiting) with 4 seat lamps appears above the table and everyone
 // is told in chat. Recruiting closes when the table is full, the round starts,
 // or after RECRUIT_MS. Seats are kept between rounds until the player walks
@@ -3396,17 +3345,25 @@ function pkCheckEnd(m) {
 //   m.seatBusy(s)      true while seat s is inside a running round
 //   m.seatCleanup(s)   erase the meshes of seat s when it is released
 //   m.seatSummary(s)   short HUD text for seat s
+//   m.seatCfg.actions  [{k: prompt, c: color, host: only for the first seat, f: function (m, pid)}]
 // ============================================================================
 var SEAT_CONFIG = {
   STAY_MS: 90000,          // a seat without action is released after this (no round running)
   FAR_DIST: 10,            // blocks from the table: the seat is released
   RECRUIT_MS: 120000,      // recruiting closes by itself
   TURN_MS: 30000,          // turn / decision time with more than one player (solo: IDLE_TIMEOUT_MS)
-  SIGN_PIXEL: 0.075        // size of one pixel of the sign text (blocks)
+  SIGN_PIXEL: 0.075,       // size of one pixel of the sign text (blocks)
+  SIT: true,               // move the player onto the chair in the sitting pose (/casino_sit on | off)
+  SIT_LEAVE: 0.75,         // blocks away from the chair = the player stood up
+  CHAIR_H: 0.5             // height of the chair seat
 };
 
-STR.en.tblSat = "[ TABLE ] You took seat {0}.";
-STR.jp.tblSat = "[ テーブル ] 席{0}に座りました。";
+STR.en.tblSat = "[ TABLE ] You took seat {0}. Walk away (or click your chair) to stand up.";
+STR.jp.tblSat = "[ テーブル ] 席{0}に座りました。歩いて離れるか、自分のいすをクリックすると立ちます。";
+STR.en.tblStood = "[ TABLE ] Your seat is kept until the round ends. Click your chair to sit down again.";
+STR.jp.tblStood = "[ テーブル ] ラウンドが終わるまで席は残ります。自分のいすをクリックすると座りなおせます。";
+STR.en.tblTaken = "[ TABLE ] {0} is sitting there.";
+STR.jp.tblTaken = "[ テーブル ] そこには {0} さんが座っています。";
 STR.en.tblLeft = "[ TABLE ] You left your seat.";
 STR.jp.tblLeft = "[ テーブル ] 席を立ちました。";
 STR.en.tblFull = "[ TABLE ] The table is full.";
@@ -3421,8 +3378,8 @@ STR.en.tblNotTurn = "[ TABLE ] It is not your turn ({0} is playing).";
 STR.jp.tblNotTurn = "[ テーブル ] あなたの番ではありません ({0} さんの番)。";
 STR.en.tblYourTurn = "[ TABLE ] Your turn!";
 STR.jp.tblYourTurn = "[ テーブル ] あなたの番です!";
-STR.en.tblNotSeated = "[ TABLE ] Sit down first: click a free seat pad.";
-STR.jp.tblNotSeated = "[ テーブル ] 先に着席してください (光る席のパッドをクリック)。";
+STR.en.tblNotSeated = "[ TABLE ] Sit down first: click a free chair.";
+STR.jp.tblNotSeated = "[ テーブル ] 先に着席してください (空いているいすをクリック)。";
 STR.en.tblMidRound = "[ TABLE ] You cannot leave your seat during your round.";
 STR.jp.tblMidRound = "[ テーブル ] ラウンド中は席を立てません。";
 STR.en.tblRecruitMsg = "[ CASINO ] {0} is recruiting players for {1} ({2}/{3}). Go to the table and click a free seat!";
@@ -3498,16 +3455,17 @@ function tblRoom(m, need) {
   return MESH_COUNT + need <= CONFIG.MESH_HARD_LIMIT;
 }
 
-function tblSit(m, pid, quiet) {
+// want = the seat that was clicked (undefined: the next free one)
+function tblSit(m, pid, quiet, want) {
   var cfg = m.seatCfg, mine = tblSeatOf(m, pid);
   if (mine) return mine;
   if (m.roundActive && !cfg.joinInRound) { msgT(pid, C_LOSE, "tblInRound"); return null; }
   if (m.seats.length >= cfg.max) { msgT(pid, C_LOSE, "tblFull"); return null; }
-  var slot = -1, i;
+  var slot = (want !== undefined && !tblSeatAt(m, want)) ? want : -1, i;
   for (i = 0; i < cfg.order.length && slot < 0; i++) if (!tblSeatAt(m, cfg.order[i])) slot = cfg.order[i];
   if (slot < 0) { msgT(pid, C_LOSE, "tblFull"); return null; }
   if (!tblRoom(m, cfg.need)) { msgT(pid, C_LOSE, "tblNoRoom"); return null; }
-  var s = { pid: pid, slot: slot, at: Date.now(), note: "" };
+  var s = { pid: pid, slot: slot, at: Date.now(), note: "", ctl: [], ctlKey: "", betSel: null, sit: false, stood: false };
   m.seats.push(s);
   for (i = 0; i < m.seats.length; i++) {
     var o = m.seats[i];
@@ -3516,10 +3474,56 @@ function tblSit(m, pid, quiet) {
   if (!quiet) msgT(pid, C_WIN, "tblSat", slot + 1);
   sfxAt(m.origin, "chip", 0.5, 1.1);
   tblRefresh(m);
+  tblSitDown(m, s);
   if (m.recruit && m.seats.length >= cfg.max) tblRecruitStop(m);
   touchMachineHud(m);
   if (PDATA[pid]) { PDATA[pid].activeMachine = m.id; PDATA[pid].hudDirty = true; }
   return s;
+}
+
+// ---- Really sitting: position on the chair + "sitting" pose -----------------------
+var SITTING = {};                 // pid -> machine id of the chair the player sits on
+function tblPose(pid, pose) {      // no error log: the player may be leaving the game
+  try { if (typeof api.setPlayerPose === "function") api.setPlayerPose(pid, pose); } catch (e) {}
+}
+function tblChairPos(m, slot) { return frameToWorld(m.frame, TBL_SEAT_X[slot], 0, TBL_CHAIR_Z); }
+function tblSitDown(m, s) {
+  if (!SEAT_CONFIG.SIT) return false;
+  var p = tblChairPos(m, s.slot), bx = Math.floor(p[0]), by = Math.floor(p[1] + 0.01), bz = Math.floor(p[2]);
+  for (var h = 0; h < 2; h++) {                      // a wall or other block stands on the chair spot: only take the seat
+    var b = safeCall(function () { return api.getBlock(bx, by + h, bz); }, "Air");
+    if (b && b !== "Air" && b !== CONFIG.FURN.CARPET) return false;
+  }
+  try { api.setPosition(s.pid, p[0], p[1] + 0.08, p[2]); } catch (e) { return false; }
+  tblPose(s.pid, "sitting");
+  SITTING[s.pid] = m.id;
+  s.sit = true; s.stood = false; s.sitAt = Date.now();
+  return true;
+}
+function tblStandUp(m, s) {
+  s.sit = false;
+  if (SITTING[s.pid] !== m.id) return;               // already on a chair of another table
+  delete SITTING[s.pid];
+  tblPose(s.pid, "standing");
+}
+function tblAllStand(m) { for (var i = 0; i < m.seats.length; i++) tblStandUp(m, m.seats[i]); }
+// Did a seated player walk off the chair?
+function tblSitCheck(m, now) {
+  if (now - (m.sitCheckAt || 0) < 250) return;
+  m.sitCheckAt = now;
+  var list = m.seats.slice();
+  for (var i = 0; i < list.length; i++) {
+    var s = list[i], busy = m.seatBusy && m.seatBusy(s);
+    if (s.gone || !PDATA[s.pid]) continue;                 // left the game: the round releases the seat
+    if (s.sit && now - s.sitAt > 700) {
+      var pid = s.pid, p = safeCall(function () { return api.getPosition(pid); }, null), c = tblChairPos(m, s.slot);
+      if (p && Math.abs(p[0] - c[0]) < SEAT_CONFIG.SIT_LEAVE && Math.abs(p[2] - c[2]) < SEAT_CONFIG.SIT_LEAVE && Math.abs(p[1] - c[1]) < 1.6) continue;
+      tblStandUp(m, s);
+      s.stood = true;
+      if (busy && PDATA[pid]) msgT(pid, C_INFO, "tblStood");
+    }
+    if (s.stood && !busy) tblRelease(m, s);
+  }
 }
 
 function tblStand(m, pid, silent) {
@@ -3534,6 +3538,8 @@ function tblRelease(m, s, silent) {
   var i = m.seats.indexOf(s);
   if (i < 0) return;
   if (m.seatCleanup) m.seatCleanup(s);
+  m.delList(s.ctl); s.ctlKey = "";
+  tblStandUp(m, s);
   m.seats.splice(i, 1);
   if (!silent && PDATA[s.pid]) msgT(s.pid, C_INFO, "tblLeft");
   for (i = 0; i < m.seats.length; i++) if (PDATA[m.seats[i].pid]) msgT(m.seats[i].pid, C_SYS, "tblLeave", playerName(s.pid), m.seats.length, m.seatCfg.max);
@@ -3544,9 +3550,32 @@ function tblRelease(m, s, silent) {
   if (!m.seats.length && !m.roundActive) scheduleTableClear(m, 8000);
 }
 
-// ---- Seat pads (4 clickable plates on the felt) --------------------------------
+// ---- Table body, chairs and places (static part, the same for every card table) -------
+// 16 meshes: felt, 3 rails, 4 mats, 4 chairs (2 each); plus 4 seat plates and the RECRUIT button.
+function tblBase(m, matColor) {
+  m.box(0, 0.5, 0, TBL_W, 1, TBL_D, COL.WOOD);                               // becomes real blocks
+  m.box(0, TBL_FELT - 0.015, 0, TBL_W - 0.2, 0.03, TBL_D - 0.2, COL.FELT);
+  m.box(0, 1.05, -TBL_D / 2 + 0.08, TBL_W, 0.12, 0.16, "#2a140a");             // rails (the front edge has the seat plates)
+  m.box(-TBL_W / 2 + 0.08, 1.05, 0, 0.16, 0.12, TBL_D, "#2a140a");
+  m.box(TBL_W / 2 - 0.08, 1.05, 0, 0.16, 0.12, TBL_D, "#2a140a");
+  m.furnRow(-3, 3, 0, 2, CONFIG.FURN.CARPET);
+  m.mats = [];
+  for (var i = 0; i < TBL_SEAT_X.length; i++) {
+    m.mats.push(m.box(TBL_SEAT_X[i], TBL_FELT + 0.005, 0.78, TBL_PLACE_W, 0.012, 1.1, matColor || COL.FELT_DARK));
+    tblChair(m, i);
+  }
+}
+function tblChair(m, slot) {
+  var x = TBL_SEAT_X[slot], h = SEAT_CONFIG.CHAIR_H, key = "CHAIR " + (slot + 1) + ": sit down / stand up";
+  var press = function (pid) { tblPadPress(m, pid, slot); };
+  m.button(x, h / 2, TBL_CHAIR_Z, 0.66, h, 0.6, "#a01c28", key, press);
+  m.button(x, h + 0.35, TBL_CHAIR_Z + 0.36, 0.66, 0.9, 0.12, "#6a1018", key, press);
+}
+
+// ---- Seat plates (glowing front edge of every place) and the buttons of seated players ---
 function tblRefresh(m) {
   tblPads(m);
+  tblControls(m);
   if (m.recruit) tblSignLamps(m);
 }
 function tblPads(m) {
@@ -3554,30 +3583,54 @@ function tblPads(m) {
   m.delList(m.padIds);
   for (var slot = 0; slot < cfg.max; slot++) {
     (function (slot) {
-      var s = tblSeatAt(m, slot), p = cfg.pads[slot];
+      var s = tblSeatAt(m, slot);
       var color = !s ? "#28c060" : (s.result === "win" ? "#40e070" : s.result === "lose" ? "#d04040" : "#e0b030");
       var prompt = !s ? "SEAT " + (slot + 1) + ": FREE - click to SIT / 席" + (slot + 1) + ": 空席 - クリックで着席"
                       : "SEAT " + (slot + 1) + ": " + playerName(s.pid) + (s.note ? "  " + s.note : "") + "  (yours: click to leave / 本人はクリックで離席)";
-      var id = m.button(p[0], cfg.padY, p[1], 0.5, 0.05, 0.2, color, prompt, function (pid) { tblPadPress(m, pid, slot); });
+      var id = m.button(TBL_SEAT_X[slot], 1.05, TBL_D / 2 - 0.07, TBL_PLACE_W, 0.1, 0.14, color, prompt, function (pid) { tblPadPress(m, pid, slot); });
       if (id !== null) m.padIds.push(id);
     })(slot);
   }
   if (!m.recruitBtn) {
-    var rb = cfg.recruitBtn;
-    m.recruitBtn = m.button(rb[0], cfg.padY, rb[1], rb[2], 0.06, 0.18, "#ff7a1a", "RECRUIT players / 参加者を募集 (募集中の看板を出す)", function (pid) { tblRecruit(m, pid); });
+    m.recruitBtn = m.button(0, TBL_FELT + 0.04, 1.06, 0.26, 0.08, 0.4, "#ff7a1a", "RECRUIT players / 参加者を募集 (募集中の看板を出す)", function (pid) { tblRecruit(m, pid); });
   }
+}
+// Own buttons in front of every seated player: actions near the edge, bets behind them.
+function tblControls(m) {
+  for (var i = 0; i < m.seats.length; i++) {
+    var s = m.seats[i], host = i === 0, key = s.slot + "/" + host;
+    if (s.ctlKey === key) continue;
+    s.ctlKey = key;
+    m.delList(s.ctl);
+    tblSeatControls(m, s, host);
+  }
+}
+function tblBetX(s, idx) { return TBL_SEAT_X[s.slot] + (idx - (CONFIG.BET_STEPS.length - 1) / 2) * 0.3; }
+function tblSeatControls(m, s, host) {
+  var acts = m.seatCfg.actions.filter(function (a) { return host || !a.host; }), y = TBL_FELT + 0.05, i;
+  var keep = function (id) { if (id !== null) s.ctl.push(id); return id; };
+  for (i = 0; i < acts.length; i++) (function (a, x) {
+    keep(m.button(x, y, 1.2, 0.3, 0.08, 0.24, a.c, a.k, function (pid) { a.f(m, pid); }));
+  })(acts[i], TBL_SEAT_X[s.slot] + (i - (acts.length - 1) / 2) * 0.345);
+  for (i = 0; i < CONFIG.BET_STEPS.length; i++) (function (idx) {
+    keep(m.button(tblBetX(s, idx), y - 0.01, 0.92, 0.22, 0.06, 0.2, BET_COLORS[idx], "BET " + CONFIG.BET_STEPS[idx], function (pid) { tblBetSelect(m, pid, idx); }));
+  })(i);
+  s.betSel = keep(m.box(tblBetX(s, tblBetIdx(m, s.pid)), y + 0.04, 0.92, 0.1, 0.05, 0.1, COL.LAMP_ON, { emissive: COL.LAMP_ON }));
 }
 function tblPadPress(m, pid, slot) {
   var s = tblSeatAt(m, slot), mine = tblSeatOf(m, pid);
-  if (s && s.pid === pid) { tblStand(m, pid); return; }
-  if (s) { msgT(pid, C_INFO, "tblNotTurn", playerName(s.pid)); return; }
+  if (s && s.pid === pid) {
+    if (SEAT_CONFIG.SIT && !s.sit && s.stood) { tblSitDown(m, s); return; }      // walked off during the round: sit again
+    tblStand(m, pid);
+    return;
+  }
+  if (s) { msgT(pid, C_INFO, "tblTaken", playerName(s.pid)); return; }
   if (mine) {                                    // move to this free seat (between rounds)
     if (m.seatBusy && m.seatBusy(mine)) { msgT(pid, C_LOSE, "tblMidRound"); return; }
-    mine.slot = slot; mine.at = Date.now(); tblRefresh(m); return;
+    if (m.seatCleanup) m.seatCleanup(mine);
+    mine.slot = slot; mine.at = Date.now(); tblRefresh(m); tblSitDown(m, mine); return;
   }
-  tblSit(m, pid);
-  var ns = tblSeatOf(m, pid);
-  if (ns && ns.slot !== slot && !tblSeatAt(m, slot)) { ns.slot = slot; tblRefresh(m); }    // sit where you clicked
+  tblSit(m, pid, false, slot);
 }
 
 // ---- Recruiting sign -----------------------------------------------------------------
@@ -3640,6 +3693,7 @@ function tblSignLamps(m) {
 // ---- Per-tick: recruit timeout, seat expiry --------------------------------------------
 function tblTick(m, now) {
   if (m.recruit && now >= m.recruit.until) tblRecruitStop(m);
+  if (m.seats.length) tblSitCheck(m, now);
   if (now - m.seatCheckAt < 1000 || !m.seats.length) return;
   m.seatCheckAt = now;
   var list = m.seats.slice();
@@ -3653,20 +3707,17 @@ function tblTick(m, now) {
 }
 
 // ---- Bets and HUD helpers -----------------------------------------------------------------------
-function tblBet(m, pid) {
-  var i = m.pbet[pid];
-  return CONFIG.BET_STEPS[i === undefined ? CONFIG.DEFAULT_BET_INDEX : i];
-}
-function tblBetSelect(m) {
-  return function (pid, idx) {
-    var s = tblSeatOf(m, pid);
-    if (s && m.seatBusy && m.seatBusy(s)) { msgT(pid, C_LOSE, "wait"); return; }
-    m.pbet[pid] = idx;
-    m.betIdx = idx;
-    if (s) s.at = Date.now();
-    msgT(pid, C_INFO, "betSet", CONFIG.BET_STEPS[idx]);
-    touchMachineHud(m);
-  };
+function tblBetIdx(m, pid) { var i = m.pbet[pid]; return i === undefined ? CONFIG.DEFAULT_BET_INDEX : i; }
+function tblBet(m, pid) { return CONFIG.BET_STEPS[tblBetIdx(m, pid)]; }
+function tblBetSelect(m, pid, idx) {
+  var s = tblSeatOf(m, pid);
+  if (!s) { msgT(pid, C_INFO, "tblNotSeated"); return; }
+  if (m.seatBusy && m.seatBusy(s)) { msgT(pid, C_LOSE, "wait"); return; }
+  m.pbet[pid] = idx;
+  s.at = Date.now();
+  if (s.betSel !== null) m.move(s.betSel, tblBetX(s, idx), TBL_FELT + 0.09, 0.92);
+  msgT(pid, C_INFO, "betSet", CONFIG.BET_STEPS[idx]);
+  touchMachineHud(m);
 }
 function tblHudLines(m, pid) {
   var L = [], cfg = m.seatCfg;
@@ -3708,9 +3759,9 @@ var DEALER_CONFIG = {
 // Card tables have their cards / boards in the middle, so the dealer stands at the end.
 var DEALER_SPOTS = {
   roulette: [-0.85, -1.45],       // behind the wheel
-  bj:       [1.9, -0.55],         // right end, next to the card shoe
-  highlow:  [-1.75, -0.35],       // left end of the table
-  poker:    [-1.85, -0.35],
+  bj:       [4.0, -0.6],          // right end, next to the card shoe
+  highlow:  [-4.0, -0.5],         // left end of the table
+  poker:    [-4.0, -0.5],
   cashier:  [0, -0.25],           // clerk behind the counter
   bslot:    [0, -1.5]             // attendant behind the block slot
 };
@@ -3898,9 +3949,9 @@ var MACHINE_TYPES = {
   slot:     { build: buildSlot,      est: 71, name: "Slot Machine" },
   bslot:    { build: buildBlockSlot, est: 8,  name: "Block Slot" },          // real-block reels, 6 meshes
   roulette: { build: buildRoulette,  est: 75, name: "Roulette" },          // + 5 chip markers
-  bj:       { build: buildBlackjack, est: 40 + 3 * CARD_MESH_EST, name: "Blackjack" },        // + the recruiting sign (about 65) while it is up
-  highlow:  { build: buildHighLow,   est: 70 + 2 * CARD_MESH_EST, name: "High & Low" },
-  poker:    { build: buildPoker,     est: 30 + 5 * CARD_MESH_EST, name: "Video Poker" },
+  bj:       { build: buildBlackjack, est: 40 + 3 * CARD_MESH_EST, grid: true, name: "Blackjack" },        // + the recruiting sign (about 65) while it is up
+  highlow:  { build: buildHighLow,   est: 70 + 2 * CARD_MESH_EST, grid: true, name: "High & Low" },
+  poker:    { build: buildPoker,     est: 30 + 5 * CARD_MESH_EST, grid: true, name: "Video Poker" },
   cashier:  { build: buildCashier,   est: 19, name: "Cashier" }
 };
 var TYPE_ALIAS = {
@@ -3922,6 +3973,7 @@ function reservedMeshes() {
 function placeMachine(type, ox, oy, oz, fx, fz) {
   var def = MACHINE_TYPES[type];
   if (!def) return { error: "type" };
+  if (def.grid) { ox = Math.floor(ox) + 0.5; oz = Math.floor(oz) + 0.5; }     // body = whole blocks: keep it on the block grid
   if (reservedMeshes() + def.est > CONFIG.MESH_HARD_LIMIT) makeRoomForMachine(def.est, ox, oy, oz);
   if (reservedMeshes() + def.est > CONFIG.MESH_HARD_LIMIT) return { error: "limit" };
   var n = (MACHINE_COUNTERS[type] || 0) + 1;
@@ -4261,6 +4313,12 @@ function handleCommand(pid, command) {
       for (var ck in ACTIVE_MACHINES) { nall++; if (ACTIVE_MACHINES[ck].sleeping) nsl++; }
       msg(pid, "[CULL] " + (CONFIG.CULL ? "ON" : "OFF") + "  distance " + CONFIG.CULL_DIST + "  asleep " + nsl + "/" + nall +
         "  meshes " + MESH_COUNT + "/" + CONFIG.MESH_HARD_LIMIT + "   (/casino_cull on|off|10-200)", C_SYS);
+      return true;
+    }
+    case "casino_sit": {                 // card tables: really sit on the chair (position + pose)
+      if (arg === "on" || arg === "off") SEAT_CONFIG.SIT = arg === "on";
+      if (!SEAT_CONFIG.SIT) for (var tk in ACTIVE_MACHINES) if (ACTIVE_MACHINES[tk].seats) tblAllStand(ACTIVE_MACHINES[tk]);
+      msg(pid, "[SEAT] sitting on chairs " + (SEAT_CONFIG.SIT ? "ON" : "OFF") + "   (/casino_sit on|off)", C_SYS);
       return true;
     }
     case "casino_list": {

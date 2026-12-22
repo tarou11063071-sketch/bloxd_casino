@@ -97,9 +97,9 @@ var PRESET_MACHINES = [
       { type: "slot",     right: -5,  forward: 3,  turn: 0 },
       { type: "bslot",    right: -9,  forward: 3,  turn: 0 },
       { type: "roulette", right: 5,   forward: 4,  turn: 0 },
-      { type: "bj",       right: -5,  forward: 9,  turn: 0 },
-      { type: "highlow",  right: 0,   forward: 9,  turn: 0 },
-      { type: "poker",    right: 5,   forward: 9,  turn: 0 }
+      { type: "bj",       right: -9,  forward: 11, turn: 0 },
+      { type: "highlow",  right: 0,   forward: 11, turn: 0 },
+      { type: "poker",    right: 9,   forward: 11, turn: 0 }
     ]
   },
   {

@@ -4,12 +4,12 @@ const fs = require("fs"), path = require("path"), vm = require("vm");
 const code = fs.readFileSync(path.join(__dirname, "..", "dist_world_code.js"), "utf8");
 let clock = 1000000, nextId = 1;
 const errors = [], apiMeshes = new Map(), db = {}, WORLD = new Map();
-const positions = { p1: [0, 5, 2], p2: [1, 5, 2], p3: [-1, 5, 2], p4: [2, 5, 2] }, chat = [];
+const positions = { p1: [0, 5, 2], p2: [1, 5, 2], p3: [-1, 5, 2], p4: [2, 5, 2] }, chat = [], pose_ = {};
 const api = {
   getBlock: (x, y, z) => WORLD.get(x + "," + y + "," + z) || (y < 0 ? "Grass" : "Air"),
   setBlock: (x, y, z, n) => { if (n === "Air") WORLD.delete(x + "," + y + "," + z); else WORLD.set(x + "," + y + "," + z, n); },
   attemptCreateMeshEntity(k, o) { if (apiMeshes.size >= 400) return null; const id = "m" + nextId++; apiMeshes.set(id, { o, pos: null }); return id; },
-  setPosition(id, x, y, z) { if (!apiMeshes.has(id)) throw new Error("setPosition on missing mesh " + id); apiMeshes.get(id).pos = [x, y, z]; },
+  setPosition(id, x, y, z) { if (positions[id]) { positions[id] = [x, y, z]; return; } if (!apiMeshes.has(id)) throw new Error("setPosition on missing mesh " + id); apiMeshes.get(id).pos = [x, y, z]; },
   deleteMeshEntity(id) { if (!apiMeshes.delete(id)) throw new Error("delete missing mesh " + id); },
   setTargetedPlayerSettingForEveryone() {},
   getPlayerDbValue(p, k) { return db[p + ":" + k] === undefined ? null : db[p + ":" + k]; },
@@ -18,6 +18,7 @@ const api = {
   getPlayerIds() { return Object.keys(positions); }, setClientOption() {},
   getPosition(p) { return positions[p].slice(); },
   getPlayerFacingInfo() { return { camPos: [0, 6.6, 0], dir: [0, 0, 1] }; },
+  setPlayerPose(p, pose) { pose_[p] = pose; },
   playParticleEffect() {}, playSound() {}, setOtherEntitySetting() {}, getHeldItem() { return null; }, giveItem() {}
 };
 class FakeDate extends Date { static now() { return clock; } }
@@ -39,6 +40,11 @@ positions.p1 = [0, 5, 4]; ctx.playerCommand("p1", "/place bj"); tick(100);
 const bj = M("bj_1"); const base = apiMeshes.size;
 press("p1", "bj_1", "SEAT 2"); press("p2", "bj_1", "SEAT 3");
 check(bj.seats.length === 2 && bj.seats[0].slot !== bj.seats[1].slot, "two players seated on different seats");
+// really sitting: on the chair, in the sitting pose, own buttons in front of the chair
+const chair = (m, slot) => ctx.tblChairPos(m, slot), at = (p, c) => Math.hypot(positions[p][0] - c[0], positions[p][2] - c[2]) < 0.1;
+check(at("p1", chair(bj, 1)) && at("p2", chair(bj, 2)) && pose_.p1 === "sitting" && pose_.p2 === "sitting", "players sit on their chairs");
+check(bj.seats[0].ctl.length === 9 && bj.seats[1].ctl.length === 8, "own buttons per seat (only the host has DEAL): " + bj.seats.map((s) => s.ctl.length));
+check(WORLD.size > 0 && ![0, 1, 2, 3].some((i) => { const c = chair(bj, i); const b = api.getBlock(Math.floor(c[0]), 5, Math.floor(c[2])); return b !== "Air" && b !== "Red Carpet"; }), "no solid block on the chairs");
 check(ctx.tblSeatOf(bj, "p1").slot === 1 && ctx.tblSeatOf(bj, "p2").slot === 2, "seat pad that was clicked is the seat");
 press("p3", "bj_1", "SEAT 2");                                       // taken: nothing happens to p3
 check(bj.seats.length === 2, "taken seat cannot be taken");
@@ -149,6 +155,19 @@ syncOk("poker end");
 // idle: auto draw
 press("p1", "poker_1", "DEAL"); tick(3000); tick(40000);
 check(!pk.roundActive, "idle players are auto-drawn");
+
+// walk off the chair: stands up and frees the seat; in a round the seat is kept until the end
+press("p1", "poker_1", "DEAL"); tick(3000);
+{ const s1 = ctx.tblSeatOf(pk, "p1"), c1 = chair(pk, s1.slot); check(at("p1", c1), "p1 still sits");
+  positions.p1 = [c1[0], c1[1], c1[2] + (c1[2] > pk.origin[2] ? 2 : -2)]; tick(400);
+  check(pose_.p1 === "standing" && pk.seats.includes(s1), "walking off in a round: standing, seat kept");
+  press("p1", "poker_1", "CHAIR " + (s1.slot + 1)); check(at("p1", c1) && pose_.p1 === "sitting", "click the chair: sits again"); tick(1000);
+  for (const p of ["p1", "p2", "p3"]) if (ctx.tblSeatOf(pk, p)) press(p, "poker_1", "DRAW"); tick(3000); check(!pk.roundActive, "round over");
+  positions.p1 = [c1[0], c1[1], c1[2] + (c1[2] > pk.origin[2] ? 2 : -2)]; tick(600);
+  check(!ctx.tblSeatOf(pk, "p1") && pose_.p1 === "standing", "walking away = seat free");
+  press("p1", "poker_1", "CHAIR " + (s1.slot + 1)); check(pose_.p1 === "sitting", "chair click sits down");
+  press("p1", "poker_1", "CHAIR " + (s1.slot + 1)); check(!ctx.tblSeatOf(pk, "p1") && pose_.p1 === "standing", "second click stands up");
+}
 
 // ================= a table with seats does not sleep; without seats it can =================
 check(!ctx.machineIdle(pk) || pk.seats.length === 0, "seated table is not idle");

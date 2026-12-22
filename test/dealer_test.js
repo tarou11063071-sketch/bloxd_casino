@@ -54,7 +54,7 @@ positions.p1 = [0.5, 5, 0.5];
 ctx.playerCommand("p1", "/place bj");
 const bj = ctx.ACTIVE_MACHINES.bj_1;
 check(!!bj, "blackjack placed");
-check(blocks().filter((b) => b === "Red Concrete").length === 4 && blocks().includes("Red Carpet"), "4 stools + carpet (real blocks)");
+check(blocks().filter((b) => b === "Red Carpet").length === 7 && blocks().filter((b) => /Wool/.test(b)).length === 21, "7 x 3 table body + carpet under the chairs (real blocks)");
 check(ctx.DEALER_CONFIG.MODE === "mob" && ctx.DEALER_CONFIG.MOB_TYPE === "NPC", "default dealer = NPC mob");
 chat.length = 0;
 ctx.playerCommand("p1", "/place_dealer");

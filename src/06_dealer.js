@@ -27,9 +27,9 @@ var DEALER_CONFIG = {
 // Card tables have their cards / boards in the middle, so the dealer stands at the end.
 var DEALER_SPOTS = {
   roulette: [-0.85, -1.45],       // behind the wheel
-  bj:       [1.9, -0.55],         // right end, next to the card shoe
-  highlow:  [-1.75, -0.35],       // left end of the table
-  poker:    [-1.85, -0.35],
+  bj:       [4.0, -0.6],          // right end, next to the card shoe
+  highlow:  [-4.0, -0.5],         // left end of the table
+  poker:    [-4.0, -0.5],
   cashier:  [0, -0.25],           // clerk behind the counter
   bslot:    [0, -1.5]             // attendant behind the block slot
 };
