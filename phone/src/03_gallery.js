@@ -43,9 +43,9 @@ registerApp({
     E.push(why || t("Click the photo = real picture, full screen", "写真をクリック = 本物の画面で全画面表示"));
     ui.zone(0, y, w, w * 2 / 3, "photo");
     ui.block(0, y, w + 0.016, w * 2 / 3 + 0.016, p.fav ? "#f5c542" : "#e8ecf2", E.join("  "), 0.012, null);
-    ui.button(0, -0.075, 0.56, 0.115, why ? "#3a3f48" : "#2a6ae0", why || big, "real", why ? t("GO CLOSER", "チカクデ ミレル") : t("REAL PHOTO", "ホンモノヲ ミル"));
-    ui.button(-0.142, -0.205, 0.276, 0.115, PCOL.GREY, t("[PREV] Newer photo", "[PREV] 新しい写真"), "newer", t("PREV", "マエ"));
-    ui.button(0.142, -0.205, 0.276, 0.115, PCOL.GREY, t("[NEXT] Older photo", "[NEXT] 古い写真"), "older", t("NEXT", "ツギ"));
+    ui.button(0, -0.075, 0.56, 0.115, why ? "#3a3f48" : "#2a6ae0", why || big, "real", why ? ui.w("GO CLOSER", "チカクデ ミレル") || t("GO CLOSER", "近くで見られます") : ui.w("REAL PHOTO", "ホンモノヲ ミル") || t("REAL PHOTO", "本物の写真を見る"));
+    ui.button(-0.142, -0.205, 0.276, 0.115, PCOL.GREY, t("[PREV] Newer photo", "[PREV] 新しい写真"), "newer", ui.w("PREV", "マエ") || t("PREV", "前へ"));
+    ui.button(0.142, -0.205, 0.276, 0.115, PCOL.GREY, t("[NEXT] Older photo", "[NEXT] 古い写真"), "older", ui.w("NEXT", "ツギ") || t("NEXT", "次へ"));
     this.videoButton(pid, ui, -0.142, -0.335, 0.276);
     ui.button(0.142, -0.335, 0.276, 0.115, "#1f8a48", t("[MENU] Save, post, favorite, delete, camera", "[MENU] 保存・投稿・お気に入り・削除・カメラ"), "menu", t("MENU", "メニュー"));
     if (boxes) { ui.sign(-0.142, -0.205, 0.05, "<", "#ffffff"); ui.sign(0.142, -0.205, 0.05, ">", "#ffffff"); ui.sign(0, -0.075, 0.05, why ? "FAR" : "REAL", "#ffffff"); ui.sign(0.142, -0.335, 0.05, "MENU", "#ffffff"); }
@@ -63,16 +63,16 @@ registerApp({
     var st = ui.state, t = ui.t, sure = st.sure === p.id, gold = "#f5c542", W = [[-0.142, -0.11], [0.142, -0.11], [-0.142, -0.225], [0.142, -0.225], [-0.142, -0.34], [0.142, -0.34]], B = [], k;
     var b = function (id, color, text, name, sign) { var q = W[B.length]; ui.button(q[0], q[1], 0.276, 0.105, color, text, id, name); B.push([q[0], q[1], sign, color]); };
     b("save", "#1f8a48", t("[SAVE] As a real picture on your device", "[SAVE] 本物の画像として端末に保存する"), t("SAVE", "保存"), "SAVE");
-    b("sns", "#c8386e", t("[POST TO SNS] Use this photo", "[POST TO SNS] この写真を投稿する"), t("POST SNS", "SNS トウコウ"), "SNS");
-    b("fav", p.fav ? gold : "#5a5020", p.fav ? t("[FAV: ON] Remove from favorites", "[FAV: ON] お気に入りを外す") : t("[FAV: OFF] Add to favorites", "[FAV: OFF] お気に入りに追加"), t("FAVORITE", "オキニイリ"), "FAV");
-    b("delete", sure ? "#f03030" : "#7a2a30", sure ? t("[DELETE] Click again to delete", "[DELETE] もう一度クリックで削除") : t("[DELETE] This photo", "[DELETE] この写真を削除"), sure ? t("SURE?", "ホントニ?") : t("DELETE", "削除"), sure ? "OK" : "DEL");
+    b("sns", "#c8386e", t("[POST TO SNS] Use this photo", "[POST TO SNS] この写真を投稿する"), ui.w("POST SNS", "SNS トウコウ") || t("POST SNS", "SNSに投稿"), "SNS");
+    b("fav", p.fav ? gold : "#5a5020", p.fav ? t("[FAV: ON] Remove from favorites", "[FAV: ON] お気に入りを外す") : t("[FAV: OFF] Add to favorites", "[FAV: OFF] お気に入りに追加"), ui.w("FAVORITE", "オキニイリ") || t("FAVORITE", "お気に入り"), "FAV");
+    b("delete", sure ? "#f03030" : "#7a2a30", sure ? t("[DELETE] Click again to delete", "[DELETE] もう一度クリックで削除") : t("[DELETE] This photo", "[DELETE] この写真を削除"), sure ? ui.w("SURE?", "ホントニ?") || t("SURE?", "本当に?") : t("DELETE", "削除"), sure ? "OK" : "DEL");
     b("camera", "#2a6ae0", t("[CAMERA] Take a photo", "[CAMERA] 撮影する"), t("CAMERA", "カメラ"), "CAM");
     b("album", PCOL.GREY, t("[BACK] Photo", "[戻る] 写真"), t("BACK", "戻る"), "<");
     if (!textOn(pid)) for (k = 0; k < B.length; k++) ui.sign(B[k][0], B[k][1], 0.045, B[k][2], labelColor(pFace(B[k][3])));
     if (lettersOn(pid)) {                                                               // block letters: short, big
       var S = [phoneDate(p.time, pid).slice(5), camZoomText(p.zoom) + " " + camWord(pid, p.filter), "X" + p.pos[0] + " Y" + p.pos[1] + " Z" + p.pos[2]];
       for (k = 0; k < 3; k++) ui.words(0, 0.132 - k * 0.062, 0.042, S[k], k ? "#ffffff" : "#ffd83a", { maxW: 0.54 });
-    } else if (textOn(pid)) for (k = 0; k < Math.min(4, E.length); k++) ui.label(0, 0.142 - k * 0.05, 0.56, 0.046, E[k], phoneBack(pid), "#ffffff");
+    } else if (textOn(pid)) for (k = 0; k < Math.min(4, E.length); k++) ui.label(0, 0.137 - k * 0.053, 0.6, 0.06, E[k], phoneBack(pid), "#ffffff");
     ui.block(0, 0.325, 0.436, 0.296, p.fav ? gold : "#e8ecf2", E.join("  "), 0.012, null);
     drawPhoto(ui, p, 0, 0.325, 0.42, { tiles: PHONES[pid], keep: 220, dz: 0.008, prompt: E.join("  "), max: phoneRoomFor(PHONES[pid], PHONES[pid].labelReq.length + (labelsOn(pid) ? 7 : 1)) - (!textOn(pid) && ui.meshesLeft() > 52 ? PHONE_NAV_BOXES : 0) });
     ui.hud(this.lines(pid, i, n, E), p);

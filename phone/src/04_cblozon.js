@@ -55,10 +55,10 @@ registerApp({
       var it = cat.items[i], y = 0.27 - i * 0.13, price = blozonPrice(it), nm = blozonItemName(pid, it);
       ui.button(0, y, 0.56, 0.115, "#26262c", t("[SEE] ", "[見る] ") + nm + " x" + it[1] + " (" + price + coinWord(pid) + ")", "see:" + i, null);
       ui.part(-0.222, y, 0.098, 0.098, pShade(it[4], 0.35), 0.014, 0.006, pShade(it[4], 0.25));      // tile behind the picture
-      var name = (blozonShort(ui, it) || nm) + (it[1] > 1 ? " x" + it[1] : ""), two = !letters && textEm(name) > 8.5 && /^(.+?の|\S+ )(.+)$/.exec(name);      // long names: two lines
-      if (two) { ui.label(-0.04, y + 0.026, 0.25, 0.05, two[1], "#26262c", null, false, [0, y]); ui.label(-0.04, y - 0.026, 0.25, 0.05, two[2], "#26262c", null, false, [0, y]); }
-      else ui.label(-0.04, y, 0.25, 0.075, name, "#26262c", null, false, [0, y]);
-      ui.label(0.177, y, 0.19, 0.08, String(price), "#26262c", coins >= price ? "#ffc040" : poor, false, [0, y]);
+      var name = (blozonShort(ui, it) || nm) + (it[1] > 1 ? " x" + it[1] : ""), two = !letters && textEm(name) > 6.5 && /^(.+?の|\S+ )(.+)$/.exec(name);      // long names: two lines
+      if (two) { ui.label(-0.024, y + 0.027, 0.297, 0.058, two[1], "#26262c", null, false, [0, y]); ui.label(-0.024, y - 0.027, 0.297, 0.058, two[2], "#26262c", null, false, [0, y]); }
+      else ui.label(letters ? -0.04 : -0.024, y, letters ? 0.25 : 0.297, 0.075, name, "#26262c", null, false, [0, y]);
+      ui.label(letters ? 0.177 : 0.201, y, letters ? 0.19 : 0.152, 0.08, String(price), "#26262c", coins >= price ? "#ffc040" : poor, false, [0, y]);
     }
     for (var pc = 0; pc < cat.items.length; pc++) {
       ui.item(-0.222, 0.27 - pc * 0.13, 0.085, cat.items[pc][0]);

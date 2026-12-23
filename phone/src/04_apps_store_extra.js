@@ -68,7 +68,7 @@ registerApp({
     if (!list.length) ui.words(0, 0.3, 0.05, st.view === "manage" ? "NOTHING TO REMOVE" : "ALL APPS INSTALLED", "#ffffff", { maxW: 0.5 }, st.view === "manage" ? "ケセルモノハ ナイ" : "ゼンブ イレテアル");
     if (!list.length) ui.block(0, 0.3, 0.54, 0.11, "#2a3040", st.view === "manage" ? t("No removable apps", "削除できるアプリはありません") : t("All apps installed", "すべてインストール済み"), 0.01, lettersOn(pid) ? null : undefined);
     ui.button(pages > 1 ? -0.14 : 0, -0.425, pages > 1 ? 0.27 : 0.55, 0.095, PCOL.GREY, st.view === "manage" ? t("[SHOW] Store", "[表示] ストア") : t("[SHOW] Manage (remove apps)", "[表示] 管理 (アプリ削除)"), "view", st.view === "manage" ? ui.w("GET APPS", "アプリヲ イレル") : ui.w("REMOVE", "アプリヲ ケス"));
-    if (pages > 1) ui.button(0.14, -0.425, 0.27, 0.095, PCOL.GREY, t("[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "page", ui.w("NEXT " + (st.page + 1) + "/" + pages, "ツギヘ " + (st.page + 1) + "/" + pages));
+    if (pages > 1) ui.button(0.14, -0.425, 0.27, 0.095, PCOL.GREY, t("[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "page", ui.w("NEXT " + (st.page + 1) + "/" + pages, "ツギヘ " + (st.page + 1) + "/" + pages) || t("NEXT ", "次へ ") + (st.page + 1) + "/" + pages);
     // price (or FREE) on the buttons, then the icon details
     for (var sg = 0; sg < STORE_ROWS; sg++) {
       var sa = list[st.page * STORE_ROWS + sg];
@@ -253,7 +253,7 @@ registerApp({
       t("[SOUND] Notification sound: ", "[通知音] ") + (d.sound ? "ON" : "OFF") + t(" (click = switch)", " (クリックで切替)"), "sound", t("SOUND ", "音 ") + (d.sound ? "ON" : "OFF"));
     ui.button(R, y[1], W, H, PCOL.CYAN, t("[TEXT] Letters on the screen", "[文字] 画面の文字を選ぶ"), "letters", t("LETTERS", "文字"));
     var dn = this.distName(pid);
-    ui.button(0, y[2], 0.55, H, PCOL.PURPLE, t("[DISTANCE] ", "[近さ] ") + dn + t(" (click = next)", " (クリックで切替)"), "dist", t("DISTANCE ", "キョリ ") + dn);
+    ui.button(0, y[2], 0.55, H, PCOL.PURPLE, t("[DISTANCE] ", "[近さ] ") + dn + t(" (click = next)", " (クリックで切替)"), "dist", (ui.w("DISTANCE ", "キョリ ") || t("DISTANCE ", "距離 ")) + dn);
     var tn = phoneTurn(pid), tw = tn === "90" ? t("4 directions (90)", "4方向 (90度)") : t("every angle (360)", "全方向 (360度)") + (tn === "360b" ? " B" : "");
     ui.button(0, y[3], 0.55, H, PCOL.PURPLE, t("[TURN] ", "[向き] ") + tw + t(" (click = next)", " (クリックで切替)"), "turn", t("TURN ", "向き ") + tn);
     ui.button(L, y[4], W, H, "#4a5262", t("[FRAME] Color of the body: ", "[フレーム] 本体の色: ") + (jp ? fr.jp : fr.name), "view:frame", t("FRAME", "フレーム"));
@@ -272,7 +272,7 @@ registerApp({
     for (var i = 0; i < L.length; i++) {
       var x = i % 2 ? 0.14 : -0.14, y = 0.325 - Math.floor(i / 2) * 0.15, on = wall ? L[i].color === d.theme : L[i].id === frameDef(d.frame).id, nm = jp ? L[i].jp : L[i].name;
       if (on) ui.block(x, y, 0.29, 0.145, "#ffffff", null, 0.01);
-      ui.button(x, y, 0.27, 0.122, wall ? L[i].color : L[i].metal, (wall ? t("[WALLPAPER] ", "[壁紙] ") : t("[FRAME] ", "[フレーム] ")) + nm, (wall ? "theme:" : "frame:") + i, ui.w(L[i].name, L[i].jp));
+      ui.button(x, y, 0.27, 0.122, wall ? L[i].color : L[i].metal, (wall ? t("[WALLPAPER] ", "[壁紙] ") : t("[FRAME] ", "[フレーム] ")) + nm, (wall ? "theme:" : "frame:") + i, jp ? L[i].jp : L[i].name);
     }
     ui.button(0, -0.18, 0.55, 0.1, PCOL.GREY, t("[BACK] Settings", "[戻る] 設定"), "view:", t("BACK", "戻る"));
     ui.sign(0, -0.18, 0.05, "<", "#ffffff");
@@ -285,8 +285,8 @@ registerApp({
     ui.block(0, 0.45, 0.55, 0.075, "#262a34", t("Time zone", "時間帯"), 0.01);
     for (i = 0; i < TIME_ZONES.length; i++) {
       z = TIME_ZONES[i]; x = i % 2 ? 0.14 : -0.14; y = 0.335 - Math.floor(i / 2) * 0.13;
-      if (z === now) ui.block(x, y, 0.288, 0.126, "#ffffff", null, 0.01);
-      ui.button(x, y, 0.27, 0.108, z === now ? PCOL.GREEN : "#1f5a78", t("[TIME ZONE] ", "[時間帯] ") + zoneName(pid, z), "zone:" + z.id, ui.w(z.word, z.wordJp) || (jp ? z.jp : z.name));
+      if (z === now) ui.block(x, y, 0.292, 0.126, "#ffffff", null, 0.01);
+      ui.button(x, y, 0.276, 0.108, z === now ? PCOL.GREEN : "#1f5a78", t("[TIME ZONE] ", "[時間帯] ") + zoneName(pid, z), "zone:" + z.id, ui.w(z.word, z.wordJp) || (jp ? z.jp : z.name));
     }
     ui.button(0, -0.33, 0.55, 0.1, PCOL.GREY, t("[BACK] Settings", "[戻る] 設定"), "view:", t("BACK", "戻る"));
     ui.sign(0, -0.33, 0.05, "<", "#ffffff");

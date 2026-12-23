@@ -125,7 +125,7 @@ const blocks = (pid) => ctx.PHONES[pid].content.filter((id) => meshes.get(id).ki
   const ph = ctx.PHONES.p2; check(ph.content.filter((id) => ctx.PMESH[id].sign || !ctx.PMESH[id].btnId).length > 30 && phoneMeshes("p2") <= 90 && !ph.overBudget, "both languages are written there " + phoneMeshes("p2"));
   tick(300); ctx.phonePressBtn("p2", "__home"); tick(300); check(lang(), "HOME does not skip it"); ctx.playerCommand("p2", "/phone"); tick(300); check(!ctx.PHONES.p2 && !meshes.size, "closed without an answer");
   ctx.openPhone("p2", "home"); tick(1200); check(lang(), "asked again");
-  { const ph = ctx.PHONES.p2, M = ph.content.concat(ph.chrome).map((id) => ctx.PMESH[id]), B = [...new Set(M.map((m) => m.btnId).filter(Boolean))]; check(B.sort().join() === "__close,lang:en,lang:jp" && B.every((b) => M.some((m) => m.btnId === b && m.sign)), "first screen: only ENGLISH, NIHONGO and CLOSE, all with a word: " + B); }
+  { const ph = ctx.PHONES.p2, M = ph.content.concat(ph.chrome).map((id) => ctx.PMESH[id]), B = [...new Set(M.map((m) => m.btnId).filter(Boolean))]; check(B.sort().join() === "__close,lang:en,lang:jp" && B.every((b) => b === "__close" ? M.some((m) => { const n = meshes.get(m.id); return n && n.set.nameTagInfo && /CLOSE|閉じる/.test(n.set.nameTagInfo.content[0].str); }) : M.some((m) => m.btnId === b && m.sign)), "first screen: only ENGLISH, NIHONGO and CLOSE, all with a word: " + B); }
   press("p2", "English"); check(ctx.PPD.p2.lang === "en" && db.p2phone_lang_ok === true && ctx.PHONES.p2.app === "settings" && S().view === "letters" && hasPrompt("p2", "[HOME]"), "English chosen: saved, the letters come next");
   ctx.closePhone("p2", true); ctx.playerCommand("p2", "/lang jp"); ctx.openPhone("p2", "bank"); tick(300); check(ctx.PHONES.p2.app === "settings" && S().view !== "lang" || ctx.PHONES.p2.app === "bank", "asked only once"); ctx.closePhone("p2", true); tick(300);
 }
@@ -168,7 +168,7 @@ db.p1phone_letters = "off"; ctx.PPD.p1.letters = undefined; ctx.phoneTextCfg("p1
 }
 // ---- open: body, privacy, Japanese prompts, HUD
 ctx.playerCommand("p1", "/phone"); screenCheck("p1", "open");
-check(!!ctx.PHONES.p1 && ctx.PHONES.p1.chrome.length === 20, "phone body 14 meshes (rounded) + 6 details (" + ctx.PHONES.p1.chrome.length + ")");
+check(!!ctx.PHONES.p1 && ctx.PHONES.p1.chrome.length === 17, "phone body 11 meshes (rounded) + 6 details (" + ctx.PHONES.p1.chrome.length + ")");
 check(privacyOk(), "only the owner can see the phone");
 check(hasPrompt("p1", "[開く] 銀行") && hasPrompt("p1", "[ホーム] ホーム画面") && hasPrompt("p1", "[閉じる] スマホ"), "Japanese prompts on home");
 { const ph = ctx.PHONES.p1, signs = ph.content.filter((id) => ctx.PMESH[id].sign);
@@ -417,7 +417,7 @@ ctx.playerCommand("p1", "/phone");
   tick(300); ctx.openPhone("p1", "home");
   let ph = ctx.PHONES.p1; const ids = () => ph.chrome.concat(ph.content);
   const c0 = ctx.PMESH[ph.chrome[0]].wz;
-  check(Math.abs(c0 - 0.98) < 0.12, "phone starts in front, z=" + c0);
+  check(ph.fit > 1.3 && Math.abs(c0 / ph.fit - 0.98) < 0.12, "phone starts in front, z=" + c0);
   // 1) small gaze change inside the dead zone: phone stays
   facing.p1 = [Math.sin(0.2), 0, Math.cos(0.2)]; tick(500);
   check(Math.abs(ctx.PMESH[ph.chrome[0]].wz - c0) < 1e-6, "phone stays inside the dead zone");
@@ -487,6 +487,15 @@ ctx.playerCommand("p1", "/phone");
   press("p1", "[下へ]"); check(meshes.get(host()).pos[1] < hy - 0.015, "text goes down"); press("p1", "[上へ]");
   press("p1", "[方式]"); check(!txt().length && ctx.PHONES.p1.content.some((id) => (meshes.get(id).set.multilineTextBox || {}).content), "method 2: multilineTextBox"); press("p1", "[方式]");
   press("p1", "[決定]"); check(ctx.phoneTextCfg("p1").on && meshes.get(host()).set.opacity === 0, "labels on"); press("p1", "[戻る] 設定");
+  {
+    const ph = ctx.PHONES.p1, W = ph.content.concat(ph.chrome).map((id) => meshes.get(id)), T = W.filter((m) => m.set.nameTagInfo); check(T.length > 3 && T.every((m) => m.set.nameTagInfo.minLighting === 1), "words shine in the dark");
+    check(W.filter((m) => m.set.interactionPrompt === "OK").length > 3 && !W.some((m) => /クリック|\[/.test(m.set.interactionPrompt || "") && m.set.nameTagInfo), "the hint of the game is short, it covers no words");
+    // sharp words: farther and bigger, so it looks the same; somebody near or /phone_sharp off = normal
+    const far = () => { const q = ctx.PHONES.p1, f = q.frame; return [q.fit, Math.hypot(f.ox - pos.p1[0], f.oy - (pos.p1[1] + ctx.PHONE_CONFIG.EYE_HEIGHT), f.oz - pos.p1[2]) / ctx.PHONES.p1.fit]; }, font = () => Math.max(...txt().map((s) => parseFloat(s.style.fontSize)));
+    for (const p of ["p2", "p3"]) if (pos[p]) pos[p] = [90, 5, 90];
+    ctx.playerCommand("p1", "/phone_sharp on"); tick(4000); const a = far(), fa = font(); ctx.playerCommand("p1", "/phone_sharp off"); tick(4000); const b = far(), fb = font();
+    check(a[0] === 1.9 && b[0] === 1 && Math.abs(a[1] - b[1]) < 0.03 && fa > fb * 1.8, "sharp: " + a + " / " + b + " letters " + fa + " / " + fb); check(db.p1phone_sharp === "off", "saved"); ctx.playerCommand("p1", "/phone_sharp on");
+  }
   let most = 0;
   for (const a of ctx.PPD.p1.apps.concat("home")) {
     ctx.phoneOpenApp("p1", a); tick(300);
@@ -504,7 +513,7 @@ ctx.playerCommand("p1", "/phone");
   for (const a of ctx.PPD.p1.apps) { ctx.phoneOpenApp("p1", a); check(phoneMeshes("p1") <= 35 && !ctx.PHONES.p1.overBudget, "35 meshes: " + a + " over " + ctx.PHONES.p1.overBudget); }
   ctx.playerCommand("p1", "/phone_max 90"); ctx.phoneOpenApp("p1", "home");
   // wall 1 block ahead: closer and smaller; wall gone: back again
-  const w = () => meshes.get(ctx.PHONES.p1.chrome[0]).o.width;
+  const w = () => meshes.get(ctx.PHONES.p1.chrome[0]).o.width; ctx.playerCommand("p1", "/phone_sharp off"); tick(500);
   check(Math.abs(w() - 0.72) < 1e-6, "full size in the open"); pos.p1 = [0, 5, 0.3];
   for (let x = -2; x <= 2; x++) for (let y = 5; y <= 8; y++) WORLD.set(x + "," + y + ",1", "Stone");
   tick(1000); check(Math.abs(w() - 0.36) < 1e-6 && ctx.PMESH[ctx.PHONES.p1.chrome[0]].wz < 1, "wall: near and small");
@@ -517,7 +526,7 @@ ctx.playerCommand("p1", "/phone");
 }
 // ---- distance: per player, saved, the wall and the click still work ----
 {
-  const bz = (p) => ctx.PMESH[ctx.PHONES[p].chrome[0]].wz; pos.p1 = [0, 5, 0]; facing.p1 = [0, 0, 1]; ctx.openPhone("p1", "settings"); tick(500);
+  const bz = (p) => ctx.PMESH[ctx.PHONES[p].chrome[0]].wz; pos.p1 = [0, 5, 0]; facing.p1 = [0, 0, 1]; ctx.playerCommand("p1", "/phone_sharp off"); ctx.openPhone("p1", "settings"); tick(500);
   check(Math.abs(bz("p1") - 0.98) < 0.12, "0.98 blocks away " + bz("p1")); press("p1", "[近さ]"); tick(500);
   check(ctx.PHONES.p1 && Math.abs(bz("p1") - 0.84) < 0.12 && ctx.phoneDist("p1") === 0.84 && /とても近い/.test(hud.p1), "settings button: very near " + bz("p1")); ctx.playerCommand("p1", "/phone_dist 1.7"); tick(500); check(Math.abs(bz("p1") - 1.7) < 0.12, "/phone_dist 1.7 " + bz("p1"));
   check(ctx.phoneDist("p2") === 0.98, "only this player"); ctx.closePhone("p1", true); ctx.onPlayerLeave("p1"); ctx.onPlayerJoin("p1"); tick(100); check(ctx.phoneDist("p1") === 1.7, "distance saved"); ctx.playerCommand("p1", "/phone_dist 9"); check(ctx.phoneDist("p1") === 1.7, "9 is too far"); ctx.playerCommand("p1", "/phone_dist 0.98");

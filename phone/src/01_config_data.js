@@ -20,6 +20,11 @@ var PHONE_CONFIG = {
   SCALE: 1.0,                     // phone size (1 = 0.72 x 1.36 blocks)
   DISTANCE: 0.98,                 // blocks in front of the eyes (each player: Settings > DISTANCE, /phone_dist)
   DISTANCES: [[0.98, "NEAR", "近い"], [0.84, "VERY NEAR", "とても近い"], [1.4, "FAR", "遠い"], [1.15, "MIDDLE", "ふつう"]],      // Settings: one after the other
+  SHARP: [1.9, 1.35],             // the phone is really held this much farther away and is this much bigger, when there is room (it looks the same).
+                                  // The game paints name tags with as many dots as their font size, so the words get that much sharper ([] = off, each player: /phone_sharp)
+  SHARP_FAR: 2.5,                 // but never farther away than this
+  SHARP_UP_MS: 2500,              // back to the sharper size when there was room for so long
+  DB_SHARP: "phone_sharp",
   NEAR: 0.5,                      // a wall or the floor is in the way: size and distance x this (looks the same)
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
   Y_OFFSET: -0.04,                // phone center relative to eye height
@@ -48,11 +53,14 @@ var PHONE_CONFIG = {
   LABELS: false,                  // name tag labels for new players (each player: Settings > Text)
   LABEL_K: 0.005,                 // blocks per font px (guess: fit it with /phone_text)
   LABEL_UP: 0.455,                // blocks from the mesh up to its name tag (measured in game screenshots)
+  LABEL_BRIGHT: 1,                // name tags are as bright as in the sun, also in the shade and at night (minLighting; null = like the world)
+  SHORT_PROMPT: "OK",             // a button with a word on it says only this next to the crosshair: the long text covered the buttons beside it (null = the long text)
   LABEL_FRONT: 0.05,              // the text stands this far in front of its button, on the line to the eyes
   HUD_TEXT: false,                // text at the side of the screen (app, coins, list of the buttons). false = off, the phone shows what one needs (each player: /phone_hud on | off)
   DB_HUD_TEXT: "phone_hud_text",
   HUD_COLORS: true,               // colored right HUD
-  VIS_REFRESH_PER_TICK: 4,        // meshes per tick that get 'visible for the owner' sent again
+  VIS_REFRESH_PER_TICK: 4,        // meshes per tick that get 'visible for the owner' sent again, until all of them had it twice
+  VIS_REFRESH_IDLE: 5,            // afterwards one mesh every ... ticks
   BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
   MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
@@ -125,9 +133,11 @@ var PHONE_CONFIG = {
   // REAL VIDEO (03_movie.js): the game plays the video in full screen
   CAM_TRACK_MS: 100,              // where the camera and everybody is: one note every ... ms
   CAM_MOVIE_LEAD_MS: 100,         // people are sent this much ahead, because they reach the player later than the camera
-  CAM_MOVIE_FLOW: "frames",       // a real video is: "frames" = real photos one after another, "smooth" = one flight without steps (each player: button O, /video_play)
+  CAM_MOVIE_FLOW: "smooth",       // a real video is: "frames" = real photos one after another, "smooth" = one flight without steps (each player: button O, /video_play)
   CAM_MOVIE_FPS: 10,              // real photos per second in "frames" (the track has 10)
   DB_MOVIE_FLOW: "phone_movie_flow",
+  CAM_MOVIE_HAND: 1,              // a real video looks filmed by hand: how much the picture moves (0 = not at all, 2 = twice as much)
+  CAM_MOVIE_SOUND: 0.35,          // steps in a real video, how loud (0 = none). Also off with SOUND: OFF in Settings
   CAM_MOVIE_WALK: true,           // arms and legs move (api.animateEntity)
   // VIDEO (03_video.js): the picture on the phone, a row of small photos
   CAM_VIDEO_SECONDS: 8,           // longest video (2 - 12)
@@ -135,9 +145,9 @@ var PHONE_CONFIG = {
   CAM_VIDEO_COLS: 36,             // pixels per frame: 36 x 24 = 864 rays, a quarter of a photo
   CAM_VIDEO_ROWS: 24,
   CAM_VIDEO_RANGE: 48,            // farthest block a video can show
-  CAM_VIDEO_PIXELS_PER_TICK: 180, // a frame takes about 6 ticks; the rest is calculated while the player watches the video in full screen
-  CAM_VIDEO_READS_PER_TICK: 4000, // brakes for one tick, like CAM_READS_PER_TICK and CAM_MS_PER_TICK
-  CAM_VIDEO_MS_PER_TICK: 14,
+  CAM_VIDEO_PIXELS_PER_TICK: 110, // a frame takes about 8 ticks; the rest is calculated while the player watches the video in full screen
+  CAM_VIDEO_READS_PER_TICK: 1800, // brakes for one tick, like CAM_READS_PER_TICK and CAM_MS_PER_TICK
+  CAM_VIDEO_MS_PER_TICK: 8,
   CAM_MAX_VIDEOS: 4,              // videos kept per player
   CAM_SLIDE_MS: 1000,             // SLIDESHOW: time for each photo
   CAM_SLIDE_MAX: 6,               // and most photos

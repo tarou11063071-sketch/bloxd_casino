@@ -230,7 +230,7 @@ facing.p1 = [0, 0, 1]; tick(1500);
     if (!ctx.PPD.p1) ctx.onPlayerJoin("p1"); ctx.phoneTextCfg("p1").seen = true; ctx.playerCommand("p1", "/cam_lens " + lens); if (!ctx.PHONES.p1) ctx.openPhone("p1", "camera"); else ctx.phoneOpenApp("p1", "camera"); tick(600); toZoom(3);
     if (lens === "zoom") check(view.zoom[view.zoom.length - 1] === 3 && ctx.PHONES.p1.lens === 3, "/cam_lens zoom uses setCameraZoom"); if (lens === "off") check(ctx.PHONES.p1.lens === 1 && norm(), "/cam_lens off leaves the view alone");
     clear(); ctx.phonePressBtn("p1", "shutter"); tick(100); if (ctx.PPD.p1) ctx.PPD.p1.lastClick = 0; outs[k](); check(norm(), "normal view after " + k + " / " + lens); const S = saved().length; if (k === "leave" || k === "closeAll") check(S === 1, "photo saved at once: " + k); tick(2600); check(saved().length === 1 && !Object.keys(ctx.CAM_JOBS).length, "photo kept after " + k);
-    tick(300); if (ctx.PHONES.p1) { check(ctx.PHONES.p1.app === "home" && ctx.PHONES.p1.S === 1, "home, normal size"); ctx.closePhone("p1", true); }
+    tick(300); if (ctx.PHONES.p1) { check(ctx.PHONES.p1.app === "home" && ctx.PHONES.p1.S === ctx.PHONES.p1.fit && ctx.PHONES.p1.fit >= 1, "home, normal size"); ctx.closePhone("p1", true); }
     check(meshes.size === 0 && !Object.keys(ctx.PMESH).length, "no mesh left after " + k + " / " + lens + ": " + meshes.size);
   }
   gameZoom = 1; if (!ctx.PPD.p1) ctx.onPlayerJoin("p1"); ctx.playerCommand("p1", "/cam_lens auto"); ctx.openPhone("p1", "camera"); tick(300); check(ctx.camLensMode("p1") === "zoom", "normal zoom 1: setCameraZoom is the lens"); toZoom(5); ctx.closePhone("p1", true); check(view.zoom[view.zoom.length - 1] === 1, "back to 1"); gameZoom = 0;

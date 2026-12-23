@@ -506,7 +506,7 @@ function camApplyLens(ph, now) {
   var st = camState(ph), dir = camCenterDir(ph), eye = camEye(ph), L = camSetView(ph, st.mode === "SELFIE" ? 1 : st.zoom, dir);
   if (L !== ph.lens) {
     ph.lens = L;
-    setPhoneNear(ph, ph.near);
+    setPhoneNear(ph, ph.fit);
     var u = camAimVec(ph, dir), l = Math.sqrt(ph.vec[0] * ph.vec[0] + ph.vec[1] * ph.vec[1] + ph.vec[2] * ph.vec[2]);
     ph.vec = [u[0] * l, u[1] * l, u[2] * l];
     ph.frame.ox = eye[0] + ph.vec[0]; ph.frame.oy = eye[1] + ph.vec[1]; ph.frame.oz = eye[2] + ph.vec[2];
@@ -541,7 +541,7 @@ registerApp({
     st.job = st.count = st.review = st.plate = st.show = null;
     camResetView(pid);
     ph.lensOn = false; ph.lens = 1;
-    setPhoneNear(ph, ph.near);
+    setPhoneNear(ph, ph.fit);
   },
   // The finder follows the eyes: at once when they leave the phone, after a short rest when they are
   // inside the finder or on an empty part of the phone, after 3 s without a click on a small button.

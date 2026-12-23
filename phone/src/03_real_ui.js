@@ -55,14 +55,15 @@ function realTop(V) {                                                // [head, c
   if (s) out = "SNS  POST " + (s.order.indexOf(s.id) + 1) + " / " + s.order.length + "   ";
   if (!M) return [out + tl(pid, "[PHOTO]   click = back", "[PHOTO]   クリック = 戻る"), "#ffffff"];
   all = Math.floor(M.dur / movieStep()) + 1; k = Math.min(all, Math.round((V.pause !== null ? V.pause : V.sec || 0) / movieStep()) + 1);
-  return [out + "[VIDEO] " + recBar(Math.ceil(8 * k / all), 8) + (V.pause !== null ? tl(pid, "  PAUSE  FRAME ", "  PAUSE 一時停止  コマ ") + k + " / " + all : "  " + Math.floor((k - 1) * movieStep() / 1000 + 1) + "s"), V.pause !== null ? "#ffd860" : "#ffffff"];
+  return [out + "[VIDEO] " + movieClock(V.pause !== null ? V.pause : V.sec || 0) + " " + recBar(Math.ceil(12 * k / all), 12) + " " + movieClock(M.dur) + (V.pause !== null ? tl(pid, "   PAUSE  FRAME ", "   一時停止  コマ ") + k + " / " + all : ""), V.pause !== null ? "#ffd860" : "#ffffff"];
 }
+function movieClock(ms) { var s = Math.floor(ms / 1000 + 0.01); return Math.floor(s / 60) + ":" + ("0" + s % 60).slice(-2); }
 function realText(V) {                                               // under it, small: name, text (3 lines at most), counts
   var pid = V.pid, p = V.opt.sns ? snsGet(V.opt.sns.id) : null, L = [], W, i, add = function (s, color, px) { L.push({ str: "\n" + s, style: { color: color, fontSize: px + "px", fontWeight: "700" } }); };
   if (!p) return [];
-  add(p.name + "   IMP " + p.impressions + "   LIKE " + snsLikes(p) + (p.likes.indexOf(snsWho(pid)) >= 0 ? tl(pid, " (you too)", " (済)") : "") + "   REPLY " + p.replies.length, SNSC.name, 15);
-  W = snsWrap(p.text, 48, 96);
-  for (i = 0; i < W.length && i < 3; i++) if (W[i]) add(W[i], "#ffffff", 16);
+  add(p.name + "   IMP " + p.impressions + "   LIKE " + snsLikes(p) + (p.likes.indexOf(snsWho(pid)) >= 0 ? tl(pid, " (you too)", " (済)") : "") + "   REPLY " + p.replies.length, SNSC.name, 20);
+  W = snsWrap(p.text, 36, 72);
+  for (i = 0; i < W.length && i < 3; i++) if (W[i]) add(W[i], "#ffffff", 22);
   return L;
 }
 function realSet(V, key, val, plain) {                               // only what changed; plain: when the game refuses the colors
@@ -81,7 +82,7 @@ function realUiTick(V, now) {
   if (now < V.ui.at && !V.ui.now) return;
   V.ui.at = now + 500; V.ui.now = false;
   realSet(V, "customButtons", realButtons(V));
-  T = realTop(V); R = [{ str: T[0], style: { color: T[1], fontSize: "18px", fontWeight: "700" } }].concat(realText(V));
+  T = realTop(V); R = [{ str: T[0], style: { color: T[1], fontSize: "25px", fontWeight: "700" } }].concat(realText(V));
   realSet(V, "middleTextTop", R, R.map(function (q) { return q.str; }).join(""));
 }
 function realUiEnd(V) {

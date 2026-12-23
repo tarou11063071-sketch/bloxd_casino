@@ -31,7 +31,7 @@ registerApp({
       var w = Math.max(0.02, 0.52 * Math.min(1, frac));
       ui.block(0, y, 0.54, 0.1, "#1c2030", r[0] + ": " + r[2], 0.012, null);
       if (lettersOn(pid)) { ui.words(-0.25, y + 0.012, 0.034, STAT_WORDS[k], "#ffffff", { align: "left", maxW: 0.27 }, STAT_WORDS_JP[k]); ui.words(0.25, y + 0.012, 0.038, k === 2 ? r[1].toFixed(0) : shortNum(r[1]), "#ffd83a", { align: "right", maxW: 0.2 }); }
-      else ui.label(0, y + 0.012, 0.52, 0.066, r[0] + ": " + r[2], "#1c2030");
+      else if (labelsOn(pid)) { var a = r[0], b = r[2].replace(/ +VIP.*$| \(.*\)$/, "").replace(coinWord(pid), ""); ui.line(-0.262, y + 0.013, Math.min(0.048, 0.29 / snsEm(a)), a, "#ffffff", "left", snsEm(a)); ui.line(0.262, y + 0.013, Math.min(0.05, 0.225 / snsEm(b)), b, "#ffd860", "right", snsEm(b)); }
       ui.part(-0.26 + w / 2, y - 0.033, w, 0.022, r[3], 0.006, 0.01, r[3], r[0] + ": " + r[2]);
     }
     for (var v = 0; v < rows.length; v++) ui.sign(0.25, 0.437 - v * 0.12, 0.038, v === 2 ? String(Math.round(rows[v][1])) : shortNum(rows[v][1]), "#ffffff", { align: "right" });

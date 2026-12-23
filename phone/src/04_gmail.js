@@ -5,8 +5,8 @@
 // ============================================================================
 var MAIL_MAX = 20;
 var MAIL_COOLDOWN_MS = 3000;
-var MAIL_PRESETS = [["Hi!", "やあ!", "HI", "ヤア!"], ["Want to play together?", "一緒に遊ぼう!", "PLAY", "アソボウ!"], ["Thanks!", "ありがとう!", "THX", "アリガトウ"], ["Meet me at the casino.", "カジノで会おう。", "CASINO", "カジノデ アオウ"]];
-var MAIL_LAST = {};
+var MAIL_PRESETS = [["Hi!", "やあ!", "HI", "ヤア!", "Hi!", "やあ!"], ["Want to play together?", "一緒に遊ぼう!", "PLAY", "アソボウ!", "Let's play", "遊ぼう!"], ["Thanks!", "ありがとう!", "THX", "アリガトウ", "Thanks!", "ありがとう"], ["Meet me at the casino.", "カジノで会おう。", "CASINO", "カジノデ アオウ", "Casino!", "カジノ集合"]];
+var MAIL_LAST = {}, MAIL_ROWS = 3;                            // messages per page
 
 function mailUnread(pid) { var m = PD(pid).mail, n = 0; for (var i = 0; i < m.length; i++) if (!m[i].read) n++; return n; }
 function mailSend(pid, to, text) {
@@ -38,10 +38,10 @@ registerApp({
     if (st.target === undefined) st.target = 0;
     for (var r = 0; r < box.length; r++) box[r].read = true;
     markDirty(pid);
-    for (var i = 0; i < 4; i++) {
-      var m = box[st.page * 4 + i], y = 0.41 - i * 0.1;
-      if (m) { ui.block(0.02, y, 0.5, 0.085, "#24466a", m.from + ": " + m.text, 0.012); ui.part(-0.25, y, 0.03, 0.085, authorColor(m.from), 0.0, 0.016); }
-      else ui.block(0, y, 0.54, 0.085, "#2a3040", t("(no mail)", "(メッセージなし)"), 0.008, i ? undefined : ui.w("NO MAIL", "メッセージ ナシ"));
+    for (var i = 0; i < MAIL_ROWS; i++) {
+      var m = box[st.page * MAIL_ROWS + i], y = 0.395 - i * 0.135;
+      if (m) { ui.block(0.012, y, 0.54, 0.125, "#24466a", m.from + ": " + m.text, 0.012, labelsOn(pid) ? null : undefined); if (labelsOn(pid)) { ui.line(-0.245, y + 0.031, 0.044, snsCut(m.from, 11), "#ffd860", "left"); ui.line(-0.245, y - 0.026, Math.max(0.038, Math.min(0.05, 0.515 / snsEm(m.text))), snsCut(m.text, 13.5), "#ffffff", "left"); } ui.part(-0.272, y, 0.028, 0.125, authorColor(m.from), 0.0, 0.016); }
+      else ui.block(0, y, 0.57, 0.125, "#2a3040", t("(no mail)", "(メッセージなし)"), 0.008, i ? undefined : ui.w("NO MAIL", "メッセージ ナシ"));
     }
     ui.button(-0.14, 0.0, 0.27, 0.088, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev", t("PREV", "前へ"));
     ui.button(0.14, 0.0, 0.27, 0.088, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next", t("NEXT", "次へ"));
@@ -49,7 +49,7 @@ registerApp({
     ui.button(0, -0.105, 0.55, 0.09, PCOL.CYAN, t("[TO] ", "[宛先] ") + tname + t(" (click = next)", " (クリックで切替)"), "target", tg.length ? undefined : ui.w("NOBODY ONLINE", "アイテガ イナイ"));
     for (var k = 0; k < MAIL_PRESETS.length; k++) {
       ui.button((k % 2 ? 0.14 : -0.14), -0.21 - Math.floor(k / 2) * 0.1, 0.27, 0.09, PCOL.BLUE,
-        t("[SEND] ", "[送信] ") + t(MAIL_PRESETS[k][0], MAIL_PRESETS[k][1]) + " -> " + tname, "preset:" + k, ui.w(MAIL_PRESETS[k][2] === "THX" ? "THANKS" : MAIL_PRESETS[k][2], MAIL_PRESETS[k][3]) || t(MAIL_PRESETS[k][0], MAIL_PRESETS[k][1]));
+        t("[SEND] ", "[送信] ") + t(MAIL_PRESETS[k][0], MAIL_PRESETS[k][1]) + " -> " + tname, "preset:" + k, ui.w(MAIL_PRESETS[k][2] === "THX" ? "THANKS" : MAIL_PRESETS[k][2], MAIL_PRESETS[k][3]) || t(MAIL_PRESETS[k][4], MAIL_PRESETS[k][5]));
     }
     var waiting = PENDING_CHAT[pid] && PENDING_CHAT[pid].mailTo !== undefined;
     ui.button(0, -0.42, 0.55, 0.095, waiting ? PCOL.RED : PCOL.GREEN,
@@ -60,14 +60,14 @@ registerApp({
   },
   hudLines: function (pid, ui) {
     var st = ui.state, t = ui.t, box = PD(pid).mail, tg = sendTargets(pid);
-    var L = [t("Inbox ", "受信箱 ") + box.length + "  " + t("page ", "ページ ") + (st.page + 1) + "/" + Math.max(1, Math.ceil(box.length / 4)),
+    var L = [t("Inbox ", "受信箱 ") + box.length + "  " + t("page ", "ページ ") + (st.page + 1) + "/" + Math.max(1, Math.ceil(box.length / MAIL_ROWS)),
              t("To: ", "宛先: ") + (tg.length ? pname(tg[st.target % tg.length]) : "-")];
-    for (var i = 0; i < 4; i++) { var m = box[st.page * 4 + i]; if (m) L.push(m.from + ": " + m.text); }
+    for (var i = 0; i < MAIL_ROWS; i++) { var m = box[st.page * MAIL_ROWS + i]; if (m) L.push(m.from + ": " + m.text); }
     if (PENDING_CHAT[pid] && PENDING_CHAT[pid].mailTo !== undefined) L.push(t("[ Type your message in chat ]", "[ チャットにメッセージを入力してください ]"));
     ui.hud(L);
   },
   onClick: function (pid, btn, ui) {
-    var st = ui.state, t = ui.t, tg = sendTargets(pid), maxPage = Math.max(0, Math.ceil(PD(pid).mail.length / 4) - 1);
+    var st = ui.state, t = ui.t, tg = sendTargets(pid), maxPage = Math.max(0, Math.ceil(PD(pid).mail.length / MAIL_ROWS) - 1);
     if (btn === "prev") { st.page = Math.max(0, st.page - 1); return true; }
     if (btn === "next") { st.page = Math.min(maxPage, st.page + 1); return true; }
     if (btn === "target") { st.target = (st.target + 1) % Math.max(1, tg.length); return true; }

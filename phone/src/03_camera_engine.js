@@ -223,7 +223,7 @@ function camEntities(center, range, self) {
     var thing = held && camHeldPart(held);
     if (thing) parts.push(thing);
     for (var k = 0; k < parts.length; k++) tall = Math.max(tall, parts[k][1] + parts[k][3]);
-    out.push({ id: id, name: mob ? String(type || pname(id)) : pname(id), mob: mob, self: id === self, pos: p, fwd: [fx, fz], held: held, parts: parts, tall: tall, dist: d });
+    out.push({ id: id, name: mob ? String(type || pname(id)) : pname(id), mob: mob, self: id === self, pos: p, fwd: [fx, fz], up: f && f.dir ? f.dir[1] : 0, held: held, parts: parts, tall: tall, dist: d });
   };
   for (i = 0; i < ids.length; i++) add(ids[i], false);
   var mobs = psafe(function () { return api.getMobIds(); }, null) || [];

@@ -391,8 +391,8 @@ function vpStart(ui, v, x, y, h, o) {
   var vp = ph.vp = { v: v, x: x, y: y, w: w, h: h, part: o.part || null, app: ph.app, k: 0, at: 0, on: {}, col: {}, part2: 0, rate: d.vidRate === 2 ? 2 : 1, paused: st.pausedId === v.id, prog: null, pos: o.prog, ready: false };
   if (!vp.paused) st.pausedId = null;
   vp.back = ui.part(x, y, w + 0.014, h + 0.014, "#0b0d12", 0.001, 0.008, "#0b0d12", o.prompt || null, o.prompt ? "vpic" : null);      // edge and back of the picture: dark, so a new box never comes out of white. A click = PAUSE / PLAY
-  var badge = ui.part(x - w / 2 + 0.058, y + h / 2 - 0.028, 0.108, 0.044, "#e01e1e", 0.021, 0.006, "#e01e1e");
-  if (badge !== null) ui.line(x - w / 2 + 0.058, y + h / 2 - 0.028, 0.029, "[VIDEO]", "#ffffff", "center", snsEm("[VIDEO]"));
+  var badge = ui.part(x - w / 2 + 0.079, y + h / 2 - 0.033, 0.15, 0.054, "#e01e1e", 0.021, 0.006, "#e01e1e");
+  if (badge !== null) ui.line(x - w / 2 + 0.079, y + h / 2 - 0.033, 0.04, "[VIDEO]", "#ffffff", "center", snsEm("[VIDEO]"));
   if (vp.back === null) { ph.vp = null; return null; }
   if (o.full) o.max -= realStrip(ui, x, y, w, h, v, "vfull", true);     // near the place: a click on the picture is the real video
   vp.max = Math.max(1, o.max - 3);      // 2 are made here, 1 is the edge around the button under the eyes
@@ -461,11 +461,11 @@ function vpButtons(ui, x, y, h, w1, w2) {
   if (!vp) return;
   var b = function (cx, w, color, s, prompt, id) {                   // name tags also with block letters: "SPEED: 1x" is too long for those
     ui.button(cx, y, w, h, color, prompt, id, null);
-    ui.line(cx, y, Math.min(h * 0.48, w * 0.92 / snsEm(s)), s, "#ffffff", "center", snsEm(s));
+    ui.line(cx, y, Math.min(h * 0.62, w * 0.94 / snsEm(s)), s, "#ffffff", "center", snsEm(s));
   };
   camPart(ui, "vctl", function () {
-    b(x + w1 / 2, w1, vp.paused ? "#1f7a3e" : "#3a4152", vp.paused ? "PLAY" : "PAUSE", vp.paused ? t("[PLAY] Go on", "[PLAY] 再生する") : t("[PAUSE] Stop the picture", "[PAUSE] 一時停止する"), "vplay");
-    b(x + w1 + 0.008 + w2 / 2, w2, vp.rate > 1 ? "#8a5a10" : "#3a4152", "SPEED: " + vp.rate + "x", t("[SPEED: 1x / 2x] Now: ", "[SPEED: 1x / 2x] いまの速さ: ") + vp.rate + "x", "vspeed");
+    b(x + w1 / 2, w1, vp.paused ? "#1f7a3e" : "#3a4152", vp.paused ? t("PLAY", "再生") : t("PAUSE", "停止"), vp.paused ? t("[PLAY] Go on", "[PLAY] 再生する") : t("[PAUSE] Stop the picture", "[PAUSE] 一時停止する"), "vplay");
+    b(x + w1 + 0.008 + w2 / 2, w2, vp.rate > 1 ? "#8a5a10" : "#3a4152", t("SPEED ", "速さ ") + vp.rate + "x", t("[SPEED: 1x / 2x] Now: ", "[SPEED: 1x / 2x] いまの速さ: ") + vp.rate + "x", "vspeed");
   });
   vp.ctl = [x, y, h, w1, w2];
 }
@@ -524,15 +524,15 @@ APP_REGISTRY.video = {
   onFrame: function (pid, ui) { var st = ui.state; if (st.wait && CAM_REC[pid] && st.mark !== recMark(CAM_REC[pid])) phoneRenderApp(PHONES[pid]); },
   head: function (ui, title, prompt) {
     snsBtn(ui, -0.205, 0.508, 0.19, 0.075, SNSC.btn, "#ffffff", "BACK", "戻る", prompt, "back");
-    snsLine(ui, 0.298, 0.508, 0.038, title, SNSC.name, "right");
+    snsLine(ui, 0.298, 0.508, Math.min(0.05, 0.38 / snsEm(title)), title, SNSC.name, "right");
   },
   play: function (pid, ui) {
     var st = ui.state, t = ui.t, L = vidsOf(pid), i = this.index(L, st.id), v = st.draft || L[i], n = L.length, max = PHONE_CONFIG.CAM_MAX_VIDEOS, slides = photosOf(pid).length > 1, sure = v && st.sure === v.id;
-    this.head(ui, v ? st.draft ? t("NOT SAVED", "未保存") : "VIDEO " + (i + 1) + " / " + n : "VIDEO 0 / " + max, t("[BACK] Album", "[BACK] アルバムに戻る"));
+    this.head(ui, v ? st.draft ? t("NOT SAVED", "未保存") : t("VIDEO ", "動画 ") + (i + 1) + " / " + n : t("VIDEO 0 / ", "動画 0 / ") + max, t("[BACK] Album", "[BACK] アルバムに戻る"));
     var make = function (y, h) { snsBtn(ui, 0, y, 0.57, h, slides ? "#6a3ab8" : SNSC.off, slides ? "#ffffff" : SNSC.offInk, "SLIDESHOW", "写真から動画を作る", t("[SLIDESHOW] Make a video from 2 - 6 photos", "[SLIDESHOW] 写真 2～6 枚から動画を作る"), "make"); };
     if (!v) {
       snsLine(ui, 0, 0.28, 0.048, t("No videos yet", "動画がまだありません"), SNSC.body, "center");
-      snsLine(ui, 0, 0.19, 0.034, t("CAMERA > VIDEO, then record", "カメラを VIDEO にして録画できます"), SNSC.dim, "center");
+      snsLine(ui, 0, 0.19, 0.046, t("Press RECORD to start", "下のボタンで録画できます"), SNSC.dim, "center");
       snsBtn(ui, 0, 0.02, 0.57, 0.15, "#b42a2a", "#ffffff", "RECORD", "録画する", t("[RECORD] Camera in VIDEO mode", "[RECORD] カメラを録画モードで開く"), "record");
       make(-0.17, 0.13);
       ui.hud([t("No videos yet.", "動画がまだありません。"), t("CAMERA in VIDEO mode records up to " + PHONE_CONFIG.CAM_VIDEO_SECONDS + " seconds.", "カメラの録画モードで最長 " + PHONE_CONFIG.CAM_VIDEO_SECONDS + " 秒録画できます。")]);
@@ -540,16 +540,16 @@ APP_REGISTRY.video = {
     }
     if (!st.draft) st.id = v.id;
     var why = realVideoWhyNot(pid, v);
-    snsBtn(ui, 0, -0.105, 0.57, 0.105, why ? SNSC.off : "#12805c", why ? SNSC.offInk : "#ffffff", "FULL SCREEN", why ? "" : "本物の画面で見る", why || t("[FULL SCREEN] The real video", "[FULL SCREEN] 本物の画面で動画を見る"), "vfull");
+    snsBtn(ui, 0, -0.105, 0.57, 0.105, why ? SNSC.off : "#12805c", why ? SNSC.offInk : "#ffffff", "FULL SCREEN", why ? "近くで見られます" : "本物の画面で見る", why || t("[FULL SCREEN] The real video", "[FULL SCREEN] 本物の画面で動画を見る"), "vfull");
     snsBtn(ui, 0, -0.216, 0.57, 0.105, SNSC.post, "#ffffff", "POST TO SNS", "投稿する", t("[POST TO SNS] Use this video", "[POST TO SNS] この動画を投稿する"), "sns");
     if (n > 1 && !st.draft) {
       snsBtn(ui, -0.147, -0.313, 0.276, 0.078, SNSC.btn, "#ffffff", "PREV", "前へ", t("[PREV] Newer video", "[PREV] 新しい動画"), "newer");
       snsBtn(ui, 0.147, -0.313, 0.276, 0.078, SNSC.btn, "#ffffff", "NEXT", "次へ", t("[NEXT] Older video", "[NEXT] 古い動画"), "older");
     }
     snsBtn(ui, -0.147, -0.397, 0.276, 0.078, "#b42a2a", "#ffffff", "RECORD", "録画", t("[RECORD] Record another one", "[RECORD] もう一度録画する"), "record");
-    snsBtn(ui, 0.147, -0.397, 0.276, 0.078, sure ? "#e02828" : SNSC.del, sure ? "#ffffff" : SNSC.delInk, sure ? "SURE?" : "DELETE", "", sure ? t("[DELETE] Click again to delete", "[DELETE] もう一度クリックで削除") : t("[DELETE] This video", "[DELETE] この動画を削除"), "delete");
+    snsBtn(ui, 0.147, -0.397, 0.276, 0.078, sure ? "#e02828" : SNSC.del, sure ? "#ffffff" : SNSC.delInk, sure ? "SURE?" : "DELETE", sure ? "本当に?" : "削除", sure ? t("[DELETE] Click again to delete", "[DELETE] もう一度クリックで削除") : t("[DELETE] This video", "[DELETE] この動画を削除"), "delete");
     make(-0.482, 0.078);
-    snsLine(ui, 0, -0.034, 0.03, snsCut(snsDate(v.time, pid) + "  " + (v.slide ? t("SLIDESHOW", "写真から") : camZoomText(v.zoom)) + (v.filter !== "NORMAL" ? "  " + v.filter : ""), 18), SNSC.dim, "center");
+    snsLine(ui, 0, -0.03, 0.038, snsCut(snsDate(v.time, pid) + "  " + (v.slide ? t("SLIDESHOW", "写真から") : camZoomText(v.zoom)) + (v.filter !== "NORMAL" ? "  " + v.filter : ""), 15), SNSC.dim, "center");
     vpStart(ui, v, 0, 0.262, 0.37, { max: phoneRoomFor(PHONES[pid], PHONES[pid].labelReq.length + 6) - 2, prog: [SNS_X0, 0.028, 0.036], prompt: vpPrompt(ui, v) });
     vpButtons(ui, -0.052, 0.028, 0.074, 0.15, 0.185);
     var W = photoWho(pid, v), H = [t("Video ", "動画 ") + (st.draft ? "" : (i + 1) + "/" + n), snsDate(v.time, pid) + "   " + (v.slide ? v.frames.length + t(" photos", " 枚") : Math.round(v.frames.length / v.fps) + t(" seconds", " 秒"))];
@@ -565,13 +565,13 @@ APP_REGISTRY.video = {
     if (!p) { st.view = "play"; this.play(pid, ui); return; }
     k = st.sel.indexOf(p.id);
     this.head(ui, t("PICKED ", "選択 ") + n + " / " + most, t("[BACK] Videos", "[BACK] 動画に戻る"));
-    snsLine(ui, 0, 0.038, 0.032, snsCut("PHOTO " + (i + 1) + " / " + L.length + "   " + snsDate(p.time, pid), 18), SNSC.dim, "center");
+    snsLine(ui, 0, 0.038, 0.038, snsCut(t("PHOTO ", "写真 ") + (i + 1) + " / " + L.length + "   " + snsDate(p.time, pid), 15), SNSC.dim, "center");
     snsBtn(ui, -0.147, -0.04, 0.276, 0.09, SNSC.btn, "#ffffff", "PREV", "前へ", t("[PREV] Newer photo", "[PREV] 前の写真"), "newer");
     snsBtn(ui, 0.147, -0.04, 0.276, 0.09, SNSC.btn, "#ffffff", "NEXT", "次へ", t("[NEXT] Older photo", "[NEXT] 次の写真"), "older");
     if (k >= 0) snsBtn(ui, 0, -0.162, 0.57, 0.125, SNSC.del, SNSC.delInk, "REMOVE", "選択を外す", t("[REMOVE] Not this photo", "[REMOVE] この写真を外す"), "pick");
     else snsBtn(ui, 0, -0.162, 0.57, 0.125, n < most ? "#1f7a3e" : SNSC.off, n < most ? "#ffffff" : SNSC.offInk, "ADD", "この写真を入れる", t("[ADD] This photo is number ", "[ADD] この写真を入れる: ") + (n + 1), "pick");
-    snsBtn(ui, 0, -0.305, 0.57, 0.125, n > 1 ? SNSC.post : SNSC.off, n > 1 ? "#ffffff" : SNSC.offInk, "MAKE VIDEO (" + n + ")", "作る", n > 1 ? t("[MAKE VIDEO] From the " + n + " photos", "[MAKE VIDEO] 選んだ " + n + " 枚から動画を作る") : t("[MAKE VIDEO] Choose 2 photos or more", "[MAKE VIDEO] 写真を2枚以上選んでください"), "create");
-    snsLine(ui, 0, -0.42, 0.032, t("Choose 2 to " + most + " photos in order", "見せたい順に 2～" + most + " 枚選びます"), SNSC.gold, "center");
+    snsBtn(ui, 0, -0.305, 0.57, 0.125, n > 1 ? SNSC.post : SNSC.off, n > 1 ? "#ffffff" : SNSC.offInk, "MAKE VIDEO (" + n + ")", "動画を作る (" + n + ")", n > 1 ? t("[MAKE VIDEO] From the " + n + " photos", "[MAKE VIDEO] 選んだ " + n + " 枚から動画を作る") : t("[MAKE VIDEO] Choose 2 photos or more", "[MAKE VIDEO] 写真を2枚以上選んでください"), "create");
+    snsLine(ui, 0, -0.42, 0.044, t("Pick 2 - " + most + " photos in order", "見せたい順に 2～" + most + " 枚"), SNSC.gold, "center");
     if (k >= 0) { ui.part(-0.225, 0.415, 0.075, 0.062, "#1f9a4c", 0.026, 0.006, "#1f9a4c"); snsLine(ui, -0.225, 0.415, 0.042, String(k + 1), "#ffffff", "center"); }
     snsPhoto(pid, ui, p, 0, 0.262, 0.37, 16, t("This photo", "この写真"), null);
     ui.hud([t("Video from photos", "写真から動画を作る"), t("Chosen: ", "選択中: ") + n + " / " + most], snsHudPhoto(p));

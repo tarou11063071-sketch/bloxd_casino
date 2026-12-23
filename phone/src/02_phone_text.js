@@ -116,22 +116,18 @@ function savePhoneText(pid) { var t = phoneTextCfg(pid); dbSetP(pid, "phone_text
 function labelsOn(pid) { return !!phoneTextCfg(pid).on; }
 function textOn(pid) { return labelsOn(pid) || lettersOn(pid); }      // words are drawn, so pictures and short marks on buttons are left out
 
-function textEm(s) {                                      // width in letters: Japanese 1, others about 0.58
-  var w = 0;
-  for (var i = 0; i < s.length; i++) w += s.charCodeAt(i) > 0x2e7f ? 1 : 0.58;
-  return Math.max(0.5, w);
-}
-var LABEL_MIN = 0.026;                                    // smallest letter height (screen units)
+function textEm(s) { return Math.max(0.5, snsEm(s)); }      // width in letters: Japanese 1, capitals about 0.7, others about 0.55
+var LABEL_MIN = 0.032;                                    // smallest letter height (screen units)
 // "[DEPOSIT] +100 (click = ...)" -> "DEPOSIT +100", or only "+100" when the button is small
 function labelText(prompt, w, h) {
   var s = String(prompt).replace(/\s*\([^)]*\)/g, "").replace(/\s+/g, " ").trim(), m = /^\[([^\]]+)\]\s*(.*)$/.exec(s);
-  var fit = function (t) { return Math.min(h * 0.68, w * 0.92 / textEm(t)); };
+  var fit = function (t) { return Math.min(h * 0.76, w * 0.95 / textEm(t)); };
   if (m) {
     s = m[2] ? m[1] + " " + m[2] : m[1];
     if (m[2] && fit(s) < LABEL_MIN) s = m[2];
   }
   var size = fit(s);
-  if (size < LABEL_MIN && size < h * 0.68) {
+  if (size < LABEL_MIN && size < h * 0.76) {
     while (s.length > 3 && fit(s + "..") < LABEL_MIN) s = s.slice(0, -1);
     s += ".."; size = fit(s);
   }
@@ -163,7 +159,7 @@ function drawItemIcon(ph, x, y, size, item) {
   if (phoneRoom(ph) <= 0 || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
   var id = labelHost(ph, x, y, true), px = Math.max(8, Math.min(300, Math.round(size * ph.S / phoneTextCfg(ph.pid).k)));
   if (id === null) return null;
-  psafe(function () { api.setOtherEntitySetting(ph.pid, id, "nameTagInfo", { backgroundColor: "transparent", content: [{ icon: item, style: { fontSize: px + "px" } }] }); }, null);
+  tagSend(ph.pid, id, [{ icon: item, style: { fontSize: px + "px" } }]);
   psafe(function () { api.setOtherEntitySetting(ph.pid, id, "opacity", 0); }, null);
   return id;
 }
@@ -190,12 +186,16 @@ function labelWrite(ph, id, str, size, color) {
     }, null);
     return;
   }
-  psafe(function () {
-    api.setOtherEntitySetting(ph.pid, id, "nameTagInfo", {
-      backgroundColor: "transparent",
-      content: [{ str: str, style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }]
-    });
-  }, null);
+  tagSend(ph.pid, id, [{ str: str, style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }]);
+}
+var TAG_BRIGHT = true;                                     // false: the game refused minLighting
+function tagSend(pid, id, content) {
+  var o = { backgroundColor: "transparent", content: content }, b = PHONE_CONFIG.LABEL_BRIGHT;
+  if (TAG_BRIGHT && typeof b === "number") {
+    o.minLighting = b;
+    try { api.setOtherEntitySetting(pid, id, "nameTagInfo", o); return; } catch (e) { TAG_BRIGHT = false; delete o.minLighting; }
+  }
+  psafe(function () { api.setOtherEntitySetting(pid, id, "nameTagInfo", o); }, null);
 }
 // after a screen is drawn: labels for everything that asked for one
 function flushLabels(ph, from) {                             // from: words in line before this one stay as they are
@@ -211,7 +211,7 @@ function flushLabels(ph, from) {                             // from: words in l
     if (r[9]) { var pl = signPlate(ph, r[0], r[1]); ph.words.push({ x: r[0], y: r[1], h: r[3], str: letterText(r[4], isJP(ph.pid)), fg: pInk(r[6], pl ? pl.color : PD(ph.pid).theme), opt: r[9] }); continue; }
     for (var k = 0; k < sr.length; k++) if (Math.abs(sr[k][0] - r[0]) < r[2] / 2 && Math.abs(sr[k][1] - r[1]) < r[3] / 2) taken = true;
     if (taken) continue;
-    if (labelsOn(ph.pid) || r[7]) drawLabel(ph, r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
+    if (labelsOn(ph.pid) || r[7]) { if (drawLabel(ph, r[0], r[1], r[2], r[3], r[4], r[5], r[6]) !== null && labelsOn(ph.pid)) { var pb = r[8] || r; promptShort(ph, letterPlate(ph, pb[0], pb[1])); } }
     else if (lettersOn(ph.pid)) letterLabel(ph, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[8]);
   }
   if (lettersOn(ph.pid)) letterPlan(ph, from || 0);
@@ -398,6 +398,7 @@ function letterPlate(ph, x, y) {                              // the button behi
 function letterLabel(ph, x, y, w, h, text, bg, color, btn) {
   var f = letterFit(text, w, h, isJP(ph.pid));
   if (!f || LETTERS_REFUSED) return;
+  promptShort(ph, btn);
   ph.words.push({ x: x, y: y, h: f.size, str: f.str, fg: color ? pInk(color, bg || "#000000") : labelColor(bg || "#000000"), opt: { btn: btn } });
 }
 // Enough pieces for every word? If not: letters with fewer strokes, first for words that belong to no button, then for the last buttons.
@@ -492,7 +493,7 @@ function phoneInfoDraw(ph) {
     s = String(L[i] || "").replace(/\s+$/, ""); k = ph.infoIds[i];
     if (k !== undefined && (!s || !PMESH[k] || L.length !== ph.infoN)) { makeUI(ph).remove(k); k = undefined; ph.infoIds[i] = undefined; }
     if (!s) continue;
-    z = Math.min(L.length > 1 ? 0.036 : 0.042, 0.6 / snsEm(s));
+    z = Math.min(L.length > 1 ? 0.044 : 0.052, 0.61 / snsEm(s));
     if (k !== undefined) labelWrite(ph, k, s, z, i || PHONE_TITLES.test(ph.app) ? "#ffffff" : "#ffd860");
     else if ((k = drawLabel(ph, 0, INFO_Y + (L.length > 1 ? 0.024 - i * 0.048 : 0), 0.6, z, s, null, i || PHONE_TITLES.test(ph.app) ? "#ffffff" : "#ffd860", true)) !== null) ph.infoIds[i] = k;
   }

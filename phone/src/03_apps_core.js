@@ -190,14 +190,14 @@ registerApp({
     st.tipId = ui.part(mp.x + fd[0] * cs * 0.42, mp.y - fd[1] * cs * 0.42, cs * 0.22, cs * 0.22, "#ffe040", 0.04, 0.012, "#ffe040");
     // buttons
     var tgt = targets[st.target % targets.length];
-    ui.button(-0.15, -0.205, 0.27, 0.095, pLum(tgt.color) > 170 ? "#6a7480" : tgt.color, t("[TARGET] ", "[目的地] ") + tgt.name + t(" (click = next)", " (クリックで切替)"), "target", ui.w("TO " + tgt.name, tgt.name + "ヘ"));
-    ui.button(0.15, -0.205, 0.27, 0.095, PCOL.PURPLE, t("[WARP] ", "[ワープ] ") + tgt.name, "warp", ui.w("WARP", "ワープ"));
-    ui.button(-0.15, -0.32, 0.27, 0.095, PCOL.GREY, t("[ZOOM] 1 cell = ", "[ズーム] 1マス = ") + bpc + t(" blocks", "ブロック"), "zoom", ui.w("ZOOM X" + bpc, "ズーム X" + bpc));
-    ui.button(0.15, -0.32, 0.27, 0.095, "#c04890", t("[PIN] Save this place", "[ピン] 現在地を登録"), "pin", ui.w("SAVE PIN", "ピン トウロク"));
-    ui.sign(-0.15, -0.205, 0.05, tgt.letter || "+", labelColor(tgt.color));
-    ui.sign(0.15, -0.205, 0.04, "WARP", "#ffffff");
-    ui.sign(0.15, -0.32, 0.04, "+", "#ffffff");
-    ui.sign(-0.15, -0.32, 0.04, "x" + bpc, "#ffffff");
+    ui.button(0, -0.205, 0.56, 0.1, pLum(tgt.color) > 170 ? "#6a7480" : tgt.color, t("[TARGET] ", "[目的地] ") + tgt.name + t(" (click = next)", " (クリックで切替)"), "target", ui.w("TO " + tgt.name, tgt.name + "ヘ"));
+    ui.button(-0.19, -0.32, 0.18, 0.105, PCOL.PURPLE, t("[WARP] ", "[ワープ] ") + tgt.name, "warp", t("WARP", "ワープ"));
+    ui.button(0, -0.32, 0.18, 0.105, PCOL.GREY, t("[ZOOM] 1 cell = ", "[ズーム] 1マス = ") + bpc + t(" blocks", "ブロック"), "zoom", "x" + bpc);
+    ui.button(0.19, -0.32, 0.18, 0.105, "#c04890", t("[PIN] Save this place", "[ピン] 現在地を登録"), "pin", t("PIN", "ピン"));
+    ui.sign(0, -0.205, 0.05, tgt.letter || "+", labelColor(tgt.color));
+    ui.sign(-0.19, -0.32, 0.04, "WARP", "#ffffff");
+    ui.sign(0.19, -0.32, 0.04, "+", "#ffffff");
+    ui.sign(0, -0.32, 0.04, "x" + bpc, "#ffffff");
     st.drawnCell = st.cell.join(","); st.drawnAt = Date.now();
     this.hudLines(pid, ui);
   },

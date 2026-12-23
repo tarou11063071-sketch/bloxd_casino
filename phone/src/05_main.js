@@ -38,6 +38,11 @@ function phoneCommand(pid, command) {
       setPlayerLang(pid, nl);
       return true;
     }
+    case "phone_sharp": {               // sharper words: held farther away and bigger (saved for this player)
+      if (arg === "on" || arg === "off") phoneSharpSet(pid, arg === "on");
+      pmsg(pid, "[PHONE] " + tl(pid, "sharp words = ", "くっきり文字 = ") + (phoneSharp(pid) ? "on" : "off") + "   (/phone_sharp on | off)");
+      return true;
+    }
     case "phone_dist": {                // distance from the eyes, for this player (saved)
       var dv = parseFloat(arg);
       if (dv >= 0.3 && dv <= 3) phoneDistSet(pid, dv);

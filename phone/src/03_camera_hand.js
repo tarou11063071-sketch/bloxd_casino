@@ -11,7 +11,7 @@
 // V.ph is a small phone object for the mesh functions of 02_phone_os.js; it is not in PHONES. frame.up: it also leans with the eyes.
 // ============================================================================
 var CAM_KEY = "phone_cam_";        // ids of the buttons start with this
-var HAND_L = 0.2, HAND_R = 0.36, HAND_EDGE = 0.055, HAND_RIM = 0.03;      // black strips left / right, black edge above / below, metal
+var HAND_L = 0.3, HAND_R = 0.36, HAND_EDGE = 0.055, HAND_RIM = 0.03;      // black strips left / right, black edge above / below, metal
 
 function handHalf() { return Math.tan(PHONE_CONFIG.CAM_FOV * Math.PI / 360) * PHONE_CONFIG.CAM_HAND_FILL; }      // half height of the hole
 function camLean(pid) {            // how the boxes lean when you look up or down: 1, -1 = the other way round, 0 = they stay upright (/cam_tilt)
@@ -34,8 +34,8 @@ function handLook(V) {             // { eye, dir } of the camera
   if (!p) return null;
   return { eye: (info && info.camPos || [p[0], p[1] + PHONE_CONFIG.EYE_HEIGHT, p[2]]).slice(), dir: camDir([0, 0, 0], info && info.dir || [0, 0, 1]) };
 }
-function handBlocked(ph, eye) {    // something solid where it would be: it comes closer (looks the same)
-  var D = PHONE_CONFIG.CAM_HAND_DIST, h = handHalf(), S = D * ph.k, fr = ph.frame, u = [ph.vec[0], ph.vec[1], ph.vec[2]], l = Math.sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]) || 1;
+function handBlocked(ph, eye, f) {    // something solid where it would be: it comes closer (looks the same)
+  var D = PHONE_CONFIG.CAM_HAND_DIST * f, h = handHalf(), S = D * ph.k, fr = ph.frame, u = [ph.vec[0], ph.vec[1], ph.vec[2]], l = Math.sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]) || 1;
   var at = { ox: eye[0] + u[0] / l * D, oy: eye[1] + u[1] / l * D, oz: eye[2] + u[2] / l * D, Fx: fr.Fx, Fz: fr.Fz, Rx: fr.Rx, Rz: fr.Rz, up: fr.up };
   for (var i = 0; i < 9; i++) {
     var q = phoneToWorld(at, (i % 3 - 1) * (h * 1.5 + 0.3) * S, (Math.floor(i / 3) - 1) * (h + 0.08) * S, 0), n = blockAt(Math.floor(q[0]), Math.floor(q[1]), Math.floor(q[2]));
@@ -43,10 +43,15 @@ function handBlocked(ph, eye) {    // something solid where it would be: it come
   }
   return false;
 }
+function handFit(ph, eye, selfie) {      // like phoneFit: farther away and bigger when there is room, the words are sharper then. SELFIE: the player is behind it
+  var L = selfie || !sharpFree(ph.pid, eye, PHONE_CONFIG.SHARP_FAR) ? [1] : sharpSteps(ph.pid, PHONE_CONFIG.CAM_HAND_DIST);
+  for (var i = 0; i < L.length; i++) if (!handBlocked(ph, eye, L[i]) && !(L[i] > 1 && handBlocked(ph, eye, L[i] / 2))) return L[i];
+  return PHONE_CONFIG.CAM_HAND_NEAR;
+}
 function camHandOpen(V) {
   var L = handLook(V), pid = V.pid, turn = phoneTurn(pid);
   if (!L || turn === "90") return false;                              // the game turns no meshes here
-  V.ph = { pid: pid, frame: phoneFrame(0, 0, 0, 0, -1), free: turn === "360b" ? -1 : 1, yaw: 0, tilt: 0, vec: [0, 0, 1], S: 1, D: 1, k: 1, lens: 1, big: 1, near: false, nearAt: 0, lean: camLean(pid), app: "camhand", appState: {}, zones: [],
+  V.ph = { pid: pid, frame: phoneFrame(0, 0, 0, 0, -1), free: turn === "360b" ? -1 : 1, yaw: 0, tilt: 0, vec: [0, 0, 1], S: 1, D: 1, k: 1, lens: 1, big: 1, near: false, fit: 1, nearAt: 0, lean: camLean(pid), app: "camhand", appState: {}, zones: [],
     nLabels: 0, nBlocks: 0, nTiles: 0, names: {}, words: [], tiles: [], labelReq: [], signRects: [], max: PHONE_CONFIG.MAX_MESHES, chrome: [], content: [], lit: null, timers: [], hud: [], screenText: [] };
   V.g = {}; V.key = {}; V.rest = Date.now(); V.helpEnd = Date.now() + PHONE_CONFIG.CAM_HAND_HELP_MS; V.at0 = null;
   phoneMakeRoom(pid);
@@ -60,11 +65,15 @@ function camHandEnd(V) {
 }
 // Size for the lens and the room in front of the eyes; the meshes are made again when it changed
 function camHandFit(V, L, now) {
-  var ph = V.ph, selfie = V.mode === "SELFIE", k = (selfie ? Math.tan(handSelfieFov() * Math.PI / 360) / Math.tan(PHONE_CONFIG.CAM_FOV * Math.PI / 360) : 1) / (V.lensOn ? V.zoom : 1), D, S;
+  var ph = V.ph, selfie = V.mode === "SELFIE", k = (selfie ? Math.tan(handSelfieFov() * Math.PI / 360) / Math.tan(PHONE_CONFIG.CAM_FOV * Math.PI / 360) : 1) / (V.lensOn ? V.zoom : 1), D, S, f;
   ph.k = k; ph.lens = V.lensOn ? V.zoom : 1;
   handSet(ph, L.eye, L.dir);
-  if (now || Date.now() - ph.nearAt > (ph.near ? 1000 : 250)) { ph.nearAt = Date.now(); ph.near = handBlocked(ph, L.eye); }
-  D = PHONE_CONFIG.CAM_HAND_DIST * (ph.near ? PHONE_CONFIG.CAM_HAND_NEAR : 1); S = D * k;
+  if (now || Date.now() - ph.nearAt > (ph.near ? 1000 : 250)) {
+    ph.nearAt = Date.now(); f = handFit(ph, L.eye, selfie);
+    if (f <= ph.fit) ph.upAt = 0; else if (!ph.upAt) ph.upAt = Date.now();
+    if (now || f < ph.fit || ph.near || ph.upAt && Date.now() - ph.upAt >= PHONE_CONFIG.SHARP_UP_MS) { ph.fit = f; ph.near = f < 1; ph.upAt = 0; }
+  }
+  D = PHONE_CONFIG.CAM_HAND_DIST * ph.fit; S = D * k;
   if (!now && Math.abs(S - ph.S) < 1e-6 && Math.abs(D - ph.D) < 1e-6) return;
   ph.D = D; ph.S = S;
   handSet(ph, L.eye, L.dir);
@@ -113,8 +122,8 @@ function handRound(ui, x, y, s, color, dz) {                       // a disc of 
 
 // ---- What is on it. Called with every tick, draws only what changed ----
 function camHandDraw(V, now) {
-  var pid = V.pid, set = camSet(pid), video = camVideoOn(pid), R = CAM_REC[pid], on = recActive(pid), selfie = V.mode === "SELFIE", h = handHalf(), w = h * 1.5, sx = w + HAND_R / 2, lx = -w - 0.08, last = photosOf(pid)[0], T = function (en, jp) { return tl(pid, en, jp); };
-  var yellow = "#ffd60a", white = "#ffffff", soft = "#b4b8c0", press = now < (V.press || 0), pop = now < (V.pop || 0), blink = on && Math.floor(now / 500) % 2, i;
+  var pid = V.pid, set = camSet(pid), video = camVideoOn(pid), R = CAM_REC[pid], on = recActive(pid), selfie = V.mode === "SELFIE", h = handHalf(), w = h * 1.5, sx = w + HAND_R / 2, lx = -w - 0.118, last = photosOf(pid)[0], T = function (en, jp) { return tl(pid, en, jp); };
+  var yellow = "#ffd60a", white = "#ffffff", soft = "#dfe4ea", press = now < (V.press || 0), pop = now < (V.pop || 0), blink = on && Math.floor(now / 500) % 2, i;
   handIf(V, "shutter", [video, on, press].join(), function (ui) {
     handRound(ui, sx, 0, 0.23, white, 0); handRound(ui, sx, 0, 0.2, "#07080a", 0.006);
     if (on) ui.part(sx, 0, 0.085, 0.085, "#ff3b30", 0.012, 0.006, "#ff3b30"); else handRound(ui, sx, 0, press ? 0.13 : 0.165, video ? "#ff3b30" : white, 0.012);
@@ -122,7 +131,7 @@ function camHandDraw(V, now) {
   handIf(V, "modes", [video, selfie, on, isJP(pid)].join(), function (ui) {
     if (on) return;
     var M = [[T("VIDEO", "ビデオ"), video && !selfie], [T("PHOTO", "写真"), !video && !selfie], [T("SELFIE", "自撮り"), selfie]];
-    for (i = 0; i < 3; i++) ui.line(sx, h - 0.03 - i * 0.085, M[i][1] ? 0.054 : 0.045, M[i][0], M[i][1] ? yellow : white);
+    for (i = 0; i < 3; i++) ui.line(sx, h - 0.03 - i * 0.105, M[i][1] ? 0.074 : 0.06, M[i][0], M[i][1] ? yellow : white);
   });
   handIf(V, "thumb", (last ? last.id : "") + pop + on, function (ui) {
     if (on) return;
@@ -132,30 +141,31 @@ function camHandDraw(V, now) {
   });
   handIf(V, "zoom", [V.zoom, selfie].join(), function (ui) {
     if (selfie) return;
-    var y = -h + 0.075, n = CAM_ZOOMS.length;
-    handSoft(V, ui.part(0, y, n * 0.115 + 0.02, 0.09, "#101216", 0, 0.004, "#101216"), 0.5);
-    for (i = 0; i < n; i++) { var me = CAM_ZOOMS[i] === V.zoom; ui.line((i - (n - 1) / 2) * 0.115, y, me ? 0.052 : 0.04, me ? camZoomText(V.zoom) : String(CAM_ZOOMS[i]), me ? yellow : white); }
+    var y = -h + 0.08, n = CAM_ZOOMS.length;
+    handSoft(V, ui.part(0, y, n * 0.16 + 0.02, 0.11, "#101216", 0, 0.004, "#101216"), 0.68);
+    for (i = 0; i < n; i++) { var me = CAM_ZOOMS[i] === V.zoom; ui.line((i - (n - 1) / 2) * 0.16, y, me ? 0.074 : 0.058, me ? camZoomText(V.zoom) : String(CAM_ZOOMS[i]), me ? yellow : white); }
   });
-  var L = [[h - 0.02, phoneClock(pid), 0.05, white], [h - 0.135, T("FLASH", "フラッシュ"), 0.029, soft], [h - 0.185, set.flash ? "ON" : "OFF", 0.044, set.flash ? yellow : white], [h - 0.275, T("TIMER", "タイマー"), 0.029, soft], [h - 0.325, set.timer ? set.timer + T("s", "秒") : "OFF", 0.044, set.timer ? yellow : white],
-    [-h + 0.255, T("FILTER", "フィルター"), 0.029, soft], [-h + 0.205, camWord(pid, set.filter), 0.04, set.filter !== "NORMAL" ? yellow : white], [-h + 0.115, T("LEFT", "のこり"), 0.029, soft], [-h + 0.065, camLeftNow(pid) + "/" + camMaxNow(pid), 0.044, camLeftNow(pid) ? white : "#ff6060"]];
-  handIf(V, "info", L.map(function (q) { return q[1]; }).join("|"), function (ui) { for (i = 0; i < L.length; i++) ui.line(lx, L[i][0], Math.min(L[i][2], 0.13 / snsEm(L[i][1])), L[i][1], L[i][3]); });
+  var L = [[h - 0.02, phoneClock(pid), 0.07, white]], left = camLeftNow(pid), info = function (y, name, value, color) { L.push([y, name, 0.046, soft], [y - 0.068, value, 0.062, color]); };
+  info(h - 0.16, T("FLASH", "フラッシュ"), set.flash ? "ON" : "OFF", set.flash ? yellow : white); info(h - 0.36, T("TIMER", "タイマー"), set.timer ? set.timer + T("s", "秒") : "OFF", set.timer ? yellow : white);
+  info(-h + 0.45, T("FILTER", "フィルター"), camWord(pid, set.filter), set.filter !== "NORMAL" ? yellow : white); info(-h + 0.25, T("LEFT", "のこり"), left + "/" + camMaxNow(pid), left ? white : "#ff6060");
+  handIf(V, "info", L.map(function (q) { return q[1]; }).join("|"), function (ui) { for (i = 0; i < L.length; i++) ui.line(lx, L[i][0], Math.min(L[i][2], 0.225 / snsEm(L[i][1])), L[i][1], L[i][3]); });
   handIf(V, "rec", R ? on ? recPart(R) + "," + blink : "save" : "", function (ui) {
     if (!R) return;
     var s = on ? "00:" + two(recPart(R)) : T("SAVING", "保存中");
-    ui.part(0, h - 0.07, 0.3, 0.085, on ? "#e0201c" : "#2c2e34", 0, 0.006, on ? "#e0201c" : "#2c2e34");
-    if (on && !blink) handRound(ui, -0.105, h - 0.07, 0.034, white, 0.006);
-    ui.line(on ? 0.025 : 0, h - 0.07, 0.056, s, white);
+    ui.part(0, h - 0.07, 0.42, 0.11, on ? "#e0201c" : "#2c2e34", 0, 0.006, on ? "#e0201c" : "#2c2e34");
+    if (on && !blink) handRound(ui, -0.15, h - 0.07, 0.046, white, 0.006);
+    ui.line(on ? 0.035 : 0, h - 0.07, 0.08, s, white);
   });
   handIf(V, "count", V.count ? V.count.n : "", function (ui) { if (V.count) ui.line(0, 0.02, 0.42, String(V.count.n), white); });
   if (V.say && now >= V.say.until) V.say = null;
   var say = V.say && !R ? V.say : null, help = now < V.helpEnd && !R && !V.count && !say;
   handIf(V, "say", say ? say.text : help ? "help" + video + selfie : "", function (ui) {
-    var plate = function (y, wd, ht) { handSoft(V, ui.part(0, y, wd, ht, "#101216", 0, 0.004, "#101216"), 0.62); };      // dark behind the words: readable in front of the sky
-    if (say) { var z = Math.min(0.05, w * 1.8 / snsEm(say.text)); plate(h - 0.075, z * snsEm(say.text) + 0.08, 0.09); ui.line(0, h - 0.075, z, say.text, say.color); return; }
+    var plate = function (y, wd, ht) { handSoft(V, ui.part(0, y, wd, ht, "#101216", 0, 0.004, "#101216"), 0.75); };      // dark behind the words: readable in front of the sky
+    if (say) { var z = Math.min(0.07, w * 1.8 / snsEm(say.text)); plate(h - 0.075, z * snsEm(say.text) + 0.08, 0.115); ui.line(0, h - 0.075, z, say.text, say.color); return; }
     if (!help) return;
-    plate(-h + 0.202, 0.95, 0.15);
-    ui.line(0, -h + 0.235, 0.046, T("Left click: " + (video ? "RECORD" : "PHOTO") + "   Right click: " + (selfie ? "BACK" : "ZOOM"), "左クリック: " + (video ? "録画" : "撮影") + "   右クリック: " + (selfie ? "自撮りをやめる" : "ズーム")), white);
-    ui.line(0, -h + 0.165, 0.04, T("Crouch: MENU", "しゃがむ: メニュー"), white);
+    var h1 = T("Left click: " + (video ? "RECORD" : "PHOTO") + "   Right click: " + (selfie ? "BACK" : "ZOOM"), "左クリック: " + (video ? "録画" : "撮影") + "   右クリック: " + (selfie ? "自撮りをやめる" : "ズーム")), z1 = Math.min(0.064, w * 1.8 / snsEm(h1));
+    plate(-h + 0.245, z1 * snsEm(h1) + 0.08, 0.2);
+    ui.line(0, -h + 0.29, z1, h1, white); ui.line(0, -h + 0.2, 0.062, T("Crouch: MENU", "しゃがむ: メニュー"), white);
   });
   camHandButtons(V, on || !!R);
 }
@@ -225,7 +235,7 @@ function camHandFocus(V, now) {
     V.face2 = best;
   } else if (V.mode === "SELFIE") V.face2 = null;
   best = V.count ? null : V.face2;                                   // the big number is in front
-  if (best) { handIf(V, "focus", [best.id, Math.round(best.x * 60), Math.round(best.y * 60), Math.round(best.s * 25)].join(), function (ui) { handSquare(ui, best.x, best.y, best.s); ui.line(best.x, best.y - best.s / 2 - 0.035, 0.036, best.name, "#ffd60a"); }); return; }
+  if (best) { handIf(V, "focus", [best.id, Math.round(best.x * 60), Math.round(best.y * 60), Math.round(best.s * 25)].join(), function (ui) { handSquare(ui, best.x, best.y, best.s); ui.line(best.x, best.y - best.s / 2 - 0.045, 0.054, best.name, "#ffd60a"); }); return; }
   if (!V.locked && now - V.rest > 250) V.locked = now;
   s = !V.locked || V.count || now - V.locked > 1300 ? 0 : now - V.locked < 60 ? 0.36 : now - V.locked < 120 ? 0.3 : 0.25;
   handIf(V, "focus", s, function (ui) { if (s) { handSquare(ui, 0, 0, s); ui.part(s / 2 + 0.03, 0, 0.004, s, "#ffd60a", 0.004, 0.003, "#ffd60a"); handRound(ui, s / 2 + 0.03, 0, 0.03, "#ffd60a", 0.006); } });      // the line with the sun: brightness

@@ -12,13 +12,15 @@
 // Limits: blocks look like now, and it works within CAM_REAL_DIST blocks of the place (else: the picture on the phone).
 //   openRealVideo(playerId, video, { back: app })   for other apps too. true = it opened
 // ============================================================================
-var TRK_CAM = [100, 100, 100, 2000, 2000, 10], TRK_WHO = [100, 100, 100, 100, 1];      // x, y, z, heading, up / down, field of view; x, y, z, heading, flags (1 = there, 2 = the arm swings)
+var TRK_CAM = [100, 100, 100, 2000, 2000, 10], TRK_WHO = [100, 100, 100, 100, 1];      // x, y, z, heading, up / down, field of view; x, y, z, heading, flags (1 = there, 2 = the arm swings, 4 = crouches)
+var TRK_WHO2 = TRK_WHO.concat(20);                     // tracks with v: 2 also have the head: up / down
 var TRK_JUMP = 3;                  // blocks from one sample to the next: more is a warp, not a step
 var MOVIE_PATHS = [[50, "linear"], [100, "linear"], [100, null]], MOVIE_PATH = 0;      // ms between two points of the way, easing. The next one is tried when the game refuses it, after the last one the camera glides from place to place
 // "frames": real photos one after another (the camera stands at every frame), "smooth": the camera flies
 function movieFlow(pid) { var d = PD(pid); if (!d.movieFlow) { var s = dbGetP(pid, PHONE_CONFIG.DB_MOVIE_FLOW); d.movieFlow = s === "frames" || s === "smooth" ? s : PHONE_CONFIG.CAM_MOVIE_FLOW; } return d.movieFlow; }
 function movieFlowSet(pid, s) { PD(pid).movieFlow = s; dbSetP(pid, PHONE_CONFIG.DB_MOVIE_FLOW, s); }
 function movieStep() { return 1000 / PHONE_CONFIG.CAM_MOVIE_FPS; }     // ms of the video per frame
+var MOVIE_STRIDE = 2.7;             // blocks for two steps
 var MOVIE_NO_ANIM = false;         // the game refused the animation of arms and legs
 
 // ---- Numbers <-> text --------------------------------------------------------------------------------
@@ -77,10 +79,10 @@ function trkAdd(R, S, now) {                                         // S: what 
     }
     var h = e.mob ? l ? l[3] : 0 : Math.atan2(e.fwd[0], e.fwd[1]), p = e.pos;
     if (e.mob && l && Math.abs(p[0] - l[0]) + Math.abs(p[2] - l[2]) > 0.05) h = Math.atan2(p[0] - l[0], p[2] - l[2]);      // mobs look where they walk
-    q.e[e.id] = [p[0], p[1], p[2], l ? trkTurn(h, l[3]) : h];
+    var see = v.locate && v.locate([p[0], p[1] + e.tall * 0.5, p[2]]), near = see && Math.abs(see[0]) < 0.62 && Math.abs(see[1]) < 0.75;
+    q.e[e.id] = [p[0], p[1], p[2], l ? trkTurn(h, l[3]) : h, e.mob ? 0 : Math.asin(Math.max(-1, Math.min(1, e.up || 0))), near && !e.mob && camCrouch(e.id) ? 1 : 0];
     if ((e.held || null) !== w.held && w.j.length < 8) { w.held = e.held || null; w.j.push([q.t, w.held]); }
-    var u = v.locate && v.locate([p[0], p[1] + e.tall * 0.5, p[2]]);
-    if (u && Math.abs(u[0]) < 0.62 && Math.abs(u[1]) < 0.75) w.seen++;
+    if (near) w.seen++;
   }
   R.swing = {};
   T.push(q);
@@ -110,15 +112,27 @@ function trkMake(R) {
     for (k = 0; k < n; k++) {
       var a = T[at[k][0]], b = T[at[k][0] + 1], r = a.e[w.id] ? mix(a.e[w.id], b.e[w.id], at[k][1]) : at[k][1] > 0.99 ? b.e[w.id] && b.e[w.id].slice() : null, swing = 0;
       if (r) { any = true; last = r; for (var z = k ? at[k - 1][0] + 1 : 0; z <= at[k][0]; z++) if (T[z].s[w.id]) swing = 2; }
-      rows.push((r || last || [0, 0, 0, 0]).slice(0, 4).concat(r ? 1 + swing : 0));
+      var g = r || last || [0, 0, 0, 0, 0, 0];
+      rows.push(g.slice(0, 4).concat(r ? 1 + swing + (r[5] > 0.5 ? 4 : 0) : 0, g[4]));
     }
     if (!any) continue;
-    for (k = n - 1; k >= 0; k--) if (!rows[k][4] && !rows[k][0] && !rows[k][1] && k < n - 1) rows[k] = rows[k + 1].slice(0, 4).concat(0);      // not there yet: waits at the place where they appear
-    var o = { t: trkPack(rows, TRK_WHO) };
+    for (k = n - 1; k >= 0; k--) if (!rows[k][4] && !rows[k][0] && !rows[k][1] && k < n - 1) rows[k] = rows[k + 1].slice(0, 4).concat(0, 0);      // not there yet: waits at the place where they appear
+    var o = { t: trkPack(rows, TRK_WHO2) };
     if (w.mob) { o.m = w.name; mobs++; } else { o.c = w.c; people++; if (w.i) o.i = w.i; if (w.j.length) o.j = w.j.map(function (q) { return [Math.round(q[0] / ms), q[1]]; }); }
     who.push(o);
   }
-  return { ms: ms, n: n, cam: trkPack(cam, TRK_CAM), who: who };
+  return { v: 2, ms: ms, n: n, cam: trkPack(cam, TRK_CAM), who: who };
+}
+// How far somebody walked up to each sample (blocks), and how fast (blocks per sample, evened out)
+function trkWay(rows) {
+  var w = [0], v = [], i, k, s, n;
+  for (i = 1; i < rows.length; i++) { var x = rows[i][0] - rows[i - 1][0], z = rows[i][2] - rows[i - 1][2], d = Math.sqrt(x * x + z * z); w.push(w[i - 1] + (d > TRK_JUMP ? 0 : d)); }
+  for (i = 0; i < rows.length; i++) { k = Math.max(0, i - 2); n = Math.min(rows.length - 1, i + 2); v.push((w[n] - w[k]) / Math.max(1, n - k)); }
+  return { w: w, v: v };
+}
+function trkWalk(W, t, ms) {                                         // at the time t: [blocks walked, blocks per second]
+  var x = Math.max(0, Math.min(W.w.length - 1, t / ms)), i = Math.floor(x), j = Math.min(W.w.length - 1, i + 1), f = x - i;
+  return [W.w[i] + (W.w[j] - W.w[i]) * f, (W.v[i] + (W.v[j] - W.v[i]) * f) * 1000 / ms];
 }
 // Saved track -> { ms, n, dur, cam: rows, who: [{ w, rows }] }. null: bad data
 function trkRead(r) {
@@ -126,8 +140,8 @@ function trkRead(r) {
   var cam = trkUnpack(r.cam, r.n, TRK_CAM), who = [], i;
   if (!cam) return null;
   for (i = 0; i < cam.length; i++) if (!(cam[i][5] > 0.5 && cam[i][5] < 170)) return null;
-  for (i = 0; r.who && i < r.who.length && i < 12; i++) { var rows = trkUnpack(r.who[i].t, r.n, TRK_WHO); if (rows) who.push({ w: r.who[i], rows: rows }); }
-  return { ms: r.ms, n: r.n, dur: (r.n - 1) * r.ms, cam: cam, who: who };
+  for (i = 0; r.who && i < r.who.length && i < 12; i++) { var rows = trkUnpack(r.who[i].t, r.n, r.v === 2 ? TRK_WHO2 : TRK_WHO); if (rows) who.push({ w: r.who[i], rows: rows }); }
+  return { ms: r.ms, n: r.n, dur: (r.n - 1) * r.ms, cam: cam, way: trkWay(cam), who: who };
 }
 function vidTrack(v) { if (v && v.track === undefined) v.track = v.real ? psafe(function () { return trkRead(v.real); }, null) : null; return v ? v.track : null; }      // read once
 
@@ -142,8 +156,18 @@ function realVideoWhyNot(pid, v) {
   return d > far ? tl(pid, "Full screen: go within " + far + " blocks of the place (now " + Math.round(d) + ").", "全画面: 撮影場所の " + far + "m 以内で見られます (今 " + Math.round(d) + "m)。") : null;
 }
 function movieDir(c) { var q = Math.cos(c[4]); return [camRound(Math.sin(c[3]) * q, 10000), camRound(Math.sin(c[4]), 10000), camRound(Math.cos(c[3]) * q, 10000)]; }
+// Filmed by a hand: the picture goes up and down a little with every step and is never quite still (CAM_MOVIE_HAND, 0 = off)
+function movieHeld(M, t, c) {
+  var K = PHONE_CONFIG.CAM_MOVIE_HAND, W = trkWalk(M.way, t, M.ms), s = Math.min(1, W[1] / 4.5), a = W[0] / MOVIE_STRIDE * 2 * Math.PI;
+  if (!(K > 0)) return c;
+  c[1] += K * 0.035 * s * Math.sin(2 * a);
+  c[0] += K * 0.018 * s * Math.sin(a) * Math.cos(c[3]); c[2] -= K * 0.018 * s * Math.sin(a) * Math.sin(c[3]);
+  c[3] += K * (0.003 * Math.sin(t * 0.0019) + 0.0018 * Math.sin(t * 0.0043 + 1));
+  c[4] += K * (0.0026 * Math.sin(t * 0.0023 + 2) + 0.0015 * Math.sin(t * 0.0051) + 0.004 * s * Math.sin(2 * a + 1));
+  return c;
+}
 function moviePose(M, t) {                                           // camera at the time t: place, direction, field of view
-  var c = trkAt(M.cam, t, M.ms, true), f = Math.atan(Math.tan(Math.max(0.5, Math.min(170, c[5])) * Math.PI / 360) * PHONE_CONFIG.CAM_REAL_WIDER) * 360 / Math.PI;
+  var c = movieHeld(M, t, trkAt(M.cam, t, M.ms, true)), f = Math.atan(Math.tan(Math.max(0.5, Math.min(170, c[5])) * Math.PI / 360) * PHONE_CONFIG.CAM_REAL_WIDER) * 360 / Math.PI;
   return { position: [camRound(c[0], 1000), camRound(c[1], 1000), camRound(c[2], 1000)], lookDirection: movieDir(c), fov: Math.max(1, Math.min(120, camRound(f, 10))) };
 }
 function movieWay(M, from, rate, lead, step, easing) {               // the way as keyframes: stands still for "lead" ms, then goes
@@ -171,7 +195,7 @@ function openRealVideo(pid, v, opt) {
   if (realVideoWhyNot(pid, v)) return false;
   var M = vidTrack(v), c = M.cam[0], d = PD(pid);
   opt = opt || {};
-  opt.movie = M; opt.ms = Math.max(opt.ms || PHONE_CONFIG.CAM_REAL_MS, M.dur * 2);
+  opt.movie = M; opt.selfie = v.mode === "SELFIE"; opt.ms = Math.max(opt.ms || PHONE_CONFIG.CAM_REAL_MS, M.dur * 2);
   if (!openRealPhoto(pid, { id: v.id, filter: v.filter, mode: v.mode, real: { o: c.slice(0, 3), d: movieDir(c), f: c[5], who: [] } }, opt)) return false;
   if (!d.movieHint) { d.movieHint = true; camSay(pid, "Click = back, right click = pause", "クリック = 戻る、右クリック = 一時停止", "#80d8ff"); }
   return true;
@@ -181,7 +205,7 @@ function movieTime(V, now) { return Math.max(0, Math.min(V.movie.dur, (now - V.t
 // The people and mobs of the video, only for the viewer (the screen is dark)
 function movieCast(V) {
   for (var i = 0; i < V.movie.who.length; i++) {
-    var q = V.movie.who[i], r = q.rows[0], w = q.w, a = { w: w, rows: q.rows, parts: [], there: true, item: w.i || null, anim: "", at: null, h: null };
+    var q = V.movie.who[i], r = q.rows[0], w = q.w, a = { w: w, rows: q.rows, parts: [], there: true, item: w.i || null, key: "", at: null, h: null, way: trkWay(q.rows), step: 0 };
     if (w.m) {
       var P = camMobParts(w.m);
       for (var k = 0; k < P.length; k++) {
@@ -194,24 +218,51 @@ function movieCast(V) {
     }
     if (a.parts.length) V.cast.push(a);
   }
+  V.own = { way: V.movie.way, step: 0 };
   movieScene(V, 0, 0);
 }
 // Everybody to where they were at the time t
 function movieScene(V, t, now) {
-  var M = V.movie, i, k;
+  var M = V.movie, still = V.frames || V.pause !== null, i, k, n = Math.max(0, Math.min(M.n - 1, Math.floor(t / M.ms + 0.001)));
   for (i = 0; i < V.cast.length; i++) {
-    var a = V.cast[i], n = Math.max(0, Math.min(M.n - 1, Math.floor(t / M.ms + 0.001))), b = a.rows[n], c = a.rows[Math.min(M.n - 1, n + 1)], there = b[4] > 0, r = trkAt(a.rows, t, M.ms, false), h = r[3];
+    var a = V.cast[i], b = a.rows[n], there = b[4] > 0, r = trkAt(a.rows, t, M.ms, true), h = r[3], low = (b[4] & 4) > 0;
     if (there !== a.there) { a.there = there; for (k = 0; k < a.parts.length; k++) movieSee(V, a.parts[k][0], there); }
     if (!there) continue;
+    if (low) r[1] -= 0.12;
     var turn = a.h === null || Math.abs(h - a.h) > 0.008, go = turn || !a.at || trkFar(a.at, r) > 0.004;
     if (go) for (k = 0; k < a.parts.length; k++) moviePut(a.parts[k], r, h, turn);
     if (go) { a.at = r; a.h = h; }
     if (a.w.m) continue;
     movieHand(V, a, n);
-    var speed = Math.sqrt((c[0] - b[0]) * (c[0] - b[0]) + (c[2] - b[2]) * (c[2] - b[2])) * 1000 / M.ms;
-    if (b[4] >= 2 && a.hit !== n) { a.hit = n; a.busy = now + 300; a.anim = ""; movieAnim(a, "swing", V.rate); }
-    if (!(now < a.busy)) movieAnim(a, speed > TRK_JUMP * 1000 / M.ms || speed < 0.7 ? "" : speed < 5 ? "walk" : "run", V.rate);
+    movieBody(V, a, r, n, trkWalk(a.way, t, M.ms), low, still, now);
   }
+  if (!still && !V.opt.selfie) movieSteps(V, V.own, trkWalk(M.way, t, M.ms), M.cam[n], 1.65, false, 0.5);
+}
+// Arms, legs and head as they were: the legs go as fast as the way, both feet off the ground in a jump, the head looks up and down
+function movieBody(V, a, r, n, W, low, still, now) {
+  var rows = a.rows, c = rows[Math.min(rows.length - 1, n + 1)], vy = (c[1] - rows[n][1]) * 1000 / V.movie.ms, p = W[0] / MOVIE_STRIDE, go = W[1] < 0.6 ? 0 : Math.max(1, Math.round(W[1])), up = Math.round((r[5] || 0) / 0.15) * 0.15, air;
+  if (Math.abs(vy) > 3) a.air = now + 250;
+  air = now < a.air || Math.abs(vy) > 3;
+  if (!still) movieSteps(V, a, W, r, 0, air, 1);
+  if ((rows[n][4] & 2) && a.hit !== n) { a.hit = n; a.busy = now + 300 / V.rate; a.key = ""; }
+  var hit = now < a.busy && !still, key = [hit ? "h" : still ? "s" + Math.round(p * 16) % 16 + (rows[n][4] & 2 ? "h" : "") : "", air ? "a" : go, low, up].join();
+  if (a.key === key && !still && go && !hit && !air && Math.abs(a.p0 + (now - a.t0) * V.rate * go / 1000 / MOVIE_STRIDE - p) > 0.12) a.key = "";      // the legs are not where they should be any more
+  if (a.key === key) return;
+  a.key = key; a.p0 = p; a.t0 = now;
+  movieAnim(a, p, go, air, low, up, still ? rows[n][4] & 2 ? 2 : 1 : 0, hit, V.rate);
+}
+// Sound of the feet on this ground, where they are
+function movieSteps(V, a, W, r, eye, air, loud) {
+  var n = Math.floor(W[0] / MOVIE_STRIDE * 2), was = a.step, land = a.wasAir && !air;
+  a.step = n; a.wasAir = air;
+  if (!land && (n === was || n !== was + 1 || air || W[1] < 1) || !PHONE_CONFIG.CAM_MOVIE_SOUND || !PD(V.pid).sound) return;
+  psafe(function () {
+    var y = r[1] - eye, g = movieGround(String(api.getBlock(Math.floor(r[0]), Math.floor(y - 0.3), Math.floor(r[2]))));
+    if (g) api.playSound(V.pid, "step_" + g, PHONE_CONFIG.CAM_MOVIE_SOUND * loud * (land ? 1.6 : 1), 1, { playerIdOrPos: [r[0], y, r[2]], maxHearDist: 24, refDistance: 5 });
+  }, null);
+}
+function movieGround(b) {                                            // name of a block -> sound of the steps on it
+  return /^air|water|lava/i.test(b) ? null : /grass|leaves|moss|hay|dirt|farm/i.test(b) ? "grass" : /sandstone/i.test(b) ? "stone" : /sand/i.test(b) ? "sand" : /gravel|clay/i.test(b) ? "gravel" : /snow/i.test(b) ? "snow" : /wool|carpet|bed/i.test(b) ? "cloth" : /log|plank|wood|chest|door|board|shelf/i.test(b) ? "wood" : "stone";
 }
 function moviePut(p, r, h, turn) {
   psafe(function () { api.setPosition(p[0], r[0] + Math.sin(h) * p[1], r[1] + p[2], r[2] + Math.cos(h) * p[1]); }, null);
@@ -225,14 +276,17 @@ function movieHand(V, a, n) {                                        // the bloc
   a.item = item;
   camRealHand(a.parts[0][0], item);
 }
-// Arms and legs. s: "" (stands), "walk", "run", "swing" (once)
-function movieAnim(a, s, rate) {
-  if (a.anim === s || MOVIE_NO_ANIM || !PHONE_CONFIG.CAM_MOVIE_WALK) return;
-  a.anim = s;
-  var A = null, w = s === "run" ? 0.9 : 0.6, two = function (x) { return { timeline: [{ timeFraction: 0, rotation: [x, 0, 0] }, { timeFraction: 0.5, rotation: [-x, 0, 0] }, { timeFraction: 1, rotation: [x, 0, 0] }] }; };
-  if (s === "swing") A = { animationDurationMs: 300, loop: false, nodeAnimations: { ArmRightMesh: { timeline: [{ timeFraction: 0, rotation: [0, 0, 0] }, { timeFraction: 0.4, rotation: [-1.5, 0, 0] }, { timeFraction: 1, rotation: [0, 0, 0] }] } } };
-  else if (s) A = { animationDurationMs: s === "run" ? 520 : 680, loop: true, nodeAnimations: { LegLeftMesh: two(w), LegRightMesh: two(-w), ArmLeftMesh: two(-w * 0.8), ArmRightMesh: two(w * 0.8) } };
-  try { api.animateEntity(a.parts[0][0], A, 0, rate); }
+// p: where in the walk (whole number = two steps), go: blocks per second, up: head, still: 1 = one pose, 2 = one pose while hitting
+function movieAnim(a, p, go, air, low, up, still, hit, rate) {
+  if (MOVIE_NO_ANIM || !PHONE_CONFIG.CAM_MOVIE_WALK) return;
+  var w = Math.min(0.95, 0.3 + go * 0.11), ms = hit ? 300 : go && !air ? 1000 * MOVIE_STRIDE / go : 3000, at = go && !air ? p - Math.floor(p) : 0, N = {}, k = [0, 0.25, 0.5, 0.75, 1];
+  var leg = function (x) { return air ? 0.4 : go ? w * Math.sin(2 * Math.PI * x) : 0; }, arm = function (x) { return air ? -0.5 : go ? -0.8 * w * Math.sin(2 * Math.PI * x) : 0.05 * Math.sin(2 * Math.PI * x); };
+  var node = function (name, f) { N[name] = { timeline: (still ? [0, 1] : k).map(function (q) { return { timeFraction: q, rotation: [f(still ? at : hit ? at + q * 0.3 * go / MOVIE_STRIDE : q, q), 0, 0] }; }) }; };
+  node("LegLeftMesh", leg); node("LegRightMesh", function (x) { return -leg(x); }); node("ArmLeftMesh", arm);
+  node("ArmRightMesh", function (x, q) { return hit ? -1.5 * Math.sin(Math.PI * q) : still === 2 ? -1.3 : air ? arm(x) : -arm(x); });
+  node("HeadMesh", function () { return -0.9 * up; });
+  if (low) node("TorsoNode", function () { return 0.3; });
+  try { api.animateEntity(a.parts[0][0], { animationDurationMs: ms, loop: !hit, nodeAnimations: N }, hit || still ? 0 : at, rate); }
   catch (e) { MOVIE_NO_ANIM = true; PHONE_ERRORS.push("real video walk: " + String(e && e.message || e)); }
 }
 function movieTick(V, now) {
@@ -252,6 +306,7 @@ function movieTick(V, now) {
 }
 function movieGo(V, from, now) {                                     // the camera on its way, from this time of the video on
   V.t0 = now - from / V.rate;
+  for (var i = 0; i < V.cast.length; i++) { V.cast[i].key = ""; V.cast[i].hit = -1; V.cast[i].busy = V.cast[i].air = 0; }
   if (V.frames) { V.k = -1; return; }                                // the next tick shows the frame
   var o = { blendInMs: 0, hideHud: !realUiOn(V) };
   psafe(function () { movieStill(V.pid, V.movie, from, o); movieSend(V.pid, V.movie, from, V.rate, 0, o); }, null);      // the same way twice does nothing, so another camera comes first
@@ -265,7 +320,6 @@ function moviePause(V, now) {
 function movieShow(V, now) {                                         // the frame where it stands
   psafe(function () { movieStill(V.pid, V.movie, V.pause, { blendInMs: 0, hideHud: !realUiOn(V) }); }, null);
   movieScene(V, V.pause, now);
-  for (var i = 0; i < V.cast.length; i++) if (!V.cast[i].w.m) movieAnim(V.cast[i], "", V.rate);
 }
 function movieOne(V, dir, now) {                                     // one frame on or back, only while it stands
   if (V.pause === null) return;

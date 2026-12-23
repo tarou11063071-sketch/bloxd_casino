@@ -123,7 +123,7 @@ registerApp({
     for (var i = 0; i < 4; i++) st.pads.push(this.memPad(ui, i, false));
     var t = ui.t;
     if (!st.run) ui.button(0, -0.13, 0.5, 0.1, "#2a6ae0", t("[START]", "[スタート]"), "start", t("START", "スタート")), ui.sign(0, -0.13, 0.05, "START", "#ffffff");
-    ui.block(0, -0.26, 0.54, 0.075, "#262a34", st.msg || t("Watch, then repeat", "光る順番を覚えて同じように押す"), 0.012);
+    ui.block(0, -0.26, 0.54, 0.075, "#262a34", st.msg || t("Watch, then repeat", "光った順に押そう"), 0.012);
     this.back(ui);
     ui.hud([t("MEMORY", "メモリー"), st.run ? t("Level ", "レベル ") + st.seq.length : t("10 Coins per level", "1レベル 10コイン"), st.msg || ""]);
   },

@@ -50,6 +50,7 @@ function pShade(hex, f) {
 // ---- Contrast: letters have to stand out from what is behind them ----
 function pLum(hex) { var v = parseInt(hex.slice(1), 16); return ((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11; }
 function pFace(hex) { var l = pLum(hex); return l > 88 && l <= 138 ? pShade(hex, 88 / l) : hex; }      // button color: medium ones darker, for white letters
+function pDeep(hex) { var l = pLum(hex); return l > 84 ? pShade(hex, 84 / l) : hex; }       // name tags are white with a black edge: every button behind them is dark enough
 function pInk(fg, bg) { return Math.abs(pLum(fg) - pLum(bg)) < 90 ? labelColor(bg) : fg; }
 
 // ---- Phone state ---------------------------------------------------------------
@@ -115,6 +116,14 @@ function privateMesh(pid, id, prompt) {
   psafe(function () { api.setOtherEntitySetting(pid, id, "interactable", true); }, null);
   psafe(function () { api.setOtherEntitySetting(pid, id, "interactionPrompt", prompt); }, null);
 }
+// The word is on the button already: next to the crosshair only OK, so nothing else gets covered
+function promptShort(ph, m) {
+  var s = PHONE_CONFIG.SHORT_PROMPT;
+  if (!s || !m || !m.btnId || !m.prompt || m.isShort) return;
+  m.isShort = true;
+  psafe(function () { api.setOtherEntitySetting(ph.pid, m.id, "interactionPrompt", s); }, null);
+  if (m.cap && PMESH[m.cap]) promptShort(ph, PMESH[m.cap]);
+}
 
 // Button text for the HUD (RightInfoText): "> [OPEN] Bank". Same text twice is kept once.
 function noteScreenText(ph, text) {
@@ -129,6 +138,8 @@ function refreshPhoneVisibility(ph, n) {
   if (!PHONE_CONFIG.PRIVATE) return;
   var all = ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []);
   if (!all.length) return;
+  if (all[all.length - 1] !== ph.visLast) { ph.visLast = all[all.length - 1]; ph.visLeft = all.length * 2; }      // something new
+  if ((ph.visLeft -= n) < 0) { if (ph.visLeft > -PHONE_CONFIG.VIS_REFRESH_IDLE * n) return; ph.visLeft = 0; n = 1; }
   for (var i = 0; i < n; i++) {
     ph.visIdx = ((ph.visIdx || 0) + 1) % all.length;
     var id = all[ph.visIdx], pid = ph.pid;
@@ -250,8 +261,9 @@ function phoneFollow(ph, now) {
   var resized = false;
   if (now - ph.nearAt >= (ph.near ? 1200 : 300)) {        // quick to come closer, slow to go back
     ph.nearAt = now;
-    var nb = phoneBlocked(ph, eye);
-    if (nb !== ph.near) { setPhoneNear(ph, nb); resized = true; }
+    var nb = phoneFit(ph, eye);
+    if (nb <= ph.fit) ph.upAt = 0; else if (!ph.upAt) ph.upAt = now;
+    if (nb < ph.fit || nb > ph.fit && (ph.near || now - ph.upAt >= PHONE_CONFIG.SHARP_UP_MS)) { setPhoneNear(ph, nb); ph.upAt = 0; resized = true; }
   }
   ph.origin = [pos[0], pos[1], pos[2]];                   // moving with the player is not "walking away"
   var a = ph.axis, hx = u[0], hz = u[2], hl = Math.sqrt(hx * hx + hz * hz), turned = false, spun = false;
@@ -277,7 +289,7 @@ function phoneFollow(ph, now) {
     return;
   }
   var mv = Math.abs(cx - fr.ox) + Math.abs(cy - fr.oy) + Math.abs(cz - fr.oz);
-  if (mv < 0.003 / ph.lens && !spun) return;
+  if (mv < 0.003 * Math.max(1, ph.fit) / ph.lens && !spun) return;
   fr.ox = cx; fr.oy = cy; fr.oz = cz;
   pReposition(ph);
 }
@@ -295,9 +307,23 @@ function pDeleteList(list) {
 
 function clearContent(ph) { phoneUnlight(ph); ph.vp = null; ph.words = []; pDeleteList(ph.content); ph.nLabels = 0; ph.nBlocks = 0; ph.nTiles = 0; ph.tiles = []; ph.names = {}; }
 
-// Something solid where the phone would be? Then it comes closer and gets smaller (same look).
-function phoneBlocked(ph, eye) {
-  var S = PHONE_CONFIG.SCALE * ph.big / ph.lens, D = phoneDist(ph.pid), v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
+// Real size and distance x this (it always looks the same): as far away as there is room, because then the words are sharper.
+// Something solid where the phone would be: it comes closer.
+function phoneSharp(pid) { var d = PD(pid); if (d.sharp === undefined) d.sharp = dbGetP(pid, PHONE_CONFIG.DB_SHARP) !== "off"; return d.sharp; }
+function phoneSharpSet(pid, on) { PD(pid).sharp = on; dbSetP(pid, PHONE_CONFIG.DB_SHARP, on ? "on" : "off"); phoneReopen(pid); }
+function sharpSteps(pid, D) { return (phoneSharp(pid) ? PHONE_CONFIG.SHARP : []).filter(function (k) { return D * k <= PHONE_CONFIG.SHARP_FAR; }).concat(1); }
+function sharpFree(pid, eye, D) {                             // nobody stands between the eyes and a phone that far away
+  for (var i = 0, L = onlineIds(); i < L.length && i < 16; i++) if (L[i] !== pid) { var p = camPos(L[i]); if (p && Math.abs(p[0] - eye[0]) < D && Math.abs(p[2] - eye[2]) < D && Math.abs(p[1] - eye[1]) < 3) return false; }
+  return true;
+}
+function phoneFit(ph, eye) {
+  var L = sharpSteps(ph.pid, phoneDist(ph.pid));
+  if (L.length > 1 && !sharpFree(ph.pid, eye, PHONE_CONFIG.SHARP_FAR)) L = [1];
+  for (var i = 0; i < L.length; i++) if (!phoneBlocked(ph, eye, L[i]) && !(L[i] > 1 && phoneBlocked(ph, eye, L[i] / 2))) return L[i];
+  return PHONE_CONFIG.NEAR;
+}
+function phoneBlocked(ph, eye, k) {
+  var S = PHONE_CONFIG.SCALE * k * ph.big / ph.lens, D = phoneDist(ph.pid) * k, v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
   var cx = eye[0] + v[0] / vl * D, cy = eye[1] + v[1] / vl * D, cz = eye[2] + v[2] / vl * D, rx = ph.frame.Rx, rz = ph.frame.Rz;
   for (var i = 0; i < 6; i++) {
     var sx = (i % 2 ? 0.4 : -0.4) * S, sy = (Math.floor(i / 2) - 1) * 0.7 * S;
@@ -306,9 +332,9 @@ function phoneBlocked(ph, eye) {
   }
   return false;
 }
-function setPhoneNear(ph, near) {
-  var k = near ? PHONE_CONFIG.NEAR : 1, D = phoneDist(ph.pid) * k, v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
-  ph.near = near; ph.S = PHONE_CONFIG.SCALE * k * ph.big / ph.lens;      // big: held closer (camera); lens: the game view is magnified, so the phone gets smaller
+function setPhoneNear(ph, k) {
+  var D = phoneDist(ph.pid) * k, v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
+  ph.fit = k; ph.near = k < 1; ph.S = PHONE_CONFIG.SCALE * k * ph.big / ph.lens;      // big: held closer (camera); lens: the game view is magnified, so the phone gets smaller
   ph.vec = [v[0] / vl * D, v[1] / vl * D, v[2] / vl * D];
 }
 
@@ -332,7 +358,7 @@ function makeUI(ph) {
     // clickable box: base + lighter top edge is drawn by the caller when wanted
     // label: text of the name tag label (left out = made from the prompt, null = none)
     button: function (x, y, w, h, color, prompt, btnId, label) {
-      color = pFace(color);
+      color = labelsOn(ph.pid) ? pDeep(color) : pFace(color);
       var c = lettersOn(ph.pid) && ph.app !== "games" && phoneBoxes(ph) < 62 && phoneAlone(ph) ? Math.min(0.009, h * 0.15) : 0;      // rounded corners while there is room
       var cl = ph.caps && !c && !lettersOn(ph.pid) && ph.app !== "games" && !phoneRealText(ph) && phoneAlone(ph) ? Math.min(0.01, h * 0.15) : 0;      // later, when the rest is there
       var id = privateBox(ph, x, y, Z_UI, w, h - (c || cl) * 2, 0.025, color, prompt, btnId);
@@ -378,7 +404,7 @@ function makeUI(ph) {
     w: function (en, jp) { return lettersOn(ph.pid) ? (jp && isJP(ph.pid) ? jp : en) : undefined; },
     words: function (x, y, h, en, fg, opt, jp) { if (lettersOn(ph.pid)) ph.labelReq.push([x, y, 0, h, jp && isJP(ph.pid) ? jp : en, null, fg, false, null, opt || {}]); },
     // a line of text between buttons, with block letters and with name tags. kata: Japanese for block letters
-    caption: function (x, y, h, en, jp, fg, kata) { if (labelsOn(ph.pid)) this.label(x, y, 0.5, h * 1.35, this.t(en, jp), phoneBack(ph.pid), fg); else this.words(x, y, h, en, fg, {}, kata); },
+    caption: function (x, y, h, en, jp, fg, kata) { if (labelsOn(ph.pid)) this.label(x, y, 0.55, h * 1.62, this.t(en, jp), phoneBack(ph.pid), fg); else this.words(x, y, h, en, fg, {}, kata); },
     // the word on a button that changes while the screen stays (block letters): the old pieces go, the new ones are returned
     cap: function (old, x, y, w, h, text, bg) {
       for (var i = 0; old && i < old.length; i++) this.remove(old[i]);
@@ -428,12 +454,12 @@ function openPhone(pid, appId) {
   var ph = {
     pid: pid, frame: phoneFrame(cx, cy, cz, -f[0], -f[1]), free: free, yaw: free ? Math.atan2(-f[0], -f[1]) : 0, origin: [pos[0], pos[1], pos[2]],
     vec: [f[0] * D, PHONE_CONFIG.Y_OFFSET, f[1] * D],   // phone center - eyes
-    axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, S: PHONE_CONFIG.SCALE, big: 1, lens: 1, zones: [],
+    axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, fit: 1, S: PHONE_CONFIG.SCALE, big: 1, lens: 1, zones: [],
     nLabels: 0, nBlocks: 0, nTiles: 0, names: {}, words: [], tiles: [], labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
     chrome: [], content: [], lit: null, litBtn: null, litAt: 0, app: "home", appState: {}, timers: [], hud: [], screenText: []
   };
   phoneMakeRoom(pid);
-  setPhoneNear(ph, phoneBlocked(ph, eye));
+  setPhoneNear(ph, phoneFit(ph, eye));
   ph.frame.ox = eye[0] + ph.vec[0]; ph.frame.oy = eye[1] + ph.vec[1]; ph.frame.oz = eye[2] + ph.vec[2];
   PHONES[pid] = ph;
   ph.app = appId && appOwned(pid, appId) ? appId : "home";      // the body depends on the app
@@ -453,10 +479,9 @@ function openPhone(pid, appId) {
 function phoneAlone(ph) { for (var p in PHONES) if (p !== String(ph.pid)) return false; return true; }
 // Rounded corners made of boxes: r = radius. few: one plain box
 function roundBox(ph, add, x, y, z, w, h, d, r, color, glow, few) {
-  add(privateBox(ph, x, y, z, w, few ? h : h - r * 2, d, color, null, null, glow));
-  if (few) return;
-  add(privateBox(ph, x, y, z, w - r * 0.6, h - r * 0.6, d, color, null, null, glow));
-  add(privateBox(ph, x, y, z, w - r * 2, h, d, color, null, null, glow));
+  r *= 1.1;                                                  // two boxes: every one of them moves with the player in every tick
+  add(privateBox(ph, x, y, z, w, few ? h : h - r, d, color, null, null, glow));
+  if (!few) add(privateBox(ph, x, y, z, w - r, h, d, color, null, null, glow));
 }
 // HOME and CLOSE: always at the same place, their words come with every screen (phoneNavText). No HOME while the first language question is open
 function buildNav(ph, add) {
@@ -465,10 +490,10 @@ function buildNav(ph, add) {
   add(privateBox(ph, 0.14, NAV_Y, Z_UI, 0.27, NAV_H, 0.02, NAV_BACK, close, "__close", NAV_BACK));
 }
 function phoneRealText(ph) { return !!(APP_REGISTRY[ph.app] && APP_REGISTRY[ph.app].realText); }
-function navLines(ph) { return phoneRealText(ph) || !ph.langThen && ph.max >= 60; }      // text off: these two still have real words, that costs two meshes and not twenty
+function navLines(ph) { return phoneRealText(ph) || ph.max >= 60; }      // text off: these two still have real words, that costs two meshes and not twenty
 function phoneNavText(ph, ui) {
   if (!textOn(ph.pid)) {
-    if (navLines(ph)) { if (!ph.langThen) ui.line(-0.14, NAV_Y, 0.038, ui.t("HOME", "ホーム"), "#ffffff"); ui.line(0.14, NAV_Y, 0.038, ui.t("CLOSE", "閉じる"), NAV_RED); }
+    if (navLines(ph)) { if (!ph.langThen) ui.line(-0.14, NAV_Y, 0.048, ui.t("HOME", "ホーム"), "#ffffff"); ui.line(0.14, NAV_Y, 0.048, ui.t("CLOSE", "閉じる"), NAV_RED); }
     return;
   }
   if (!ph.langThen) ui.label(-0.14, NAV_Y, 0.27, NAV_H, ui.t("HOME", "ホーム"), NAV_BACK, "#ffffff"); ui.label(0.14, NAV_Y, 0.27, NAV_H, ui.t("CLOSE", "閉じる"), NAV_BACK, lettersOn(ph.pid) ? "#ff9a30" : NAV_RED);      // the red blocks are too dark here
@@ -575,7 +600,7 @@ function phoneOpenApp(pid, appId) {
     phoneLeaveApp(ph);
     ph.app = appId;
     ph.big = phoneBig(pid, appId);
-    setPhoneNear(ph, ph.near);
+    setPhoneNear(ph, ph.fit);
     if (APP_REGISTRY[appId] && APP_REGISTRY[appId].onEnter) psafe(function () { APP_REGISTRY[appId].onEnter(ph); }, null);
   }
   ph.timers = [];
@@ -599,7 +624,7 @@ function phoneRenderApp(ph) {
   phoneStatus(ph);
   if (phoneRoom(ph) > 30 && !ph.langThen) ui.part(0, -0.6475, 0.22, 0.007, "#e8e8ec", 0.004, 0.004, "#e8e8ec");      // the white bar at the bottom edge
   ph.caps = [];
-  if (ph.app !== "home" && !ph.hollow) { var bk = phoneBack(ph.pid), bg = pShade(bk, PHONE_CONFIG.SCREEN_LIGHT), cr = phoneRoom(ph) > 30 && !ph.langThen; ui.part(0, 0, WALL_W, WALL_H - 0.12, bk, -0.0095, 0.005, bg); if (cr) { ui.part(0, 0, WALL_W - 0.036, WALL_H - 0.036, bk, -0.0095, 0.005, bg); ui.part(0, 0, WALL_W - 0.12, WALL_H, bk, -0.0095, 0.005, bg); } }      // an app fills the screen up to its round corners; dark: buttons and words stand out
+  if (ph.app !== "home" && !ph.hollow) { var bk = phoneBack(ph.pid), bg = pShade(bk, PHONE_CONFIG.SCREEN_LIGHT), cr = phoneRoom(ph) > 30 && !ph.langThen; ui.part(0, 0, WALL_W, WALL_H - 0.066, bk, -0.0095, 0.005, bg); if (cr) ui.part(0, 0, WALL_W - 0.066, WALL_H, bk, -0.0095, 0.005, bg); }      // an app fills the screen up to its round corners; dark: buttons and words stand out
   if (ph.app === "home") psafe(function () { renderHome(ph, ui); }, null);
   else psafe(function () { app.render(ph.pid, ui); }, null);
   if (ph.backAt && !phoneRealText(ph)) ui.sign(ph.backAt[0], ph.backAt[1], 0.042, "<", "#ffffff");
@@ -615,14 +640,14 @@ function phoneRenderApp(ph) {
 }
 
 // Status bar: the clock at the left, like on a real phone; drawn again when the minute is over
-function phoneStatus(ph) { ph.statText = phoneClock(ph.pid); ph.statId = ph.max < 60 ? null : drawLabel(ph, -0.215, STATUS_Y, textEm(ph.statText) * 0.042, 0.042, ph.statText, null, "#ffffff", true); }
+function phoneStatus(ph) { ph.statText = phoneClock(ph.pid); ph.statId = ph.max < 60 ? null : drawLabel(ph, -0.21, STATUS_Y, textEm(ph.statText) * 0.05, 0.05, ph.statText, null, "#ffffff", true); }
 function tickStatus(ph) {
   if (ph.statText === phoneClock(ph.pid)) return;
   if (ph.statId && PMESH[ph.statId]) makeUI(ph).remove(ph.statId);
   phoneStatus(ph);
 }
 // Rounded corners of the buttons, all of them or none (block letters: at once in ui.button)
-var CAP_BOXES = 80;
+var CAP_BOXES = 74;
 function phoneCaps(ph, ui) {
   var L = ph.caps || [], i, q, id;
   ph.caps = null;
@@ -665,16 +690,16 @@ function renderHome(ph, ui) {
   var pid = ph.pid, all = homeApps(pid), list = homeGrid(pid), dock = homeDock(pid), st = ui.state, theme = PD(pid).theme;
   var pages = Math.max(1, Math.ceil(list.length / HOME_PER_PAGE));
   st.page = Math.min(st.page || 0, pages - 1);
-  var size = 0.155, gapX = 0.205, gapY = 0.24, top = 0.215, dockY = -0.422, dockC = pShade(theme, 0.88), page = list.slice(st.page * HOME_PER_PAGE, (st.page + 1) * HOME_PER_PAGE);
+  var size = 0.155, gapX = 0.205, gapY = 0.24, top = 0.215, dockY = -0.414, dockC = pShade(theme, 0.88), page = list.slice(st.page * HOME_PER_PAGE, (st.page + 1) * HOME_PER_PAGE);
   var newest = st.highlight, names = [], shown = [];
   if (ui.meshesLeft() >= 60 && phoneAlone(ph) && (textOn(pid) || page.length + dock.length < 7)) {      // wallpaper: from light to dark. A full page needs the boxes for its icons and names
-    var gn = labelsOn(pid) ? 4 : 7, gh = 1.184 / gn;                // the top one is the wallpaper itself
-    for (var g = 1; g < gn; g++) { var gc = pShade(theme, 1 - g * 0.6 / (gn - 1)); ui.part(0, 0.592 - gh * (g + 0.5), WALL_W, gh + 0.0001, gc, -0.009, 0.005, pShade(gc, PHONE_CONFIG.SCREEN_LIGHT)); }
+    var gn = labelsOn(pid) ? 3 : 5, gh = 1.184 / gn;                // the top one is the wallpaper itself
+    for (var g = 1; g < gn; g++) { var gc = pShade(theme, 1 - g * 0.6 / (gn - 1)); var gx = g === gn - 1 ? 0.027 : 0; ui.part(0, 0.592 - gh * (g + 0.5) - gx / 2, WALL_W, gh + gx + 0.0001, gc, -0.009, 0.005, pShade(gc, PHONE_CONFIG.SCREEN_LIGHT)); }
     var gl = pShade(theme, 0.4), gw = pShade(gl, PHONE_CONFIG.SCREEN_LIGHT);      // the rounded end at the bottom
-    ui.part(0, -0.613, WALL_W - 0.036, 0.042, gl, -0.009, 0.005, gw); ui.part(0, -0.622, WALL_W - 0.12, 0.06, gl, -0.009, 0.005, gw);
+    ui.part(0, -0.6215, WALL_W - 0.066, 0.061, gl, -0.009, 0.005, gw);
   }
-  if (ph.max >= 60) ui.line(0, HOME_CLOCK_Y + 0.092, 0.036, homeDate(pid), "#ffffff");
-  if (dock.length && ui.meshesLeft() >= 40) ui.part(0, dockY - 0.022, 0.635, 0.228, dockC, -0.004, 0.006, pShade(dockC, PHONE_CONFIG.SCREEN_LIGHT));
+  if (ph.max >= 60) ui.line(0, HOME_CLOCK_Y + 0.1, 0.046, homeDate(pid), "#ffffff");
+  if (dock.length && ui.meshesLeft() >= 40) ui.part(0, dockY - 0.027, 0.635, 0.234, dockC, -0.004, 0.006, pShade(dockC, PHONE_CONFIG.SCREEN_LIGHT));
   for (var k = 0; k < page.length + dock.length; k++) {
     var inDock = k >= page.length, di = k - page.length, a = inDock ? dock[di] : page[k];
     var x = inDock ? (di - (dock.length - 1) / 2) * gapX : ((k % 3) - 1) * gapX, y = inDock ? dockY : top - Math.floor(k / 3) * gapY;
@@ -682,13 +707,13 @@ function renderHome(ph, ui) {
     if (newest === a.id) ui.block(x, y, size + 0.04, size + 0.04, "#fff4a0", tl(pid, "NEW", "新着"), 0.01, null);
     var rd = ui.meshesLeft() >= 30 && phoneAlone(ph) ? 0.016 : 0;            // rounded icon
     ui.icon(x, y, size, rd, a.iconColor, prompt, "__app:" + a.id);
-    ui.label(x, y - size / 2 - 0.032, gapX * 0.99, 0.056, textOn(pid) ? appWord(pid, a) : appName(pid, a), inDock ? dockC : theme, "#ffffff", false, [x, y]);
+    ui.label(x, y - size / 2 - (labelsOn(pid) ? 0.037 : 0.032), gapX * (labelsOn(pid) ? 1.05 : 0.99), labelsOn(pid) ? 0.069 : 0.056, textOn(pid) ? appWord(pid, a) : appName(pid, a), inDock ? dockC : theme, "#ffffff", false, [x, y]);
     var ic = a.icon;
     if (ic) ui.part(x + ic[0] * size, y + ic[1] * size, ic[2] * size, ic[3] * size, ic[4], 0.016, 0.01, pShade(ic[4], 0.7), prompt, "__app:" + a.id);
     shown.push([a, x, y, prompt]);
     names.push(appName(pid, a));
   }
-  if (pages > 1) ui.button(0, -0.27, 0.34, 0.07, NAV_BACK, tl(pid, "[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "__page", ui.w("NEXT " + (st.page + 1) + "/" + pages, "次へ " + (st.page + 1) + "/" + pages));
+  if (pages > 1) ui.button(0, -0.27, 0.34, 0.07, NAV_BACK, tl(pid, "[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "__page", tl(pid, "NEXT ", "次へ ") + (st.page + 1) + "/" + pages);
   psafe(function () { drawHomeClock(ph); }, null);         // an error here must not take the rest of the screen away
   if (pages > 1) ui.sign(0, -0.27, 0.04, (st.page + 1) + "/" + pages + " >", "#ffffff");
   var spare = lettersOn(pid) || !ph.clockText ? 0 : 14 - signCost(ph.clockText);      // a later time may need more boxes than this one

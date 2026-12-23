@@ -14,9 +14,10 @@
 // post: { id, by, name, text, time, type: "text" / "photo" / "video", pic: 0 / 1 / 2, photo, video, likes: [who], more, paid,
 //         impressions, viewedBy: { who: 1 }, ipaid, replies: [{ id, by, name, text, time }], rid, slot }
 // ============================================================================
-var SNSC = { bg: "#141820", card: "#1e2530", reply: "#263040", name: "#4fc3f7", body: "#ffffff", rname: "#81c784", dim: "#b0bec5", like: "#ff5252", gold: "#ffd740",
-             btn: "#33425c", off: "#222a36", offInk: "#8f9aa6", post: "#1f66c8", del: "#5c2430", delInk: "#ff9a9a" };
+var SNSC = { bg: "#141820", card: "#1e2530", reply: "#263040", name: "#4fc3f7", body: "#ffffff", rname: "#81c784", dim: "#dbe5ec", like: "#ff5252", gold: "#ffd740",
+             btn: "#33425c", off: "#222a36", offInk: "#b4bfcb", post: "#1f66c8", del: "#5c2430", delInk: "#ffc4c4" };
 var SNS_X0 = -0.288, SNS_X1 = 0.264, SNS_CX = -0.012, SNS_TW = SNS_X1 - SNS_X0;      // left and right end of the text, middle of the card
+var SNS_BIG = 0.066;                                         // biggest letters on a button
 var SNS_EM = 15, SNS_HALF = 30;                              // most letters per line: 15 full width or 30 half width ones
 
 // ---- Text -------------------------------------------------------------------------
@@ -325,17 +326,18 @@ function snsChat(pid, w, message) {                          // the chat line th
 }
 
 // ---- Drawing ------------------------------------------------------------------------------------
-function snsWord(pid, w, jp, em) { var s = w + " " + jp; return jp && isJP(pid) && !lettersOn(pid) && snsEm(s) <= em ? s : w; }
-// Button with real text. jp: added in Japanese when there is room. dx: the text starts further right (picture on the button)
+function snsWord(pid, w, jp) { return jp && isJP(pid) ? jp : w; }      // one word in the language of the player, as big as the button allows
+// Button with real text. jp: the word in Japanese. dx: the text starts further right (picture on the button)
 function snsBtn(ui, x, y, w, h, color, ink, word, jp, prompt, id, dx) {
   if (lettersOn(ui.pid)) {                                   // block letters: short English words
     ui.button(x, y, w, h, color, prompt, id, null);
     ui.label(x, y, w, h, word.replace(/[()]/g, ""), pFace(color), id === "like" ? SNSC.gold : id === "reply" ? "#50e070" : "#ffffff", false, [x, y]);
     return;
   }
-  var room = w * 0.92 - (dx || 0), s = snsWord(ui.pid, word, jp, room / 0.032), em = snsEm(s);
-  ui.button(x, y, w, h, color, prompt, id, null);
-  ui.line(x + (dx || 0) / 2, y, Math.min(h * 0.48, room / em), s, ink, "center", em);
+  var room = w * 0.94 - (dx || 0), s = snsWord(ui.pid, word, jp), em = snsEm(s);
+  var id2 = ui.button(x, y, w, h, color, prompt, id, null);
+  ui.line(x + (dx || 0) / 2, y, Math.min(h * 0.62, SNS_BIG, room / em), s, ink, "center", em);
+  promptShort(PHONES[ui.pid], PMESH[id2]);
 }
 function snsLine(ui, x, y, size, text, color, align) { ui.line(x, y, size, text, color, align || "left", snsEm(text)); }
 function snsBox(ui, x, y, w, h, color, dz) { return ui.part(x, y, w, h, color, dz || 0, 0.008, color); }
@@ -350,10 +352,10 @@ function snsFace(ui, name, x, y, s, few) {                   // color of the nam
   snsBox(ui, x, y + s * 0.16, s * 0.34, s * 0.34, "#f4f6fa", 0.009); snsBox(ui, x, y - s * 0.26, s * 0.64, s * 0.3, "#f4f6fa", 0.009);
 }
 // Lines of a text from (x, y) down. Short texts get bigger letters
-function snsText(ui, lines, y, most) {
+function snsText(ui, lines, y, most, end) {
   var em = 1, i, size;
   for (i = 0; i < lines.length; i++) em = Math.max(em, snsEm(lines[i]));
-  size = Math.min(most, SNS_TW / em);
+  size = Math.min(most, SNS_TW / em, end === undefined ? 1 : (y - end) / (1.4 * Math.max(1, lines.length)));
   for (i = 0; i < lines.length; i++) snsLine(ui, SNS_X0, y - size * 0.7 - i * size * 1.4, size, lines[i], SNSC.body);
   return lines.length * size * 1.4;
 }
@@ -432,7 +434,7 @@ registerApp({
   // ---- Timeline: one post -----------------------------------------------------------------------
   feed: function (pid, ui) {
     snsBox(ui, SNS_CX, 0.068, 0.58, 0.78, SNSC.card, -0.002);
-    snsBtn(ui, 0, -0.503, 0.57, 0.108, SNSC.post, "#ffffff", "+ POST", "投稿する", ui.t("[+ POST] Write a post, or post a photo or a video", "[+ POST] 文字・写真・動画を投稿する"), "post");
+    snsBtn(ui, 0, -0.503, 0.57, 0.108, SNSC.post, "#ffffff", "+ POST", "+ 投稿する", ui.t("[+ POST] Write a post, or post a photo or a video", "[+ POST] 文字・写真・動画を投稿する"), "post");
     ui.state.more = 3;                                       // + POST, HOME and CLOSE get their texts after the picture
     this.feedDraw(pid, ui);
     ui.state.more = 0;
@@ -449,10 +451,10 @@ registerApp({
     if (!same) { vpStop(ph); camPart(ui, "vctl", null); camPart(ui, "body", null); st.shownAt = Date.now(); st.counted = false; }      // scrolled away: a video stops at once
     camPart(ui, "top", function () {
       var tab = function (id, x, w, word, jp, prompt) { var on = st.tab === id; snsBtn(ui, x, 0.508, w, 0.075, on ? SNSC.post : SNSC.reply, on ? "#ffffff" : SNSC.dim, word, jp, prompt, "tab:" + id); };
-      tab("new", -0.242, 0.118, "NEW", "", t("[NEW] Newest posts first", "[NEW] 新しい順"));
-      tab("hot", -0.118, 0.118, "HOT", "", t("[HOT] Most likes first", "[HOT] いいねが多い順"));
-      tab("views", 0.016, 0.138, "VIEWS", "", t("[VIEWS] Most IMP first", "[VIEWS] 閲覧数 (IMP) が多い順"));
-      snsLine(ui, 0.298, 0.508, 0.033, "POST " + (p ? i + 1 : 0) + " / " + L.length, SNSC.dim, "right");
+      tab("new", -0.242, 0.118, "NEW", "新着", t("[NEW] Newest posts first", "[NEW] 新しい順"));
+      tab("hot", -0.118, 0.118, "HOT", "人気", t("[HOT] Most likes first", "[HOT] いいねが多い順"));
+      tab("views", 0.016, 0.138, "VIEWS", "閲覧", t("[VIEWS] Most IMP first", "[VIEWS] 閲覧数 (IMP) が多い順"));
+      snsLine(ui, 0.298, 0.508, 0.044, (p ? i + 1 : 0) + " / " + L.length, SNSC.dim, "right");
       snsBar(ui, i, L.length);
     });
     snsMove(ui, i > 0, i < L.length - 1, "post", "投稿");
@@ -463,20 +465,20 @@ registerApp({
     this.feedHud(pid, ui, p, i, L.length);
   },
   none: function (pid, ui) {
-    var L = ui.t(["No posts yet", "Be the first one: + POST"], ["まだ投稿がありません", "+ POST で最初の投稿をしよう"]);
-    snsLine(ui, SNS_CX, 0.15, 0.048, L[0], SNSC.body, "center"); snsLine(ui, SNS_CX, 0.06, 0.036, L[1], SNSC.name, "center");
+    var L = ui.t(["No posts yet", "Be the first one!"], ["まだ投稿がありません", "最初の投稿をしよう!"]);
+    snsLine(ui, SNS_CX, 0.15, 0.048, L[0], SNSC.body, "center"); snsLine(ui, SNS_CX, 0.06, 0.55 / snsEm(L[1]), L[1], SNSC.name, "center");
   },
   stats: function (pid, ui, p) {                             // how many saw it, liked it, answered
     camPart(ui, "stats", function () {
-      var s = "IMP: " + p.impressions + "  |  LIKE: " + snsLikes(p) + "  |  REPLY: " + p.replies.length;
-      snsBox(ui, SNS_CX, -0.2035, 0.58, 0.046, "#05070b", 0.001);
-      snsLine(ui, SNS_CX, -0.2035, Math.min(0.036, SNS_TW / snsEm(s)), s, "#ffffff", "center");
+      var s = "IMP: " + p.impressions + " | LIKE: " + snsLikes(p) + " | REPLY: " + p.replies.length;
+      snsBox(ui, SNS_CX, -0.2, 0.58, 0.054, "#05070b", 0.001);
+      snsLine(ui, SNS_CX, -0.2, Math.min(0.046, SNS_TW / snsEm(s)), s, "#ffffff", "center");
     });
   },
   body: function (pid, ui, p) {
     var photo = p.photo, video = snsVideo(p), lines = snsFit(p.text, video ? 3 : photo ? 6 : 10), top = 0.372, h = 0.505, y = top;
     snsFace(ui, p.name, -0.258, 0.414, 0.06, !!video);
-    snsLine(ui, -0.215, 0.414, Math.min(0.044, 0.47 / snsEm(p.name)), p.name, SNSC.name);
+    snsLine(ui, -0.215, 0.414, Math.min(0.054, 0.47 / snsEm(p.name)), p.name, SNSC.name);
     if (video) {
       var vh = Math.min(0.315, h - 0.105 - lines.length * SNS_TW / SNS_EM * 1.42);
       y = top - vh - 0.052;
@@ -487,16 +489,16 @@ registerApp({
       snsPhoto(pid, ui, photo, SNS_CX, top - 0.007 - ph / 2, ph, lines.length + 3 + (ui.state.more || 0), why || ui.t("[REAL PHOTO] Full screen", "[REAL PHOTO] 本物の画面を全画面で見る"), "photo");
       y = top - ph - 0.026;
     } else if (p.pic) { snsLine(ui, SNS_X0, top - 0.02, 0.032, p.pic === 2 ? ui.t("(The video could not be saved.)", "(動画は保存できませんでした)") : ui.t("(The photo could not be saved.)", "(写真は保存できませんでした)"), SNSC.dim); y = top - 0.05; }
-    snsText(ui, lines, y, lines.length < 2 ? 0.056 : lines.length < 3 ? 0.048 : 0.042);
-    snsLine(ui, SNS_X0, -0.157, 0.031, snsTags(p, pid), SNSC.dim);
+    snsText(ui, lines, y, lines.length < 2 ? 0.07 : lines.length < 3 ? 0.058 : 0.05, -0.128);
+    { var tg = snsTags(p, pid); snsLine(ui, SNS_X0, -0.15, Math.min(0.038, SNS_TW / snsEm(tg)), tg, SNSC.dim); }
   },
   acts: function (pid, ui, p) {                              // LIKE, REPLY and, on the own post, DELETE
     var st = ui.state, t = ui.t, who = snsWho(pid), mine = p.by === who, liked = p.likes.indexOf(who) >= 0, n = snsLikes(p), w = mine ? 0.186 : 0.274, y = -0.272, h = 0.086, x = SNS_X0 - 0.004 + w / 2, sure = st.sure === "p" + p.id;
-    snsBtn(ui, x, y, w, h, liked ? "#8c1f3a" : "#3a2230", liked ? SNSC.gold : SNSC.like, "LIKE (" + n + ")", "いいね", liked ? t("[LIKE] " + n + "  (click = take it back)", "[LIKE] いいね " + n + " 件 (もう一度で取り消し)") : t("[LIKE] " + n, "[LIKE] いいね " + n + " 件"), "like", p.video ? 0 : mine ? 0.044 : 0.05);      // a video needs the boxes of the heart
-    if (!lettersOn(pid) && !p.video) snsHeart(ui, x - w / 2 + (mine ? 0.023 : 0.034), y, mine ? 0.032 : 0.04, liked ? SNSC.gold : SNSC.like);
+    snsBtn(ui, x, y, w, h, liked ? "#8c1f3a" : "#3a2230", liked ? SNSC.gold : SNSC.like, "LIKE (" + n + ")", "いいね " + n, liked ? t("[LIKE] " + n + "  (click = take it back)", "[LIKE] いいね " + n + " 件 (もう一度で取り消し)") : t("[LIKE] " + n, "[LIKE] いいね " + n + " 件"), "like", p.video || mine ? 0 : 0.05);      // a video needs the boxes of the heart
+    if (!lettersOn(pid) && !p.video && !mine) snsHeart(ui, x - w / 2 + 0.034, y, 0.046, liked ? SNSC.gold : SNSC.like);
     x += w + 0.008;
-    snsBtn(ui, x, y, w, h, "#24402c", SNSC.rname, "REPLY (" + p.replies.length + ")", "返信", t("[REPLY] Read and write replies: " + p.replies.length, "[REPLY] 返信を読む・書く: " + p.replies.length + " 件"), "reply");
-    if (mine) snsBtn(ui, x + w / 2 + 0.086, y, 0.156, h, sure ? "#e02828" : SNSC.del, sure ? "#ffffff" : SNSC.delInk, sure ? "SURE?" : "DELETE", "", sure ? t("[DELETE] Click again to delete", "[DELETE] もう一度クリックで削除") : t("[DELETE] Your post", "[DELETE] 自分の投稿を削除"), "del");
+    snsBtn(ui, x, y, w, h, "#24402c", SNSC.rname, "REPLY (" + p.replies.length + ")", "返信 " + p.replies.length, t("[REPLY] Read and write replies: " + p.replies.length, "[REPLY] 返信を読む・書く: " + p.replies.length + " 件"), "reply");
+    if (mine) snsBtn(ui, x + w / 2 + 0.086, y, 0.156, h, sure ? "#e02828" : SNSC.del, sure ? "#ffffff" : SNSC.delInk, sure ? "SURE?" : "DELETE", sure ? "本当に?" : "削除", sure ? t("[DELETE] Click again to delete", "[DELETE] もう一度クリックで削除") : t("[DELETE] Your post", "[DELETE] 自分の投稿を削除"), "del");
   },
   feedHud: function (pid, ui, p, i, n) {
     var t = ui.t, L = [(ui.state.tab === "hot" ? t("HOT", "HOT 人気") : ui.state.tab === "views" ? t("VIEWS", "VIEWS 閲覧数") : t("NEW", "NEW 新着")) + "   POST " + (p ? i + 1 : 0) + " / " + n], ink = {}, B = PHONE_CONFIG.SNS_BONUS, a, b;
@@ -520,16 +522,16 @@ registerApp({
     snsBtn(ui, -0.205, 0.508, 0.19, 0.075, SNSC.btn, "#ffffff", "BACK", "戻る", t("[BACK] Timeline", "[BACK] タイムラインに戻る"), "tl");
     snsBox(ui, 0, 0.384, 0.604, 0.15, SNSC.card, -0.002);
     snsBox(ui, -0.296, 0.384, 0.012, 0.15, SNSC.name, 0.002);
-    snsLine(ui, -0.277, 0.43, 0.034, snsCut(p.name, 15), SNSC.name);
+    snsLine(ui, -0.277, 0.43, 0.042, snsCut(p.name, 13), SNSC.name);
     for (var i = 0; i < L.length; i++) snsLine(ui, -0.277, 0.382 - i * 0.045, 0.0335, L[i], SNSC.body);
-    snsBtn(ui, 0, -0.503, 0.57, 0.108, "#1f7a3e", "#ffffff", "+ WRITE REPLY", "返信を書く", t("[+ WRITE REPLY] Type it in the chat", "[+ WRITE REPLY] チャットに入力して返信する"), "write");
+    snsBtn(ui, 0, -0.503, 0.57, 0.108, "#1f7a3e", "#ffffff", "+ WRITE REPLY", "+ 返信を書く", t("[+ WRITE REPLY] Type it in the chat", "[+ WRITE REPLY] チャットに入力して返信する"), "write");
     this.threadDraw(pid, ui);
   },
   threadDraw: function (pid, ui) {
     var st = ui.state, t = ui.t, p = snsGet(st.post), R = p.replies, n = R.length, i = st.rep = Math.max(0, Math.min(st.rep || 0, n - 1)), who = snsWho(pid), left = PHONE_CONFIG.MAX_LABELS - 12;
     camPart(ui, "list", null);
     camPart(ui, "top", function () {
-      snsLine(ui, 0.298, 0.508, 0.036, "REPLY " + (n ? i + 1 : 0) + " / " + n, SNSC.dim, "right");
+      snsLine(ui, 0.298, 0.508, 0.046, ui.t("REPLY ", "返信 ") + (n ? i + 1 : 0) + " / " + n, SNSC.dim, "right");
       var top = 0.302, h = 0.624, k = Math.max(0.07, h / Math.max(1, n));
       snsBox(ui, 0.294, top - h / 2, 0.012, h, SNSC.off);
       if (n) snsBox(ui, 0.294, top - k / 2 - (h - k) * (n > 1 ? i / (n - 1) : 0), 0.016, k, SNSC.rname, 0.006);
@@ -543,11 +545,11 @@ registerApp({
         snsBox(ui, SNS_CX, top - 0.153, 0.58, 0.306, SNSC.reply, -0.002);
         snsFace(ui, r.name, -0.264, top - 0.038, 0.046);
         var nm = snsCut(r.name, mine ? 9.5 : 13);
-        snsLine(ui, -0.232, top - 0.038, 0.036, nm, SNSC.rname);
+        snsLine(ui, -0.232, top - 0.038, Math.min(0.046, (mine ? 0.345 : 0.49) / snsEm(nm)), nm, SNSC.rname);
         for (q = 0; q < L.length; q++) snsLine(ui, SNS_X0, top - 0.092 - q * 0.0475, size, L[q], SNSC.body);
         left -= L.length + 1 + (mine ? 1 : 0);
-        if (mine) snsBtn(ui, 0.196, top - 0.038, 0.144, 0.06, sure ? "#e02828" : SNSC.del, sure ? "#ffffff" : SNSC.delInk, sure ? "SURE?" : "DELETE", "", sure ? t("[DELETE] Click again to delete", "[DELETE] もう一度クリックで削除") : t("[DELETE] This reply", "[DELETE] この返信を削除"), "rdel:" + r.id);
-        if (left > 6 && L.length < 5) { left--; snsLine(ui, SNS_X1, top - 0.282, 0.028, snsDate(r.time, pid), SNSC.dim, "right"); }
+        if (mine) snsBtn(ui, 0.196, top - 0.038, 0.144, 0.06, sure ? "#e02828" : SNSC.del, sure ? "#ffffff" : SNSC.delInk, sure ? "SURE?" : "DELETE", sure ? "本当に?" : "削除", sure ? t("[DELETE] Click again to delete", "[DELETE] もう一度クリックで削除") : t("[DELETE] This reply", "[DELETE] この返信を削除"), "rdel:" + r.id);
+        if (left > 6 && L.length < 5) { left--; snsLine(ui, SNS_X1, top - 0.28, 0.036, snsDate(r.time, pid), SNSC.dim, "right"); }
       }
     });
     var L = ["REPLY " + (n ? i + 1 : 0) + " / " + n], ink = {}, a;
@@ -565,12 +567,12 @@ registerApp({
     var t = ui.t, n = snsPhotos(pid).length, cam = !!APP_REGISTRY.camera && appOwned(pid, "camera");
     this.head(ui, "NEW POST", "新規投稿");
     var m = snsVideos(pid).length;
-    snsBtn(ui, 0, 0.345, 0.57, 0.14, SNSC.post, "#ffffff", "TEXT POST", "文字で投稿", t("[TEXT POST] Type it in the chat", "[TEXT POST] チャットに入力して投稿する"), "text");
-    snsLine(ui, 0, 0.25, 0.033, t("Type it in the chat", "チャットに書いた文が投稿になります"), SNSC.dim, "center");
-    snsBtn(ui, 0, 0.145, 0.57, 0.14, n ? "#b32860" : SNSC.off, n ? "#ffffff" : SNSC.offInk, "PHOTO POST", "写真で投稿", n ? t("[PHOTO POST] Choose one of your " + n + " photos", "[PHOTO POST] アルバムの写真 " + n + " 枚から選ぶ") : t("[PHOTO POST] You have no photos yet", "[PHOTO POST] 写真がまだありません"), "pick");
-    snsLine(ui, 0, 0.05, 0.033, n ? t("Choose from " + n + " photo(s)", "アルバムの写真 " + n + " 枚から選べます") : t("No photos yet", "写真がまだありません"), SNSC.dim, "center");
-    snsBtn(ui, 0, -0.055, 0.57, 0.14, m || n > 1 ? "#b42a2a" : SNSC.off, m || n > 1 ? "#ffffff" : SNSC.offInk, "POST VIDEO", "動画で投稿", m ? t("[POST VIDEO] Choose one of your " + m + " videos", "[POST VIDEO] 録画した動画 " + m + " 本から選ぶ") : t("[POST VIDEO] You have no videos yet", "[POST VIDEO] 動画がまだありません"), "pickv");
-    snsLine(ui, 0, -0.15, 0.033, m ? t("Choose from " + m + " video(s)", "録画した動画 " + m + " 本から選べます") : n > 1 ? t("Record one, or use your photos", "録画するか、写真から作れます") : t("No videos yet", "動画がまだありません"), SNSC.dim, "center");
+    snsBtn(ui, 0, 0.345, 0.57, 0.126, SNSC.post, "#ffffff", "TEXT POST", "文字で投稿", t("[TEXT POST] Type it in the chat", "[TEXT POST] チャットに入力して投稿する"), "text");
+    snsLine(ui, 0, 0.25, 0.042, t("Type it in the chat", "チャットに書いて送る"), SNSC.dim, "center");
+    snsBtn(ui, 0, 0.145, 0.57, 0.126, n ? "#b32860" : SNSC.off, n ? "#ffffff" : SNSC.offInk, "PHOTO POST", "写真で投稿", n ? t("[PHOTO POST] Choose one of your " + n + " photos", "[PHOTO POST] アルバムの写真 " + n + " 枚から選ぶ") : t("[PHOTO POST] You have no photos yet", "[PHOTO POST] 写真がまだありません"), "pick");
+    snsLine(ui, 0, 0.05, 0.042, n ? t("Choose from " + n + " photo(s)", "写真 " + n + " 枚から選ぶ") : t("No photos yet", "写真がまだありません"), SNSC.dim, "center");
+    snsBtn(ui, 0, -0.055, 0.57, 0.126, m || n > 1 ? "#b42a2a" : SNSC.off, m || n > 1 ? "#ffffff" : SNSC.offInk, "POST VIDEO", "動画で投稿", m ? t("[POST VIDEO] Choose one of your " + m + " videos", "[POST VIDEO] 録画した動画 " + m + " 本から選ぶ") : t("[POST VIDEO] You have no videos yet", "[POST VIDEO] 動画がまだありません"), "pickv");
+    snsLine(ui, 0, -0.15, 0.042, m ? t("Choose from " + m + " video(s)", "動画 " + m + " 本から選ぶ") : n > 1 ? t("Record, or use photos", "録画するか写真から作る") : t("No videos yet", "動画がまだありません"), SNSC.dim, "center");
     if (cam) snsBtn(ui, 0, -0.255, 0.57, 0.11, SNSC.btn, "#ffffff", "CAMERA", "撮影する", t("[CAMERA] Take a photo or record a video", "[CAMERA] 写真や動画を撮る"), "camera");
     ui.hud([t("New post", "新しい投稿"), t("TEXT POST: the next chat line is posted", "TEXT POST: チャットに書いた文が投稿されます"), t("PHOTO POST: a photo with a text", "PHOTO POST: 写真に文を付けて投稿"), t("POST VIDEO: a video with a text", "POST VIDEO: 動画に文を付けて投稿"), t("One post every " + PHONE_CONFIG.SNS_POST_COOLDOWN_MS / 1000 + " seconds", "投稿は " + PHONE_CONFIG.SNS_POST_COOLDOWN_MS / 1000 + " 秒に1回まで")]);
   },
@@ -592,7 +594,7 @@ registerApp({
       snsBtn(ui, -0.147, -0.03, 0.276, 0.09, SNSC.btn, "#ffffff", "PREV", "前へ", t("[PREV] Newer photo", "[PREV] 前の写真"), "newer");
       snsBtn(ui, 0.147, -0.03, 0.276, 0.09, SNSC.btn, "#ffffff", "NEXT", "次へ", t("[NEXT] Older photo", "[NEXT] 次の写真"), "older");
     }
-    snsLine(ui, 0, 0.052, 0.03, snsCut(snsDate(p.time, pid) + (p.filter ? "  #" + p.filter : ""), 18), SNSC.dim, "center");
+    snsLine(ui, 0, 0.05, 0.038, snsCut(snsDate(p.time, pid) + (p.filter ? "  #" + p.filter : ""), 15), SNSC.dim, "center");
     snsBtn(ui, 0, -0.17, 0.57, 0.135, "#b32860", "#ffffff", "WRITE CAPTION", "文を付ける", t("[WRITE CAPTION] Type a text in the chat, then it is posted", "[WRITE CAPTION] チャットに文を入力して、写真と一緒に投稿する"), "cap");
     snsBtn(ui, 0, -0.315, 0.57, 0.115, SNSC.post, "#ffffff", "PHOTO ONLY", "写真だけ投稿", t("[PHOTO ONLY] Post it without a text", "[PHOTO ONLY] 文なしで、すぐに投稿する"), "only");
     snsPhoto(pid, ui, p, 0, 0.27, 0.37, 18, (typeof realPhotoWhyNot === "function" ? realPhotoWhyNot(pid, p) : null) || t("[REAL PHOTO] This is what you post", "[REAL PHOTO] 投稿する本物の写真を見る"), "photo");
@@ -612,7 +614,7 @@ registerApp({
     snsBtn(ui, 0, -0.185, 0.57, 0.13, "#b42a2a", "#ffffff", "WRITE CAPTION", "文を付ける", t("[WRITE CAPTION] Type a text in the chat, then the video is posted", "[WRITE CAPTION] チャットに文を入力して、動画と一緒に投稿する"), "cap");
     snsBtn(ui, 0, -0.325, 0.57, 0.115, SNSC.post, "#ffffff", "VIDEO ONLY", "動画だけ投稿", t("[VIDEO ONLY] Post it without a text", "[VIDEO ONLY] 文なしで、すぐに投稿する"), "only");
     if (snsPhotos(pid).length > 1) snsBtn(ui, 0, -0.452, 0.57, 0.095, "#6a3ab8", "#ffffff", "SLIDESHOW", "写真から動画を作る", t("[SLIDESHOW] Make a video from 2 - 6 photos", "[SLIDESHOW] 写真 2～6 枚から動画を作る"), "slides");
-    snsLine(ui, 0, 0.022, 0.03, snsCut(snsDate(v.time, pid) + (v.filter && v.filter !== "NORMAL" ? "  #" + v.filter : ""), 18), SNSC.dim, "center");
+    snsLine(ui, 0, 0.022, 0.036, snsCut(snsDate(v.time, pid) + (v.filter && v.filter !== "NORMAL" ? "  #" + v.filter : ""), 15), SNSC.dim, "center");
     vpStart(ui, v, 0, 0.29, 0.325, { max: phoneRoomFor(ph, ph.labelReq.length + 7) - 2, prog: [SNS_X0, 0.082, 0.036], prompt: vpPrompt(ui, v), full: true });
     vpButtons(ui, -0.052, 0.082, 0.07, 0.15, 0.185);
     var L = [t("Post this video", "この動画を投稿"), snsDate(v.time, pid)], ink = {};
@@ -629,7 +631,7 @@ registerApp({
     if (w.photo) y = 0.03;
     for (i = 0; i < 2; i++) snsLine(ui, 0, y - i * 0.072, 0.052, L[i], SNSC.gold, "center");
     snsLine(ui, 0, y - 0.155, 0.037, t("\"cancel\" = stop", "キャンセルは cancel"), SNSC.body, "center");
-    if (!w.photo) snsLine(ui, 0, y - 0.215, 0.032, t("It is not sent to the chat", "みんなのチャットには流れません"), SNSC.dim, "center");
+    if (!w.photo) snsLine(ui, 0, y - 0.215, 0.038, t("It is not sent to the chat", "チャットには流れません"), SNSC.dim, "center");
     if (p) {
       snsLine(ui, -0.277, 0.055, 0.036, snsCut(p.name, 14), SNSC.name);
       L = snsFit(snsTextOf(p, t), 4);
