@@ -185,13 +185,27 @@ function labelWrite(ph, id, str, size, color) {
   if (cfg.mode === 2) {                                   // its text is hidden together with the mesh, so no opacity 0 here
     psafe(function () {
       api.setOtherEntitySetting(ph.pid, id, "multilineTextBox", {
-        content: [{ str: str, style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }],
+        content: [{ str: str.replace(TAG_ICON, ""), style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }],
         backgroundColor: "transparent", animateIn: false, visibleThroughWalls: true
       });
     }, null);
     return;
   }
-  tagSend(ph.pid, id, [{ str: str, style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }]);
+  tagSend(ph.pid, id, tagParts(str, { color: labelInk(color), fontSize: px + "px", fontWeight: "700" }));
+}
+// Pictures of the game inside a text: tagIcon("Iron Sword") is one letter that stands for the picture
+var TAG_ICONS = [], TAG_ICON = /[\ue000-\uefff] ?/g;
+function tagIcon(name) { var i = TAG_ICONS.indexOf(name); return String.fromCharCode(0xe000 + (i < 0 ? TAG_ICONS.push(name) - 1 : i)); }
+function tagParts(str, style) {
+  var out = [], s = "";
+  for (var i = 0; i <= str.length; i++) {
+    var n = i < str.length ? str.charCodeAt(i) : 0xe000;
+    if (n < 0xe000 || n > 0xefff) { s += str.charAt(i); continue; }
+    if (s) out.push({ str: s, style: style });
+    if (i < str.length) out.push({ icon: TAG_ICONS[n - 0xe000], style: style });
+    s = "";
+  }
+  return out;
 }
 var TAG_BRIGHT = true;                                     // false: the game refused minLighting
 function tagSend(pid, id, content, back) {

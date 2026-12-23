@@ -2,7 +2,7 @@
 // 04_dgames.js  -  GAMES app: list, records, medals, missions, ranking, matches (the games are in 04_dgames_*.js)
 // ----------------------------------------------------------------------------
 //   pgame({ id, en, jp, color, art, how: [[en, jp], [en, jp]], medals: [3 scores], coins(score), start(ui, st), frame(ui, st, now), click(ui, st, btn, now), live })
-//   frame() says every tick what is on the screen (gq = box, gt = text, gb = button, gz = clickable area). Only what is different from
+//   frame() says every tick what is on the screen (gq = box, gk = block, gt = text, gb = button, gz = clickable area). Only what is different from
 //   the tick before is sent to the game, so a moving ball costs one call.
 //   gEnd(ui, score, message)   the game is over: record, medal, Coins, mission, ranking
 //   Coins of the games are capped at GAMES_DAILY_CAP per player per day, 3 missions a day give GAMES_MISSION_COINS each.
@@ -22,13 +22,15 @@ function gt(ui, key, x, y, size, text, color, align) {
 }
 function gFit(text, w, size) { return Math.min(size, w / Math.max(0.5, snsEm(String(text)))); }
 function gb(ui, key, x, y, w, h, color, text, btn, size) {
-  gq(ui, key, x, y, w, h, color, 0, btn, "[" + text + "]");
+  gq(ui, key, x, y, w, h, color, 0, btn, "[" + String(text).replace(TAG_ICON, "") + "]");
   gt(ui, key, x, y, gFit(text, w - 0.03, Math.min(size || 0.052, h * 0.66)), text, "#ffffff");
 }
+// a real block of the game, stretched to w x h (up to 96 of one name). mode: what the player sees right, "b1" or "c1" (blockPiece)
+function gk(ui, key, x, y, w, h, block, dz, mode) { ui.state.L.push(["k", "k" + key, x, y, w, h, block, dz || 0, mode]); }
 function gz(ui, x, y, w, h, btn) { ui.state.Z.push([x, y, w, h, btn]); }
 function gBegin(st) { st.L = []; st.Z = []; }
 function gFlush(ui) {
-  var st = ui.state, ph = PHONES[ui.pid], N = st.N, now = {}, i, q, o, id;
+  var st = ui.state, ph = PHONES[ui.pid], N = st.N, now = {}, i, q, o, id, C = PHONE_CONFIG, S = ph.S, made = 0;
   for (i = 0; i < st.L.length; i++) now[st.L[i][1]] = true;
   for (i in N) if (!now[i]) { ui.remove(N[i].id); delete N[i]; }      // first make room
   for (i = 0; i < st.L.length; i++) {
@@ -41,6 +43,14 @@ function gFlush(ui) {
       if (id === null) { delete N[q[1]]; continue; }
       if (q[8]) promptShort(ph, PMESH[id]);
       N[q[1]] = { id: id, x: q[2], y: q[3], w: q[4], h: q[5], c: q[6], z: q[7], b: q[8] };
+    } else if (q[0] === "k") {
+      if (o && o.w === q[4] && o.h === q[5] && o.c === q[6] && o.z === q[7]) { if (o.x !== q[2] || o.y !== q[3]) ui.move(o.id, o.x = q[2], o.y = q[3]); continue; }
+      if (o) ui.remove(o.id);
+      delete N[q[1]];
+      if (made >= C.LETTERS_PER_TICK) { st.dirty = true; continue; }      // the rest in the next tick
+      if (LETTERS_REFUSED || PMESH_COUNT >= C.TOTAL_MESH_LIMIT - 6 || letterFree(ph, q[6]) < 1) continue;
+      made++; id = blockPiece(ph, q[6], q[2] * S, q[3] * S, (Z_UI + q[7]) * S, q[4] * S, q[5] * S, 0.006 * S, q[8], null);
+      if (id !== null) N[q[1]] = { id: id, x: q[2], y: q[3], w: q[4], h: q[5], c: q[6], z: q[7] };
     } else {
       if (o) {
         if (o.s !== q[7] || o.h !== q[5] || o.c !== q[6]) { labelWrite(ph, o.id, q[7], q[5], q[6]); o.s = q[7]; o.h = q[5]; o.c = q[6]; }
