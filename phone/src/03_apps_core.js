@@ -13,8 +13,8 @@ function warpPlayer(pid, pos, appAfter) {
 
 var COMPASS_EN = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 var COMPASS_JP = ["北", "北東", "東", "南東", "南", "南西", "西", "北西"];
-function compassIdx(dx, dz) {               // N = -Z
-  var a = Math.atan2(dx, -dz) * 180 / Math.PI;
+function compassIdx(dx, dz) {               // N = +Z, E = +X: who looks along +Z has +X at the right hand
+  var a = Math.atan2(dx, dz) * 180 / Math.PI;
   return ((Math.round(a / 45) % 8) + 8) % 8;
 }
 function compassDir(dx, dz) { return COMPASS_EN[compassIdx(dx, dz)]; }

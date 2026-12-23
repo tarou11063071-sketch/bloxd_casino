@@ -40,6 +40,7 @@ function realNote(V, text) { V.note = { text: text, until: Date.now() + 2500 }; 
 function realUiOn(V) { return !!V.opt.hud || !!V.movie && V.pause !== null; }
 function realButtons(V) {
   var pid = V.pid, L = [], stop = V.movie && V.pause !== null, p = V.opt.sns ? snsGet(V.opt.sns.id) : null, add = function (id, icon, key, en, jp) { L.push({ id: REAL_BTN + id, icon: icon, keycode: "Key" + key, description: tl(pid, en, en + " " + jp) }); };
+  if (V.opt.sky) { add("in", "plus", "J", "ZOOM IN", "拡大"); add("out", "minus", "K", "ZOOM OUT", "縮小"); return L; }
   if (stop) { add("back1", "backward-step", "J", "FRAME -1", "1コマ戻る"); add("next1", "forward-step", "K", "FRAME +1", "1コマ進む"); }
   else if (p) { add("prev", "arrow-left", "J", "PREV", "前の投稿"); add("next", "arrow-right", "K", "NEXT", "次の投稿"); }
   if (V.movie) { add("pause", stop ? "play" : "pause", "P", stop ? "PLAY" : "PAUSE", stop ? "再生" : "一時停止"); add("flow", "film", "O", V.frames ? "SMOOTH" : "FRAMES", V.frames ? "なめらかにする" : "コマで見る"); }
@@ -52,6 +53,7 @@ function realButtons(V) {
 function realTop(V) {                                                // [head, color]
   var pid = V.pid, s = V.opt.sns, M = V.movie, out = "", all, k;
   if (V.note && Date.now() < V.note.until) return [V.note.text, "#ffd860"];
+  if (V.opt.sky) return [skyTop(V), "#ffffff"];
   if (s) out = "SNS  POST " + (s.order.indexOf(s.id) + 1) + " / " + s.order.length + "   ";
   if (!M) return [out + tl(pid, "[PHOTO]   click = back", "[PHOTO]   クリック = 戻る"), "#ffffff"];
   all = Math.floor(M.dur / movieStep()) + 1; k = Math.min(all, Math.round((V.pause !== null ? V.pause : V.sec || 0) / movieStep()) + 1);
@@ -103,6 +105,7 @@ function realPress(pid, b, now) {
   if (!V || V.step !== 1 || !V.ui || now - (V.tap2 || 0) < 150) return;
   V.tap2 = now; V.ui.now = true; V.until = Math.max(V.until, now + PHONE_CONFIG.CAM_REAL_MS);
   p = V.opt.sns ? snsGet(V.opt.sns.id) : null;
+  if (V.opt.sky) { skyZoom(V, b); return; }
   if (b === "prev" || b === "next") { if (p) snsRealMove(V, b === "next" ? 1 : -1); }
   else if (b === "like") { if (p) snsLike(pid, p); }
   else if (b === "reply") { if (p) { d.snsKeep = { view: "thread", tab: V.opt.sns.tab, idx: 0, cur: p.id, post: p.id, rep: 0 }; camRealClose(pid); } }

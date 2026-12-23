@@ -189,8 +189,8 @@ function labelWrite(ph, id, str, size, color) {
   tagSend(ph.pid, id, [{ str: str, style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }]);
 }
 var TAG_BRIGHT = true;                                     // false: the game refused minLighting
-function tagSend(pid, id, content) {
-  var o = { backgroundColor: "transparent", content: content }, b = PHONE_CONFIG.LABEL_BRIGHT;
+function tagSend(pid, id, content, back) {
+  var o = { backgroundColor: back || "transparent", content: content }, b = PHONE_CONFIG.LABEL_BRIGHT;
   if (TAG_BRIGHT && typeof b === "number") {
     o.minLighting = b;
     try { api.setOtherEntitySetting(pid, id, "nameTagInfo", o); return; } catch (e) { TAG_BRIGHT = false; delete o.minLighting; }

@@ -390,8 +390,9 @@ registerApp({
     if (btn === "text" || btn === "letters") { ui.state.view = btn; return true; }
     if (btn.indexOf("view:") === 0) { ui.state.view = btn.slice(5) || null; return true; }
     if (btn.indexOf("lt:") === 0) {
-      var lv = btn.slice(3), first = PD(pid).letters === null;
-      ui.state.view = null;
+      var lv = btn.slice(3), first = PD(pid).letters === null, fine = ui.state.fine;
+      ui.state.view = null; ui.state.fine = false;
+      if (fine) { if (lv !== "back") letterSet(pid, lv); ui.open("map"); return false; }      // asked by the map: the words stay as they are
       if (lv === "back") { if (first) { PD(pid).letters = "off"; ui.open("home"); return false; } return true; }      // asked again after the next join
       letterSet(pid, lv);
       if (lv !== "off" && labelsOn(pid)) { phoneTextCfg(pid).on = false; savePhoneText(pid); }

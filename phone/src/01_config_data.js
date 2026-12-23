@@ -207,11 +207,15 @@ var PHONE_CONFIG = {
   ALLOW_WARP: true,
   // ---- Map (03_app_map.js) --------------------------------------------------
   MAP_BOXES: 46,                  // most boxes of the picture
-  MAP_PIECES: 200,                // most pieces of real blocks on top of them (players who chose their block letters once, and /photo_tiles on)
+  MAP_PIECES: 260,                // most pieces of real blocks on top of them (players who chose their block letters once, and /photo_tiles on)
   MAP_READS_PER_TICK: 1500,       // api.getBlock calls per tick while the picture is made
   MAP_KEEP_MS: 90000,             // a point is looked at again after this time
   MAP_NAMES: 6,                   // most names on the picture (the other marks are dots)
   MAP_MAX_MARKS: 30,              // per player
+  MAP_SKY: [32, 64, 128, 200],    // SKY PHOTO: blocks from the top to the bottom of the screen, one per zoom step
+  MAP_SKY_NAMES: 20,              // most marks with their names in it
+  MAP_SKY_MS: 600000,             // longest look
+  MAP_SKY_FAR: 90,                // a chosen place must be so near (the game only draws what is near the player)
   MAP_MEMORY: true,               // the map remembers where players have been, for everybody in this world (one color per 16 x 16 blocks)
   MAP_MEMORY_NEAR: 4,             // so many fields around a walking player
   MAP_MEMORY_READS: 150,          // api.getBlock calls per tick for it, all players together

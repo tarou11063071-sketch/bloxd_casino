@@ -77,9 +77,9 @@ function openRealPhoto(pid, photo, opt) {
   opt = opt || {};
   var old = CAM_REAL[pid] || null;                                   // from post to post: the old picture stays until the fade covers it
   if (old && !(opt.sns && old.opt.sns && old.step === 1)) { camRealEnd(pid); old = null; }
-  if (!opt.movie && realPhotoWhyNot(pid, photo)) return false;        // a video was checked by openRealVideo
+  if (!opt.movie && !opt.sky && realPhotoWhyNot(pid, photo)) return false;        // a video was checked by openRealVideo
   var r = photo.real, now = Date.now(), f = Math.atan(Math.tan(r.f * Math.PI / 360) * (opt.shot ? 1 : PHONE_CONFIG.CAM_REAL_WIDER)) * 360 / Math.PI;
-  var from = camPos(pid), far = !!from && (opt.movie ? movieReach(opt.movie, from) : camFar(from, r.o)) > PHONE_CONFIG.CAM_REAL_LOAD, chunks = null, hold = far ? PHONE_CONFIG.CAM_REAL_LOAD_MS : 200;
+  var from = camPos(pid), far = !!from && (opt.sky || (opt.movie ? movieReach(opt.movie, from) : camFar(from, r.o)) > PHONE_CONFIG.CAM_REAL_LOAD), chunks = null, hold = far ? PHONE_CONFIG.CAM_REAL_LOAD_MS : 200;
   closePhone(pid, true);                                             // also ends the zoom lens
   dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "real");
   if (old && old.chunks) { chunks = old.chunks; old.chunks = null; }
@@ -121,7 +121,7 @@ function camRealStage(V) {
     V.tint = [psafe(function () { return api.getClientOption(pid, "cameraTint"); }, null)];
     psafe(function () { api.setClientOption(pid, "cameraTint", tint.slice()); }, null);
   }
-  var scene = CAM_SCENES[V.photo.filter];
+  var scene = V.opt.sky ? CAM_SKY_SCENE : CAM_SCENES[V.photo.filter];
   V.scene = [];
   for (var key in scene) (function (k) {
     var was = psafe(function () { return api.getClientOption(pid, k); }, null);
@@ -132,6 +132,7 @@ function camRealStage(V) {
     psafe(function () { api.setClientOption(pid, "lightingOverride", true); }, null);
   }
   // the photographer is not in the photo; later nobody of today is
+  if (V.opt.sky) { skyDraw(V); return; }
   if (!V.live || !selfie) camRealHide(V, pid, "opacity", 0);
   if (V.live) return;
   var ids = onlineIds(), mobs = psafe(function () { return api.getMobIds(); }, null) || [];
@@ -232,6 +233,7 @@ function camRealRestore(pid) {
   psafe(function () { api.setClientOption(pid, "cameraTint", null); }, null);
   if (PHONE_CONFIG.CAM_REAL_LIGHT) psafe(function () { api.setClientOption(pid, "lightingOverride", null); }, null);
   for (var k in CAM_SCENES.SUNSET) camSceneBack(pid, k, null);
+  for (var k2 in CAM_SKY_SCENE) camSceneBack(pid, k2, null);
   camChunksBack(pid, null);
   realUiOff(pid, null, "");
   var L = onlineIds().concat(psafe(function () { return api.getMobIds(); }, null) || []);
@@ -267,7 +269,7 @@ function camRealTick(now) {
     if (typeof hp === "number" && typeof V.hp === "number" && hp < V.hp - 0.01) { camRealEnd(pid); continue; }      // under attack: hands free at once
     V.hp = hp;
     var low = typeof api.isPlayerCrouching === "function" && psafe(function () { return api.isPlayerCrouching(pid); }, false) === true;
-    if (now >= V.until || low && now - V.at > 700 || !p || V.from && camFar(p, V.from) > 0.8) camRealClose(pid);
-    else { if (V.movie) movieTick(V, now); realUiTick(V, now); }
+    if (now >= V.until || low && now - V.at > 700 || !p || !V.opt.sky && V.from && camFar(p, V.from) > 0.8) camRealClose(pid);
+    else { if (V.movie) movieTick(V, now); if (V.opt.sky) skyTick(V, p, now); realUiTick(V, now); }
   }
 }

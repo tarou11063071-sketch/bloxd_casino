@@ -210,11 +210,15 @@ var PHONE_CONFIG = {
   ALLOW_WARP: true,
   // ---- Map (03_app_map.js) --------------------------------------------------
   MAP_BOXES: 46,                  // most boxes of the picture
-  MAP_PIECES: 200,                // most pieces of real blocks on top of them (players who chose their block letters once, and /photo_tiles on)
+  MAP_PIECES: 260,                // most pieces of real blocks on top of them (players who chose their block letters once, and /photo_tiles on)
   MAP_READS_PER_TICK: 1500,       // api.getBlock calls per tick while the picture is made
   MAP_KEEP_MS: 90000,             // a point is looked at again after this time
   MAP_NAMES: 6,                   // most names on the picture (the other marks are dots)
   MAP_MAX_MARKS: 30,              // per player
+  MAP_SKY: [32, 64, 128, 200],    // SKY PHOTO: blocks from the top to the bottom of the screen, one per zoom step
+  MAP_SKY_NAMES: 20,              // most marks with their names in it
+  MAP_SKY_MS: 600000,             // longest look
+  MAP_SKY_FAR: 90,                // a chosen place must be so near (the game only draws what is near the player)
   MAP_MEMORY: true,               // the map remembers where players have been, for everybody in this world (one color per 16 x 16 blocks)
   MAP_MEMORY_NEAR: 4,             // so many fields around a walking player
   MAP_MEMORY_READS: 150,          // api.getBlock calls per tick for it, all players together
@@ -1757,8 +1761,8 @@ function labelWrite(ph, id, str, size, color) {
   tagSend(ph.pid, id, [{ str: str, style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }]);
 }
 var TAG_BRIGHT = true;                                     // false: the game refused minLighting
-function tagSend(pid, id, content) {
-  var o = { backgroundColor: "transparent", content: content }, b = PHONE_CONFIG.LABEL_BRIGHT;
+function tagSend(pid, id, content, back) {
+  var o = { backgroundColor: back || "transparent", content: content }, b = PHONE_CONFIG.LABEL_BRIGHT;
   if (TAG_BRIGHT && typeof b === "number") {
     o.minLighting = b;
     try { api.setOtherEntitySetting(pid, id, "nameTagInfo", o); return; } catch (e) { TAG_BRIGHT = false; delete o.minLighting; }
@@ -2157,7 +2161,7 @@ function drawIconArt(ui, a, x, y, size, btnId, prompt, spare) {
 // Picture: MAP_COLS x MAP_ROWS points. For every point the highest block is looked up; its color, the
 // depth of water and the slope (light from the north-west) make the color. Then the picture is cut into
 // at most MAP_BOXES boxes, like the photos of the camera. The work is spread over some ticks.
-// Zoom: 1 .. 128 blocks per point, so 28 .. 3584 blocks from left to right.
+// Zoom: 1 .. 128 blocks per point, so 40 .. 5120 blocks from left to right.
 // The game knows only blocks near a player. That is why the map remembers where players have been
 // (one color per 16 x 16 blocks, saved with the world); from 16 blocks per point on it shows only that.
 // Marks: places with a name and a color, up to MAP_MAX_MARKS per player, saved with the player.
@@ -2166,16 +2170,16 @@ function drawIconArt(ui, a, x, y, size, btnId, prompt, spare) {
 // Click on the map: that point goes to the middle and gets a cross; "ADD MARK" uses it.
 // Screens (ui.state.view): map (nothing) / name / list / mark
 // ============================================================================
-var MAP_COLS = 28, MAP_ROWS = 32, MAP_W = 0.62, MAP_TOP = 0.47, MAP_S = MAP_W / MAP_COLS, MAP_H = MAP_S * MAP_ROWS, MAP_CY = MAP_TOP - MAP_H / 2;
+var MAP_COLS = 40, MAP_ROWS = 46, MAP_W = 0.62, MAP_TOP = 0.47, MAP_S = MAP_W / MAP_COLS, MAP_H = MAP_S * MAP_ROWS, MAP_CY = MAP_TOP - MAP_H / 2;
 var MAP_ZOOMS = [1, 2, 4, 8, 16, 32, 64, 128];      // blocks per point
 var MAP_LIVE = 8;                                    // up to here every block is looked at, above it only the memory
 var MAP_VOID = [24, 28, 40], MAP_DARK = [33, 38, 47];      // nothing there / nobody has been there
-var MAP_MARKS = [                                    // name, Japanese, word for block letters, color, what a typed name can contain
-  ["Home", "家", "イエ", "#e0503c", /家|いえ|ハウス|拠点|基地|home|house|base/i], ["Cave", "洞窟", "ドウクツ", "#7d5bd0", /洞|穴|地下|cave|dungeon/i],
-  ["Farm", "畑", "ハタケ", "#2f9e44", /畑|農|牧場|farm|field|ranch/i], ["Mine", "鉱山", "コウザン", "#b8741a", /鉱|採掘|ダイヤ|mine|ore|diamond/i],
-  ["Village", "村", "ムラ", "#d9651f", /村|町|街|village|town|city/i], ["Shop", "店", "ミセ", "#1f7fd6", /店|市場|ショップ|マーケット|shop|market|store/i],
-  ["Danger", "危険", "キケン", "#c2202e", /危|敵|注意|danger|enemy|trap/i], ["Treasure", "宝", "タカラ", "#c79a10", /宝|チェスト|倉庫|treasure|chest|loot/i],
-  ["Mark", "目印", "メジルシ", "#d6336c", null]
+var MAP_MARKS = [                                    // name, Japanese, color, what a typed name can contain
+  ["Home", "家", "#e0503c", /家|いえ|ハウス|拠点|基地|home|house|base/i], ["Cave", "洞窟", "#7d5bd0", /洞|穴|地下|cave|dungeon/i],
+  ["Farm", "畑", "#2f9e44", /畑|農|牧場|farm|field|ranch/i], ["Mine", "鉱山", "#b8741a", /鉱|採掘|ダイヤ|mine|ore|diamond/i],
+  ["Village", "村", "#d9651f", /村|町|街|village|town|city/i], ["Shop", "店", "#1f7fd6", /店|市場|ショップ|マーケット|shop|market|store/i],
+  ["Danger", "危険", "#c2202e", /危|敵|注意|danger|enemy|trap/i], ["Treasure", "宝", "#c79a10", /宝|チェスト|倉庫|treasure|chest|loot/i],
+  ["Mark", "目印", "#d6336c", null]
 ];
 var MAP_READS = 0;                                   // api.getBlock calls so far
 
@@ -2328,10 +2332,11 @@ function mapScanStep(st, meY) {                      // some points; true = all 
 }
 function mapPicture(st) {                            // colors with light and shadow -> photo for drawPhoto
   var bpp = MAP_ZOOMS[st.zoom], rgb = [], known = 0, steep = 0.085 / Math.sqrt(bpp);
-  for (var z = 0; z < MAP_ROWS; z++) for (var x = 0; x < MAP_COLS; x++) {
+  for (var z = MAP_ROWS - 1; z >= 0; z--) for (var x = 0; x < MAP_COLS; x++) {      // north (+Z) at the top
     var v = mapLook(bpp, st.ox + x, st.oz + z);
     if (!v) { rgb.push(MAP_DARK); continue; }
-    var w = mapLook(bpp, st.ox + x - 1, st.oz + z - 1), k = w ? 1 + Math.max(-0.38, Math.min(0.26, (v[3] - w[3]) * steep)) : 1;
+    var w = mapLook(bpp, st.ox + x - 1, st.oz + z + 1), k = w ? 1 + Math.max(-0.3, Math.min(0.24, (v[3] - w[3]) * steep)) : 1;
+    for (var n = 1; bpp <= MAP_LIVE && n < 4; n++) if ((w = mapLook(bpp, st.ox + x - n, st.oz + z + n)) && w[3] - v[3] > n * bpp * 1.2) { k *= 0.72; break; }      // in the shadow of a tree, a house, a hill
     known++;
     rgb.push([v[0] * k, v[1] * k, v[2] * k]);
   }
@@ -2353,7 +2358,7 @@ function mapPinName(pid, q) { return q[3] || tl(pid, "Mark ", "目印") + (mapPi
 function mapTargets(pid) {
   var L = [], i, P = mapPins(pid);
   for (i = 0; i < MAP_SPOTS.length; i++) L.push({ key: "s" + i, name: spotName(pid, MAP_SPOTS[i]), pos: MAP_SPOTS[i].pos, color: MAP_SPOTS[i].color });
-  for (i = 0; i < P.length; i++) L.push({ key: "p" + i, name: mapPinName(pid, P[i]), pos: P[i], color: mapKind(P[i])[3], pin: P[i] });
+  for (i = 0; i < P.length; i++) L.push({ key: "p" + i, name: mapPinName(pid, P[i]), pos: P[i], color: mapKind(P[i])[2], pin: P[i] });
   return L;
 }
 function mapTarget(pid, key) { var L = mapTargets(pid); for (var i = 0; i < L.length; i++) if (L[i].key === key) return L[i]; return null; }
@@ -2378,7 +2383,7 @@ function mapNameClean(text) {                        // no emoji, one line, 12 J
 }
 function mapRename(pid, q, name, kind) {
   q[3] = name;
-  if (kind === undefined) { kind = q[4] === undefined ? MAP_MARKS.length - 1 : q[4]; if (kind === MAP_MARKS.length - 1) for (var i = 0; i < MAP_MARKS.length - 1; i++) if (MAP_MARKS[i][4].test(name)) { kind = i; break; } }
+  if (kind === undefined) { kind = q[4] === undefined ? MAP_MARKS.length - 1 : q[4]; if (kind === MAP_MARKS.length - 1) for (var i = 0; i < MAP_MARKS.length - 1; i++) if (MAP_MARKS[i][3].test(name)) { kind = i; break; } }
   q[4] = kind;
   mapSavePins(pid);
 }
@@ -2419,20 +2424,19 @@ function mapWarp(pid, tg) {
 
 // ---- Drawing ------------------------------------------------------------------------------------
 function mapScreen(st, x, z) {                       // place in the world -> screen, in: it is on the map
-  var b = MAP_ZOOMS[st.zoom], q = { x: -MAP_W / 2 + (x / b - st.ox) * MAP_S, y: MAP_TOP - (z / b - st.oz) * MAP_S };
+  var b = MAP_ZOOMS[st.zoom], q = { x: -MAP_W / 2 + (x / b - st.ox) * MAP_S, y: MAP_TOP - MAP_H + (z / b - st.oz) * MAP_S };
   q.in = Math.abs(q.x) < MAP_W / 2 - 0.02 && Math.abs(q.y - MAP_CY) < MAP_H / 2 - 0.02;
   return q;
 }
 function mapFacing(pid) {
   var f = psafe(function () { return api.getPlayerFacingInfo(pid); }, null);
-  if (!f || !f.dir) return [0, -1];
+  if (!f || !f.dir) return [0, 1];
   var l = Math.sqrt(f.dir[0] * f.dir[0] + f.dir[2] * f.dir[2]) || 1;
   return [f.dir[0] / l, f.dir[2] / l];
 }
-// A button with one big word (block letters: their own short word)
-function mapBtn(ui, x, y, w, h, color, en, jp, kata, prompt, id) {
+// A button with one big word: real text in every text mode, so all block pieces are there for the ground
+function mapBtn(ui, x, y, w, h, color, en, jp, prompt, id) {
   var s = ui.t(en, jp);
-  if (lettersOn(ui.pid)) { ui.button(x, y, w, h, color, prompt, id, isJP(ui.pid) ? kata : en); return; }
   color = pDeep(color);
   var b = ui.button(x, y, w, h, color, prompt, id, null), em = snsEm(s);
   ui.line(x, y, Math.min(h * 0.62, 0.062, w * 0.93 / em), s, "#ffffff", "center", em);
@@ -2484,15 +2488,16 @@ function mapDrawMe(ui, me) {
   var st = ui.state, p = mapScreen(st, me[0], me[2]), f = mapFacing(ui.pid);
   st.meIds = null;
   if (!p.in) return;
-  st.meIds = [ui.part(p.x, p.y, 0.052, 0.052, "#ffffff", 0.02, 0.008, "#ffffff", ui.t("You", "自分")), ui.part(p.x, p.y, 0.036, 0.036, "#1a73ff", 0.024, 0.008, "#1a73ff"), ui.part(p.x + f[0] * 0.042, p.y - f[1] * 0.042, 0.022, 0.022, "#1a73ff", 0.022, 0.008, "#1a73ff")];
+  st.meIds = [ui.part(p.x, p.y, 0.052, 0.052, "#ffffff", 0.02, 0.008, "#ffffff", ui.t("You", "自分")), ui.part(p.x, p.y, 0.036, 0.036, "#1a73ff", 0.024, 0.008, "#1a73ff"), ui.part(p.x + f[0] * 0.042, p.y + f[1] * 0.042, 0.022, 0.022, "#1a73ff", 0.022, 0.008, "#1a73ff")];
   st.meAt = [p.x, p.y, f[0], f[1]].map(function (v) { return Math.round(v * 200); }).join();
 }
+function mapCoarse(pid) { return !photoTilesOn(pid) && !LETTERS_REFUSED && !!PHONE_CONFIG.PHOTO_TILES; }      // boxes only: the pieces of real blocks are off, or nobody knows where they go
 function mapDrawPic(ui, keep) {
   var st = ui.state, ph = PHONES[ui.pid];
   camPart(ui, "pic", function () {
     var room = ph.max < 60 ? ph.max - phoneBoxes(ph) - keep : phoneRoomFor(ph, keep) - 1;      // the world is nearly full of meshes: names count too
     if (st.most === undefined) st.most = Math.max(1, Math.min(PHONE_CONFIG.MAP_BOXES, room));
-    drawPhoto(ui, mapPicture(st), 0, MAP_CY, MAP_W, { max: Math.max(1, Math.min(st.most, room)), tiles: ph, pieces: PHONE_CONFIG.MAP_PIECES, near: 26, keep: lettersOn(ui.pid) ? 170 : 0 });
+    drawPhoto(ui, mapPicture(st), 0, MAP_CY, MAP_W, { max: Math.max(1, Math.min(st.most, room)), tiles: ph, pieces: PHONE_CONFIG.MAP_PIECES, near: 26, keep: lettersOn(ui.pid) ? 50 : 0 });
   });
   st.picAt = Date.now(); st.picVer = MAPM_VER;
 }
@@ -2525,7 +2530,7 @@ registerApp({
   render: function (pid, ui) {
     var st = ui.state, me = mapMe(pid);
     st.g = {}; st.most = undefined; st.scan = null;
-    if (st.zoom === undefined) { st.zoom = PD(pid).mapZoom === undefined ? 2 : PD(pid).mapZoom; }
+    if (st.zoom === undefined) { st.zoom = PD(pid).mapZoom === undefined ? 1 : PD(pid).mapZoom; }
     if (st.sel && !mapTarget(pid, st.sel)) st.sel = null;
     if (st.view !== "name") mapStop(pid);
     if (st.view === "name" && st.edit && mapPins(pid).indexOf(st.edit) >= 0) this.drawName(pid, ui);
@@ -2538,11 +2543,12 @@ registerApp({
     var st = ui.state, t = ui.t, c = st.pick ? [st.pick[0], st.pick[2]] : st.focus || [me[0], me[2]], sc, z = MAP_ZOOMS.length - 1, ph = PHONES[pid];
     mapCenter(st, c[0], c[1]);
     mapDrawChip(ui, me);
-    mapBtn(ui, -0.21, -0.42, 0.2, 0.094, st.zoom < z ? PCOL.GREY : "#23252b", "OUT", "縮小", "シュクショウ", t("[ZOOM OUT] See more", "[縮小] もっと広く見る"), "out");
-    mapBtn(ui, 0, -0.42, 0.2, 0.094, st.zoom ? PCOL.GREY : "#23252b", "IN", "拡大", "カクダイ", t("[ZOOM IN] See it bigger", "[拡大] もっと大きく見る"), "in");
-    mapBtn(ui, 0.21, -0.42, 0.2, 0.094, st.pick || st.focus ? PCOL.BLUE : "#23252b", "ME", "現在地", "ゲンザイチ", t("[ME] Back to where I am", "[現在地] 自分の場所へ"), "me");
-    mapBtn(ui, -0.105, -0.522, 0.41, 0.094, "#c2255c", "ADD MARK", "目印を置く", "メジルシ", st.pick ? t("[ADD MARK] At the cross", "[目印を置く] 十字の場所に") : t("[ADD MARK] Where I stand", "[目印を置く] 今いる場所に"), "add");
-    mapBtn(ui, 0.21, -0.522, 0.2, 0.094, PCOL.PURPLE, "LIST", "一覧", "イチラン", t("[LIST] All places", "[一覧] 全部の場所"), "list");
+    mapBtn(ui, -0.236, -0.42, 0.148, 0.094, st.zoom < z ? PCOL.GREY : "#23252b", "OUT", "縮小", t("[ZOOM OUT] See more", "[縮小] もっと広く見る"), "out");
+    mapBtn(ui, -0.0787, -0.42, 0.148, 0.094, st.zoom ? PCOL.GREY : "#23252b", "IN", "拡大", t("[ZOOM IN] See it bigger", "[拡大] もっと大きく見る"), "in");
+    mapBtn(ui, 0.0787, -0.42, 0.148, 0.094, st.pick || st.focus ? PCOL.BLUE : "#23252b", "ME", "現在地", t("[ME] Back to where I am", "[現在地] 自分の場所へ"), "me");
+    mapBtn(ui, -0.1575, -0.522, 0.305, 0.094, "#c2255c", "ADD MARK", "目印を置く", st.pick ? t("[ADD MARK] At the cross", "[目印を置く] 十字の場所に") : t("[ADD MARK] Where I stand", "[目印を置く] 今いる場所に"), "add");
+    mapBtn(ui, 0.236, -0.42, 0.148, 0.094, PCOL.PURPLE, "LIST", "一覧", t("[LIST] All places", "[一覧] 全部の場所"), "list");
+    mapBtn(ui, 0.1575, -0.522, 0.305, 0.094, PCOL.BLUE, "SKY PHOTO", "航空写真", t("[SKY PHOTO] The real world from above, full screen", "[航空写真] 本物の景色を真上から、画面いっぱいに"), "sky");
     ui.zone(0, MAP_CY, MAP_W, MAP_H, "map");
     mapDrawMe(ui, me);
     if (st.pick) for (var i = 0, p = mapScreen(st, st.pick[0], st.pick[2]); i < 2; i++) ui.part(p.x, p.y, i ? 0.012 : 0.08, i ? 0.08 : 0.012, "#ffd83a", 0.022, 0.008, "#ffd83a");
@@ -2556,28 +2562,29 @@ registerApp({
     mapDrawPic(ui, ph.labelReq.length + 1);
   },
   drawName: function (pid, ui) {
-    var st = ui.state, t = ui.t, q = st.edit, name = mapPinName(pid, q), em = snsEm(name), k = mapKind(q)[3], i;
+    var st = ui.state, t = ui.t, q = st.edit, name = mapPinName(pid, q), em = snsEm(name), k = mapKind(q)[2], i;
     if (!PENDING_CHAT[pid] || PENDING_CHAT[pid].mark !== q) mapAsk(pid, q);
     ui.line(0, 0.432, 0.046, t("Type the name in the chat", "チャットに名前を書いて送信"), "#ffe070");
     ui.block(0, 0.34, MAP_W, 0.105, pDeep(k), name, 0.018, null);
     ui.line(0, 0.34, Math.min(0.064, 0.58 / em), name, "#ffffff", "center", em);
     ui.line(0, 0.245, 0.044, t("or choose one:", "または下から選ぶ"), "#c8d2e0");
-    for (i = 0; i < 8; i++) mapBtn(ui, i % 2 ? 0.158 : -0.158, 0.165 - (i >> 1) * 0.118, 0.304, 0.104, MAP_MARKS[i][3], lettersOn(pid) ? MAP_MARKS[i][0].toUpperCase() : MAP_MARKS[i][0], MAP_MARKS[i][1], MAP_MARKS[i][2], "[" + t(MAP_MARKS[i][0], MAP_MARKS[i][1]) + "]", "kind:" + i);
-    mapBtn(ui, 0, -0.335, MAP_W, 0.11, PCOL.GREEN, "OK", "この名前でOK", "OK", t("[OK] Keep this name", "[OK] この名前にする"), "ok");
-    mapBtn(ui, 0, -0.475, MAP_W, 0.1, PCOL.GREY, st.fresh ? "CANCEL" : "BACK", st.fresh ? "置くのをやめる" : "もどる", st.fresh ? "ヤメル" : "モドル", st.fresh ? t("[CANCEL] No mark", "[やめる] 目印を置かない") : t("[BACK]", "[もどる]"), "undo");
+    for (i = 0; i < 8; i++) mapBtn(ui, i % 2 ? 0.158 : -0.158, 0.165 - (i >> 1) * 0.118, 0.304, 0.104, MAP_MARKS[i][2], MAP_MARKS[i][0], MAP_MARKS[i][1], "[" + t(MAP_MARKS[i][0], MAP_MARKS[i][1]) + "]", "kind:" + i);
+    mapBtn(ui, 0, -0.335, MAP_W, 0.11, PCOL.GREEN, "OK", "この名前でOK", t("[OK] Keep this name", "[OK] この名前にする"), "ok");
+    mapBtn(ui, 0, -0.475, MAP_W, 0.1, PCOL.GREY, st.fresh ? "CANCEL" : "BACK", st.fresh ? "置くのをやめる" : "もどる", st.fresh ? t("[CANCEL] No mark", "[やめる] 目印を置かない") : t("[BACK]", "[もどる]"), "undo");
   },
   drawList: function (pid, ui, me) {
-    var st = ui.state, t = ui.t, L = mapByDist(pid, me), n = Math.max(1, Math.ceil(L.length / 5)), i;
+    var st = ui.state, t = ui.t, L = mapByDist(pid, me), rows = mapCoarse(pid) ? 4 : 5, n = Math.max(1, Math.ceil(L.length / rows)), i;
     st.page = Math.max(0, Math.min(st.page || 0, n - 1));
     if (!L.length) { ui.line(0, 0.25, 0.05, t("No marks yet", "目印はまだありません"), "#ffffff"); }
-    for (i = 0; i < 5 && L[st.page * 5 + i]; i++) { var g = L[st.page * 5 + i]; mapRow(ui, 0.408 - i * 0.133, 0.122, g.name, mapFar(pid, me, g.pos), g.color, "m:" + g.key, g.name); }
+    for (i = 0; i < rows && L[st.page * rows + i]; i++) { var g = L[st.page * rows + i]; mapRow(ui, 0.408 - i * 0.133, 0.122, g.name, mapFar(pid, me, g.pos), g.color, "m:" + g.key, g.name); }
+    if (mapCoarse(pid)) mapBtn(ui, 0, -0.16, MAP_W, 0.1, PCOL.BLUE, "FINER MAP", "地図を細かくする", t("[FINER MAP] Choose once where ABC 123 can be read", "[地図を細かくする] ABC 123 が読める所を1回選ぶ"), "fine");
     if (n > 1) {
-      mapBtn(ui, -0.21, -0.28, 0.2, 0.1, st.page ? PCOL.BLUE : "#23252b", "PREV", "前へ", "マエ", t("[PREV]", "[前へ]"), "prev");
+      mapBtn(ui, -0.21, -0.28, 0.2, 0.1, st.page ? PCOL.BLUE : "#23252b", "PREV", "前へ", t("[PREV]", "[前へ]"), "prev");
       ui.line(0, -0.28, 0.05, st.page + 1 + " / " + n, "#ffffff");
-      mapBtn(ui, 0.21, -0.28, 0.2, 0.1, st.page < n - 1 ? PCOL.BLUE : "#23252b", "NEXT", "次へ", "ツギ", t("[NEXT]", "[次へ]"), "next");
+      mapBtn(ui, 0.21, -0.28, 0.2, 0.1, st.page < n - 1 ? PCOL.BLUE : "#23252b", "NEXT", "次へ", t("[NEXT]", "[次へ]"), "next");
     }
-    mapBtn(ui, 0, -0.4, MAP_W, 0.1, "#c2255c", "ADD MARK", "今いる場所に目印", "メジルシ", t("[ADD MARK] Where I stand", "[目印を置く] 今いる場所に"), "here");
-    mapBtn(ui, 0, -0.515, MAP_W, 0.1, PCOL.GREY, "MAP", "地図にもどる", "マップ", t("[BACK] Map", "[もどる] 地図"), "back");
+    mapBtn(ui, 0, -0.4, MAP_W, 0.1, "#c2255c", "ADD MARK", "今いる場所に目印", t("[ADD MARK] Where I stand", "[目印を置く] 今いる場所に"), "here");
+    mapBtn(ui, 0, -0.515, MAP_W, 0.1, PCOL.GREY, "MAP", "地図にもどる", t("[BACK] Map", "[もどる] 地図"), "back");
   },
   drawMark: function (pid, ui, me) {
     var st = ui.state, t = ui.t, g = mapTarget(pid, st.sel), em = snsEm(g.name), p = g.pos;
@@ -2585,13 +2592,13 @@ registerApp({
     ui.line(0, 0.4, Math.min(0.07, 0.58 / em), g.name, "#ffffff", "center", em);
     ui.line(0, 0.295, 0.056, mapFar(pid, me, p), "#a9d4ff");
     ui.line(0, 0.222, 0.046, "X " + Math.round(p[0]) + "  Y " + (p[1] === null || p[1] === undefined ? "?" : Math.round(p[1])) + "  Z " + Math.round(p[2]), "#ffffff");
-    mapBtn(ui, 0, 0.115, MAP_W, 0.115, PCOL.PURPLE, "WARP", "ここへワープ", "ワープ", t("[WARP] ", "[ワープ] ") + g.name, "warp");
-    mapBtn(ui, 0, -0.015, MAP_W, 0.115, PCOL.BLUE, "SHOW ON MAP", "地図で見る", "マップ", t("[MAP] Show it", "[地図で見る]"), "show");
+    mapBtn(ui, 0, 0.115, MAP_W, 0.115, PCOL.PURPLE, "WARP", "ここへワープ", t("[WARP] ", "[ワープ] ") + g.name, "warp");
+    mapBtn(ui, 0, -0.015, MAP_W, 0.115, PCOL.BLUE, "SHOW ON MAP", "地図で見る", t("[MAP] Show it", "[地図で見る]"), "show");
     if (g.pin) {
-      mapBtn(ui, 0, -0.145, MAP_W, 0.115, PCOL.GREEN, "NEW NAME", "名前を変える", "ナマエ", t("[NAME] Change it", "[名前を変える]"), "rename");
-      mapBtn(ui, 0, -0.275, MAP_W, 0.115, PCOL.RED, st.del ? "REALLY DELETE?" : "DELETE", st.del ? "本当に消す?" : "消す", st.del ? "ホントウニ ケス" : "ケス", st.del ? t("[DELETE] Click again", "[消す] もう一度押すと消えます") : t("[DELETE] This mark", "[消す] この目印"), "del");
+      mapBtn(ui, 0, -0.145, MAP_W, 0.115, PCOL.GREEN, "NEW NAME", "名前を変える", t("[NAME] Change it", "[名前を変える]"), "rename");
+      mapBtn(ui, 0, -0.275, MAP_W, 0.115, PCOL.RED, st.del ? "REALLY DELETE?" : "DELETE", st.del ? "本当に消す?" : "消す", st.del ? t("[DELETE] Click again", "[消す] もう一度押すと消えます") : t("[DELETE] This mark", "[消す] この目印"), "del");
     }
-    mapBtn(ui, 0, -0.475, MAP_W, 0.1, PCOL.GREY, "BACK", "もどる", "モドル", t("[BACK]", "[もどる]"), "back");
+    mapBtn(ui, 0, -0.475, MAP_W, 0.1, PCOL.GREY, "BACK", "もどる", t("[BACK]", "[もどる]"), "back");
   },
   // First line: also at the top of the phone. The others only with /phone_hud on
   hudLines: function (pid, ui) {
@@ -2619,7 +2626,7 @@ registerApp({
     if (btn === "map") {                                             // a point of the picture
       g = phoneGaze(pid); h = g && phoneLocalHit(ph, g.o, g.dir, Z_UI); b = MAP_ZOOMS[st.zoom];
       if (!h || st.view) return false;
-      x = Math.floor((h[0] + MAP_W / 2) / MAP_S) + st.ox; z = Math.floor((MAP_TOP - h[1]) / MAP_S) + st.oz;
+      x = Math.floor((h[0] + MAP_W / 2) / MAP_S) + st.ox; z = Math.floor((h[1] - MAP_TOP + MAP_H) / MAP_S) + st.oz;
       q = mapLook(b, x, z);
       st.pick = [Math.floor((x + 0.5) * b), q ? Math.round(q[3]) + (b > MAP_LIVE || q === MAPM[0][mapKey(Math.floor((x + 0.5) * b / 16), Math.floor((z + 0.5) * b / 16))] ? 6 : 1) : null, Math.floor((z + 0.5) * b)];
       return true;
@@ -2634,7 +2641,20 @@ registerApp({
       st.sel = g.key; st.view = "mark"; return true;
     }
     if (btn.slice(0, 2) === "m:") { st.sel = btn.slice(2); st.from = st.view; st.view = "mark"; st.pick = null; return true; }
+    if (btn === "sky") {
+      q = st.pick || st.focus && [st.focus[0], me[1], st.focus[1]];
+      openSky(pid, q && mapDist(me, q) <= PHONE_CONFIG.MAP_SKY_FAR ? q : null);
+      return false;
+    }
     if (btn === "list") { st.view = "list"; st.page = 0; return true; }
+    if (btn === "fine") {
+      PD(pid).tiles = true; dbSetP(pid, PHONE_CONFIG.DB_TILES, "on"); st.view = null;
+      if (letterMode(pid)) return true;
+      ph.appState.settings = { view: "letters", fine: true };
+      ui.toast(ui.t("Click the ABC 123 that looks right. It shows where the game puts small blocks.", "ABC 123 がきれいに読める所を押してください。小さなブロックを置く位置が分かって、地図が細かくなります。"), "#ffd060");
+      ui.open("settings");
+      return false;
+    }
     if (btn === "prev") { st.page--; return true; }
     if (btn === "next") { st.page++; return true; }
     if (btn === "back") { st.view = st.view === "mark" && st.from === "list" ? "list" : null; st.from = null; return true; }
@@ -2673,7 +2693,7 @@ registerApp({
     me = me || mapMe(pid); p = mapScreen(st, me[0], me[2]); f = mapFacing(pid); key = [p.x, p.y, f[0], f[1]].map(function (v) { return Math.round(v * 200); }).join();
     if (key === st.meAt || !p.in) return;
     st.meAt = key;
-    ui.move(st.meIds[0], p.x, p.y); ui.move(st.meIds[1], p.x, p.y); ui.move(st.meIds[2], p.x + f[0] * 0.042, p.y - f[1] * 0.042);
+    ui.move(st.meIds[0], p.x, p.y); ui.move(st.meIds[1], p.x, p.y); ui.move(st.meIds[2], p.x + f[0] * 0.042, p.y + f[1] * 0.042);
   },
   onTick: function (pid, ui, now) {                                  // every 0.5 s
     var st = ui.state, me = mapMe(pid), q;
@@ -2687,6 +2707,101 @@ registerApp({
     if (!st.scan.length && st.known < 1 && MAPM_VER !== st.picVer && now - st.picAt > 3000) mapDrawPic(ui, 0);
   }
 });
+
+// ---------------------------------------------------------------- 03_app_map_sky.js
+// ============================================================================
+// 03_app_map_sky.js  -  SKY PHOTO: the map as the game itself draws it
+// ----------------------------------------------------------------------------
+// The camera of the game (client option gameCamera) stands high above the player and looks straight down, north (+Z) is up:
+// real blocks, water, trees, shadows and people, full screen, live. One can walk meanwhile, the picture comes along.
+// It is one more kind of real picture (03_camera_real.js), so the fade, the way back and every emergency exit are the same:
+// a click, crouching or getting hurt ends it. J / K (buttons on touch screens) = nearer / higher.
+// The names of the marks are name tags SKY_NEAR blocks below the camera, on the line from the camera to the mark:
+// always the same size. A mark outside the picture stands at the edge, with its distance.
+// The game draws only the world near the player, so far away there is just sky color.
+// ============================================================================
+var SKY_FOV = 70, SKY_LEAN = 0.02, SKY_NEAR = 10;             // degrees; exactly straight down has no "up"; blocks
+var CAM_SKY_SCENE = { fogChunkDistanceOverride: 24 };       // no fog between the camera and the ground
+
+function skyShot(at, ground, zoom) {                        // camera for a place: { o, d, f, tall: height above the ground }
+  var tall = PHONE_CONFIG.MAP_SKY[zoom] / 2 / Math.tan(SKY_FOV * Math.PI / 360), l = Math.sqrt(1 + SKY_LEAN * SKY_LEAN);
+  return { o: [camRound(at[0], 100), camRound(ground + tall, 100), camRound(at[2] - tall * SKY_LEAN, 100)], d: [0, -1 / l, SKY_LEAN / l], f: SKY_FOV, tall: tall };
+}
+function skyGround(x, z, y) { var q = mapColumn(Math.floor(x), Math.floor(z), Math.floor(y), null); return q && !q.empty ? q.h + 1 : y; }
+// at: place in the middle, null = the player (then the picture follows)
+function openSky(pid, at) {
+  var me = camPos(pid), d = PD(pid), c = at || me, s = { on: at ? [at[0], at[2]] : null, zoom: d.skyZoom === undefined ? 1 : d.skyZoom, tags: [], at: 0 };
+  if (!me) return false;
+  s.c = [c[0], c[2]]; s.g = skyGround(c[0], c[2], me[1]);
+  s.shot = skyShot([c[0], 0, c[2]], s.g, s.zoom);
+  if (openRealPhoto(pid, { mode: "SKY", filter: "NORMAL", real: s.shot }, { live: true, sky: s, shot: true, hud: true, back: "map", ms: PHONE_CONFIG.MAP_SKY_MS })) return true;
+  pmsg(pid, tl(pid, "[MAP] The game does not take this camera.", "[マップ] ゲームがこのカメラを受け付けませんでした。"), "#ff8080");
+  return false;
+}
+function skyTop(V) {
+  var s = V.opt.sky, n = PHONE_CONFIG.MAP_SKY[s.zoom];
+  return tl(V.pid, "SKY PHOTO  " + n + "m   click = back", "航空写真  縦" + n + "m   クリック = 戻る");
+}
+function skyCamera(V, ms) {
+  var s = V.opt.sky;
+  s.shot = skyShot([s.c[0], 0, s.c[1]], s.g, s.zoom);
+  psafe(function () { api.setClientOption(V.pid, "gameCamera", { mode: "fixed", position: s.shot.o.slice(), lookDirection: s.shot.d.slice(), fov: s.shot.f, letterbox: false, hideHud: false, blendInMs: ms }); }, null);
+}
+function skyZoom(V, b) {
+  var s = V.opt.sky, z = Math.max(0, Math.min(PHONE_CONFIG.MAP_SKY.length - 1, s.zoom + (b === "out" ? 1 : b === "in" ? -1 : 0)));
+  if (z === s.zoom) return;
+  s.zoom = PD(V.pid).skyZoom = z;
+  skyCamera(V, 300); skyDraw(V);
+}
+// Where a name tag has to be: { p: place in the world, far: it is outside the picture }. up: this much higher on the screen (1 = half the screen)
+function skySpot(s, x, y, z, up) {
+  var o = s.shot.o, T = Math.tan(SKY_FOV * Math.PI / 360), deep = Math.max(1, o[1] - y), sx = (x - o[0]) / deep / T, sy = ((z - o[2]) / deep - SKY_LEAN) / T, k = Math.max(Math.abs(sx) / 1.35, Math.abs(sy) / 0.86);
+  if (k > 1) { sx /= k; sy /= k; }
+  sy += k > 1 ? 0 : up || 0;
+  return { p: [o[0] + sx * T * SKY_NEAR, o[1] - SKY_NEAR, o[2] + (sy * T + SKY_LEAN) * SKY_NEAR], far: k > 1 };
+}
+function skyTag(V, spot, text, color, size) {               // name tag with a colored plate; size: part of the height of the screen
+  var up = phoneTextCfg(V.pid).up, id = camRealMesh(V, "Box", { width: 0.01, height: 0.01, depth: 0.01, diffuseColor: pColor("#000000") }, [spot.p[0], spot.p[1] - up, spot.p[2]]);
+  if (id === null) return null;
+  var px = Math.round(size * 2 * Math.tan(SKY_FOV * Math.PI / 360) * SKY_NEAR / phoneTextCfg(V.pid).k);
+  if (phoneTextCfg(V.pid).mode !== 2) psafe(function () { api.setOtherEntitySetting(V.pid, id, "opacity", 0); }, null);      // 2: the text would go too
+  tagSend(V.pid, id, [{ str: " " + text + " ", style: { color: "#ffffff", fontSize: px + "px", fontWeight: "700" } }], color);
+  return id;
+}
+function skyDot(V, spot, color, w) {
+  return camRealMesh(V, "Box", { width: w, height: 0.02, depth: w, diffuseColor: pColor(pShade(color, 0.3)), emissiveColor: pColor(color) }, [spot.p[0], spot.p[1] - 0.6, spot.p[2]]);
+}
+function skyDraw(V) {                                       // all names again: another zoom, or the picture moved on
+  var pid = V.pid, s = V.opt.sky, me = camPos(pid) || V.from, L = mapByDist(pid, me), i, g, q, y, n;
+  pDeleteList(V.ids); V.ids = [];
+  for (i = 0, n = 0; i < L.length && n < PHONE_CONFIG.MAP_SKY_NAMES; i++) {
+    g = L[i]; q = MAPM[0][mapKey(Math.floor(g.pos[0] / 16), Math.floor(g.pos[2] / 16))];
+    y = q ? Math.max(q[3], g.pos[1] === null ? -999 : g.pos[1]) : g.pos[1] === null ? s.g : g.pos[1];      // a cave: its place on the ground above
+    q = skySpot(s, g.pos[0], y, g.pos[2], 0.075);
+    if (q.far && mapDist(me, g.pos) > 2000) continue;
+    n++;
+    if (!q.far) skyDot(V, skySpot(s, g.pos[0], y, g.pos[2]), g.color, 0.2);
+    skyTag(V, q, g.name + (q.far ? "  " + mapFar(pid, me, g.pos) : ""), pDeep(g.color), q.far ? 0.03 : 0.036);
+  }
+  q = skySpot(s, me[0], me[1], me[2], -0.08);
+  s.me = skyTag(V, q, tl(pid, "You", "自分"), "#1a5fd0", 0.03); s.key = "";
+  dbSetP(pid, "phone_mesh_ids", JSON.stringify(V.ids));     // a new code run can remove them
+  PD(pid).savedMeshIds = null;
+}
+function skyTick(V, me, now) {
+  var s = V.opt.sky, half = PHONE_CONFIG.MAP_SKY[s.zoom] / 2, q, k;
+  if (now < s.at) return;
+  s.at = now + 100;
+  if (!s.on && (Math.abs(me[0] - s.c[0]) > half * 0.5 || Math.abs(me[2] - s.c[1]) > half * 0.5)) {      // walked towards the edge: the camera glides after
+    s.c = [me[0], me[2]]; s.g = skyGround(me[0], me[2], me[1]);
+    skyCamera(V, 600); skyDraw(V);
+    return;
+  }
+  q = skySpot(s, me[0], me[1], me[2], -0.08); k = q.p.map(function (v) { return Math.round(v * 50); }).join();
+  if (s.me === null || k === s.key) return;
+  s.key = k;
+  psafe(function () { api.setPosition(s.me, q.p[0], q.p[1] - phoneTextCfg(V.pid).up, q.p[2]); }, null);
+}
 
 // ---------------------------------------------------------------- 03_apps_core.js
 // ============================================================================
@@ -2704,8 +2819,8 @@ function warpPlayer(pid, pos, appAfter) {
 
 var COMPASS_EN = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 var COMPASS_JP = ["北", "北東", "東", "南東", "南", "南西", "西", "北西"];
-function compassIdx(dx, dz) {               // N = -Z
-  var a = Math.atan2(dx, -dz) * 180 / Math.PI;
+function compassIdx(dx, dz) {               // N = +Z, E = +X: who looks along +Z has +X at the right hand
+  var a = Math.atan2(dx, dz) * 180 / Math.PI;
   return ((Math.round(a / 45) % 8) + 8) % 8;
 }
 function compassDir(dx, dz) { return COMPASS_EN[compassIdx(dx, dz)]; }
@@ -4157,9 +4272,9 @@ function openRealPhoto(pid, photo, opt) {
   opt = opt || {};
   var old = CAM_REAL[pid] || null;                                   // from post to post: the old picture stays until the fade covers it
   if (old && !(opt.sns && old.opt.sns && old.step === 1)) { camRealEnd(pid); old = null; }
-  if (!opt.movie && realPhotoWhyNot(pid, photo)) return false;        // a video was checked by openRealVideo
+  if (!opt.movie && !opt.sky && realPhotoWhyNot(pid, photo)) return false;        // a video was checked by openRealVideo
   var r = photo.real, now = Date.now(), f = Math.atan(Math.tan(r.f * Math.PI / 360) * (opt.shot ? 1 : PHONE_CONFIG.CAM_REAL_WIDER)) * 360 / Math.PI;
-  var from = camPos(pid), far = !!from && (opt.movie ? movieReach(opt.movie, from) : camFar(from, r.o)) > PHONE_CONFIG.CAM_REAL_LOAD, chunks = null, hold = far ? PHONE_CONFIG.CAM_REAL_LOAD_MS : 200;
+  var from = camPos(pid), far = !!from && (opt.sky || (opt.movie ? movieReach(opt.movie, from) : camFar(from, r.o)) > PHONE_CONFIG.CAM_REAL_LOAD), chunks = null, hold = far ? PHONE_CONFIG.CAM_REAL_LOAD_MS : 200;
   closePhone(pid, true);                                             // also ends the zoom lens
   dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "real");
   if (old && old.chunks) { chunks = old.chunks; old.chunks = null; }
@@ -4201,7 +4316,7 @@ function camRealStage(V) {
     V.tint = [psafe(function () { return api.getClientOption(pid, "cameraTint"); }, null)];
     psafe(function () { api.setClientOption(pid, "cameraTint", tint.slice()); }, null);
   }
-  var scene = CAM_SCENES[V.photo.filter];
+  var scene = V.opt.sky ? CAM_SKY_SCENE : CAM_SCENES[V.photo.filter];
   V.scene = [];
   for (var key in scene) (function (k) {
     var was = psafe(function () { return api.getClientOption(pid, k); }, null);
@@ -4212,6 +4327,7 @@ function camRealStage(V) {
     psafe(function () { api.setClientOption(pid, "lightingOverride", true); }, null);
   }
   // the photographer is not in the photo; later nobody of today is
+  if (V.opt.sky) { skyDraw(V); return; }
   if (!V.live || !selfie) camRealHide(V, pid, "opacity", 0);
   if (V.live) return;
   var ids = onlineIds(), mobs = psafe(function () { return api.getMobIds(); }, null) || [];
@@ -4312,6 +4428,7 @@ function camRealRestore(pid) {
   psafe(function () { api.setClientOption(pid, "cameraTint", null); }, null);
   if (PHONE_CONFIG.CAM_REAL_LIGHT) psafe(function () { api.setClientOption(pid, "lightingOverride", null); }, null);
   for (var k in CAM_SCENES.SUNSET) camSceneBack(pid, k, null);
+  for (var k2 in CAM_SKY_SCENE) camSceneBack(pid, k2, null);
   camChunksBack(pid, null);
   realUiOff(pid, null, "");
   var L = onlineIds().concat(psafe(function () { return api.getMobIds(); }, null) || []);
@@ -4347,8 +4464,8 @@ function camRealTick(now) {
     if (typeof hp === "number" && typeof V.hp === "number" && hp < V.hp - 0.01) { camRealEnd(pid); continue; }      // under attack: hands free at once
     V.hp = hp;
     var low = typeof api.isPlayerCrouching === "function" && psafe(function () { return api.isPlayerCrouching(pid); }, false) === true;
-    if (now >= V.until || low && now - V.at > 700 || !p || V.from && camFar(p, V.from) > 0.8) camRealClose(pid);
-    else { if (V.movie) movieTick(V, now); realUiTick(V, now); }
+    if (now >= V.until || low && now - V.at > 700 || !p || !V.opt.sky && V.from && camFar(p, V.from) > 0.8) camRealClose(pid);
+    else { if (V.movie) movieTick(V, now); if (V.opt.sky) skyTick(V, p, now); realUiTick(V, now); }
   }
 }
 
@@ -6075,6 +6192,7 @@ function realNote(V, text) { V.note = { text: text, until: Date.now() + 2500 }; 
 function realUiOn(V) { return !!V.opt.hud || !!V.movie && V.pause !== null; }
 function realButtons(V) {
   var pid = V.pid, L = [], stop = V.movie && V.pause !== null, p = V.opt.sns ? snsGet(V.opt.sns.id) : null, add = function (id, icon, key, en, jp) { L.push({ id: REAL_BTN + id, icon: icon, keycode: "Key" + key, description: tl(pid, en, en + " " + jp) }); };
+  if (V.opt.sky) { add("in", "plus", "J", "ZOOM IN", "拡大"); add("out", "minus", "K", "ZOOM OUT", "縮小"); return L; }
   if (stop) { add("back1", "backward-step", "J", "FRAME -1", "1コマ戻る"); add("next1", "forward-step", "K", "FRAME +1", "1コマ進む"); }
   else if (p) { add("prev", "arrow-left", "J", "PREV", "前の投稿"); add("next", "arrow-right", "K", "NEXT", "次の投稿"); }
   if (V.movie) { add("pause", stop ? "play" : "pause", "P", stop ? "PLAY" : "PAUSE", stop ? "再生" : "一時停止"); add("flow", "film", "O", V.frames ? "SMOOTH" : "FRAMES", V.frames ? "なめらかにする" : "コマで見る"); }
@@ -6087,6 +6205,7 @@ function realButtons(V) {
 function realTop(V) {                                                // [head, color]
   var pid = V.pid, s = V.opt.sns, M = V.movie, out = "", all, k;
   if (V.note && Date.now() < V.note.until) return [V.note.text, "#ffd860"];
+  if (V.opt.sky) return [skyTop(V), "#ffffff"];
   if (s) out = "SNS  POST " + (s.order.indexOf(s.id) + 1) + " / " + s.order.length + "   ";
   if (!M) return [out + tl(pid, "[PHOTO]   click = back", "[PHOTO]   クリック = 戻る"), "#ffffff"];
   all = Math.floor(M.dur / movieStep()) + 1; k = Math.min(all, Math.round((V.pause !== null ? V.pause : V.sec || 0) / movieStep()) + 1);
@@ -6138,6 +6257,7 @@ function realPress(pid, b, now) {
   if (!V || V.step !== 1 || !V.ui || now - (V.tap2 || 0) < 150) return;
   V.tap2 = now; V.ui.now = true; V.until = Math.max(V.until, now + PHONE_CONFIG.CAM_REAL_MS);
   p = V.opt.sns ? snsGet(V.opt.sns.id) : null;
+  if (V.opt.sky) { skyZoom(V, b); return; }
   if (b === "prev" || b === "next") { if (p) snsRealMove(V, b === "next" ? 1 : -1); }
   else if (b === "like") { if (p) snsLike(pid, p); }
   else if (b === "reply") { if (p) { d.snsKeep = { view: "thread", tab: V.opt.sns.tab, idx: 0, cur: p.id, post: p.id, rep: 0 }; camRealClose(pid); } }
@@ -7917,8 +8037,9 @@ registerApp({
     if (btn === "text" || btn === "letters") { ui.state.view = btn; return true; }
     if (btn.indexOf("view:") === 0) { ui.state.view = btn.slice(5) || null; return true; }
     if (btn.indexOf("lt:") === 0) {
-      var lv = btn.slice(3), first = PD(pid).letters === null;
-      ui.state.view = null;
+      var lv = btn.slice(3), first = PD(pid).letters === null, fine = ui.state.fine;
+      ui.state.view = null; ui.state.fine = false;
+      if (fine) { if (lv !== "back") letterSet(pid, lv); ui.open("map"); return false; }      // asked by the map: the words stay as they are
       if (lv === "back") { if (first) { PD(pid).letters = "off"; ui.open("home"); return false; } return true; }      // asked again after the next join
       letterSet(pid, lv);
       if (lv !== "off" && labelsOn(pid)) { phoneTextCfg(pid).on = false; savePhoneText(pid); }
