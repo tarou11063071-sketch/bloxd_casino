@@ -47,9 +47,9 @@ function phoneCommand(pid, command) {
       return true;
     }
     case "phone_sharp": {               // sharper words: held farther away and bigger (saved for this player)
-      if (arg === "on" || arg === "off") { textFarSet(pid, arg === "on"); phoneSharpSet(pid, arg === "on"); }
+      if (arg === "on" || arg === "off") { textFarSet(pid, arg); phoneSharpSet(pid, arg === "on"); }
       if (arg === "check" && labelsOn(pid)) { if (!PHONES[pid]) openPhone(pid, "settings"); openSharpCheck(pid); return true; }
-      pmsg(pid, "[PHONE] " + tl(pid, "sharp words = ", "くっきり文字 = ") + (textFar(pid) ? "on" : "off") + "   (/phone_sharp on | off | check)");
+      pmsg(pid, "[PHONE] " + tl(pid, "sharp words = ", "くっきり文字 = ") + (textFar(pid) || "off") + "   (/phone_sharp on | off | check)");
       return true;
     }
     case "phone_dist": {                // distance from the eyes, for this player (saved)
@@ -363,8 +363,9 @@ PHONE_CB.onPlayerPressedButton = function (playerId, buttonId) {
   if (String(buttonId).indexOf(CAM_KEY) === 0) psafe(function () { camHandPress(playerId, String(buttonId).slice(CAM_KEY.length), Date.now()); }, null);
 };
 
+function phoneGazeOn(ph) { var g = phoneGaze(ph.pid), h = g && phoneLocalHit(ph, g.o, g.dir, 0); return !!h && Math.abs(h[0]) < 0.4 && Math.abs(h[1]) < 0.7; }      // a wall may stand between the eyes and the phone
 // While the camera is in the hands a click is the shutter: nobody gets hit, no block breaks
-function phoneCameraInHand(pid) { var ph = PHONES[pid]; return !!(ph && ph.hollow || CAM_REAL[pid] || CAM_VIEW[pid]); }
+function phoneCameraInHand(pid) { var ph = PHONES[pid]; return !!(ph && ph.hollow || CAM_REAL[pid] || CAM_VIEW[pid] || ph && textTop(pid) && phoneGazeOn(ph)); }
 PHONE_CB.onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingMob = function (playerId) {
   if (phoneCameraInHand(playerId)) { phoneHandleClick(playerId, null, false); return "preventDamage"; }
 };

@@ -71,6 +71,7 @@ function shellBlocked(ph, eye, dir, D, k) {                  // something solid 
   return false;
 }
 function shellDist(V, ph, eye, dir, k) {                     // as far away as there is room (sharper words), but in front of everybody in the picture
+  if (textTop(V.pid)) return PHONE_CONFIG.TEXT_TOP;
   var L = [1.3, 0.9, 0.6, 0.42], near = 99, who = V.photo.real.who || [], i;
   for (i = 0; i < who.length; i++) if (who[i].p) near = Math.min(near, camFar(eye, [who[i].p[0], who[i].p[1] + 1, who[i].p[2]]) - 0.7);
   if (V.live && !sharpFree(V.pid, eye, 2)) near = 0.6;

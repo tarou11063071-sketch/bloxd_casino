@@ -60,7 +60,7 @@ for (const f of [[0, 0, 1], [0.6, 0.35, 0.7], [-0.7, -0.45, 0.3], [0.2, 0.75, -0
   const e = [pos.p1[0], pos.p1[1] + 1.6, pos.p1[2]], T = tags();
   check(T.length > 2, "labels in " + app);
   for (const t of T) {
-    const a = project(e, [t.at[0], t.at[1] + TAG_UP, t.at[2]]), b = project(e, [t.m.wx, t.m.wy, t.m.wz]);
+    const a = project(e, [t.at[0], t.at[1] + TAG_UP + 0.42 * parseFloat(t.c.style.fontSize) * 0.005, t.at[2]]), b = project(e, [t.m.wx, t.m.wy, t.m.wz]);
     const off = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     check(off < 0.006, app + " text off its button by " + off.toFixed(3) + " at " + f);
     if (t.c.str) check(ctx.pLum(t.c.style.color) > 110, "readable color " + t.c.str + " " + t.c.style.color);

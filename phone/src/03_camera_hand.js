@@ -45,6 +45,7 @@ function handBlocked(ph, eye, f) {    // something solid where it would be: it c
 }
 function handFit(ph, eye, selfie) {      // like phoneFit: farther away and bigger when there is room, the words are sharper then. SELFIE: the player is behind it
   var L = selfie || !sharpFree(ph.pid, eye, PHONE_CONFIG.SHARP_FAR) ? [1] : sharpSteps(ph.pid, PHONE_CONFIG.CAM_HAND_DIST);
+  if (!selfie && textTop(ph.pid)) return PHONE_CONFIG.TEXT_TOP / PHONE_CONFIG.CAM_HAND_DIST;
   for (var i = 0; i < L.length; i++) if (!handBlocked(ph, eye, L[i]) && !(L[i] > 1 && handBlocked(ph, eye, L[i] / 2))) return L[i];
   return PHONE_CONFIG.CAM_HAND_NEAR;
 }

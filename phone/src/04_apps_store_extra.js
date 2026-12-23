@@ -257,8 +257,8 @@ function openSharpCheck(pid) {
   if (!ph) return;
   (ph.appState.settings = ph.appState.settings || {}).view = "sharp";
   phoneOpenApp(pid, "settings");
-  pmsg(pid, tl(pid, "[PHONE] Once only: stand still. Click YES when you can read the words in the frame.",
-    "[スマホ] 最初に1回だけ: 止まって、白い枠の中の字が読めたら「読める」を押してください。"), "#ffd060");
+  pmsg(pid, tl(pid, "[PHONE] Once only: stand still, look at the white frame and click what you see in it.",
+    "[スマホ] 最初に1回だけ: 止まって白い枠の中を見て、見えたものを押してください。"), "#ffd060");
 }
 
 // ============================================================================
@@ -394,24 +394,29 @@ registerApp({
     word(-0.18, "NAME TAG TEXT", "ナフダノ モジ", "TAG"); word(-0.3, "BACK", "モドル", "BACK");
     this.letterHud(pid, ui, now);
   },
+  // The sample stands far behind the phone: a green board that is drawn over everything (zIndex), and words on it
   sharpRender: function (pid, ui) {
-    var t = ui.t, ph = PHONES[pid], w = t("Sharp ABC 123", "くっきり文字 123");
-    ui.line(0, 0.43, 0.052, t("Can you read this?", "枠の中の字が読める?"), "#ffd83a");
+    var t = ui.t, ph = PHONES[pid], v = ph.vec, S = ph.S, f = ph.frame, F, e = [-(v[0] * f.Rx + v[2] * f.Rz) / S, -v[1] / S, -(v[0] * f.Fx + v[2] * f.Fz) / S], id;
+    F = PHONE_CONFIG.TEXT_FAR / (Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1);
+    ui.line(0, 0.43, 0.052, t("What is in the frame?", "枠の中に何が見える?"), "#ffd83a");
     ui.block(0, 0.27, 0.6, 0.17, "#ffffff", null, 0.008); ui.block(0, 0.27, 0.58, 0.15, "#101420", null, 0.014);
-    ph.farTest = true; drawLabel(ph, 0, 0.27, 0.5, 0.07, w, null, "#ffffff", true); ph.farTest = false;
-    ui.button(-0.14, 0.1, 0.27, 0.1, "#4a5262", t("[UP]", "[上へ]"), "sh:up");
-    ui.button(0.14, 0.1, 0.27, 0.1, "#4a5262", t("[DOWN]", "[下へ]"), "sh:down");
-    ui.button(0, -0.06, 0.55, 0.14, PCOL.GREEN, t("[YES]", "[読める]"), "sh:yes");
-    ui.button(0, -0.23, 0.55, 0.12, PCOL.RED, t("[I SEE NOTHING]", "[見えない]"), "sh:no");
+    id = privateBox(ph, e[0] * (1 - F), e[1] + (0.27 - e[1]) * F, e[2] + (Z_UI - e[2]) * F, 0.54 * F, 0.12 * F, 0.02, "#1e8a40", null, null, "#1e8a40");
+    if (id !== null) { ph.content.push(id); meshTop(pid, id); }
+    ph.farTest = true; id = drawLabel(ph, 0, 0.27, 0.5, 0.07, t("Sharp ABC 123", "くっきり文字 123"), null, "#ffffff", true); ph.farTest = false;
+    if (id !== null) meshTop(pid, id);
+    ui.button(0, 0.1, 0.55, 0.12, PCOL.GREEN, t("[WORDS ON GREEN]", "[緑の板と字]"), "sh:top");
+    ui.button(0, -0.04, 0.55, 0.12, PCOL.BLUE, t("[ONLY WORDS]", "[字だけ]"), "sh:on");
+    ui.button(0, -0.18, 0.55, 0.12, PCOL.RED, t("[NO WORDS]", "[字が見えない]"), "sh:off");
+    ui.button(-0.14, -0.35, 0.27, 0.1, "#4a5262", t("[UP]", "[上へ]"), "sh:up");
+    ui.button(0.14, -0.35, 0.27, 0.1, "#4a5262", t("[DOWN]", "[下へ]"), "sh:down");
     ui.hud([t("Sharp words", "くっきり文字")]);
   },
   sharpClick: function (pid, b, ui) {
-    var d = PD(pid), first = textFar(pid) === null;
+    var d = PD(pid), first = d.farOld;
     if (b === "up" || b === "down") { d.farUp = Math.max(-0.5, Math.min(0.5, Math.round((d.farUp + (b === "up" ? -0.01 : 0.01)) * 100) / 100)); return true; }      // eyes higher: words behind the screen look lower
-    textFarSet(pid, b === "yes"); ui.state.view = null;
-    pmsg(pid, "[PHONE] " + ui.t("sharp words = ", "くっきり文字 = ") + (d.far ? "on" : "off") + "   (/phone_sharp check)", "#80ff90");
-    if (first) { phoneOpenApp(pid, "home"); return false; }
-    return true;
+    textFarSet(pid, b); closePhone(pid, true); openPhone(pid, first ? "home" : "settings");
+    pmsg(pid, "[PHONE] " + ui.t("sharp words = ", "くっきり文字 = ") + b + "   (/phone_sharp check)", "#80ff90");
+    return false;
   },
   letterHud: function (pid, ui, now) {
     var t = ui.t;

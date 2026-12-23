@@ -25,10 +25,13 @@ var PHONE_CONFIG = {
   SHARP_FAR: 2.5,                 // but never farther away than this
   SHARP_UP_MS: 2500,              // back to the sharper size when there was room for so long
   DB_SHARP: "phone_sharp",
+  TEXT_TOP: 2.8,                  // the game draws the phone in front of everything (entity setting zIndex): the whole phone is held this far away and is that much
+                                  // bigger, never near because of a wall, so the words are sharp also while the player moves (asked once: openSharpCheck)
+  // When zIndex does nothing: only the words are farther away
   TEXT_FAR: 3.4,                  // name tags are drawn through everything, so the words can stand this far behind the screen and be that much bigger:
                                   // they look the same, but have as many dots as the screen of the player (asked once: openSharpCheck; 0 = off)
   TEXT_FAR_PX: 300,               // biggest font size used for it
-  TEXT_FLAT_MS: 500,              // while the player walks the words are back on the phone (they would slide on it), until so long after the last step
+  TEXT_FLAT_MS: 250,              // while the player walks the words are back on the phone (they would slide on it), until so long after the last step
   DB_FAR: "phone_far",
   NEAR: 0.5,                      // a wall or the floor is in the way: size and distance x this (looks the same)
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
@@ -58,6 +61,7 @@ var PHONE_CONFIG = {
   LABELS: false,                  // name tag labels for new players (each player: Settings > Text)
   LABEL_K: 0.005,                 // blocks per font px (guess: fit it with /phone_text)
   LABEL_UP: 0.455,                // blocks from the mesh up to its name tag (measured in game screenshots)
+  LABEL_RISE: 0.42,               // and this part of its letter height more: big words stood too high (measured: clock 0.061, small words 0.02)
   LABEL_BRIGHT: 1,                // name tags are as bright as in the sun, also in the shade and at night (minLighting; null = like the world)
   SHORT_PROMPT: "OK",             // a button with a word on it says only this next to the crosshair: the long text covered the buttons beside it (null = the long text)
   LABEL_FRONT: 0.05,              // the text stands this far in front of its button, on the line to the eyes
@@ -99,7 +103,7 @@ var PHONE_CONFIG = {
   // ---- Interaction --------------------------------------------------------
   CLICK_COOLDOWN_MS: 280,
   CLICK_FAST_MS: 170,             // in the Games app (a held key repeats every 50 - 150 ms)
-  RAY_MAX_DIST: 4,
+  RAY_MAX_DIST: 5,
   LIGHT_MS: 80,                   // the button under the eyes gets a bright edge, looked at this often (0 = off)
   LIGHT_EDGE: 0.012,              // width of the edge (screen units)
 

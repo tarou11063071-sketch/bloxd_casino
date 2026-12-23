@@ -113,17 +113,22 @@ function privateMesh(pid, id, prompt) {
     psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
   }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
+  if (textTop(pid)) meshTop(pid, id);
   if (!prompt) return;
   psafe(function () { api.setOtherEntitySetting(pid, id, "interactable", true); }, null);
   psafe(function () { api.setOtherEntitySetting(pid, id, "interactionPrompt", prompt); }, null);
 }
+function meshTop(pid, id) { psafe(function () { api.setOtherEntitySetting(pid, id, "zIndex", 1); }, null); }      // drawn over the world
 // The word is on the button already: next to the crosshair only OK, so nothing else gets covered
 function promptShort(ph, m) {
   var s = PHONE_CONFIG.SHORT_PROMPT;
   if (!s || !m || !m.btnId || !m.prompt || m.isShort) return;
-  m.isShort = true;
-  psafe(function () { api.setOtherEntitySetting(ph.pid, m.id, "interactionPrompt", s); }, null);
-  if (m.cap && PMESH[m.cap]) promptShort(ph, PMESH[m.cap]);
+  ph.chrome.concat(ph.content).forEach(function (id) {      // every part of an icon
+    var q = PMESH[id];
+    if (!q || q.btnId !== m.btnId || !q.prompt || q.isShort) return;
+    q.isShort = true;
+    psafe(function () { api.setOtherEntitySetting(ph.pid, id, "interactionPrompt", s); }, null);
+  });
 }
 
 // Button text for the HUD (RightInfoText): "> [OPEN] Bank". Same text twice is kept once.
@@ -260,9 +265,9 @@ function phoneFollow(ph, now) {
     u = [nu[0] / nl, nu[1] / nl, nu[2] / nl];
   }
   ph.vec = [u[0] * vlen, u[1] * vlen, u[2] * vlen];
-  var was = ph.eyeWas || eye;
-  if (Math.abs(was[0] - eye[0]) + Math.abs(was[1] - eye[1]) + Math.abs(was[2] - eye[2]) > 0.02) ph.moveAt = now;
-  ph.eyeWas = eye.slice();
+  var was = ph.posWas || pos;                              // the body: looking around is not walking
+  if (Math.abs(was[0] - pos[0]) + Math.abs(was[1] - pos[1]) + Math.abs(was[2] - pos[2]) > 0.04) ph.moveAt = now;
+  ph.posWas = pos.slice();
   labelFlat(ph, now - (ph.moveAt || 0) < PHONE_CONFIG.TEXT_FLAT_MS, now);
   var resized = false;
   if (now - ph.nearAt >= (ph.near ? 1200 : 300)) {        // quick to come closer, slow to go back
@@ -323,6 +328,7 @@ function sharpFree(pid, eye, D) {                             // nobody stands b
   return true;
 }
 function phoneFit(ph, eye) {
+  if (textTop(ph.pid)) return PHONE_CONFIG.TEXT_TOP / phoneDist(ph.pid);      // walls do not hide it
   var L = sharpSteps(ph.pid, phoneDist(ph.pid));
   if (L.length > 1 && !sharpFree(ph.pid, eye, PHONE_CONFIG.SHARP_FAR)) L = [1];
   L = L.concat(0.75);
@@ -695,7 +701,7 @@ function homeDate(pid) {
 function drawHomeClock(ph) {
   ph.clockText = phoneClock(ph.pid);
   var lk = phoneLocked(ph);
-  if (labelsOn(ph.pid)) { var id = drawLabel(ph, 0, lk ? 0.3 : HOME_CLOCK_Y, 0.6, lk ? 0.2 : 0.145, ph.clockText, null, "#ffffff", true); ph.clockIds = id === null ? [] : [id]; return; }      // one name tag instead of 13 boxes: they go to the icons
+  if (labelsOn(ph.pid)) { var id = drawLabel(ph, 0, lk ? 0.3 : HOME_CLOCK_Y, 0.6, lk ? 0.19 : 0.135, ph.clockText, null, "#ffffff", true); ph.clockIds = id === null ? [] : [id]; return; }      // one name tag instead of 13 boxes: they go to the icons
   ph.clockIds = drawSign(ph, 0, lk ? 0.3 : HOME_CLOCK_Y, lk ? 0.13 : 0.1, ph.clockText, "#ffffff", { display: true, dz: 0.006 });
 }
 function tickHomeClock(ph) {                                // once a minute: only the clock is drawn again

@@ -28,10 +28,13 @@ var PHONE_CONFIG = {
   SHARP_FAR: 2.5,                 // but never farther away than this
   SHARP_UP_MS: 2500,              // back to the sharper size when there was room for so long
   DB_SHARP: "phone_sharp",
+  TEXT_TOP: 2.8,                  // the game draws the phone in front of everything (entity setting zIndex): the whole phone is held this far away and is that much
+                                  // bigger, never near because of a wall, so the words are sharp also while the player moves (asked once: openSharpCheck)
+  // When zIndex does nothing: only the words are farther away
   TEXT_FAR: 3.4,                  // name tags are drawn through everything, so the words can stand this far behind the screen and be that much bigger:
                                   // they look the same, but have as many dots as the screen of the player (asked once: openSharpCheck; 0 = off)
   TEXT_FAR_PX: 300,               // biggest font size used for it
-  TEXT_FLAT_MS: 500,              // while the player walks the words are back on the phone (they would slide on it), until so long after the last step
+  TEXT_FLAT_MS: 250,              // while the player walks the words are back on the phone (they would slide on it), until so long after the last step
   DB_FAR: "phone_far",
   NEAR: 0.5,                      // a wall or the floor is in the way: size and distance x this (looks the same)
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
@@ -61,6 +64,7 @@ var PHONE_CONFIG = {
   LABELS: false,                  // name tag labels for new players (each player: Settings > Text)
   LABEL_K: 0.005,                 // blocks per font px (guess: fit it with /phone_text)
   LABEL_UP: 0.455,                // blocks from the mesh up to its name tag (measured in game screenshots)
+  LABEL_RISE: 0.42,               // and this part of its letter height more: big words stood too high (measured: clock 0.061, small words 0.02)
   LABEL_BRIGHT: 1,                // name tags are as bright as in the sun, also in the shade and at night (minLighting; null = like the world)
   SHORT_PROMPT: "OK",             // a button with a word on it says only this next to the crosshair: the long text covered the buttons beside it (null = the long text)
   LABEL_FRONT: 0.05,              // the text stands this far in front of its button, on the line to the eyes
@@ -102,7 +106,7 @@ var PHONE_CONFIG = {
   // ---- Interaction --------------------------------------------------------
   CLICK_COOLDOWN_MS: 280,
   CLICK_FAST_MS: 170,             // in the Games app (a held key repeats every 50 - 150 ms)
-  RAY_MAX_DIST: 4,
+  RAY_MAX_DIST: 5,
   LIGHT_MS: 80,                   // the button under the eyes gets a bright edge, looked at this often (0 = off)
   LIGHT_EDGE: 0.012,              // width of the edge (screen units)
 
@@ -746,17 +750,22 @@ function privateMesh(pid, id, prompt) {
     psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
   }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
+  if (textTop(pid)) meshTop(pid, id);
   if (!prompt) return;
   psafe(function () { api.setOtherEntitySetting(pid, id, "interactable", true); }, null);
   psafe(function () { api.setOtherEntitySetting(pid, id, "interactionPrompt", prompt); }, null);
 }
+function meshTop(pid, id) { psafe(function () { api.setOtherEntitySetting(pid, id, "zIndex", 1); }, null); }      // drawn over the world
 // The word is on the button already: next to the crosshair only OK, so nothing else gets covered
 function promptShort(ph, m) {
   var s = PHONE_CONFIG.SHORT_PROMPT;
   if (!s || !m || !m.btnId || !m.prompt || m.isShort) return;
-  m.isShort = true;
-  psafe(function () { api.setOtherEntitySetting(ph.pid, m.id, "interactionPrompt", s); }, null);
-  if (m.cap && PMESH[m.cap]) promptShort(ph, PMESH[m.cap]);
+  ph.chrome.concat(ph.content).forEach(function (id) {      // every part of an icon
+    var q = PMESH[id];
+    if (!q || q.btnId !== m.btnId || !q.prompt || q.isShort) return;
+    q.isShort = true;
+    psafe(function () { api.setOtherEntitySetting(ph.pid, id, "interactionPrompt", s); }, null);
+  });
 }
 
 // Button text for the HUD (RightInfoText): "> [OPEN] Bank". Same text twice is kept once.
@@ -893,9 +902,9 @@ function phoneFollow(ph, now) {
     u = [nu[0] / nl, nu[1] / nl, nu[2] / nl];
   }
   ph.vec = [u[0] * vlen, u[1] * vlen, u[2] * vlen];
-  var was = ph.eyeWas || eye;
-  if (Math.abs(was[0] - eye[0]) + Math.abs(was[1] - eye[1]) + Math.abs(was[2] - eye[2]) > 0.02) ph.moveAt = now;
-  ph.eyeWas = eye.slice();
+  var was = ph.posWas || pos;                              // the body: looking around is not walking
+  if (Math.abs(was[0] - pos[0]) + Math.abs(was[1] - pos[1]) + Math.abs(was[2] - pos[2]) > 0.04) ph.moveAt = now;
+  ph.posWas = pos.slice();
   labelFlat(ph, now - (ph.moveAt || 0) < PHONE_CONFIG.TEXT_FLAT_MS, now);
   var resized = false;
   if (now - ph.nearAt >= (ph.near ? 1200 : 300)) {        // quick to come closer, slow to go back
@@ -956,6 +965,7 @@ function sharpFree(pid, eye, D) {                             // nobody stands b
   return true;
 }
 function phoneFit(ph, eye) {
+  if (textTop(ph.pid)) return PHONE_CONFIG.TEXT_TOP / phoneDist(ph.pid);      // walls do not hide it
   var L = sharpSteps(ph.pid, phoneDist(ph.pid));
   if (L.length > 1 && !sharpFree(ph.pid, eye, PHONE_CONFIG.SHARP_FAR)) L = [1];
   L = L.concat(0.75);
@@ -1328,7 +1338,7 @@ function homeDate(pid) {
 function drawHomeClock(ph) {
   ph.clockText = phoneClock(ph.pid);
   var lk = phoneLocked(ph);
-  if (labelsOn(ph.pid)) { var id = drawLabel(ph, 0, lk ? 0.3 : HOME_CLOCK_Y, 0.6, lk ? 0.2 : 0.145, ph.clockText, null, "#ffffff", true); ph.clockIds = id === null ? [] : [id]; return; }      // one name tag instead of 13 boxes: they go to the icons
+  if (labelsOn(ph.pid)) { var id = drawLabel(ph, 0, lk ? 0.3 : HOME_CLOCK_Y, 0.6, lk ? 0.19 : 0.135, ph.clockText, null, "#ffffff", true); ph.clockIds = id === null ? [] : [id]; return; }      // one name tag instead of 13 boxes: they go to the icons
   ph.clockIds = drawSign(ph, 0, lk ? 0.3 : HOME_CLOCK_Y, lk ? 0.13 : 0.1, ph.clockText, "#ffffff", { display: true, dz: 0.006 });
 }
 function tickHomeClock(ph) {                                // once a minute: only the clock is drawn again
@@ -1760,7 +1770,7 @@ function labelInk(color) { return color && pLum(color) > 110 ? color : "#ffffff"
 function labelHost(ph, x, y, icon, size) {
   var id = privateBox(ph, x, y, Z_UI + 0.013, 0.006, 0.006, 0.006, "#000000", null, null, null, true);
   if (id === null) return null;
-  PMESH[id].color = null; PMESH[id].isLabel = true; PMESH[id].isIcon = !!icon; PMESH[id].test = !!ph.farTest; PMESH[id].F = labelFar(ph, size, PMESH[id]);
+  PMESH[id].color = null; PMESH[id].isLabel = true; PMESH[id].isIcon = !!icon; PMESH[id].test = !!ph.farTest; PMESH[id].size = size; PMESH[id].F = labelFar(ph, size, PMESH[id]);
   pPlace(PMESH[id], ph);
   if (!icon) ph.nLabels++;                                 // a picture counts like a box
   ph.content.push(id);
@@ -1770,19 +1780,22 @@ function labelSpot(m, ph) {
   var e = [ph.frame.ox - ph.vec[0], ph.frame.oy - ph.vec[1], ph.frame.oz - ph.vec[2]], x = e[0] - m.wx, y = e[1] - m.wy, z = e[2] - m.wz, far = m.F > 1;
   if (far && ph.app !== "snsreal") y += PD(ph.pid).farUp || 0;
   var f = far ? 1 - m.F : Math.min(0.5, PHONE_CONFIG.LABEL_FRONT * ph.S / (Math.sqrt(x * x + y * y + z * z) || 1));
-  return [m.wx + x * f, m.wy + y * f - phoneTextCfg(ph.pid).up, m.wz + z * f];
+  var c = phoneTextCfg(ph.pid);
+  return [m.wx + x * f, m.wy + y * f - c.up - (c.mode === 2 ? 0 : PHONE_CONFIG.LABEL_RISE * m.size * ph.S * (m.F || 1)), m.wz + z * f];
 }
-// Words far behind the screen, bigger in the same measure: PD.far = true, false or null (not asked yet), farUp = small correction of the height
+// Sharp words. PD.far = "top": the whole phone is farther away, in front of everything. "on": only the words are far behind the screen, bigger in the same
+// measure (farUp = small correction of their height). "off", or null = not asked yet
 function textFar(pid) {
-  var d = PD(pid);
-  if (d.far === undefined) { var v = String(dbGetP(pid, PHONE_CONFIG.DB_FAR) || "").split(","); d.far = v[0] === "on" ? true : v[0] === "off" ? false : null; d.farUp = Number(v[1]) || 0; }
+  var d = PD(pid), v;
+  if (d.far === undefined) { v = String(dbGetP(pid, PHONE_CONFIG.DB_FAR) || "").split(","); d.farOld = v[2] !== "2"; d.far = v[0] || null; d.farUp = d.farOld ? 0 : Number(v[1]) || 0; }      // 2: the question with the green board
   return d.far;
 }
-function textFarSet(pid, on) { textFar(pid); PD(pid).far = on; dbSetP(pid, PHONE_CONFIG.DB_FAR, (on ? "on" : "off") + "," + PD(pid).farUp); }
-function farAsk(pid) { return labelsOn(pid) && textFar(pid) === null && phoneTextCfg(pid).mode !== 2 && PHONE_CONFIG.TEXT_FAR > 0; }
+function textTop(pid) { return textFar(pid) === "top"; }
+function textFarSet(pid, v) { textFar(pid); PD(pid).far = v; PD(pid).farOld = false; dbSetP(pid, PHONE_CONFIG.DB_FAR, v + "," + PD(pid).farUp + ",2"); }
+function farAsk(pid) { textFar(pid); return labelsOn(pid) && PD(pid).farOld && phoneTextCfg(pid).mode !== 2 && PHONE_CONFIG.TEXT_FAR > 0; }
 function labelFar(ph, size, m) {                             // so many times farther away and bigger than on the phone
   var C = PHONE_CONFIG, own = APP_REGISTRY[ph.app], v = ph.vec, c = phoneTextCfg(ph.pid);
-  if (ph.flat || !(m && m.test) && !textFar(ph.pid) || !C.FOLLOW || c.mode === 2 || ph.app === "camhand" || own && own.aim) return 1;
+  if (ph.flat || !(m && m.test) && textFar(ph.pid) !== "on" || !C.FOLLOW || c.mode === 2 || ph.app === "camhand" || own && own.aim) return 1;
   return Math.max(1, Math.min(C.TEXT_FAR / (Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1), C.TEXT_FAR_PX * c.k / (size * ph.S)));
 }
 // The player starts or stops walking. The step that makes the words smaller comes first, so they never flash up big
@@ -1821,7 +1834,8 @@ function drawLabel(ph, x, y, w, h, text, bg, color, raw) {      // raw: the text
 // The text of a label, also a new one for a label that is there (size: height of the letters)
 function labelWrite(ph, id, str, size, color) {
   var cfg = phoneTextCfg(ph.pid), px = Math.max(3, Math.min(300, Math.round(size * ph.S * labelFar(ph, size, PMESH[id]) / cfg.k * 10) / 10));
-  if (PMESH[id]) { PMESH[id].tall = size; PMESH[id].txt = [str, size, color]; }                    // a banner hides the words under it
+  var m = PMESH[id], old = m && m.size;
+  if (m) { m.tall = m.size = size; m.txt = [str, size, color]; if (old !== size) pPlace(m, ph); }                    // a banner hides the words under it
   if (cfg.mode === 2) {                                   // its text is hidden together with the mesh, so no opacity 0 here
     psafe(function () {
       api.setOtherEntitySetting(ph.pid, id, "multilineTextBox", {
@@ -4144,6 +4158,7 @@ function handBlocked(ph, eye, f) {    // something solid where it would be: it c
 }
 function handFit(ph, eye, selfie) {      // like phoneFit: farther away and bigger when there is room, the words are sharper then. SELFIE: the player is behind it
   var L = selfie || !sharpFree(ph.pid, eye, PHONE_CONFIG.SHARP_FAR) ? [1] : sharpSteps(ph.pid, PHONE_CONFIG.CAM_HAND_DIST);
+  if (!selfie && textTop(ph.pid)) return PHONE_CONFIG.TEXT_TOP / PHONE_CONFIG.CAM_HAND_DIST;
   for (var i = 0; i < L.length; i++) if (!handBlocked(ph, eye, L[i]) && !(L[i] > 1 && handBlocked(ph, eye, L[i] / 2))) return L[i];
   return PHONE_CONFIG.CAM_HAND_NEAR;
 }
@@ -6506,6 +6521,7 @@ function shellBlocked(ph, eye, dir, D, k) {                  // something solid 
   return false;
 }
 function shellDist(V, ph, eye, dir, k) {                     // as far away as there is room (sharper words), but in front of everybody in the picture
+  if (textTop(V.pid)) return PHONE_CONFIG.TEXT_TOP;
   var L = [1.3, 0.9, 0.6, 0.42], near = 99, who = V.photo.real.who || [], i;
   for (i = 0; i < who.length; i++) if (who[i].p) near = Math.min(near, camFar(eye, [who[i].p[0], who[i].p[1] + 1, who[i].p[2]]) - 0.7);
   if (V.live && !sharpFree(V.pid, eye, 2)) near = 0.6;
@@ -8405,8 +8421,8 @@ function openSharpCheck(pid) {
   if (!ph) return;
   (ph.appState.settings = ph.appState.settings || {}).view = "sharp";
   phoneOpenApp(pid, "settings");
-  pmsg(pid, tl(pid, "[PHONE] Once only: stand still. Click YES when you can read the words in the frame.",
-    "[スマホ] 最初に1回だけ: 止まって、白い枠の中の字が読めたら「読める」を押してください。"), "#ffd060");
+  pmsg(pid, tl(pid, "[PHONE] Once only: stand still, look at the white frame and click what you see in it.",
+    "[スマホ] 最初に1回だけ: 止まって白い枠の中を見て、見えたものを押してください。"), "#ffd060");
 }
 
 // ============================================================================
@@ -8542,24 +8558,29 @@ registerApp({
     word(-0.18, "NAME TAG TEXT", "ナフダノ モジ", "TAG"); word(-0.3, "BACK", "モドル", "BACK");
     this.letterHud(pid, ui, now);
   },
+  // The sample stands far behind the phone: a green board that is drawn over everything (zIndex), and words on it
   sharpRender: function (pid, ui) {
-    var t = ui.t, ph = PHONES[pid], w = t("Sharp ABC 123", "くっきり文字 123");
-    ui.line(0, 0.43, 0.052, t("Can you read this?", "枠の中の字が読める?"), "#ffd83a");
+    var t = ui.t, ph = PHONES[pid], v = ph.vec, S = ph.S, f = ph.frame, F, e = [-(v[0] * f.Rx + v[2] * f.Rz) / S, -v[1] / S, -(v[0] * f.Fx + v[2] * f.Fz) / S], id;
+    F = PHONE_CONFIG.TEXT_FAR / (Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1);
+    ui.line(0, 0.43, 0.052, t("What is in the frame?", "枠の中に何が見える?"), "#ffd83a");
     ui.block(0, 0.27, 0.6, 0.17, "#ffffff", null, 0.008); ui.block(0, 0.27, 0.58, 0.15, "#101420", null, 0.014);
-    ph.farTest = true; drawLabel(ph, 0, 0.27, 0.5, 0.07, w, null, "#ffffff", true); ph.farTest = false;
-    ui.button(-0.14, 0.1, 0.27, 0.1, "#4a5262", t("[UP]", "[上へ]"), "sh:up");
-    ui.button(0.14, 0.1, 0.27, 0.1, "#4a5262", t("[DOWN]", "[下へ]"), "sh:down");
-    ui.button(0, -0.06, 0.55, 0.14, PCOL.GREEN, t("[YES]", "[読める]"), "sh:yes");
-    ui.button(0, -0.23, 0.55, 0.12, PCOL.RED, t("[I SEE NOTHING]", "[見えない]"), "sh:no");
+    id = privateBox(ph, e[0] * (1 - F), e[1] + (0.27 - e[1]) * F, e[2] + (Z_UI - e[2]) * F, 0.54 * F, 0.12 * F, 0.02, "#1e8a40", null, null, "#1e8a40");
+    if (id !== null) { ph.content.push(id); meshTop(pid, id); }
+    ph.farTest = true; id = drawLabel(ph, 0, 0.27, 0.5, 0.07, t("Sharp ABC 123", "くっきり文字 123"), null, "#ffffff", true); ph.farTest = false;
+    if (id !== null) meshTop(pid, id);
+    ui.button(0, 0.1, 0.55, 0.12, PCOL.GREEN, t("[WORDS ON GREEN]", "[緑の板と字]"), "sh:top");
+    ui.button(0, -0.04, 0.55, 0.12, PCOL.BLUE, t("[ONLY WORDS]", "[字だけ]"), "sh:on");
+    ui.button(0, -0.18, 0.55, 0.12, PCOL.RED, t("[NO WORDS]", "[字が見えない]"), "sh:off");
+    ui.button(-0.14, -0.35, 0.27, 0.1, "#4a5262", t("[UP]", "[上へ]"), "sh:up");
+    ui.button(0.14, -0.35, 0.27, 0.1, "#4a5262", t("[DOWN]", "[下へ]"), "sh:down");
     ui.hud([t("Sharp words", "くっきり文字")]);
   },
   sharpClick: function (pid, b, ui) {
-    var d = PD(pid), first = textFar(pid) === null;
+    var d = PD(pid), first = d.farOld;
     if (b === "up" || b === "down") { d.farUp = Math.max(-0.5, Math.min(0.5, Math.round((d.farUp + (b === "up" ? -0.01 : 0.01)) * 100) / 100)); return true; }      // eyes higher: words behind the screen look lower
-    textFarSet(pid, b === "yes"); ui.state.view = null;
-    pmsg(pid, "[PHONE] " + ui.t("sharp words = ", "くっきり文字 = ") + (d.far ? "on" : "off") + "   (/phone_sharp check)", "#80ff90");
-    if (first) { phoneOpenApp(pid, "home"); return false; }
-    return true;
+    textFarSet(pid, b); closePhone(pid, true); openPhone(pid, first ? "home" : "settings");
+    pmsg(pid, "[PHONE] " + ui.t("sharp words = ", "くっきり文字 = ") + b + "   (/phone_sharp check)", "#80ff90");
+    return false;
   },
   letterHud: function (pid, ui, now) {
     var t = ui.t;
@@ -11518,9 +11539,9 @@ function phoneCommand(pid, command) {
       return true;
     }
     case "phone_sharp": {               // sharper words: held farther away and bigger (saved for this player)
-      if (arg === "on" || arg === "off") { textFarSet(pid, arg === "on"); phoneSharpSet(pid, arg === "on"); }
+      if (arg === "on" || arg === "off") { textFarSet(pid, arg); phoneSharpSet(pid, arg === "on"); }
       if (arg === "check" && labelsOn(pid)) { if (!PHONES[pid]) openPhone(pid, "settings"); openSharpCheck(pid); return true; }
-      pmsg(pid, "[PHONE] " + tl(pid, "sharp words = ", "くっきり文字 = ") + (textFar(pid) ? "on" : "off") + "   (/phone_sharp on | off | check)");
+      pmsg(pid, "[PHONE] " + tl(pid, "sharp words = ", "くっきり文字 = ") + (textFar(pid) || "off") + "   (/phone_sharp on | off | check)");
       return true;
     }
     case "phone_dist": {                // distance from the eyes, for this player (saved)
@@ -11834,8 +11855,9 @@ PHONE_CB.onPlayerPressedButton = function (playerId, buttonId) {
   if (String(buttonId).indexOf(CAM_KEY) === 0) psafe(function () { camHandPress(playerId, String(buttonId).slice(CAM_KEY.length), Date.now()); }, null);
 };
 
+function phoneGazeOn(ph) { var g = phoneGaze(ph.pid), h = g && phoneLocalHit(ph, g.o, g.dir, 0); return !!h && Math.abs(h[0]) < 0.4 && Math.abs(h[1]) < 0.7; }      // a wall may stand between the eyes and the phone
 // While the camera is in the hands a click is the shutter: nobody gets hit, no block breaks
-function phoneCameraInHand(pid) { var ph = PHONES[pid]; return !!(ph && ph.hollow || CAM_REAL[pid] || CAM_VIEW[pid]); }
+function phoneCameraInHand(pid) { var ph = PHONES[pid]; return !!(ph && ph.hollow || CAM_REAL[pid] || CAM_VIEW[pid] || ph && textTop(pid) && phoneGazeOn(ph)); }
 PHONE_CB.onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingMob = function (playerId) {
   if (phoneCameraInHand(playerId)) { phoneHandleClick(playerId, null, false); return "preventDamage"; }
 };
