@@ -236,7 +236,7 @@ function snsLike(pid, p) {
     p.likes.push(who);
     if (p.likes.length > 200) { p.likes.shift(); p.more++; }
     var author = who === p.by ? null : snsOnline(p.by), told = p.told || (p.told = {});
-    if (author && !told[who]) { snsSay(author, pname(pid) + " liked your post!", pname(pid) + " さんがあなたの投稿にいいねしました!", "#ff9ab0"); pSound(author); }
+    if (author && !told[who]) { snsSay(author, pname(pid) + " liked your post!", pname(pid) + " さんがあなたの投稿にいいねしました!", "#ff9ab0"); pSound(author); phoneNotify(author, "sns", pname(pid), tl(author, "liked your post", "投稿にいいねしました")); }
     told[who] = true;                                        // like, undo, like again: told only once
     for (var B = PHONE_CONFIG.SNS_BONUS; p.paid < B.length && snsLikes(p) >= B[p.paid][0]; p.paid++) snsPay(p, B[p.paid][0], B[p.paid][1]);
   }
@@ -284,8 +284,8 @@ function snsReply(pid, p, text) {                            // -> the reply, or
   SNS_LAST["reply" + who] = Date.now();
   snsSay(pid, "Reply sent!", "返信しました!", "#80ff90");
   var author = p.by === who ? null : snsOnline(p.by), other = last && last !== p.by ? snsOnline(last) : null;
-  if (author) { snsSay(author, pname(pid) + " replied to your post!", pname(pid) + " さんがあなたの投稿に返信しました!", "#a5e6a8"); pSound(author); }
-  if (other) { snsSay(other, pname(pid) + " replied after you!", pname(pid) + " さんが、あなたの返信の後に返信しました!", "#a5e6a8"); pSound(other); }
+  if (author) { snsSay(author, pname(pid) + " replied to your post!", pname(pid) + " さんがあなたの投稿に返信しました!", "#a5e6a8"); pSound(author); phoneNotify(author, "sns", pname(pid), text); }
+  if (other) { snsSay(other, pname(pid) + " replied after you!", pname(pid) + " さんが、あなたの返信の後に返信しました!", "#a5e6a8"); pSound(other); phoneNotify(other, "sns", pname(pid), text); }
   snsTouched(pid);
   return r;
 }
@@ -402,19 +402,32 @@ registerApp({
   onEnter: function (ph) {
     var d = PD(ph.pid), photo = d.snsDraft, keep = d.snsKeep;
     d.snsDraft = null; d.snsKeep = null;
-    ph.appState.sns = photo ? { view: snsIsVideo(photo) ? "video" : "photo", photo: photo, direct: true, tab: "new", idx: 0 } : keep || { view: "feed", tab: "new", idx: 0 };
+    if (keep && keep.live && !d.snsNow) keep = null;         // the real pictures ended without a click (hurt): start as always
+    ph.appState.sns = photo ? { view: snsIsVideo(photo) ? "video" : "photo", photo: photo, direct: true, tab: "new", idx: 0 } : keep || { view: "feed", tab: d.snsTab || "new", idx: 0, auto: snsRealFirst(ph.pid) && snsStore().posts.length > 0 };
   },
   onLeave: function (ph) { snsStop(ph.pid); },
   render: function (pid, ui) {
     var st = ui.state, w = PENDING_CHAT[pid];
     if (!st.view) { st.view = "feed"; st.tab = "new"; }
     st.g = {}; st.moveKey = null; st.touch = false; st.full = true;
+    if (st.auto) { this.splash(pid, ui); return; }
     snsBox(ui, 0, -0.008, 0.622, 1.126, SNSC.bg, -0.0065);
     if (w && w.sns) this.write(pid, ui, w); else this[st.view](pid, ui);
     st.full = false;
   },
+  splash: function (pid, ui) {                               // for a moment, like every app that starts; then the real pictures come (03_real_phone.js)
+    ui.part(0, 0, WALL_W - 0.02, 1.1, "#d6336c", -0.004, 0.005, "#d6336c");
+    ui.part(0, 0.08, 0.26, 0.2, "#ffffff", 0.004, 0.006, "#ffffff"); ui.part(0, 0.08, 0.22, 0.24, "#ffffff", 0.004, 0.006, "#ffffff"); ui.part(-0.06, -0.06, 0.05, 0.05, "#ffffff", 0.004, 0.006, "#ffffff");
+    shellHeart(ui, 0, 0.085, 0.13, "#d6336c", 0.012);
+    snsLine(ui, 0, -0.17, 0.1, "SNS", "#ffffff", "center");
+  },
   onTick: function (pid, ui, now) {                          // somebody else posted, liked or replied
-    var st = ui.state, w = PENDING_CHAT[pid], p;
+    var st = ui.state, w = PENDING_CHAT[pid], p, A, ph = PHONES[pid];
+    if (st.auto) {
+      st.auto = false; A = snsTabList(st);
+      if (!snsFeedReal(pid, A[0], { tab: st.tab, order: A.map(function (q) { return q.id; }) }) && PHONES[pid] === ph) ui.refresh();      // refused by the game: the phone was opened again already
+      return;
+    }
     if (st.view === "feed" && !(w && w.sns) && st.cur && !st.counted && now - st.shownAt >= PHONE_CONFIG.SNS_VIEW_MS) {      // on the screen for a second: seen
       st.counted = true;
       if ((p = snsGet(st.cur))) snsSeen(pid, p);
@@ -567,12 +580,12 @@ registerApp({
     var t = ui.t, n = snsPhotos(pid).length, cam = !!APP_REGISTRY.camera && appOwned(pid, "camera");
     this.head(ui, "NEW POST", "新規投稿");
     var m = snsVideos(pid).length;
-    snsBtn(ui, 0, 0.345, 0.57, 0.126, SNSC.post, "#ffffff", "TEXT POST", "文字で投稿", t("[TEXT POST] Type it in the chat", "[TEXT POST] チャットに入力して投稿する"), "text");
-    snsLine(ui, 0, 0.25, 0.042, t("Type it in the chat", "チャットに書いて送る"), SNSC.dim, "center");
-    snsBtn(ui, 0, 0.145, 0.57, 0.126, n ? "#b32860" : SNSC.off, n ? "#ffffff" : SNSC.offInk, "PHOTO POST", "写真で投稿", n ? t("[PHOTO POST] Choose one of your " + n + " photos", "[PHOTO POST] アルバムの写真 " + n + " 枚から選ぶ") : t("[PHOTO POST] You have no photos yet", "[PHOTO POST] 写真がまだありません"), "pick");
-    snsLine(ui, 0, 0.05, 0.042, n ? t("Choose from " + n + " photo(s)", "写真 " + n + " 枚から選ぶ") : t("No photos yet", "写真がまだありません"), SNSC.dim, "center");
-    snsBtn(ui, 0, -0.055, 0.57, 0.126, m || n > 1 ? "#b42a2a" : SNSC.off, m || n > 1 ? "#ffffff" : SNSC.offInk, "POST VIDEO", "動画で投稿", m ? t("[POST VIDEO] Choose one of your " + m + " videos", "[POST VIDEO] 録画した動画 " + m + " 本から選ぶ") : t("[POST VIDEO] You have no videos yet", "[POST VIDEO] 動画がまだありません"), "pickv");
-    snsLine(ui, 0, -0.15, 0.042, m ? t("Choose from " + m + " video(s)", "動画 " + m + " 本から選ぶ") : n > 1 ? t("Record, or use photos", "録画するか写真から作る") : t("No videos yet", "動画がまだありません"), SNSC.dim, "center");
+    snsBtn(ui, 0, 0.345, 0.57, 0.126, n ? "#b32860" : SNSC.off, n ? "#ffffff" : SNSC.offInk, "PHOTO POST", "写真で投稿", n ? t("[PHOTO POST] Choose one of your " + n + " photos", "[PHOTO POST] アルバムの写真 " + n + " 枚から選ぶ") : t("[PHOTO POST] You have no photos yet", "[PHOTO POST] 写真がまだありません"), "pick");
+    snsLine(ui, 0, 0.25, 0.042, n ? t("Choose from " + n + " photo(s)", "写真 " + n + " 枚から選ぶ") : t("No photos yet", "写真がまだありません"), SNSC.dim, "center");
+    snsBtn(ui, 0, 0.145, 0.57, 0.126, m || n > 1 ? "#b42a2a" : SNSC.off, m || n > 1 ? "#ffffff" : SNSC.offInk, "POST VIDEO", "動画で投稿", m ? t("[POST VIDEO] Choose one of your " + m + " videos", "[POST VIDEO] 録画した動画 " + m + " 本から選ぶ") : t("[POST VIDEO] You have no videos yet", "[POST VIDEO] 動画がまだありません"), "pickv");
+    snsLine(ui, 0, 0.05, 0.042, m ? t("Choose from " + m + " video(s)", "動画 " + m + " 本から選ぶ") : n > 1 ? t("Record, or use photos", "録画するか写真から作る") : t("No videos yet", "動画がまだありません"), SNSC.dim, "center");
+    snsBtn(ui, 0, -0.055, 0.57, 0.126, SNSC.post, "#ffffff", "TEXT POST", "文字で投稿", t("[TEXT POST] Type it in the chat", "[TEXT POST] チャットに入力して投稿する"), "text");
+    snsLine(ui, 0, -0.15, 0.042, t("Type it in the chat", "チャットに書いて送る"), SNSC.dim, "center");
     if (cam) snsBtn(ui, 0, -0.255, 0.57, 0.11, SNSC.btn, "#ffffff", "CAMERA", "撮影する", t("[CAMERA] Take a photo or record a video", "[CAMERA] 写真や動画を撮る"), "camera");
     ui.hud([t("New post", "新しい投稿"), t("TEXT POST: the next chat line is posted", "TEXT POST: チャットに書いた文が投稿されます"), t("PHOTO POST: a photo with a text", "PHOTO POST: 写真に文を付けて投稿"), t("POST VIDEO: a video with a text", "POST VIDEO: 動画に文を付けて投稿"), t("One post every " + PHONE_CONFIG.SNS_POST_COOLDOWN_MS / 1000 + " seconds", "投稿は " + PHONE_CONFIG.SNS_POST_COOLDOWN_MS / 1000 + " 秒に1回まで")]);
   },
@@ -652,7 +665,7 @@ registerApp({
     if (vpClick(pid, btn, ui)) return false;
     if (st.view === "feed") {
       L = snsTabList(st); p = snsGet(st.cur);
-      if (btn.indexOf("tab:") === 0) { st.tab = btn.slice(4); st.idx = 0; st.order = null; L = snsTabList(st); st.cur = L.length ? L[0].id : null; this.feedDraw(pid, ui); return false; }      // a tab: from the top
+      if (btn.indexOf("tab:") === 0) { st.tab = PD(pid).snsTab = btn.slice(4); st.idx = 0; st.order = null; L = snsTabList(st); st.cur = L.length ? L[0].id : null; this.feedDraw(pid, ui); return false; }      // a tab: from the top
       if (btn === "up" || btn === "down") {
         for (i = 0; i < L.length && L[i].id !== st.cur;) i++;
         i += btn === "up" ? -1 : 1;
@@ -678,6 +691,7 @@ registerApp({
       }
       return false;
     }
+    if (btn === "tl" && st.real && st.view !== "photo" && st.view !== "video" && snsFeedReal(pid, snsGet(st.cur), { tab: st.tab })) return false;      // back to the real pictures
     if (btn === "tl") { st.view = (st.view === "photo" || st.view === "video") && !st.direct ? "compose" : "feed"; st.photo = null; return true; }
     if (st.view === "thread") {
       p = snsGet(st.post);

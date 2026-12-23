@@ -17,18 +17,18 @@ function snsRealOpen(pid, p, o) {
   var x = realMedia(p), opt;
   if (!x || realWhyNot(pid, x)) return false;
   o = o || {};
-  PD(pid).snsKeep = { view: "feed", tab: o.tab || "new", idx: 0, cur: p.id };      // the phone opens at this post afterwards
-  opt = { back: "sns", hud: true, ms: PHONE_CONFIG.SNS_REAL_MS, sns: { id: p.id, tab: o.tab || "new", order: o.order || snsList(o.tab || "new").map(function (q) { return q.id; }), counted: false } };
+  PD(pid).snsKeep = { view: "feed", tab: o.tab || "new", idx: 0, cur: p.id, live: !!o.feed };      // the phone opens at this post afterwards
+  opt = { back: "sns", hud: true, ms: PHONE_CONFIG.SNS_REAL_MS, sns: { id: p.id, tab: o.tab || "new", order: o.order || snsList(o.tab || "new").map(function (q) { return q.id; }), counted: false }, feed: !!o.feed };
   return snsIsVideo(x) ? openRealVideo(pid, x, opt) : openRealPhoto(pid, x, opt);
 }
-function snsRealFeed(pid, st) { return snsRealOpen(pid, snsGet(st.cur), { tab: st.tab, order: snsTabList(st).map(function (q) { return q.id; }) }); }
-function snsRealAfter(pid, p) { return !!(p && PHONE_CONFIG.SNS_REAL_AFTER_POST && realMedia(p)) && snsRealOpen(pid, p); }      // just posted: this is how it looks
+function snsRealFeed(pid, st) { return (snsRealFirst(pid) ? snsFeedReal : snsRealOpen)(pid, snsGet(st.cur), { tab: st.tab, order: snsTabList(st).map(function (q) { return q.id; }) }); }
+function snsRealAfter(pid, p) { if (p && PHONE_CONFIG.SNS_REAL_AFTER_POST && snsRealFirst(pid)) return snsFeedReal(pid, p); return !!(p && PHONE_CONFIG.SNS_REAL_AFTER_POST && realMedia(p)) && snsRealOpen(pid, p); }      // just posted: this is how it looks
 // The next post that can be shown for real. dir: 1 = older, -1 = newer
 function snsRealMove(V, dir) {
   var s = V.opt.sns, L = s.order, i = L.indexOf(s.id), far = 0, p, x;
   for (i += dir; i >= 0 && i < L.length; i += dir) {
     p = snsGet(L[i]); x = realMedia(p);
-    if (x && !realWhyNot(V.pid, x)) return snsRealOpen(V.pid, p, s);
+    if (x && !realWhyNot(V.pid, x)) return snsRealOpen(V.pid, p, { tab: s.tab, order: s.order, feed: V.opt.feed });
     if (x) far++;
   }
   realNote(V, tl(V.pid, "No more real pictures here", "この先に、ここで見られる写真はありません") + (far ? tl(V.pid, " (" + far + " too far away)", "（遠い投稿 " + far + " 件）") : ""));
@@ -40,6 +40,7 @@ function realNote(V, text) { V.note = { text: text, until: Date.now() + 2500 }; 
 function realUiOn(V) { return !!V.opt.hud || !!V.movie && V.pause !== null; }
 function realButtons(V) {
   var pid = V.pid, L = [], stop = V.movie && V.pause !== null, p = V.opt.sns ? snsGet(V.opt.sns.id) : null, add = function (id, icon, key, en, jp) { L.push({ id: REAL_BTN + id, icon: icon, keycode: "Key" + key, description: tl(pid, en, en + " " + jp) }); };
+  if (V.ph) return shellButtons(V);
   if (V.opt.sky) { add("in", "plus", "J", "ZOOM IN", "拡大"); add("out", "minus", "K", "ZOOM OUT", "縮小"); return L; }
   if (stop) { add("back1", "backward-step", "J", "FRAME -1", "1コマ戻る"); add("next1", "forward-step", "K", "FRAME +1", "1コマ進む"); }
   else if (p) { add("prev", "arrow-left", "J", "PREV", "前の投稿"); add("next", "arrow-right", "K", "NEXT", "次の投稿"); }
@@ -81,9 +82,11 @@ function realUiTick(V, now) {
   if (s && !s.counted && now - V.cut >= PHONE_CONFIG.SNS_VIEW_MS) { s.counted = true; snsSeen(pid, p); }
   if (!realUiOn(V)) { realUiEnd(V); return; }
   if (!V.ui) V.ui = { sent: {}, at: 0, was: [psafe(function () { return api.getClientOption(pid, "customButtons"); }, null), psafe(function () { return api.getClientOption(pid, "middleTextTop"); }, null)] };
-  if (now < V.ui.at && !V.ui.now) return;
+  if (now < V.ui.at && !V.ui.now) { if (V.ph) shellDraw(V, now); return; }
   V.ui.at = now + 500; V.ui.now = false;
+  if (V.ph) shellDraw(V, now);
   realSet(V, "customButtons", realButtons(V));
+  if (V.ph) return;                                                  // everything stands on the phone
   T = realTop(V); R = [{ str: T[0], style: { color: T[1], fontSize: "25px", fontWeight: "700" } }].concat(realText(V));
   realSet(V, "middleTextTop", R, R.map(function (q) { return q.str; }).join(""));
 }
@@ -105,10 +108,11 @@ function realPress(pid, b, now) {
   if (!V || V.step !== 1 || !V.ui || now - (V.tap2 || 0) < 150) return;
   V.tap2 = now; V.ui.now = true; V.until = Math.max(V.until, now + PHONE_CONFIG.CAM_REAL_MS);
   p = V.opt.sns ? snsGet(V.opt.sns.id) : null;
+  if (V.ph) { shellPress(V, b, now); return; }
   if (V.opt.sky) { skyZoom(V, b); return; }
   if (b === "prev" || b === "next") { if (p) snsRealMove(V, b === "next" ? 1 : -1); }
   else if (b === "like") { if (p) snsLike(pid, p); }
-  else if (b === "reply") { if (p) { d.snsKeep = { view: "thread", tab: V.opt.sns.tab, idx: 0, cur: p.id, post: p.id, rep: 0 }; camRealClose(pid); } }
+  else if (b === "reply") { if (p) { d.snsKeep = { view: "thread", tab: V.opt.sns.tab, idx: 0, cur: p.id, post: p.id, rep: 0, real: V.opt.feed }; V.opt.feed = false; camRealClose(pid); } }
   else if (b === "post") { if (V.opt.own) { d.snsKeep = null; d.snsDraft = V.opt.own; V.opt.back = "sns"; camRealClose(pid); } }
   else if (!V.movie) return;
   else if (b === "pause") moviePause(V, now);

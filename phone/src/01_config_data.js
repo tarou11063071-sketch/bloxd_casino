@@ -239,6 +239,11 @@ var PHONE_CONFIG = {
   SNS_BONUS_DAY_MAX: 1000,        // most Coins per author and day (Coins of the bank become real Gold Coins)
   SNS_MAX_VIDEOS: 15,             // posts with a video: the oldest one goes when there are more
   SNS_REAL_MS: 180000,            // longest look at real pictures of posts without a button (the phone opens again)
+  BANNER_MS: 4000,                // a new like, reply or DM: this long at the top of the open phone (0 = off)
+  SNS_REAL_FEED: true,            // SNS opens with the real pictures inside a big phone (03_real_phone.js); each player: /sns_real on | off
+  SNS_REAL_FILL: 0.44,            // there: height of the picture, part of the height of the view
+  SNS_REAL_DARK: true,            // there: dark around the phone
+  DB_SNS_REAL: "phone_sns_real",
   SNS_REAL_AFTER_POST: true,      // a photo / video that was just posted is shown for real at once
   SNS_VIEW_MS: 1000,              // a post that is on the screen this long counts as seen: IMP +1, once per player and post
   SNS_VIEW_KEEP: 300,             // players that are remembered per post

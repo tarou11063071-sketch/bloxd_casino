@@ -25,6 +25,7 @@ function mailSend(pid, to, text) {
   pSound(to);
   var ph = PHONES[to];
   if (ph && ph.app === "mail") phoneRenderApp(ph);
+  phoneNotify(to, "mail", pname(pid), text);
   return true;
 }
 

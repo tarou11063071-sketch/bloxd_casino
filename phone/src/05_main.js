@@ -114,6 +114,11 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[CAMERA] real photo = " + (camRealOn(pid) ? "ON" : CAM_REAL_REFUSED ? "OFF (the game refused it: /phone_errors)" : "OFF") + "   /photo_real on | off");
       return true;
     }
+    case "sns_real": {                  // SNS opens with the real pictures: on | off
+      if (arg === "on" || arg === "off") snsRealFirstSet(pid, arg === "on");
+      pmsg(pid, "[SNS] " + (snsRealFirst(pid) ? tl(pid, "opens with the real pictures", "開くと本物の写真が出ます") : tl(pid, "opens with the list on the phone", "開くとスマホの一覧が出ます")) + "   /sns_real on | off");
+      return true;
+    }
     case "video_play": {                // real videos: frames = real photos one after another, smooth = without steps
       if (arg === "frames" || arg === "smooth") movieFlowSet(pid, arg);
       pmsg(pid, "[VIDEO] " + movieFlow(pid) + (movieFlow(pid) === "frames" ? tl(pid, " = real photos one after another", " = 本物の写真をコマで再生") : tl(pid, " = without steps", " = なめらかに再生")) + "   /video_play frames | smooth");
@@ -272,7 +277,7 @@ function cleanOldPhoneMeshes(pid) {
   return list.length;
 }
 function savePhoneMeshIds(pid) {
-  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []) : CAM_REAL[pid] ? CAM_REAL[pid].ids.concat(CAM_REAL[pid].old ? CAM_REAL[pid].old.ids : []) : CAM_VIEW[pid] && CAM_VIEW[pid].ph ? CAM_VIEW[pid].ph.chrome.concat(CAM_VIEW[pid].ph.content) : [];
+  var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []) : CAM_REAL[pid] ? CAM_REAL[pid].ids.concat(CAM_REAL[pid].old ? CAM_REAL[pid].old.ids : [], shellIds(CAM_REAL[pid]), shellIds(CAM_REAL[pid].old)) : CAM_VIEW[pid] && CAM_VIEW[pid].ph ? CAM_VIEW[pid].ph.chrome.concat(CAM_VIEW[pid].ph.content) : [];
   var txt = JSON.stringify(ids);
   if (PD(pid).savedMeshIds === txt) return;
   PD(pid).savedMeshIds = txt;
@@ -393,6 +398,7 @@ PHONE_CB.tick = function (ms) {
       vpTick(ph, now);
       letterTick(ph);
       phoneLight(ph, now);
+      bannerTick(ph, now);
       refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
       while (ph.timers.length && guard++ < 10) {
         var idx = -1, at = 1e15;

@@ -89,7 +89,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
     width: ww, height: h, depth: wd,
     diffuseColor: pColor(body ? color : pShade(color, PHONE_CONFIG.SCREEN_SUN * (glow === color ? 0.3 : 1))),      // glows fully already (photos): exact colors
     emissiveColor: pColor(glow),
-    hideDist: PHONE_CONFIG.MESH_HIDE_DIST
+    hideDist: ph.hideDist || PHONE_CONFIG.MESH_HIDE_DIST      // a phone in front of the camera may be far from the player
   };
   if (prompt) { opts.interactable = true; opts.interactionPrompt = prompt; }
   var id = psafe(function () { return api.attemptCreateMeshEntity("Box", opts, ""); }, null);
@@ -143,6 +143,7 @@ function refreshPhoneVisibility(ph, n) {
   for (var i = 0; i < n; i++) {
     ph.visIdx = ((ph.visIdx || 0) + 1) % all.length;
     var id = all[ph.visIdx], pid = ph.pid;
+    if (PMESH[id] && PMESH[id].hid) continue;                // under a banner
     psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
   }
 }
@@ -341,7 +342,7 @@ function setPhoneNear(ph, k) {
 // ---- Geometry (local units, phone center = 0,0) -----------------------------
 var PH_W = 0.72, PH_H = 1.36, PH_D = 0.06;          // body
 var SC_W = 0.62, SC_H = 1.18;                        // screen
-var WALL_W = 0.664, WALL_H = 1.304;                  // wallpaper
+var WALL_W = 0.676, WALL_H = 1.316, WALL_R = 0.1;    // wallpaper; what its round corners take away (both sides)
 var Z_SCREEN = 0.035, Z_UI = 0.052;                  // front planes
 var STATUS_Y = 0.585;                                // status bar (top of the screen)
 var NAV_Y = -0.607, NAV_H = 0.068;                   // HOME and CLOSE, at the bottom of every screen
@@ -483,6 +484,12 @@ function roundBox(ph, add, x, y, z, w, h, d, r, color, glow, few) {
   add(privateBox(ph, x, y, z, w, few ? h : h - r, d, color, null, null, glow));
   if (!few) add(privateBox(ph, x, y, z, w - r, h, d, color, null, null, glow));
 }
+function roundBox3(ph, add, z, w, h, d, r, color, glow, few) {      // corners in three steps: the outline of the phone
+  if (few) { roundBox(ph, add, 0, 0, z, w, h, d, r, color, glow, few); return; }
+  add(privateBox(ph, 0, 0, z, w, h - r * 2.4, d, color, null, null, glow));
+  add(privateBox(ph, 0, 0, z, w - r * 0.7, h - r * 0.8, d, color, null, null, glow));
+  add(privateBox(ph, 0, 0, z, w - r * 2.3, h, d, color, null, null, glow));
+}
 // HOME and CLOSE: always at the same place, their words come with every screen (phoneNavText). No HOME while the first language question is open
 function buildNav(ph, add) {
   var pid = ph.pid, home = tl(pid, "[HOME] Home screen", "[ホーム] ホーム画面"), close = tl(pid, "[CLOSE] Phone", "[閉じる] スマホ");
@@ -514,9 +521,9 @@ function buildChrome(ph) {
   ph.hollow = !!(APP_REGISTRY[ph.app] && APP_REGISTRY[ph.app].hollow);
   if (ph.hollow) { buildHollowBody(ph, add, fr, bd); ph.inChrome = false; return; }
   var few = ph.max < 60 || !phoneAlone(ph);
-  roundBox(ph, add, 0, 0, PH_D / 2 - bd / 2, PH_W, PH_H, bd, 0.09, fr.metal, pShade(fr.metal, fr.glow), few);                   // metal frame
-  roundBox(ph, add, 0, 0, PH_D / 2 + 0.002, PH_W - 0.022, PH_H - 0.022, 0.008, 0.08, "#07080a", "#020203", few);                // glass front
-  roundBox(ph, add, 0, 0, Z_SCREEN, WALL_W, WALL_H, 0.012, 0.06, theme, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT), few);         // wallpaper, almost up to the edge
+  roundBox3(ph, add, PH_D / 2 - bd / 2, PH_W, PH_H, bd, 0.085, fr.metal, pShade(fr.metal, fr.glow), few);                   // metal frame
+  roundBox3(ph, add, PH_D / 2 + 0.002, PH_W - 0.022, PH_H - 0.022, 0.008, 0.08, "#07080a", "#020203", few);                // glass front
+  roundBox(ph, add, 0, 0, Z_SCREEN, WALL_W, WALL_H, 0.012, WALL_R / 1.1, theme, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT), few);         // wallpaper, almost up to the edge
   add(privateBox(ph, 0, STATUS_Y, Z_UI, 0.17, 0.045, 0.016, PCOL.NOTCH, tl(pid, "Camera", "カメラ"), null, "#000000"));      // dynamic island
   add(privateBox(ph, 0.235, STATUS_Y, Z_UI, 0.07, 0.03, 0.012, "#40e070", tl(pid, "Battery 100%", "バッテリー 100%"), null, "#30c060"));
   add(privateBox(ph, PH_W / 2 + 0.01, 0.22, 0, 0.022, 0.16, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));           // side button
@@ -524,7 +531,6 @@ function buildChrome(ph) {
   if (ph.max >= 60) {
     for (var sb = 0; sb < 3; sb++) add(privateBox(ph, 0.125 + sb * 0.019, STATUS_Y - 0.012 + sb * 0.005, Z_UI, 0.012, 0.012 + sb * 0.01, 0.012, "#f0f0f4", null, null, "#e0e0e4"));   // signal
     add(privateBox(ph, 0.235, STATUS_Y, Z_UI - 0.004, 0.084, 0.042, 0.012, "#e8e8ec", null, null, "#c8c8cc"));                    // battery case
-    add(privateBox(ph, 0.05, STATUS_Y, Z_UI + 0.008, 0.02, 0.02, 0.006, "#203a70", null, null, "#182c58"));                        // camera lens
     add(privateBox(ph, -PH_W / 2 - 0.01, 0.2, 0, 0.022, 0.24, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));             // volume button
   }
   ph.inChrome = false;
@@ -616,6 +622,7 @@ function phoneRenderApp(ph) {
   ph.screenText = [];
   ph.overBudget = 0;
   TL_LOG = [];
+  ph.banner = null;                 // it goes with the screen it was on
   ph.hudPhoto = null; ph.hudInk = null; ph.labelReq = []; ph.signRects = []; ph.zones = []; ph.backAt = null; ph.clockIds = null;
   clearContent(ph);                 // screen change: old meshes are always removed
   var ui = makeUI(ph);
@@ -624,7 +631,7 @@ function phoneRenderApp(ph) {
   phoneStatus(ph);
   if (phoneRoom(ph) > 30 && !ph.langThen) ui.part(0, -0.6475, 0.22, 0.007, "#e8e8ec", 0.004, 0.004, "#e8e8ec");      // the white bar at the bottom edge
   ph.caps = [];
-  if (ph.app !== "home" && !ph.hollow) { var bk = phoneBack(ph.pid), bg = pShade(bk, PHONE_CONFIG.SCREEN_LIGHT), cr = phoneRoom(ph) > 30 && !ph.langThen; ui.part(0, 0, WALL_W, WALL_H - 0.066, bk, -0.0095, 0.005, bg); if (cr) ui.part(0, 0, WALL_W - 0.066, WALL_H, bk, -0.0095, 0.005, bg); }      // an app fills the screen up to its round corners; dark: buttons and words stand out
+  if (ph.app !== "home" && !ph.hollow) { var bk = phoneBack(ph.pid), bg = pShade(bk, PHONE_CONFIG.SCREEN_LIGHT), cr = phoneRoom(ph) > 30 && !ph.langThen; ui.part(0, 0, WALL_W, WALL_H - WALL_R, bk, -0.0095, 0.005, bg); if (cr) ui.part(0, 0, WALL_W - WALL_R, WALL_H, bk, -0.0095, 0.005, bg); }      // an app fills the screen up to its round corners; dark: buttons and words stand out
   if (ph.app === "home") psafe(function () { renderHome(ph, ui); }, null);
   else psafe(function () { app.render(ph.pid, ui); }, null);
   if (ph.backAt && !phoneRealText(ph)) ui.sign(ph.backAt[0], ph.backAt[1], 0.042, "<", "#ffffff");
@@ -694,9 +701,9 @@ function renderHome(ph, ui) {
   var newest = st.highlight, names = [], shown = [];
   if (ui.meshesLeft() >= 60 && phoneAlone(ph) && (textOn(pid) || page.length + dock.length < 7)) {      // wallpaper: from light to dark. A full page needs the boxes for its icons and names
     var gn = labelsOn(pid) ? 3 : 5, gh = 1.184 / gn;                // the top one is the wallpaper itself
-    for (var g = 1; g < gn; g++) { var gc = pShade(theme, 1 - g * 0.6 / (gn - 1)); var gx = g === gn - 1 ? 0.027 : 0; ui.part(0, 0.592 - gh * (g + 0.5) - gx / 2, WALL_W, gh + gx + 0.0001, gc, -0.009, 0.005, pShade(gc, PHONE_CONFIG.SCREEN_LIGHT)); }
+    for (var g = 1; g < gn; g++) { var gc = pShade(theme, 1 - g * 0.6 / (gn - 1)); var gx = g === gn - 1 ? 0.016 : 0; ui.part(0, 0.592 - gh * (g + 0.5) - gx / 2, WALL_W, gh + gx + 0.0001, gc, -0.009, 0.005, pShade(gc, PHONE_CONFIG.SCREEN_LIGHT)); }
     var gl = pShade(theme, 0.4), gw = pShade(gl, PHONE_CONFIG.SCREEN_LIGHT);      // the rounded end at the bottom
-    ui.part(0, -0.6215, WALL_W - 0.066, 0.061, gl, -0.009, 0.005, gw);
+    ui.part(0, -0.6325, WALL_W - WALL_R, 0.051, gl, -0.009, 0.005, gw);
   }
   if (ph.max >= 60) ui.line(0, HOME_CLOCK_Y + 0.1, 0.046, homeDate(pid), "#ffffff");
   if (dock.length && ui.meshesLeft() >= 40) ui.part(0, dockY - 0.027, 0.635, 0.234, dockC, -0.004, 0.006, pShade(dockC, PHONE_CONFIG.SCREEN_LIGHT));
@@ -745,6 +752,7 @@ function phonePressBtn(pid, b) {
     return true;
   }
   if (b === "__page") { var hs = ph.appState.home; hs.page = ((hs.page || 0) + 1) % Math.max(1, Math.ceil(homeGrid(pid).length / HOME_PER_PAGE)); phoneRenderApp(ph); return true; }
+  if (b.indexOf("__note:") === 0) { bannerEnd(ph); if (ph.app !== b.slice(7)) phoneOpenApp(pid, b.slice(7)); return true; }      // a notification
   if (b.indexOf("__app:") === 0) { phoneOpenApp(pid, b.slice(6)); return true; }
   var app = APP_REGISTRY[ph.app];
   if (!app || !app.onClick) return true;

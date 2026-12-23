@@ -25,7 +25,7 @@ const api = {
 const acc = (p) => p.split("_")[0];                        // p2_b: the same account after joining again
 let ctx;
 process.on("uncaughtException", (e) => { console.log("STOPPED: " + e.stack.split("\n").slice(0, 4).join("\n") + "\n" + [...new Set(errors)].slice(0, 40).join("\n")); process.exit(1); });
-const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.SNS_REAL_AFTER_POST = false; };
+const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.SNS_REAL_FEED = false; ctx.PHONE_CONFIG.SNS_REAL_AFTER_POST = false; };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
 const ph = (p) => ctx.PHONES[p || "p1"], S = (p) => ph(p).appState.sns, D = (p) => ctx.PPD[p || "p1"];

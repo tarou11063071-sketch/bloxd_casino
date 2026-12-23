@@ -177,6 +177,7 @@ function drawLabel(ph, x, y, w, h, text, bg, color, raw) {      // raw: the text
 // The text of a label, also a new one for a label that is there (size: height of the letters)
 function labelWrite(ph, id, str, size, color) {
   var cfg = phoneTextCfg(ph.pid), px = Math.max(3, Math.min(300, Math.round(size * ph.S / cfg.k * 10) / 10));
+  if (PMESH[id]) PMESH[id].tall = size;                    // a banner hides the words under it
   if (cfg.mode === 2) {                                   // its text is hidden together with the mesh, so no opacity 0 here
     psafe(function () {
       api.setOtherEntitySetting(ph.pid, id, "multilineTextBox", {
