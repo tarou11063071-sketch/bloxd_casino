@@ -113,7 +113,7 @@ function gRankAdd(pid, g, score) {                           // -> place 1 ... 5
   L.splice(i, 0, [who, pname(pid), score]); L.length = Math.min(L.length, 5); place = i + 1;
   snsSave(GAMES_DB_RANK, GAME_RANK);
   var other = place === 1 && was && was !== who ? snsOnline(was) : null;
-  if (other && appOwned(other, "games")) phoneNotify(other, "games", gName(other, g), pname(pid) + tl(other, " took your 1st place", " に1位をぬかれた"));
+  if (other && appOwned(other, g.app || "games")) phoneNotify(other, g.app || "games", gName(other, g), pname(pid) + tl(other, " took your 1st place", " に1位をぬかれた"));
   return place;
 }
 

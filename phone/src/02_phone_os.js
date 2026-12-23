@@ -362,8 +362,8 @@ function makeUI(ph) {
     button: function (x, y, w, h, color, prompt, btnId, label) {
       var tint = phoneTint(ph, color, w, h, btnId);
       color = tint ? tint[0] : labelsOn(ph.pid) ? pDeep(color) : pFace(color);
-      var c = lettersOn(ph.pid) && ph.app !== "games" && phoneBoxes(ph) < 62 && phoneAlone(ph) ? Math.min(0.009, h * 0.15) : 0;      // rounded corners while there is room
-      var cl = ph.caps && !c && !lettersOn(ph.pid) && ph.app !== "games" && !phoneRealText(ph) && phoneAlone(ph) ? Math.min(0.01, h * 0.15) : 0;      // later, when the rest is there
+      var c = lettersOn(ph.pid) && !phoneFast(ph) && phoneBoxes(ph) < 62 && phoneAlone(ph) ? Math.min(0.009, h * 0.15) : 0;      // rounded corners while there is room
+      var cl = ph.caps && !c && !lettersOn(ph.pid) && !phoneFast(ph) && !phoneRealText(ph) && phoneAlone(ph) ? Math.min(0.01, h * 0.15) : 0;      // later, when the rest is there
       var id = privateBox(ph, x, y, Z_UI, w, h - (c || cl) * 2, 0.025, color, prompt, btnId);
       if (id !== null) ph.content.push(id);
       if (c && id !== null) PMESH[id].cap = this.part(x, y, w - c * 2, h, color, 0, 0.025, null, prompt, btnId);
@@ -498,6 +498,7 @@ function buildNav(ph, add) {
   if (!ph.langThen) add(privateBox(ph, -0.14, NAV_Y, Z_UI, 0.27, NAV_H, 0.02, NAV_BACK, home, "__home", NAV_BACK));
   add(privateBox(ph, 0.14, NAV_Y, Z_UI, 0.27, NAV_H, 0.02, NAV_BACK, close, "__close", NAV_BACK));
 }
+function phoneFast(ph) { return !!(APP_REGISTRY[ph.app] && APP_REGISTRY[ph.app].fast); }
 function phoneRealText(ph) { return !!(APP_REGISTRY[ph.app] && APP_REGISTRY[ph.app].realText); }
 function navLines(ph) { return phoneRealText(ph) || ph.max >= 60; }      // text off: these two still have real words, that costs two meshes and not twenty
 function phoneNavText(ph, ui) {
