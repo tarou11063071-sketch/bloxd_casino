@@ -1,4 +1,4 @@
-// phone/test/view_test.js - text on its button from every angle, Gold Coin wallet, BLOZON pictures, full view camera.
+// phone/test/view_test.js - text on its button from every angle, wallet, BLOZON pictures, full view camera.
 //   node build.js && node test/view_test.js
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const code = fs.readFileSync(path.join(__dirname, "..", "dist_world_code.js"), "utf8");
@@ -29,26 +29,17 @@ const ph = () => ctx.PHONES.p1, press = (b) => { tick(350); check(ph() && ph().c
 const D = () => ctx.PPD.p1, tags = () => ph().content.filter((id) => ctx.PMESH[id].isLabel).map((id) => ({ id, m: ctx.PMESH[id], at: meshes.get(id).pos, c: (meshes.get(id).set.nameTagInfo || {}).content[0] }));
 db.p1phone_lang_ok = true; db.p1phone_lang = "jp"; db.p1phone_letters = "off"; db.p1phone_apps = JSON.stringify(["map", "bank", "casino", "camera", "gallery", "store", "settings", "blozon", "calc"]); db.p1phone_apps_ver = 1;
 
-// ---- 1) old money of the phone is put away, the wallet is the item
-db.p1casino_coins = 5000; db.p1phone_bank = 700; inv["Gold Coin"] = 120;
+// ---- 1) the phone has its own money; what was put away while the wallet was the Gold Coin item comes back once
+db.p1casino_coins = 5000; db.p1phone_bank = 151; inv["Gold Coin"] = 120; db.p1phone_coins_old = JSON.stringify({ coins: 5000, bank: 700, chips: 40, stocks: { BLX: { q: 2, c: 200 } }, back: false });
 db.p1phone_text = JSON.stringify({ on: true, k: 0.005, up: 0.3, mode: 1, seen: 2 });          // saved by the version before
-boot(); const bankKey = "p1" + ctx.PHONE_CONFIG.DB_BANK, coinKey = "p1" + ctx.PHONE_CONFIG.DB_COINS, langKey = "p1" + ctx.PHONE_CONFIG.DB_LANG;
-db = Object.assign({}, db); delete db.p1phone_coins_old; db[coinKey] = 5000; db[bankKey] = 700; db[langKey] = "jp"; db["p1" + ctx.PHONE_CONFIG.DB_CHIPS] = 40;
+boot(); const bankKey = "p1" + ctx.PHONE_CONFIG.DB_BANK, coinKey = "p1" + ctx.PHONE_CONFIG.DB_COINS, langKey = "p1" + ctx.PHONE_CONFIG.DB_LANG; db[langKey] = "jp";
 ctx.onPlayerJoin("p1"); tick(200);
-check(D().coins === 120 && D().bank === 0 && ctx.PHONE_HOOKS.getChips("p1") === 0, "wallet = item " + D().coins + " " + D().bank);
-{ const o = JSON.parse(db.p1phone_coins_old); check(o.coins === 5000 && o.bank === 700 && o.chips === 40, "backup of the old money " + db.p1phone_coins_old); }
-check(chat.some((c) => /Gold Coin/.test(c) && /保管/.test(c)), "the player is told");
-D().coins -= 20; check(inv["Gold Coin"] === 100 && D().coins === 100, "paying takes the item");
-D().coins += 50; check(inv["Gold Coin"] === 150, "a win gives the item");
-D().coins += 1000; check(inv["Gold Coin"] === MAX && D().bank === 151 && chat.some((c) => /銀行に入れました/.test(c)), "no room: the rest goes to the bank " + D().bank);
-noRemove = true; D().coins -= 100; check(D().coins === MAX - 100 && inv["Gold Coin"] === MAX, "the game does not take them: still spent"); noRemove = false; errors = errors.filter((e) => !/locked/.test(e));
-D().coins -= 99; check(inv["Gold Coin"] === MAX - 199 && D().coins === MAX - 199 && !D().coinOwed, "and taken with the next payment");
-ctx.savePhoneData("p1"); check(db[coinKey] === 5000 && db[langKey] === "jp", "old value stays, language saved");
-endless = true; D().coins -= 500; check(D().coins === 1000000, "creative: endless"); endless = false;
-// the marketplace pays while BANK is open
-ctx.openPhone("p1", "bank"); tick(400); inv["Gold Coin"] = 333; tick(700);
-check(D().coins === 333 && /333/.test(String(opt.RightInfoText && opt.RightInfoText.map ? opt.RightInfoText.map((s) => s.str).join("") : opt.RightInfoText)), "HUD follows the marketplace");
-press("dep:all"); check(inv["Gold Coin"] === 0 && D().bank === 151 + 333, "deposit all " + D().bank); press("wd:100"); check(inv["Gold Coin"] === 100, "withdraw");
+check(D().coins === 5000 && D().bank === 851 && ctx.PHONE_HOOKS.getChips("p1") === 40 && D().stocks.BLX.q === 2, "old phone money is back " + D().coins + " " + D().bank);
+check(chat.some((c) => /ゴールドコインとは別/.test(c)), "the player is told");
+D().coins -= 20; D().coins += 1000; check(inv["Gold Coin"] === 120 && D().coins === 5980, "the item in the inventory is never touched");
+ctx.savePhoneData("p1"); check(db[coinKey] === 5980 && db[langKey] === "jp", "saved"); chat.length = 0; boot(); ctx.onPlayerJoin("p1"); tick(200); check(D().bank === 851 && D().coins === 5980 && ctx.PHONE_HOOKS.getChips("p1") === 40 && !chat.some((c) => /ゴールドコインとは別/.test(c)), "only once " + D().bank);
+ctx.openPhone("p1", "bank"); tick(400); inv["Gold Coin"] = 333; tick(700); check(D().coins === 5980, "marketplace money stays there");
+press("dep:all"); check(D().coins === 0 && D().bank === 851 + 5980, "deposit all " + D().bank); press("wd:100"); check(D().coins === 100, "withdraw");
 
 // ---- 2) labels stand on their button from every angle, white letters
 check(Math.abs(ctx.phoneTextCfg("p1").up - TAG_UP) < 1e-9, "saved value of the old version corrected " + ctx.phoneTextCfg("p1").up);
@@ -69,7 +60,7 @@ for (const f of [[0, 0, 1], [0.6, 0.35, 0.7], [-0.7, -0.45, 0.3], [0.2, 0.75, -0
 facing.p1 = [0, 0, 1];
 
 // ---- 3) BLOZON: real pictures, page of an item, refund
-inv = { "Gold Coin": 900 }; MAX = 100000;
+inv = {}; D().coins = 900; MAX = 100000;
 for (let c = 0; c < ctx.BLOZON_CATS.length; c++) {
   ctx.openPhone("p1", "blozon"); ph().appState.blozon.cat = c; ctx.phoneRenderApp(ph()); tick(300);
   const want = ctx.BLOZON_CATS[c].items.map((i) => i[0]), T = tags();
@@ -79,11 +70,11 @@ for (let c = 0; c < ctx.BLOZON_CATS.length; c++) {
 }
 ctx.openPhone("p1", "blozon"); press("see:0"); tick(200);
 { const i = tags().find((t) => t.c.icon === "Iron Sword"); check(i && parseFloat(i.c.style.fontSize) > 40, "big picture"); }
-press("buy"); check(!inv["Iron Sword"] && inv["Gold Coin"] === 900, "too expensive");
-inv["Gold Coin"] = 50000; tick(600); press("buy"); check(inv["Iron Sword"] === 1 && inv["Gold Coin"] === 48500, "bought " + JSON.stringify(inv));
-refuse["Iron Sword"] = true; press("buy"); check(inv["Gold Coin"] === 48500, "refused: refund"); refuse = {};
-press("list"); ph().appState.blozon.cat = 2; press("see:0"); MAX = 4; { const real = api.giveItem; api.giveItem = (p, n, a) => { if (n === "Gold Coin") { inv[n] += a; return a; } return real(p, n, a); }; press("buy"); api.giveItem = real; }
-check(inv["Iron Bar"] === 4 && inv["Gold Coin"] === 48500 - 600, "4 of 10 fit: 60 % back " + inv["Gold Coin"]); MAX = 100000;
+press("buy"); check(!inv["Iron Sword"] && D().coins === 900, "too expensive");
+D().coins = 50000; ctx.phoneRenderApp(ph()); tick(600); press("buy"); check(inv["Iron Sword"] === 1 && D().coins === 48500, "bought " + JSON.stringify(inv));
+refuse["Iron Sword"] = true; press("buy"); check(D().coins === 48500, "refused: refund"); refuse = {};
+press("list"); ph().appState.blozon.cat = 2; press("see:0"); MAX = 4; press("buy");
+check(inv["Iron Bar"] === 4 && D().coins === 48500 - 600, "4 of 10 fit: 60 % back " + D().coins); MAX = 100000;
 ctx.phoneTextCfg("p1").on = false; ctx.phoneRenderApp(ph()); check(tags().length === 4 && tags().some((t) => t.c.icon === "Iron Bar"), "picture without screen text too");
 ctx.closePhone("p1", true);
 
@@ -130,12 +121,9 @@ while (ctx.camLeft("p1")) { ctx.openPhone("p1", "camera"); tick(500); click(fals
 click(false); check(/いっぱい/.test(text()), "album full is said " + text()); ctx.camViewClose("p1");
 ctx.playerCommand("p1", "/cam_style phone"); ctx.openPhone("p1", "camera"); tick(300); check(ph() && ph().hollow, "/cam_style phone: finder in the phone"); ctx.closePhone("p1", true);
 
-// ---- 5) without the item functions: own money, as before
+// ---- 5) new player, the item functions do not work
 refuse = { inventory: true }; db = { p1phone_lang_ok: true, p1phone_letters: "off" }; boot(); ctx.onPlayerJoin("p1"); check(D().coins === 1000, "own money " + D().coins); D().coins -= 100; check(D().coins === 900, "own money is spent");
-errors = errors.filter((e) => !/refused inventory|no inventory/.test(e)); refuse = {};
-// COIN_KEEP_OLD: the old money comes back once
-db = { p1phone_lang_ok: true, p1phone_letters: "off", [coinKey]: 300, [bankKey]: 50 }; inv = {}; boot(); ctx.onPlayerJoin("p1"); check(D().bank === 0, "put away"); ctx.savePhoneData("p1");
-for (let i = 0; i < 2; i++) { boot(); ctx.PHONE_CONFIG.COIN_KEEP_OLD = true; ctx.onPlayerJoin("p1"); check(D().bank === 350, "paid into the bank once " + D().bank); ctx.savePhoneData("p1"); }
+errors = errors.filter((e) => !/no inventory/.test(e)); refuse = {};
 
 if (errors.length) { console.log("FAILED:\n" + [...new Set(errors)].slice(0, 30).join("\n")); process.exit(1); }
 console.log("view_test: all passed");

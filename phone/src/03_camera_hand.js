@@ -30,7 +30,7 @@ function handSet(ph, eye, dir) {   // the phone in front of the eyes, square to 
 }
 function handLook(V) {             // { eye, dir } of the camera
   if (V.mode === "SELFIE" && V.stand) return { eye: V.stand.o, dir: V.stand.dir };
-  var info = psafe(function () { return api.getPlayerFacingInfo(V.pid); }, null), p = camPos(V.pid);
+  var info = camSee(V.pid), p = camPos(V.pid);
   if (!p) return null;
   return { eye: (info && info.camPos || [p[0], p[1] + PHONE_CONFIG.EYE_HEIGHT, p[2]]).slice(), dir: camDir([0, 0, 0], info && info.dir || [0, 0, 1]) };
 }

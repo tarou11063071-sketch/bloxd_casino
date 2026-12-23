@@ -113,7 +113,8 @@ check(given.length === 2 && given[0][1] === "Paper" && given[0][2] === "Smartpho
 ctx.playerCommand("p1", "/phone_item"); check(given.length === 2, "/phone_item: already has one");
 dropped.p2 = true; tick(31000); check(given.filter((g) => g[0] === "p2").length === 2, "lost phone is given again");
 dropped.p2 = false;
-check(ctx.PPD.p1.coins === 1000 && ctx.PPD.p1.apps.join() === "map,bank,casino,camera,gallery,sns,store,settings", "defaults " + ctx.PPD.p1.apps.join());
+check(ctx.PPD.p1.coins === 1000 && ctx.PPD.p1.apps.join() === "bank,casino,camera,gallery,sns,store,settings,cash,mail", "defaults " + ctx.PPD.p1.apps.join());
+ctx.PPD.p1.apps = ["map", "bank", "casino", "camera", "gallery", "sns", "store", "settings"];      // the map: bought (cash_test.js)
 check(ctx.PPD.p1.lang === "jp", "Japanese is the default");
 
 // ---- first open: which letters can be read? One click, saved for the player and for the world
@@ -250,7 +251,7 @@ for (const name of ["マーケット", "ステータス", "DM", "電卓", "BLOZO
 check(ctx.PPD.p1.apps.length === 14, "14 apps (" + ctx.PPD.p1.apps.length + ")");
 ctx.PHONES.p1.appState.home.page = 0; ctx.PHONES.p1.appState.home.highlight = null; ctx.phoneRenderApp(ctx.PHONES.p1); screenCheck("p1", "home p1");
 check(hasPrompt("p1", "[次へ] ページ 1/2"), "home page button");
-press("p1", "[次へ] ページ 1/2"); check(hasPrompt("p1", "[開く] DM") && !hasPrompt("p1", "[開く] 銀行"), "home page 2");
+press("p1", "[次へ] ページ 1/2"); check(hasPrompt("p1", "[開く] 電卓") && !hasPrompt("p1", "[開く] 銀行"), "home page 2");
 press("p1", "[ホーム] ホーム画面");
 
 // ---- market
@@ -339,11 +340,11 @@ tick(300); check(/\/phone でスマホを開く/.test(hud.p1), "closed HUD in Ja
 held.p1 = { name: "Book", attributes: { customDisplayName: "Smartphone" } };
 tick(300); ctx.onPlayerAttemptAltAction("p1", 0, 0, 0, "", undefined); ctx.onPlayerClick("p1", true);
 check(!!ctx.PHONES.p1, "item opens phone once (cooldown dedup)");
-// ray pick: aim at the first icon -> Map
+// ray pick: aim at the first icon -> Bank
 { const m = ctx.PMESH[ctx.PHONES.p1.content.find((id) => ctx.PMESH[id].btnId)], e = [pos.p1[0], pos.p1[1] + 1.6, pos.p1[2]];
   facing.p1 = [m.wx - e[0], m.wy - e[1], m.wz - e[2]]; tick(300);
   ctx.onPlayerAttemptAltAction("p1", 0, 0, 0, "", undefined);
-  tick(200); check(ctx.PHONES.p1.app === "map", "ray pick opened Map (" + ctx.PHONES.p1.app + ")");
+  tick(200); check(ctx.PHONES.p1.app === "bank", "ray pick opened Bank (" + ctx.PHONES.p1.app + ")");
   facing.p1 = [0, 0, 1]; }
 // distance auto close (only without follow; with follow the phone walks with the player)
 ctx.PHONE_CONFIG.FOLLOW = false;
@@ -532,8 +533,8 @@ ctx.playerCommand("p1", "/phone");
     check(blocks(p).every((id) => { const m = ctx.PMESH[id], g = meshes.get(id).pos; return m.pid === p && Math.abs(g[0] - m.wx) + Math.abs(g[2] - m.wz) < 1e-6 && Math.abs(g[1] - m.wy + (m.mid ? 0 : m.wh / 2)) < 1e-6; }), what + ": letters are where they should be"); check(privacyOk(), what + ": private");
   };
   ctx.playerCommand("p1", "/phone_letters"); tick(300); check(ctx.PHONES.p1.appState.settings.view === "letters", "/phone_letters: check screen"); press("p1", "[これ]"); check(db.p1phone_letters === "b1" && lobbyDb.phone_letters === "b1" && ctx.lettersOn("p1") && !ctx.lettersOn("p2"), "one click: saved for the player and the world, p2 keeps his answer");
-  const want = { home: ["BANK", "MAP", "SETTINGS"], bank: ["DEPOSIT", "WITHDRAW", "SEND"], casino: ["BUY CHIPS", "PLAY"], store: ["CALC", "FREE", "REMOVE"], settings: ["ENGLISH", "ニホンゴ", "NEAR", "TURN 360", "TIME ZONE"], map: ["HOME"], stock: ["BUY", "SELL"], mail: ["NO MAIL"], camera: ["ZOOM", "PHOTO", "ALBUM"], gallery: ["CAMERA", "NO PHOTOS YET"] };
-  const wantJp = { home: ["ギンコウ", "マップ", "セッテイ"], bank: ["アズケル", "ヒキダス", "ソウキン"], casino: ["チップヲ カウ", "アソブ"], store: ["デンタク", "ムリョウ", "ケス"], settings: ["ENGLISH", "ニホンゴ", "チカイ", "ムキ 360", "ジカンタイ ニホン"], map: ["ホーム"], stock: ["カウ", "ウル"], mail: ["メッセージ ナシ"], camera: ["ズーム", "サツエイ", "アルバム"], gallery: ["カメラ", "シャシン ナシ"] };
+  const want = { home: ["BANK", "CASH", "SETTINGS"], cash: ["DIAMOND", "SELL", "AMOUNT"], bank: ["DEPOSIT", "WITHDRAW", "SEND"], casino: ["BUY CHIPS", "PLAY"], store: ["CALC", "FREE", "REMOVE"], settings: ["ENGLISH", "ニホンゴ", "NEAR", "TURN 360", "TIME ZONE"], map: ["HOME"], stock: ["BUY", "SELL"], mail: ["NO MAIL"], camera: ["ZOOM", "PHOTO", "ALBUM"], gallery: ["CAMERA", "NO PHOTOS YET"] };
+  const wantJp = { home: ["ギンコウ", "カンキン", "セッテイ"], cash: ["ダイヤモンド", "カンキン", "カズ"], bank: ["アズケル", "ヒキダス", "ソウキン"], casino: ["チップヲ カウ", "アソブ"], store: ["デンタク", "ムリョウ", "ケス"], settings: ["ENGLISH", "ニホンゴ", "チカイ", "ムキ 360", "ジカンタイ ニホン"], map: ["ホーム"], stock: ["カウ", "ウル"], mail: ["メッセージ ナシ"], camera: ["ズーム", "サツエイ", "アルバム"], gallery: ["カメラ", "シャシン ナシ"] };
   // every button says something, in both languages (the photo itself and the finder are pictures)
   const silent = (p) => { const ph = ctx.PHONES[p], B = new Set(), T = new Set(); for (const id of ph.content.concat(ph.chrome)) { const m = ctx.PMESH[id]; if (m.btnId) (m.sign && !m.tile ? T : B).add(m.btnId); } return [...B].filter((b) => !T.has(b) && b !== "photo" && ph.app !== "map" && ph.app !== "games"); };      // the map has real text everywhere (map_test.js)
   const spoken = (what) => { tick(700); const q = silent("p1"); check(!q.length, what + ": buttons without a word: " + q.join(" ") + " letters " + ctx.PHONES.p1.nBlocks + " meshes " + ctx.PMESH_COUNT + " boxes " + ctx.phoneBoxes(ctx.PHONES.p1)); };
@@ -559,7 +560,7 @@ ctx.playerCommand("p1", "/phone");
   ctx.playerCommand("p1", "/phone_letters c2"); tick(400); check(names("p1")["White Neon"] > 10 && !names("p1")["White Concrete"] || names("p1")["White Neon"] >= 60, "neon letters " + JSON.stringify(names("p1"))); fine("p1", "c2"); check(blocks("p1").every((id) => ctx.PMESH[id].mid), "middle"); ctx.playerCommand("p1", "/phone_letters b1"); tick(400);
   // somebody new: the answer of this world is used; many phones share the 400 meshes, nobody's buttons are missing
   ctx.playerCommand("p2", "/phone_letters b1"); if (ctx.PHONES.p2) ctx.closePhone("p2", true); for (const p of ["p3", "p4", "p5"]) { pos[p] = [20 + 5 * p[1], 5, 0]; facing[p] = [0, 0, 1]; db[p + "phone_lang_ok"] = true; ctx.onPlayerJoin(p); tick(100); ctx.phoneTextCfg(p).seen = true; }
-  for (const p of ["p1", "p2", "p3", "p4"]) { ctx.openPhone(p, "home"); tick(500); check(ctx.PHONES[p].app === "home" && blocks(p).length >= [220, 100, 40, 20][p[1] - 1], p + ": home with letters " + blocks(p).length); check(!ctx.PHONES[p].overBudget && boxes(p) >= 40, p + ": all buttons " + boxes(p)); check(meshes.size <= 398, "all phones together " + meshes.size); }
+  for (const p of ["p1", "p2", "p3", "p4"]) { ctx.openPhone(p, "home"); tick(500); check(ctx.PHONES[p].app === "home" && blocks(p).length >= [200, 100, 40, 20][p[1] - 1], p + ": home with letters " + blocks(p).length); check(!ctx.PHONES[p].overBudget && boxes(p) >= 40, p + ": all buttons " + boxes(p)); check(meshes.size <= 398, "all phones together " + meshes.size); }
   for (const p of ["p1", "p2", "p3", "p4"]) { const n = ctx.PHONES[p].content.filter((id) => ctx.PMESH[id].btnId && !ctx.PMESH[id].name).length; check(n >= 6, p + ": buttons " + n); }
   ctx.onPlayerLeave("p2"); ctx.onPlayerLeave("p3"); ctx.closePhone("p4", true); ctx.onPlayerLeave("p4"); ctx.onPlayerLeave("p5"); for (const p of ["p3", "p4", "p5"]) delete pos[p]; check([...meshes.keys()].every((id) => ctx.PMESH[id].pid === "p1"), "the others left nothing"); ctx.onPlayerJoin("p2");
   // the game does not make block meshes: boxes only, no words missing from the prompts, one error

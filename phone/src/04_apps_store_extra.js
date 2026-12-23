@@ -7,6 +7,7 @@
 function installApp(pid, appId) {
   var d = PD(pid);
   if (!APP_REGISTRY[appId] || d.apps.indexOf(appId) >= 0) return false;
+  d.apps = d.apps.filter(function (id) { return id !== "!" + appId; });
   d.apps.push(appId);
   markDirty(pid);
   return true;
@@ -25,11 +26,19 @@ function uninstallApp(pid, appId) {
   if (!a || a.core) return false;
   var i = d.apps.indexOf(appId);
   if (i < 0) return false;
-  d.apps.splice(i, 1);
+  if (a.price) d.apps[i] = "!" + appId; else d.apps.splice(i, 1);      // "!map": paid already, it comes back for nothing
   markDirty(pid);
   return true;
 }
-function priceText(pid, a) { return a.price ? a.price + coinWord(pid) : tl(pid, "FREE", "無料"); }
+function appPrice(pid, a) { return PD(pid).apps.indexOf("!" + a.id) >= 0 ? 0 : a.price; }
+// An app that is not on this phone: says where to get it
+function appNeed(pid, id) {
+  var a = APP_REGISTRY[id];
+  if (PD(pid).apps.indexOf(id) >= 0 || !a.price) return true;
+  pmsg(pid, tl(pid, "[STORE] " + a.name + " is not on your phone. Get it in the App Store: ", "[ストア] 「" + a.jp + "」はまだ入っていません。ストアで入手できます: ") + priceText(pid, a), "#ffd060");
+  return false;
+}
+function priceText(pid, a) { return appPrice(pid, a) ? a.price + coinWord(pid) : tl(pid, "FREE", "無料"); }
 
 // ============================================================================
 // STORE
@@ -59,7 +68,7 @@ registerApp({
       if (a.icon) ui.part(-0.23 + a.icon[0] * 0.12, y + a.icon[1] * 0.12, a.icon[2] * 0.12, a.icon[3] * 0.12, a.icon[4], 0.016, 0.008, pShade(a.icon[4], 0.7));
       s = appName(pid, a); ui.line(-0.155, y + 0.045, Math.min(0.05, 0.27 / snsEm(s)), s, "#ffffff", "left", snsEm(s));
       for (k = 0, s = snsWrap(appDesc(pid, a), 8); k < 2 && s[k]; k++) ui.line(-0.155, y - 0.007 - k * 0.04, 0.034, k && s[2] ? snsCut(s[1] + s[2], 8) : s[k], "#dfe4ec", "left", snsEm(k && s[2] ? snsCut(s[1] + s[2], 8) : s[k]));
-      s = m ? t("REMOVE", "削除") : a.price ? pfmt(a.price) : t("GET", "入手");
+      s = m ? t("REMOVE", "削除") : appPrice(pid, a) ? pfmt(a.price) : t("GET", "入手");
       ui.button(0.212, y, 0.15, 0.075, m ? PCOL.RED : PCOL.BLUE, (m ? t("[REMOVE] ", "[削除] ") : t("[GET] ", "[入手] ")) + appName(pid, a) + (m ? "" : " (" + priceText(pid, a) + ")"), (m ? "remove:" : "get:") + a.id, s);
     }
   },
@@ -80,7 +89,7 @@ registerApp({
       if (st.view === "manage") ui.button(0.09, y, 0.34, 0.085, PCOL.RED, t("[REMOVE] ", "[削除] ") + appName(pid, a), "remove:" + a.id, ui.w(appWord(pid, a)));
       else ui.button(0.09, y, 0.34, 0.085, PCOL.BLUE, t("[GET] ", "[入手] ") + appName(pid, a) + " (" + priceText(pid, a) + ")", "get:" + a.id, ui.w(appWord(pid, a)));
     }
-    for (var pr = 0; pr < STORE_ROWS; pr++) { var pa = list[st.page * STORE_ROWS + pr]; if (pa && st.view !== "manage") ui.words(-0.075, 0.38 - pr * 0.14 - 0.066, 0.032, pa.price ? pa.price + " COINS" : "FREE", "#ffd83a", { align: "left", maxW: 0.33 }, pa.price ? pa.price + " コイン" : "ムリョウ"); }
+    for (var pr = 0; pr < STORE_ROWS; pr++) { var pa = list[st.page * STORE_ROWS + pr]; if (pa && st.view !== "manage") ui.words(-0.075, 0.38 - pr * 0.14 - 0.066, 0.032, appPrice(pid, pa) ? pa.price + " COINS" : "FREE", "#ffd83a", { align: "left", maxW: 0.33 }, appPrice(pid, pa) ? pa.price + " コイン" : "ムリョウ"); }
     if (!list.length) ui.words(0, 0.3, 0.05, st.view === "manage" ? "NOTHING TO REMOVE" : "ALL APPS INSTALLED", "#ffffff", { maxW: 0.5 }, st.view === "manage" ? "ケセルモノハ ナイ" : "ゼンブ イレテアル");
     if (!list.length) ui.block(0, 0.3, 0.54, 0.11, "#1f1f24", st.view === "manage" ? t("No removable apps", "削除できるアプリはありません") : t("All apps installed", "すべてインストール済み"), 0.01, lettersOn(pid) ? null : undefined);
     ui.button(pages > 1 ? -0.14 : 0, -0.425, pages > 1 ? 0.27 : 0.55, 0.095, PCOL.GREY, st.view === "manage" ? t("[SHOW] Store", "[表示] ストア") : t("[SHOW] Manage (remove apps)", "[表示] 管理 (アプリ削除)"), "view", st.view === "manage" ? ui.w("GET APPS", "アプリヲ イレル") || t("STORE", "ストアへ") : ui.w("REMOVE", "アプリヲ ケス") || t("REMOVE", "アプリ削除"));
@@ -88,7 +97,7 @@ registerApp({
     // price (or FREE) on the buttons, then the icon details
     for (var sg = 0; sg < STORE_ROWS; sg++) {
       var sa = list[st.page * STORE_ROWS + sg];
-      if (sa) ui.sign(0.09, 0.38 - sg * 0.14, 0.045, st.view === "manage" ? "x" : (sa.price ? String(sa.price) : "GET"), "#ffffff");
+      if (sa) ui.sign(0.09, 0.38 - sg * 0.14, 0.045, st.view === "manage" ? "x" : (appPrice(pid, sa) ? String(sa.price) : "GET"), "#ffffff");
     }
     if (pages > 1) ui.sign(0.14, -0.425, 0.04, (st.page + 1) + "/" + pages + " >", "#ffffff");
     for (var ia = 0; ia < STORE_ROWS; ia++) { var aa = list[st.page * STORE_ROWS + ia]; if (aa && !calm) drawIconArt(ui, aa, -0.19, 0.38 - ia * 0.14, 0.1); }
@@ -110,7 +119,7 @@ registerApp({
     if (btn.indexOf("get:") === 0) {
       var id = btn.slice(4), a = APP_REGISTRY[id], d = PD(pid);
       if (!a || d.apps.indexOf(id) >= 0) return true;
-      if (a.price > 0) {
+      if (appPrice(pid, a) > 0) {
         if (d.coins < a.price) { ui.toast(t("Not enough Coins (" + a.price + " needed).", "コインが足りません (" + a.price + "コイン必要)。"), "#ff8080"); return false; }
         d.coins -= a.price;
         statAdd(pid, "spent", a.price);

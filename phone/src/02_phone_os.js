@@ -142,10 +142,11 @@ function noteScreenText(ph, text) {
 // While a phone is open, its meshes get "visible for the owner" sent again, a few per tick.
 function refreshPhoneVisibility(ph, n) {
   if (!PHONE_CONFIG.PRIVATE) return;
-  var all = ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []);
-  if (!all.length) return;
-  if (all[all.length - 1] !== ph.visLast) { ph.visLast = all[all.length - 1]; ph.visLeft = all.length * 2; }      // something new
+  var c = ph.content, all, last = ph.lit || c[c.length - 1] || ph.chrome[ph.chrome.length - 1];
+  if (last === undefined) return;
+  if (last !== ph.visLast) { ph.visLast = last; ph.visLeft = (ph.chrome.length + c.length) * 2; }      // something new
   if ((ph.visLeft -= n) < 0) { if (ph.visLeft > -PHONE_CONFIG.VIS_REFRESH_IDLE * n) return; ph.visLeft = 0; n = 1; }
+  all = ph.chrome.concat(c, ph.lit ? [ph.lit] : []);
   for (var i = 0; i < n; i++) {
     ph.visIdx = ((ph.visIdx || 0) + 1) % all.length;
     var id = all[ph.visIdx], pid = ph.pid;
@@ -166,7 +167,7 @@ function pMove(ph, id, lx, ly, lz) {
 // Send the place of a mesh. Boxes stand on their position; mid: the middle of the mesh is there
 function pPlace(m, ph) {
   var id = m.id, q = m.isLabel && ph ? labelSpot(m, ph) : [m.wx, m.wy, m.wz], y = PHONE_CONFIG.MESH_ANCHOR === "bottom" && !m.mid ? q[1] - m.h / 2 : q[1];
-  psafe(function () { api.setPosition(id, q[0], y, q[2]); }, null);
+  try { api.setPosition(id, q[0], y, q[2]); } catch (e) { phoneError(e); }
   if (!ph || !ph.free || (m.yaw || 0) === ph.yaw && (m.tilt || 0) === (ph.tilt || 0) || PHONE_TURN_REFUSED) return;
   m.yaw = ph.yaw; m.tilt = ph.tilt;                                          // the mesh turns around its middle, like the phone (only sent when it changed)
   try { api.setEntityRotation(id, (ph.lean || 0) * (ph.tilt || 0), ph.free * ph.yaw, 0); }
@@ -235,12 +236,13 @@ function phoneDeadAngle(ph) { return Math.min(1.2, Math.atan(Math.tan(PHONE_CONF
 // FOLLOW_DEAD_DEG away from it, the vector is pulled toward the view (smoothed) until the phone is in front again.
 // The phone always faces the eyes: every mesh is turned with it (ph.free). In the mode with 4 directions
 // the body is built again when the phone swings to another one.
+var PHONE_SHARE = 1;                                            // many open phones take turns: 3 or 4 phones move every 2nd tick, 5 or 6 every 3rd
 function phoneFollow(ph, now) {
-  if (!PHONE_CONFIG.FOLLOW || now - ph.followAt < PHONE_CONFIG.FOLLOW_MS) return;
+  if (!PHONE_CONFIG.FOLLOW || now - ph.followAt < PHONE_CONFIG.FOLLOW_MS * PHONE_SHARE) return;
   ph.followAt = now;
   var pid = ph.pid;
-  var info = psafe(function () { return api.getPlayerFacingInfo(pid); }, null);
-  var pos = psafe(function () { return api.getPosition(pid); }, null);
+  var info = camSee(pid);
+  var pos = camPos(pid);
   if (!info || !info.dir || !pos) return;
   var eye = info.camPos || [pos[0], pos[1] + PHONE_CONFIG.EYE_HEIGHT, pos[2]];
   var dl = Math.sqrt(info.dir[0] * info.dir[0] + info.dir[1] * info.dir[1] + info.dir[2] * info.dir[2]) || 1;
@@ -447,7 +449,7 @@ function makeUI(ph) {
 
 // ---- Open / close ------------------------------------------------------------
 function phoneFacing(pid) {
-  var info = psafe(function () { return api.getPlayerFacingInfo(pid); }, null);
+  var info = camSee(pid);
   var d = (info && info.dir) || [0, 0, 1];
   var f = Math.abs(d[0]) > Math.abs(d[2]) ? [d[0] > 0 ? 1 : -1, 0] : [0, d[2] >= 0 ? 1 : -1], l = Math.sqrt(d[0] * d[0] + d[2] * d[2]);
   return { f: f, free: l > 0.01 ? [d[0] / l, d[2] / l] : f, cam: info && info.camPos };      // f: nearest of 4 directions
@@ -458,7 +460,7 @@ function openPhone(pid, appId) {
   if (CAM_VIEW[pid]) camViewClose(pid);
   if (appId === "camera" && appOwned(pid, appId) && camStyle(pid) !== "phone" && !langAsk(pid)) { camViewOpen(pid); return null; }
   if (PHONES[pid]) closePhone(pid, true);
-  var pos = psafe(function () { return api.getPosition(pid); }, null);
+  var pos = camPos(pid);
   if (!pos) return null;
   var fi = phoneFacing(pid), D = phoneDist(pid), turn = phoneTurn(pid), free = turn === "90" ? 0 : turn === "360b" ? -1 : 1, f = free ? fi.free : fi.f;
   var eye = fi.cam || [pos[0], pos[1] + PHONE_CONFIG.EYE_HEIGHT, pos[2]];
@@ -799,10 +801,10 @@ function pRayBox(o, dir, c, hx, hy, hz) {
 
 // Eyes and view direction of a player: { o, dir } (dir has length 1), or null
 function phoneGaze(pid) {
-  var info = psafe(function () { return api.getPlayerFacingInfo(pid); }, null);
+  var info = camSee(pid);
   if (!info || !info.dir) return null;
   var o = info.camPos;
-  if (!o) { var p = psafe(function () { return api.getPosition(pid); }, null); if (!p) return null; o = [p[0], p[1] + PHONE_CONFIG.EYE_HEIGHT, p[2]]; }
+  if (!o) { var p = camPos(pid); if (!p) return null; o = [p[0], p[1] + PHONE_CONFIG.EYE_HEIGHT, p[2]]; }
   var dl = Math.sqrt(info.dir[0] * info.dir[0] + info.dir[1] * info.dir[1] + info.dir[2] * info.dir[2]) || 1;
   return { o: o, dir: [info.dir[0] / dl, info.dir[1] / dl, info.dir[2] / dl] };
 }

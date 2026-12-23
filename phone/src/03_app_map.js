@@ -105,7 +105,7 @@ function mapField(x, z, meY) {                       // average of 4 columns
 var MAPM_TURN = 0;
 function mapTick(now) {                              // every tick, a little
   var C = PHONE_CONFIG, k;
-  if (!C.MAP_MEMORY) return;
+  if (!C.MAP_MEMORY || MAPM_TILES === null && !Object.keys(MAPM_WALK).length) return;      // nobody here has the map
   if (MAPM_TILES === null) {
     var L = dbGetP(null, C.DB_MAP);
     MAPM_TILES = typeof L === "string" && L ? L.split(";").filter(function (t) { return /^-?\d+,-?\d+$/.test(t); }) : [];
@@ -152,19 +152,19 @@ function mapScanList(st) {
   var L = [], i, x, z, now = Date.now(), bpp = MAP_ZOOMS[st.zoom], v;
   if (!MAP_ORDER) {
     MAP_ORDER = [];
-    for (i = 0; i < MAP_COLS * MAP_ROWS; i++) { x = i % MAP_COLS; z = Math.floor(i / MAP_COLS); MAP_ORDER.push([Math.pow(x + 0.5 - MAP_COLS / 2, 2) + Math.pow(z + 0.5 - MAP_ROWS / 2, 2), x, z]); }
-    MAP_ORDER.sort(function (a, b) { return a[0] - b[0]; });
+    for (i = 0; i < MAP_COLS * MAP_ROWS; i++) { x = i % MAP_COLS; z = Math.floor(i / MAP_COLS); v = Math.floor(Math.pow(x + 0.5 - MAP_COLS / 2, 2) + Math.pow(z + 0.5 - MAP_ROWS / 2, 2)); (MAP_ORDER[v] || (MAP_ORDER[v] = [])).push([v, x, z]); }
+    MAP_ORDER = [].concat.apply([], MAP_ORDER.filter(function (q) { return q; }));      // rings: much faster than sorting 1840 points
   }
   if (bpp > MAP_LIVE) return L;
-  for (i = 0; i < MAP_ORDER.length; i++) {
-    v = mapCache(bpp).m[mapKey(st.ox + MAP_ORDER[i][1], st.oz + MAP_ORDER[i][2])];
+  for (i = 0, x = mapCache(bpp).m; i < MAP_ORDER.length; i++) {
+    v = x[mapKey(st.ox + MAP_ORDER[i][1], st.oz + MAP_ORDER[i][2])];
     if (!v || now - v[4] > (v[5] ? 4000 : PHONE_CONFIG.MAP_KEEP_MS)) L.push(MAP_ORDER[i]);
   }
   return L;
 }
-function mapScanStep(st, meY) {                      // some points; true = all done now
+function mapScanStep(st, meY, t0) {                      // some points; true = all done now
   var from = MAP_READS, bpp = MAP_ZOOMS[st.zoom], now = Date.now(), C, gx, gz, q, h, i;
-  while (st.scan.length && MAP_READS - from < PHONE_CONFIG.MAP_READS_PER_TICK && !camNearLimit()) {
+  while (st.scan.length && MAP_READS - from < PHONE_CONFIG.MAP_READS_PER_TICK && Date.now() - t0 < 20 && !camNearLimit()) {
     q = st.scan.shift(); gx = st.ox + q[1]; gz = st.oz + q[2]; C = mapCache(bpp); h = null;
     for (i = 0; i < 4 && h === null; i++) { var v = C.m[mapKey(gx + [1, 0, -1, 0][i], gz + [0, 1, 0, -1][i])]; if (v && !v[5] && !v[6]) h = v[3]; }
     q = mapColumn(Math.floor((gx + 0.5) * bpp), Math.floor((gz + 0.5) * bpp), meY, h);
@@ -174,12 +174,13 @@ function mapScanStep(st, meY) {                      // some points; true = all 
   return !st.scan.length;
 }
 function mapPicture(st) {                            // colors with light and shadow -> photo for drawPhoto
-  var bpp = MAP_ZOOMS[st.zoom], rgb = [], known = 0, steep = 0.085 / Math.sqrt(bpp);
-  for (var z = MAP_ROWS - 1; z >= 0; z--) for (var x = 0; x < MAP_COLS; x++) {      // north (+Z) at the top
-    var v = mapLook(bpp, st.ox + x, st.oz + z);
+  var bpp = MAP_ZOOMS[st.zoom], rgb = [], known = 0, steep = 0.085 / Math.sqrt(bpp), live = bpp <= MAP_LIVE, G = [], w1 = MAP_COLS + 3, x, z, v, w, k, n, i;
+  for (z = 0; z < MAP_ROWS + 3; z++) for (x = -3; x < MAP_COLS; x++) G.push(mapLook(bpp, st.ox + x, st.oz + z));      // every point is looked up once; 3 more at the left and above for the shadows
+  for (z = MAP_ROWS - 1; z >= 0; z--) for (x = 0; x < MAP_COLS; x++) {      // north (+Z) at the top
+    i = z * w1 + x + 3; v = G[i];
     if (!v) { rgb.push(MAP_DARK); continue; }
-    var w = mapLook(bpp, st.ox + x - 1, st.oz + z + 1), k = w ? 1 + Math.max(-0.3, Math.min(0.24, (v[3] - w[3]) * steep)) : 1;
-    for (var n = 1; bpp <= MAP_LIVE && n < 4; n++) if ((w = mapLook(bpp, st.ox + x - n, st.oz + z + n)) && w[3] - v[3] > n * bpp * 1.2) { k *= 0.72; break; }      // in the shadow of a tree, a house, a hill
+    w = G[i + w1 - 1]; k = w ? 1 + Math.max(-0.3, Math.min(0.24, (v[3] - w[3]) * steep)) : 1;
+    for (n = 1; live && n < 4; n++) if ((w = G[i + n * (w1 - 1)]) && w[3] - v[3] > n * bpp * 1.2) { k *= 0.72; break; }      // in the shadow of a tree, a house, a hill
     known++;
     rgb.push([v[0] * k, v[1] * k, v[2] * k]);
   }
@@ -207,7 +208,7 @@ function mapTargets(pid) {
 function mapTarget(pid, key) { var L = mapTargets(pid); for (var i = 0; i < L.length; i++) if (L[i].key === key) return L[i]; return null; }
 function mapByDist(pid, me) { return mapTargets(pid).sort(function (a, b) { return mapDist(me, a.pos) - mapDist(me, b.pos); }); }
 function mapDist(me, pos) { var dx = pos[0] - me[0], dz = pos[2] - me[2]; return Math.round(Math.sqrt(dx * dx + dz * dz)); }
-function mapMe(pid) { return psafe(function () { return api.getPosition(pid); }, null) || [0, 0, 0]; }
+function mapMe(pid) { return camPos(pid) || [0, 0, 0]; }
 function mapFar(pid, me, pos) {                      // "120m 北東"
   var d = mapDist(me, pos), i = compassIdx(pos[0] - me[0], pos[2] - me[2]);
   return (d < 1000 ? d + "m" : (d / 1000).toFixed(1) + "km") + (d < 2 ? "" : " " + (isJP(pid) ? COMPASS_JP : COMPASS_EN)[i]);
@@ -272,7 +273,7 @@ function mapScreen(st, x, z) {                       // place in the world -> sc
   return q;
 }
 function mapFacing(pid) {
-  var f = psafe(function () { return api.getPlayerFacingInfo(pid); }, null);
+  var f = camSee(pid);
   if (!f || !f.dir) return [0, 1];
   var l = Math.sqrt(f.dir[0] * f.dir[0] + f.dir[2] * f.dir[2]) || 1;
   return [f.dir[0] / l, f.dir[2] / l];
@@ -340,9 +341,20 @@ function mapDrawPic(ui, keep) {
   camPart(ui, "pic", function () {
     var room = ph.max < 60 ? ph.max - phoneBoxes(ph) - keep : phoneRoomFor(ph, keep) - 1;      // the world is nearly full of meshes: names count too
     if (st.most === undefined) st.most = Math.max(1, Math.min(PHONE_CONFIG.MAP_BOXES, room));
-    drawPhoto(ui, mapPicture(st), 0, MAP_CY, MAP_W, { max: Math.max(1, Math.min(st.most, room)), tiles: ph, pieces: PHONE_CONFIG.MAP_PIECES, near: 26, keep: lettersOn(ui.pid) ? 50 : 0 });
+    drawPhoto(ui, st.pic || mapPicture(st), 0, MAP_CY, MAP_W, { max: Math.max(1, Math.min(st.most, room)), tiles: ph, pieces: PHONE_CONFIG.MAP_PIECES, near: 26, keep: lettersOn(ui.pid) ? 50 : 0 });
   });
-  st.picAt = Date.now(); st.picVer = MAPM_VER;
+  st.pic = null; st.picAt = Date.now(); st.picVer = MAPM_VER;
+}
+// The picture in 4 steps (what is missing, the ground, colors, drawing). When a step took long, the next one waits for the next tick: no tick gets heavy
+function mapWork(ui, meY, keep, t0) {
+  for (var st = ui.state; st.work; ) {
+    if (st.work === 1) st.scan = mapScanList(st);
+    else if (st.work === 2) { if (st.scan.length) mapScanStep(st, meY, t0); }
+    else if (st.work === 3) st.pic = mapPicture(st);
+    else mapDrawPic(ui, keep);
+    st.work = (st.work + 1) % 5;
+    if (Date.now() - t0 > 8 || camNearLimit()) return;
+  }
 }
 // Place under the picture: the chosen one, or the nearest
 function mapChipText(pid, st, me) {
@@ -367,12 +379,12 @@ function mapDrawChip(ui, me) {
 }
 
 registerApp({
-  id: "map", name: "Map", jp: "マップ", iconColor: "#2f9a58", icon: [0, 0.08, 0.34, 0.34, "#ff3838"], defaultInstalled: true, price: 0, core: true, realText: true,
+  id: "map", name: "Map", jp: "マップ", iconColor: "#2f9a58", icon: [0, 0.08, 0.34, 0.34, "#ff3838"], defaultInstalled: false, price: PHONE_CONFIG.MAP_PRICE, realText: true,
   description: "Map of the ground with your own named marks and warp.", descJp: "上から見た地図。自分で名前を付けた目印とワープ。",
   onLeave: function (ph) { var st = ph.appState.map; mapStop(ph.pid); if (st && st.view === "name") { st.view = null; st.fresh = false; } },
   render: function (pid, ui) {
     var st = ui.state, me = mapMe(pid);
-    st.g = {}; st.most = undefined; st.scan = null;
+    st.g = {}; st.most = undefined; st.scan = st.pic = null; st.work = 0;
     if (st.zoom === undefined) { st.zoom = PD(pid).mapZoom === undefined ? 1 : PD(pid).mapZoom; }
     if (st.sel && !mapTarget(pid, st.sel)) st.sel = null;
     if (st.view !== "name") mapStop(pid);
@@ -383,7 +395,7 @@ registerApp({
     this.hudLines(pid, ui);
   },
   drawMap: function (pid, ui, me) {
-    var st = ui.state, t = ui.t, c = st.pick ? [st.pick[0], st.pick[2]] : st.focus || [me[0], me[2]], sc, z = MAP_ZOOMS.length - 1, ph = PHONES[pid];
+    var t0 = Date.now(), st = ui.state, t = ui.t, c = st.pick ? [st.pick[0], st.pick[2]] : st.focus || [me[0], me[2]], sc, z = MAP_ZOOMS.length - 1, ph = PHONES[pid];
     mapCenter(st, c[0], c[1]);
     mapDrawChip(ui, me);
     mapBtn(ui, -0.236, -0.42, 0.148, 0.094, st.zoom < z ? PCOL.GREY : "#23252b", "OUT", "縮小", t("[ZOOM OUT] See more", "[縮小] もっと広く見る"), "out");
@@ -400,9 +412,8 @@ registerApp({
     ui.part(-MAP_W / 2 + 0.02 + sc[1] / 2, MAP_TOP - MAP_H + 0.02, sc[1], 0.012, "#ffffff", 0.018, 0.006, "#ffffff");
     ui.line(MAP_W / 2 - 0.04, MAP_TOP - 0.04, 0.05, t("N", "北"), "#ffffff", "center");
     if (ph.max >= 60) { mapDrawOthers(ui, me); mapDrawMarks(ui, me); } else st.others = [];
-    st.scan = mapScanList(st);
-    if (st.scan.length) mapScanStep(st, Math.floor(me[1]));
-    mapDrawPic(ui, ph.labelReq.length + 1);
+    st.work = 1;
+    mapWork(ui, Math.floor(me[1]), ph.labelReq.length + 1, t0);
   },
   drawName: function (pid, ui) {
     var st = ui.state, t = ui.t, q = st.edit, name = mapPinName(pid, q), em = snsEm(name), k = mapKind(q)[2], i;
@@ -526,10 +537,12 @@ registerApp({
   },
   onFrame: function (pid, ui, now) {                                 // the picture comes in the first ticks; you move smoothly
     var st = ui.state, ph = PHONES[pid], me, p, f, key;
-    if (st.view || !st.scan) return;
+    if (st.view) return;
+    if (st.work) { mapWork(ui, Math.floor(mapMe(pid)[1]), 0, Date.now()); return; }
+    if (!st.scan) return;
     if (st.scan.length) {
       me = mapMe(pid);
-      if (mapScanStep(st, Math.floor(me[1])) || now - st.picAt > 700) mapDrawPic(ui, 0);
+      if (mapScanStep(st, Math.floor(me[1]), Date.now()) || now - st.picAt > 700) st.work = 3;
     }
     if (now - (st.moveAt || 0) < 100 || !st.meIds) return;
     st.moveAt = now;
@@ -541,12 +554,12 @@ registerApp({
   onTick: function (pid, ui, now) {                                  // every 0.5 s
     var st = ui.state, me = mapMe(pid), q;
     this.hudLines(pid, ui);
-    if (st.view || !st.scan) return;
+    if (st.view || st.work || !st.scan) return;
     if (!st.pick && !st.focus && (Math.abs(me[0] - st.ctr[0]) > MAP_COLS * MAP_ZOOMS[st.zoom] / 4 || Math.abs(me[2] - st.ctr[1]) > MAP_ROWS * MAP_ZOOMS[st.zoom] / 4)) { ui.refresh(); return; }      // near the edge: the map moves on
     var here = onlineIds();
     for (var i = 0; i < st.others.length; i++) if (here.indexOf(st.others[i].pid) >= 0 && (q = camPos(st.others[i].pid)) && (q = mapScreen(st, q[0], q[2])).in) ui.move(st.others[i].mesh, q.x, q.y);
     q = mapChipText(pid, st, me);
     if (q.name + "|" + q.far !== st.chip && now - st.chipAt >= 1000) mapDrawChip(ui, me);
-    if (!st.scan.length && st.known < 1 && MAPM_VER !== st.picVer && now - st.picAt > 3000) mapDrawPic(ui, 0);
+    if (!st.scan.length && st.known < 1 && MAPM_VER !== st.picVer && now - st.picAt > 3000) st.work = 3;
   }
 });

@@ -93,13 +93,13 @@ function camViewSay(V, en, jp, color, ms) { V.say = { text: tl(V.pid, en, jp), c
 
 // ---- Zoom and selfie ----
 function camViewZoom(V, zoom) {
-  var info = psafe(function () { return api.getPlayerFacingInfo(V.pid); }, null);
+  var info = camSee(V.pid);
   V.zoom = zoom;
   camSetView(V, zoom, info && info.dir ? info.dir.slice() : [0, 0, 1]);      // does nothing to the view when the game refuses it; the photo is magnified anyway
 }
 // Selfie: the camera of the game stands in front of the face
 function camViewSelfie(V, on) {
-  var pid = V.pid, info = psafe(function () { return api.getPlayerFacingInfo(pid); }, null), p = camPos(pid);
+  var pid = V.pid, info = camSee(pid), p = camPos(pid);
   if (on) {
     if (!p) return;
     var d = info && info.dir || [0, 0, 1], l = Math.sqrt(d[0] * d[0] + d[2] * d[2]);
@@ -140,7 +140,7 @@ function camViewShoot(V, now) {
 }
 // What the camera sees now: { v, ents, p } or null
 function camViewSees(V, range) {
-  var pid = V.pid, selfie = V.mode === "SELFIE", info = psafe(function () { return api.getPlayerFacingInfo(pid); }, null), p = camPos(pid), v;
+  var pid = V.pid, selfie = V.mode === "SELFIE", info = camSee(pid), p = camPos(pid), v;
   if (selfie) v = camLookView(V.stand.o, V.stand.dir, 2 * Math.tan(CAM_VIEW_SELFIE_FOV * Math.PI / 360));
   else {
     if (!info || !info.dir || !p) return null;

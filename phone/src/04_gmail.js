@@ -31,7 +31,7 @@ function mailSend(pid, to, text) {
 
 registerApp({
   id: "mail", name: "Mail", jp: "DM", iconColor: "#2a9ae0", icon: [0, 0, 0.62, 0.4, "#ffffff"],
-  defaultInstalled: false, price: 0,
+  defaultInstalled: true, since: 2, core: true, price: 0,
   description: "Private messages to players online.", descJp: "オンラインの人と個人メッセージ。",
   render: function (pid, ui) {
     var st = ui.state, t = ui.t, box = PD(pid).mail;

@@ -209,11 +209,14 @@ var PHONE_CONFIG = {
   DB_MAIL: "phone_mail",
   DB_LANG: "casino_lang",
   DEFAULT_LANG: "jp",             // new players see Japanese (/lang en)
-  START_COINS: 1000,              // only without COIN_ITEM
-  COIN_ITEM: "Gold Coin",         // the wallet of the phone = this item in the inventory (the Gold Coins of the SMP marketplace). "" = money of the phone only
-  COIN_KEEP_OLD: false,           // true: phone money from before COIN_ITEM is paid into the bank of the phone (as real Gold Coins!)
-  DB_COIN_OLD: "phone_coins_old", // that old money, kept as a backup
-  DB_COIN_OWED: "phone_coins_owed",
+  START_COINS: 1000,              // the phone has its own money. The Gold Coins of the SMP marketplace are something else
+  DB_COIN_OLD: "phone_coins_old", // phone money that was put away while the wallet was the Gold Coin item: it comes back once
+  CASH_ITEMS: [                   // app CASH: [item, Coins for one, Japanese, color]. Keep them well below the prices of BLOZON
+    ["Diamond", 200, "ダイヤモンド", "#40e0e8"], ["Moonstone", 400, "ムーンストーン", "#b080ff"],
+    ["Gold Bar", 50, "金インゴット", "#f0c830"], ["Iron Bar", 25, "鉄インゴット", "#c8ccd4"],
+    ["Copper Bar", 15, "銅インゴット", "#d07a40"], ["Coal", 5, "石炭", "#5a5a64"],
+    ["Raw Gold", 30, "金の原石", "#e0b040"], ["Raw Iron", 15, "鉄の原石", "#c0a090"]],
+  MAP_PRICE: 500,                 // Coins for the app MAP in the store
   DB_FLUSH_MS: 1000,
 
   // ---- Apps ---------------------------------------------------------------
@@ -330,14 +333,12 @@ function themeDef(color) { for (var i = 0; i < THEMES.length; i++) if (THEMES[i]
 var PHONE_ERRORS = [];
 function pEnt(pid, id, key, v) { psafe(function () { api.setOtherEntitySetting(pid, id, key, v); }, null); }
 function pOpt(pid, key, v) { psafe(function () { api.setClientOption(pid, key, v); }, null); }
-function psafe(fn, fallback) {
-  try { return fn(); } catch (e) {
-    PHONE_ERRORS.push(String(e && e.message || e));
-    if (PHONE_ERRORS.length > 10) PHONE_ERRORS.shift();
-    if (typeof PHONE_DEBUG === "function") PHONE_DEBUG(e);
-    return fallback;
-  }
+function phoneError(e) {
+  PHONE_ERRORS.push(String(e && e.message || e));
+  if (PHONE_ERRORS.length > 10) PHONE_ERRORS.shift();
+  if (typeof PHONE_DEBUG === "function") PHONE_DEBUG(e);
 }
+function psafe(fn, fallback) { try { return fn(); } catch (e) { phoneError(e); return fallback; } }
 
 function pfmt(n) {
   n = Math.floor(n);
@@ -456,7 +457,7 @@ function dbGetJSON(pid, k, def) {
   return v === null || v === undefined ? def : v;
 }
 
-var APPS_VER = 1;                // 1 = Camera and Gallery
+var APPS_VER = 2;                // 1 = Camera and Gallery, 2 = DM and Cash; the map moved to the store
 function defaultApps() {
   var out = [];
   for (var i = 0; i < APP_ORDER.length; i++) if (APP_REGISTRY[APP_ORDER[i]].defaultInstalled) out.push(APP_ORDER[i]);
@@ -473,7 +474,7 @@ function loadPhoneData(pid) {
   var sound = dbGetP(pid, PHONE_CONFIG.DB_SOUND);
   var fresh = !apps || apps.length === undefined, appsVer = dbGetP(pid, PHONE_CONFIG.DB_APPS_VER) || 0;
   if (fresh) apps = defaultApps();
-  apps = apps.filter(function (id) { return id !== "board"; });      // the board app is gone, older phones still have it in their list
+  apps = apps.filter(function (id) { return id !== "board" && (appsVer > 1 || id !== "map"); });      // the board app is gone, the map is sold in the store (its marks stay saved)
   for (var i = 0; i < APP_ORDER.length; i++) {            // core apps can never be missing
     var a = APP_REGISTRY[APP_ORDER[i]];
     // since: default apps that came later are added once to phones that already have a list
@@ -530,91 +531,24 @@ function flushPhoneData(now) {
 }
 
 // ---- Wallet ------------------------------------------------------------------------
-// COIN_ITEM: the Coins of the phone ARE the item in the inventory. The SMP marketplace pays and takes the same item,
-// so both always show the same number. Without the item functions (or with COIN_ITEM "") the phone has its own money.
-var COIN_REFUSED = false, COIN_ENDLESS = 1000000;         // endless: creative mode, the game answers with a negative number
-function coinCount(pid) {                                  // items in the inventory, null = no link
-  if (!PHONE_CONFIG.COIN_ITEM || COIN_REFUSED) return null;
-  try {
-    var n = api.getInventoryItemAmount(pid, PHONE_CONFIG.COIN_ITEM);
-    if (typeof n === "number" && isFinite(n)) return n < 0 ? COIN_ENDLESS : Math.floor(n);
-    throw new Error("no number: " + n);
-  } catch (e) {
-    if (onlineIds().map(String).indexOf(String(pid)) < 0) return 0;      // just left: that is no reason to stop
-    COIN_REFUSED = true;
-    PHONE_ERRORS.push("coins " + PHONE_CONFIG.COIN_ITEM + ": " + String(e && e.message || e));
-    return null;
-  }
-}
-function coinLinked(pid) { return coinCount(pid) !== null; }
-function walletGet(pid) {
-  var d = PPD[pid], n = d ? coinCount(pid) : 0;
-  return n === null ? d._coins : Math.max(0, n - (d && d.coinOwed || 0));
-}
-function walletSet(pid, v) {
-  var d = PPD[pid], had = d ? coinCount(pid) : 0;
-  if (!d) return;
-  if (had === null) { d._coins = v; markDirty(pid); return; }
-  v = Math.max(0, Math.floor(v)) || 0;
-  var endless = psafe(function () { return api.getInventoryItemAmount(pid, PHONE_CONFIG.COIN_ITEM) < 0; }, false);
-  if (!endless && v !== had) {
-    if (v > had) psafe(function () { api.giveItem(pid, PHONE_CONFIG.COIN_ITEM, v - had); }, null);
-    else psafe(function () { api.removeItemName(pid, PHONE_CONFIG.COIN_ITEM, had - v); }, null);
-    var now = coinCount(pid);
-    if (now === null) now = v;
-    if (now < v) {                                         // no room in the inventory: nothing gets lost
-      d.bank += v - now;
-      pmsg(pid, tl(pid, "[BANK] Your inventory is full: " + pfmt(v - now) + " Coins went to the bank.", "[銀行] 持ち物がいっぱいなので、" + pfmt(v - now) + "コインは銀行に入れました。"), "#ffd040");
-    }
-    var owed = Math.max(0, now - v);                       // the game did not take them: they stay marked as spent
-    if (owed !== (d.coinOwed || 0)) { d.coinOwed = owed; dbSetP(pid, PHONE_CONFIG.DB_COIN_OWED, owed); }
-  }
-  d.coinSeen = walletGet(pid);
-  markDirty(pid);
-}
-// First join with COIN_ITEM: money that only existed in the phone does not turn into real Gold Coins. It is kept in DB_COIN_OLD
+// The Coins of the phone are its own money. In an older version the wallet was the Gold Coin item: the phone money from
+// before that (bank, chips, stocks) was put away and comes back once
 function walletStart(pid) {
-  var d = PPD[pid];
-  if (!coinLinked(pid)) return;
-  d.coinOwed = Math.max(0, dbGetP(pid, PHONE_CONFIG.DB_COIN_OWED) || 0);
-  var old = dbGetJSON(pid, PHONE_CONFIG.DB_COIN_OLD, null), chips = PHONE_HOOKS.getChips(pid);
-  if (!old) {
-    var fresh = typeof dbGetP(pid, PHONE_CONFIG.DB_COINS) !== "number";
-    old = { coins: fresh ? 0 : Math.floor(d._coins), bank: d.bank, chips: chips, stocks: d.stocks, back: false };
-    dbSetP(pid, PHONE_CONFIG.DB_COIN_OLD, JSON.stringify(old));
-    if (dbGetJSON(pid, PHONE_CONFIG.DB_COIN_OLD, null)) {  // only when the backup is really there
-      d.bank = 0; d.stocks = {}; PHONE_HOOKS.setChips(pid, 0);
-      d.dirty = true;
-      if (old.coins + old.bank + old.chips > 0 && !PHONE_CONFIG.COIN_KEEP_OLD) d.coinNews = true;
-    }
-  }
-  if (PHONE_CONFIG.COIN_KEEP_OLD && !old.back) {
-    old.back = true;
-    dbSetP(pid, PHONE_CONFIG.DB_COIN_OLD, JSON.stringify(old));
-    d.bank += old.coins + old.bank;
-    PHONE_HOOKS.setChips(pid, PHONE_HOOKS.getChips(pid) + old.chips);
-    for (var s in old.stocks) if (!d.stocks[s] || !d.stocks[s].q) d.stocks[s] = old.stocks[s];
-    d.dirty = true;
-  }
-  d.coinSeen = walletGet(pid);
+  var d = PPD[pid], old = dbGetJSON(pid, PHONE_CONFIG.DB_COIN_OLD, null);
+  if (!old || old.back) return;
+  old.back = true;
+  dbSetP(pid, PHONE_CONFIG.DB_COIN_OLD, JSON.stringify(old));
+  d.bank += old.bank || 0;
+  PHONE_HOOKS.setChips(pid, PHONE_HOOKS.getChips(pid) + (old.chips || 0));
+  for (var s in old.stocks) if (!d.stocks[s] || !d.stocks[s].q) d.stocks[s] = old.stocks[s];
+  savePhoneData(pid);
+  d.coinNews = true;
 }
 function walletNews(pid) {
   if (!PD(pid).coinNews) return;
   PD(pid).coinNews = false;
-  pmsg(pid, tl(pid, "[PHONE] Your wallet is now the " + PHONE_CONFIG.COIN_ITEM + " item in your inventory, like in the marketplace. The old phone money was put away: bank, chips and stocks start at 0.",
-    "[スマホ] 財布が、持ち物の " + PHONE_CONFIG.COIN_ITEM + " (ゴールドコイン) と同じになりました。前のスマホ専用のお金は保管され、銀行・チップ・株は 0 から始まります。"), "#ffd040");
-}
-// Coins changed outside of the phone (marketplace, dropped, picked up): show the new number
-var COIN_SCREENS = { bank: true, blozon: true, store: true };
-function walletTick() {
-  for (var k in PPD) {
-    var d = PPD[k], n = walletGet(d.pid);
-    if (d.coinSeen === undefined) d.coinSeen = n;
-    if (n === d.coinSeen) continue;
-    d.coinSeen = n; d.hudDirty = true;
-    var ph = PHONES[d.pid];
-    if (ph && COIN_SCREENS[ph.app] && !ph.timers.length) phoneRenderApp(ph);
-  }
+  pmsg(pid, tl(pid, "[PHONE] The phone has its own money again: Gold Coins of the marketplace are separate. The app Cash turns diamonds and other resources into Coins.",
+    "[スマホ] スマホのお金は、SMPマーケットのゴールドコインとは別になりました。ダイヤなどの資源は「換金」アプリでコインに換えられます。"), "#ffd040");
 }
 
 // ---- Statistics (STATS app) -------------------------------------------------------
@@ -639,8 +573,8 @@ var PHONE_HOOKS = {
   ownsCoins: true,
   getLang: function (pid) { return PPD[pid] ? PPD[pid].lang : PHONE_CONFIG.DEFAULT_LANG; },
   setLang: function (pid, l) { PD(pid).lang = l; markDirty(pid); },
-  getCoins: function (pid) { return walletGet(pid); },
-  setCoins: function (pid, v) { walletSet(pid, v); },
+  getCoins: function (pid) { return PD(pid)._coins; },
+  setCoins: function (pid, v) { PD(pid)._coins = Math.max(0, Math.floor(v)) || 0; markDirty(pid); },
   getJackpot: function () { return SERVER_DATA.jackpot; },
   getChips: function (pid) { var c = dbGetP(pid, PHONE_CONFIG.DB_CHIPS); return typeof c === "number" ? c : PD(pid).chips; },
   setChips: function (pid, v) { PD(pid).chips = Math.floor(v); dbSetP(pid, PHONE_CONFIG.DB_CHIPS, Math.floor(v)); markDirty(pid); }

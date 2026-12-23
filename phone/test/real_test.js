@@ -144,7 +144,7 @@ for (const k in outs) { open(); tick(900); check(cam().mode === "fixed" && peopl
 }
 // ---- map: SKY PHOTO, the camera high above looking down ----------------------------------------------------------------
 {
-  drop(/./); chat.length = 0; ctx.MAP_SPOTS.length = 0; ctx.PD("p1").pins = []; pos.p1 = [0.5, 5, 0.5]; facing.p1 = [0, 0, 1]; delete ctx.PD("p1").skyZoom;
+  drop(/./); chat.length = 0; ctx.MAP_SPOTS.length = 0; if (!ctx.PD("p1").apps.includes("map")) ctx.PD("p1").apps.push("map"); ctx.PD("p1").pins = []; pos.p1 = [0.5, 5, 0.5]; facing.p1 = [0, 0, 1]; delete ctx.PD("p1").skyZoom;
   ctx.mapRename("p1", ctx.mapAdd("p1", 12, 5, 9), "Home"); ctx.mapRename("p1", ctx.mapAdd("p1", 300, 5, -40), "Far cave");
   const tags = () => [...meshes.entries()].map(([id, m]) => ({ id, m, t: set[key("p1", id, "nameTagInfo")] })).filter((q) => q.t).map((q) => ({ m: q.m, s: q.t.content[0].str.trim(), px: parseFloat(q.t.content[0].style.fontSize), back: q.t.backgroundColor })), top = () => opt.p1middleTextTop.map((q) => q.str).join("");
   const eye = (P) => { const c = cam(), d = c.lookDirection, l = Math.hypot(...d), f = d.map((v) => v / l), r = [Math.hypot(f[1], f[2]) && 1, 0, 0], up = [0, f[2] * -1 * r[0] * -1, 0]; const U = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]], v = P.map((q, i) => q - c.position[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], T = Math.tan(c.fov * Math.PI / 360); return [dot(v, r) / dot(v, f) / T, dot(v, U) / dot(v, f) / T]; };      // [right, up], 1 = half the height

@@ -7,6 +7,49 @@ function listSrc(dir) {
   return fs.readdirSync(dir).filter((f) => /^\d+_.*\.js$/.test(f)).sort().map((f) => path.join(dir, f));
 }
 
+// opt.pack: texts and functions like Math.floor that are used many times get one short name at the start of the code. Not for Math.random (tests replace it)
+function pack(code) {
+  const uses = {}, spots = [], walk = (n, up, key) => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) { for (const q of n) walk(q, up, key); return; }
+    if (typeof n.type !== "string") return;
+    let w = null;
+    if (n.type === "Literal" && typeof n.value === "string") {
+      const isKey = up.type === "Property" && key === "key" && !up.computed, isType = up.type === "BinaryExpression" && [up.left, up.right].some((q) => q.type === "UnaryExpression" && q.operator === "typeof");
+      if (!isKey && !isType && up.type !== "ExpressionStatement") w = JSON.stringify(n.value);
+    } else if (n.type === "MemberExpression" && !n.computed && n.object.type === "Identifier" && /^(Math|Date|JSON|Object|Array)$/.test(n.object.name) && n.property.name !== "random" && n.property.name !== "prototype") {
+      if (up.type === "AssignmentExpression" && key === "left") throw new Error("pack: " + n.object.name + "." + n.property.name + " is changed");
+      w = n.object.name + "." + n.property.name;
+    }
+    if (w !== null) { (uses[w] = uses[w] || []).push([n.start, n.end]); return; }
+    for (const k in n) if (k !== "type" && k !== "start" && k !== "end") walk(n[k], n, k);
+  };
+  walk(require("acorn").parse(code, { ecmaVersion: 2020 }), {}, "");
+  let head = "", i = 0;
+  for (const w of Object.keys(uses).sort((a, b) => uses[b].length - uses[a].length)) {
+    const n = uses[w].length;
+    if (n * (w.length - 4) < w.length + 10) continue;
+    head += (head ? "," : "var ") + "PACK_" + i + "=" + w;
+    for (const q of uses[w]) spots.push([q[0], q[1], "PACK_" + i]);
+    i++;
+  }
+  spots.sort((a, b) => b[0] - a[0]);
+  for (const [a, b, name] of spots) code = code.slice(0, a) + " " + name + " " + code.slice(b);
+  return head + ";\n" + code;
+}
+
+// new lines inside long lists of variables (terser does not make them there)
+function splitVars(code) {
+  const at = [];
+  for (const n of require("acorn").parse(code, { ecmaVersion: 2020 }).body) {
+    if (n.type !== "VariableDeclaration") continue;
+    let from = code.lastIndexOf("\n", n.start) + 1;
+    n.declarations.forEach((d, i) => { const next = n.declarations[i + 1]; if (next && next.end - from > 300) at.push((from = next.start)); });
+  }
+  for (const p of at.reverse()) code = code.slice(0, p) + "\n" + code.slice(p);
+  return code;
+}
+
 // opt.short: names of the top level get short too (not the callbacks, api and what is in opt.keep). NAMES=file writes the list of short names (for tests of the short file)
 async function buildOne(title, files, outFile, opt) {
   opt = opt || {};
@@ -20,21 +63,23 @@ async function buildOne(title, files, outFile, opt) {
   try {
     const terser = require("terser"), names = {};
     // without opt.short toplevel:false keeps global names (callbacks, api) intact; locals are shortened
-    const run = (src, names) => terser.minify(src, { compress: { passes: 2 }, mangle: opt.short ? { toplevel: true, reserved: opt.keep || [] } : true, nameCache: names, format: { comments: false, max_line_len: 300 } });      // short lines: one huge line is easily cut off when it is copied
+    const run = (src, names) => terser.minify(src, { ecma: opt.pack ? 2015 : 5, compress: opt.pack ? { passes: 3, unsafe_arrows: true, unsafe_methods: true } : { passes: 2 }, mangle: opt.short ? { toplevel: true, reserved: opt.keep || [] } : true, nameCache: names, format: { comments: false, max_line_len: 300 } });      // short lines: one huge line is easily cut off when it is copied
     // opt.alias: the settings object keeps its name (people change values in it), but the code calls it by a short second name
     let code = out;
     if (opt.alias) {
       const at = out.indexOf("\n};", out.indexOf("var " + opt.alias + " = {")) + 3, twin = opt.alias + "_";
       code = out.slice(0, at) + "\nvar " + twin + " = " + opt.alias + ";\n" + out.slice(at).replace(new RegExp("\\b" + opt.alias + "(?=[.\\[])", "g"), twin);
     }
+    if (opt.pack) code = pack((await terser.minify(code, { ecma: 2015, compress: { passes: 3, unsafe_arrows: true, unsafe_methods: true }, mangle: false })).code);
     if (opt.short) {                                          // _a, _b ... : a code block of the world that uses a name like t or i does not break anything
       await run(code, names);
       const uses = {}, list = Object.keys(names.vars.props).map((k) => k.slice(1)).filter((k) => !(opt.keep || []).includes(k));
       for (const w of code.match(/[A-Za-z_$][\w$]*/g)) uses[w] = (uses[w] || 0) + 1;
-      list.sort((x, y) => uses[y] - uses[x]).forEach((k, i) => (names.vars.props["$" + k] = "_" + i.toString(36)));
+      const abc = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", name = (i) => (i < 62 ? "" : name(Math.floor(i / 62) - 1)) + abc[i % 62];
+      list.sort((x, y) => uses[y] - uses[x]).forEach((k, i) => (names.vars.props["$" + k] = "_" + name(i)));
     }
     const r = await run(code, names);
-    min = r.code + "\n";
+    min = (opt.pack ? splitVars(r.code) : r.code) + "\n";
     if (opt.short && process.env.NAMES) fs.writeFileSync(process.env.NAMES, JSON.stringify(names.vars.props));
   } catch (e) {
     if (e && e.code !== "MODULE_NOT_FOUND") throw e;

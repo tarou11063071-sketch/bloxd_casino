@@ -212,10 +212,10 @@ function bsCommand(pid, command) {
   var cmd = raw.split(/\s+/)[0].toLowerCase();
   if (cmd.indexOf("bslot") !== 0) return false;
   if (cmd !== "bslot_list" && !bsAdmin(pid)) { pmsg(pid, "[SLOT] no permission"); return true; }
-  var pos = psafe(function () { return api.getPosition(pid); }, null);
+  var pos = camPos(pid);
   if (!pos) return true;
   if (cmd === "bslot_place") {
-    var f = psafe(function () { return api.getPlayerFacingInfo(pid); }, null), dx = 0, dz = 1;
+    var f = camSee(pid), dx = 0, dz = 1;
     if (f && f.dir) { if (Math.abs(f.dir[0]) > Math.abs(f.dir[2])) { dx = f.dir[0] > 0 ? 1 : -1; dz = 0; } else { dx = 0; dz = f.dir[2] > 0 ? 1 : -1; } }
     // the slot stands 3 blocks ahead and faces back toward the player
     var sl = bsCreate(Math.floor(pos[0]) + dx * 3, Math.floor(pos[1]), Math.floor(pos[2]) + dz * 3, -dx, -dz);

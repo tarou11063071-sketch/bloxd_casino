@@ -206,7 +206,17 @@ var CAM_MOBS = [            // [part of the type name, parts]
 ];
 function camMobParts(type) { var n = String(type).toLowerCase(); for (var i = 0; i < CAM_MOBS.length; i++) if (n.indexOf(CAM_MOBS[i][0]) >= 0) return CAM_MOBS[i][1]; }
 
-function camPos(id) { try { return api.getPosition(id); } catch (e) { return null; } }      // null: somebody who just left
+// Where somebody is and looks. Inside one tick the game is asked only once (TICK_MEMO), many parts of the phone need it
+var TICK_MEMO = null;
+function tickMemo(kind, id, ask) {
+  var k = kind + id, v;
+  if (TICK_MEMO && TICK_MEMO[k] !== undefined) return TICK_MEMO[k];
+  try { v = ask(id) || null; } catch (e) { v = null; }              // null: somebody who just left
+  if (TICK_MEMO) TICK_MEMO[k] = v;
+  return v;
+}
+function camPos(id) { return tickMemo("p", id, function (q) { return api.getPosition(q); }); }
+function camSee(id) { return tickMemo("d", id, function (q) { return api.getPlayerFacingInfo(q); }); }
 // Everybody near a point: [{ id, name, mob, pos, fwd: [x, z], parts, tall }], nearest first
 function camEntities(center, range, self) {
   var out = [], i, ids = onlineIds();
@@ -215,7 +225,7 @@ function camEntities(center, range, self) {
     if (!p) return;
     var dx = p[0] - center[0], dy = p[1] + 0.9 - center[1], dz = p[2] - center[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (d > range) return;
-    var f = mob ? null : psafe(function () { return api.getPlayerFacingInfo(id); }, null), fx = 0, fz = 1, l;
+    var f = mob ? null : camSee(id), fx = 0, fz = 1, l;
     if (f && f.dir) { l = Math.sqrt(f.dir[0] * f.dir[0] + f.dir[2] * f.dir[2]) || 1; fx = f.dir[0] / l; fz = f.dir[2] / l; }
     var type = mob ? psafe(function () { return api.getEntityType(id); }, null) : null;
     var parts = mob ? camMobParts(type || "") : camPersonParts(id), tall = 0, held = mob || typeof api.getHeldItem !== "function" ? null : psafe(function () { return api.getHeldItem(id); }, null);

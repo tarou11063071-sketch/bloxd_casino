@@ -522,7 +522,7 @@ function phoneInfo(ph) {
     case "map": return [H[0]];
     case "bank": return [tl(pid, "Wallet ", "財布 ") + pfmt(d.coins)];
     case "casino": return [st.view && st.view !== "main" ? coins : coins + tl(pid, "   Chips ", "   チップ ") + pfmt(PHONE_HOOKS.getChips(pid))];
-    case "blozon": return [coins];
+    case "blozon": case "cash": return [coins];
     case "stock": return PHONE_CONFIG.CALM && labelsOn(pid) ? [coins] : [coins + "   " + (H.filter(function (q) { return /損益合計|Total P/.test(q); })[0] || "").split("   ")[0]];
     case "mail": return [H[0]];
     case "calc": case "settings": case "store": case "stats": return [appName(pid, APP_REGISTRY[ph.app])];      // title, like the top line of a real app
@@ -630,6 +630,7 @@ var APP_ART = {
   stock: [[-0.1, -0.12, 0.16, 0.34, "#30e070"], [-0.3, -0.2, 0.14, 0.18, "#ff5050"]],
   stats: [[-0.12, 0.16, 0.28, 0.14, "#40d070"], [0, -0.28, 0.52, 0.14, "#ff6060"]],
   mail: [[-0.14, 0.08, 0.3, 0.07, "#2a9ae0"], [0.14, 0.08, 0.3, 0.07, "#2a9ae0"], [0, 0, 0.14, 0.08, "#2a9ae0"]],
+  cash: [[-0.2, 0.17, 0.24, 0.12, "#ffffff"], [-0.2, 0.05, 0.12, 0.14, "#2fb8c8"], [0.18, -0.16, 0.1, 0.24, "#a87810"]],
   calc: [[0, 0.26, 0.56, 0.2, "#c8f0d0"], [0, -0.1, 0.06, 0.36, "#3a3f48"], [0, -0.1, 0.56, 0.06, "#3a3f48"]],
   blozon: [[-0.02, 0.14, 0.44, 0.26, "#d0a060"], [-0.02, 0.14, 0.08, 0.26, "#f0e0b0"]],
   games: [[-0.18, 0, 0.18, 0.08, "#ffffff"], [-0.18, 0, 0.08, 0.18, "#ffffff"], [0.18, 0, 0.12, 0.12, "#ff5060"]],

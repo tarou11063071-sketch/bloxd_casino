@@ -8,6 +8,7 @@ function warpPlayer(pid, pos, appAfter) {
   if (!PHONE_CONFIG.ALLOW_WARP) { pmsg(pid, tl(pid, "[PHONE] Warp is off on this server.", "[スマホ] このサーバーではワープできません。"), "#ff8080"); return; }
   closePhone(pid, true);
   psafe(function () { api.setPosition(pid, pos[0], pos[1], pos[2]); }, null);
+  if (TICK_MEMO) TICK_MEMO = {};
   PENDING_REOPEN[pid] = { at: Date.now() + 400, app: appAfter || "home", pid: pid };
 }
 

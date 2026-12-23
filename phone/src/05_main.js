@@ -8,6 +8,7 @@ function phoneCommand(pid, command) {
   var parts = raw.split(/\s+/), cmd = (parts[0] || "").toLowerCase(), arg = (parts[1] || "").toLowerCase();
   switch (cmd) {
     case "phone":
+      if (arg && APP_REGISTRY[arg] && !appNeed(pid, arg)) return true;
       if (arg && APP_REGISTRY[arg]) { if (PHONES[pid]) phoneOpenApp(pid, arg); else openPhone(pid, arg); }
       else togglePhone(pid);
       return true;
@@ -15,25 +16,23 @@ function phoneCommand(pid, command) {
       if (!givePhoneIfMissing(pid, arg === "force")) pmsg(pid, tl(pid, "[PHONE] You already have a Smartphone. (/phone_item force = give another)", "[スマホ] もうスマホを持っています。(/phone_item force でもう1台)"));
       return true;
     case "phone_reset":                 // reset installed apps / wallpaper / frame (testing)
-      PD(pid).apps = defaultApps();
+      PD(pid).apps = defaultApps().concat(PD(pid).apps.filter(function (id) { return id.charAt(0) === "!" || APP_REGISTRY[id] && APP_REGISTRY[id].price; }));      // what was bought stays
       PD(pid).theme = THEMES[0].color;
       PD(pid).frame = FRAMES[0].id;
       markDirty(pid);
       if (PHONES[pid]) rebuildPhone(pid);
       pmsg(pid, tl(pid, "[PHONE] Apps, wallpaper and frame reset.", "[スマホ] アプリ・壁紙・フレームを初期化しました。"));
       return true;
-    case "phone_coins": {               // the link between the wallet and the item
-      var cn = coinCount(pid), cd = PD(pid);
-      pmsg(pid, "[PHONE] " + (cn === null ? tl(pid, "own money of the phone", "スマホだけのお金") + (COIN_REFUSED ? "  (/phone_errors)" : "") : PHONE_CONFIG.COIN_ITEM + " x" + cn + (cd.coinOwed ? "  (-" + cd.coinOwed + ")" : "")) +
-        "   " + tl(pid, "wallet ", "財布 ") + pfmt(cd.coins) + "   " + tl(pid, "bank ", "銀行 ") + pfmt(cd.bank));
+    case "phone_coins":
+      pmsg(pid, "[PHONE] " + tl(pid, "wallet ", "財布 ") + pfmt(PD(pid).coins) + "   " + tl(pid, "bank ", "銀行 ") + pfmt(PD(pid).bank));
       return true;
-    }
     case "phone_held": {                // debug: show what api.getHeldItem returns
       var it = psafe(function () { return api.getHeldItem(pid); }, "ERROR");
       pmsg(pid, "[DEBUG] held: " + psafe(function () { return JSON.stringify(it); }, String(it)) + "  isPhone=" + heldIsPhone(pid));
       return true;
     }
     case "mark": {                      // "/mark my house": a mark on the map where the player stands
+      if (!appNeed(pid, "map")) return true;
       var mk = mapMe(pid), mn = mapNameClean(parts.slice(1).join(" ")), mq2 = mapAdd(pid, mk[0], mk[1], mk[2]);
       if (!mq2) return true;
       if (mn) mapRename(pid, mq2, mn);
@@ -383,6 +382,7 @@ PHONE_CB.onPlayerBoughtShopItem = function (playerId, categoryKey, itemKey) {
 var _phoneSlowTick = 0, _phoneJackpotAt = 0, _phoneInit = false;
 PHONE_CB.tick = function (ms) {
   var now = Date.now();
+  TICK_MEMO = {};
   psafe(dbCheck, null);
   psafe(function () {
     if (!_phoneInit) {
@@ -398,6 +398,7 @@ PHONE_CB.tick = function (ms) {
     recTick(now);
     photoFilesTick();
     // timed actions of open phones (download animation etc.)
+    PHONE_SHARE = Math.max(1, Math.ceil(Object.keys(PHONES).length / 2));
     for (var k in PHONES) {
       var ph = PHONES[k];
       var guard = 0;
@@ -436,7 +437,7 @@ PHONE_CB.tick = function (ms) {
       _phoneSlowTick = now;
       for (var k2 in PHONES) {
         var p2 = PHONES[k2];
-        var pos = psafe(function () { return api.getPosition(p2.pid); }, null);
+        var pos = camPos(p2.pid);
         if (pos) {
           var dx = pos[0] - p2.origin[0], dy = pos[1] - p2.origin[1], dz = pos[2] - p2.origin[2];
           if (dx * dx + dy * dy + dz * dz > PHONE_CONFIG.AUTO_CLOSE_DIST * PHONE_CONFIG.AUTO_CLOSE_DIST) {
@@ -449,8 +450,7 @@ PHONE_CB.tick = function (ms) {
         var app = APP_REGISTRY[p2.app];
         if (app && app.onTick) { var ui = makeUI(p2); psafe(function () { app.onTick(p2.pid, ui, now); }, null); }
       }
-      walletTick();
-      if (PHONE_CONFIG.MAP_MEMORY) for (var mp in PPD) { var mq = camPos(PPD[mp].pid); if (mq) mapWalk(PPD[mp].pid, mq); }
+      if (PHONE_CONFIG.MAP_MEMORY) for (var mp in PPD) if (PPD[mp].apps.indexOf("map") >= 0) { var mq = camPos(PPD[mp].pid); if (mq) mapWalk(PPD[mp].pid, mq); }
       stockTick(now);
       if (now - (PHONE_CB.lastClockAt || 0) >= 10000) {      // status bar clock in the HUD
         PHONE_CB.lastClockAt = now;
@@ -467,6 +467,7 @@ PHONE_CB.tick = function (ms) {
     mapTick(now);
   }, null);
   psafe(dbFlush, null);
+  TICK_MEMO = null;
 };
 
 PHONE_CB.onClose = function () {

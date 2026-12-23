@@ -32,7 +32,7 @@ function shellShot(pid, p) {
     for (i = 0; i < M.who.length; i++) { r = M.who[i].rows[0]; if (r[4] > 0) who.push({ p: r.slice(0, 3), h: r[3], c: M.who[i].w.c, m: M.who[i].w.m, i: M.who[i].w.i }); }
     return { kind: "video", shot: { id: x.id, filter: x.filter, mode: x.mode, real: { o: c.slice(0, 3), d: movieDir(c), f: c[5], who: who } } };
   }
-  at = camPos(pid); info = psafe(function () { return api.getPlayerFacingInfo(pid); }, null);
+  at = camPos(pid); info = camSee(pid);
   if (!at) return null;
   return { kind: "", shot: { id: "sns" + p.id, filter: "NORMAL", mode: "TEXT", real: { o: (info && info.camPos || [at[0], at[1] + PHONE_CONFIG.EYE_HEIGHT, at[2]]).slice(), d: camDir([0, 0, 0], info && info.dir || [0, 0, 1]), f: 58, who: [] } } };
 }
