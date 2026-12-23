@@ -7,35 +7,97 @@ function listSrc(dir) {
   return fs.readdirSync(dir).filter((f) => /^\d+_.*\.js$/.test(f)).sort().map((f) => path.join(dir, f));
 }
 
-// opt.pack: texts and functions like Math.floor that are used many times get one short name at the start of the code. Not for Math.random (tests replace it)
-function pack(code) {
-  const uses = {}, spots = [], walk = (n, up, key) => {
+// The texts of the code in one packed text: deflate, 15 bits in every letter. This function stands at the start of the short file and makes the list of texts again.
+// S = the packed text, W = the letters that are not ASCII: the 128 most used ones are one byte (128 ...), the others two (2 ... 8, then 0 - 255)
+const UNPACK = String.raw`function UNPACK_(S, W) {
+  var b = 0, n = 0, p = 0, o = [], T = "", X = [], z, i, j, k, d, l, e, H, A, B,
+    F = function () { var c = S.charCodeAt(p++); b |= (c > 43000 ? c - 16448 : c > 19967 ? c - 13376 : c - 13312) << n; n += 15; },
+    G = function (k) { if (n < k) F(); var r = b & (1 << k) - 1; b >>= k; n -= k; return r; },
+    R = function (l) { var C = [], T = [], i, s; for (i = 1; i < 16; i++) { C[i] = 0; for (s = 0; s < l.length; s++) if (l[s] === i) { T.push(s); C[i]++; } } return [T, C]; },
+    Y = function (t) { var T = t[0], C = t[1], k = 0, f = 0, q = 0, l = 1, c; if (n < 15) F(); for (;;) { k |= b & 1; b >>= 1; n--; c = C[l++]; if (k - c < f) return T[q + k - f]; q += c; f = f + c << 1; k <<= 1; } };
+  do {
+    z = G(1); G(2); d = G(5) + 257; e = G(5) + 1; k = G(4) + 4; l = [];
+    for (i = 0; i < 19; i++) l[[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15][i]] = i < k ? G(3) : 0;
+    H = R(l); l = [];
+    while (l.length < d + e) { i = Y(H); if (i < 16) l.push(i); else { k = i < 17 ? G(2) + 3 : i < 18 ? G(3) + 3 : G(7) + 11; i = i < 17 ? l[l.length - 1] : 0; while (k--) l.push(i); } }
+    A = R(l.slice(0, d)); B = R(l.slice(d));
+    while ((i = Y(A)) !== 256) {
+      if (i < 256) { o.push(i); continue; }
+      i -= 257; e = (i >> 2) - 1; k = i < 8 ? i + 3 : i > 27 ? 258 : (4 + (i & 3) << e) + 3 + G(e);
+      j = Y(B); e = (j >> 1) - 1; j = o.length - (j < 4 ? j + 1 : (2 + (j & 1) << e) + 1 + G(e));
+      while (k--) o.push(o[j++]);
+    }
+  } while (!z);
+  for (i = 0; i < o.length; i++) { k = o[i]; if (k === 1) { X.push(T); T = ""; } else T += k > 127 ? W.charAt(k - 128) : k > 1 && k < 9 ? W.charAt(128 + (k - 2) * 256 + o[++i]) : String.fromCharCode(k); }
+  X.push(T); return X;
+}`;
+function packTexts(list) {                                    // -> [packed text, letters]
+  const T = list.join("\u0001"), uses = {}, code = {}, bytes = [];
+  if (list.some((q) => /[\u0001-\u0008]/.test(q))) throw new Error("pack: a text with a control letter");
+  for (const c of T) for (const u of c.split("")) if (u.charCodeAt(0) > 127) uses[u] = (uses[u] || 0) + 1;
+  const all = Object.keys(uses).sort((a, b) => uses[b] - uses[a]), W = all.slice(0, 128).sort().concat(all.slice(128).sort());
+  W.forEach((c, i) => { code[c] = i < 128 ? [128 + i] : [2 + (i - 128 >> 8), i - 128 & 255]; });
+  if (W.length > 128 + 7 * 256) throw new Error("pack: too many different letters");
+  for (const c of T.split("")) bytes.push(...(code[c] || [c.charCodeAt(0)]));
+  const read = vm.runInNewContext("(" + UNPACK + ")"), zlib = require("zlib"); let best = null;
+  for (let memLevel = 7; memLevel < 10; memLevel++) for (const strategy of [0, 1]) {
+    const z = zlib.deflateRawSync(Buffer.from(bytes), { level: 9, memLevel, strategy, windowBits: 15 }); let b = 0, n = 0, out = "";
+    const put = () => { const v = b & 32767; out += String.fromCharCode(v < 6592 ? v + 13312 : v < 27584 ? v + 13376 : v + 16448); b >>= 15; n -= 15; };
+    for (const q of z) { b |= q << n; n += 8; if (n >= 15) put(); } while (n > 0) put();
+    let same = false; try { same = read(out, W.join("")).join("\u0001") === T; } catch (e) {}
+    if (same && (!best || out.length < best.length)) best = out;
+  }
+  if (!best) throw new Error("pack: the texts could not be read again");
+  return [best, W.join("")];
+}
+
+// opt.pack: 1. functions like Math.floor that are used many times get one short name. Not Math.random (tests replace it)
+//           2. all texts go into one packed text: what is used often gets a name, t("EN", "JP") becomes t(number), lists of texts become LIST_(number), all others TEXTS_[number]
+function pack(code, keep) {
+  const uses = {}, spots = [], one = [], list = [], at = {}, TR = [], lit = (q) => q && q.type === "Literal" && typeof q.value === "string";
+  const place = (L) => { const k = L.join("\u0001"); if (at[k] === undefined) { at[k] = list.length; list.push(...L); } return at[k]; };
+  const later = [], walk = (n, up, key) => {
     if (!n || typeof n !== "object") return;
     if (Array.isArray(n)) { for (const q of n) walk(q, up, key); return; }
     if (typeof n.type !== "string") return;
-    let w = null;
-    if (n.type === "Literal" && typeof n.value === "string") {
-      const isKey = up.type === "Property" && key === "key" && !up.computed, isType = up.type === "BinaryExpression" && [up.left, up.right].some((q) => q.type === "UnaryExpression" && q.operator === "typeof");
-      if (!isKey && !isType && up.type !== "ExpressionStatement") w = JSON.stringify(n.value);
-    } else if (n.type === "MemberExpression" && !n.computed && n.object.type === "Identifier" && /^(Math|Date|JSON|Object|Array)$/.test(n.object.name) && n.property.name !== "random" && n.property.name !== "prototype") {
-      if (up.type === "AssignmentExpression" && key === "left") throw new Error("pack: " + n.object.name + "." + n.property.name + " is changed");
-      w = n.object.name + "." + n.property.name;
+    if (n.type === "VariableDeclarator" && n.id.name === keep) return;      // the settings stay readable
+    if (n.type === "FunctionDeclaration" && n.id.name === "tl") TR.push(n);
+    if (n.type === "CallExpression") {                        // t("EN", "JP")  ui.t("EN", "JP")  tl(pid, "EN", "JP")
+      const c = n.callee, a = n.arguments, tl = c.type === "Identifier" && c.name === "tl";
+      if (tl || c.type === "Identifier" && c.name === "t" || c.type === "MemberExpression" && !c.computed && c.property.name === "t") {
+        const k = tl ? 1 : 0;
+        if (a.length === k + 2 && lit(a[k]) && lit(a[k + 1])) { later.push([a[k].start, a[k + 1].end, [a[k].value, a[k + 1].value], ""]); walk(c, n, "callee"); if (k) walk(a[0], n, "arguments"); return; }
+      }
     }
-    if (w !== null) { (uses[w] = uses[w] || []).push([n.start, n.end]); return; }
+    if (n.type === "ArrayExpression" && n.elements.length > 1 && n.elements.every(lit)) { later.push([n.start, n.end, n.elements.map((q) => q.value), "LIST_"]); return; }
+    if (lit(n)) {
+      const isKey = up.type === "Property" && key === "key" && !up.computed, isType = up.type === "BinaryExpression" && [up.left, up.right].some((q) => q.type === "UnaryExpression" && q.operator === "typeof");
+      if (!isKey && !isType && up.type !== "ExpressionStatement") (uses["$" + n.value] = uses["$" + n.value] || []).push([n.start, n.end]);
+      return;
+    }
+    if (n.type === "MemberExpression" && !n.computed && n.object.type === "Identifier" && /^(Math|Date|JSON|Object|Array)$/.test(n.object.name) && n.property.name !== "random" && n.property.name !== "prototype") {
+      if (up.type === "AssignmentExpression" && key === "left") throw new Error("pack: " + n.object.name + "." + n.property.name + " is changed");
+      const w = n.object.name + "." + n.property.name; (uses[w] = uses[w] || []).push([n.start, n.end]); return;
+    }
     for (const k in n) if (k !== "type" && k !== "start" && k !== "end") walk(n[k], n, k);
   };
   walk(require("acorn").parse(code, { ecmaVersion: 2020 }), {}, "");
-  let head = "", i = 0;
+  if (TR.length !== 1) throw new Error("pack: tl not found");
+  let head = "", names = "", i = 0;
   for (const w of Object.keys(uses).sort((a, b) => uses[b].length - uses[a].length)) {
-    const n = uses[w].length;
-    if (n * (w.length - 4) < w.length + 10) continue;
-    head += (head ? "," : "var ") + "PACK_" + i + "=" + w;
-    for (const q of uses[w]) spots.push([q[0], q[1], "PACK_" + i]);
+    const n = uses[w].length, text = w[0] === "$" ? w.slice(1) : null, len = text === null ? w.length : JSON.stringify(text).length;
+    if (text === null ? n * (len - 4) < len + 10 : n * (len - 3) < len * 0.4 + 5) { if (text !== null) for (const q of uses[w]) if (text.length > 9) one.push([q[0], q[1], text]); continue; }
+    if (text === null) head += ",PACK_" + i + "=" + w; else { names += (names ? "," : "") + "PACK_" + i; list.push(text); }
+    for (const q of uses[w]) spots.push([q[0], q[1], " PACK_" + i + " "]);
     i++;
   }
+  // in the order of the code: texts of one screen stand together
+  const rest = later.map((q) => [q[0], q[1], () => (q[3] ? "LIST_(" + place(q[2]) + (q[2].length > 2 ? "," + q[2].length : "") + ")" : String(place(q[2])))]).concat(one.map((q) => [q[0], q[1], () => " TEXTS_[" + place([q[2]]) + "] "]));
+  rest.sort((a, b) => a[0] - b[0]); for (const q of rest) spots.push([q[0], q[1], q[2]()]);
+  const p = TR[0].params.map((q) => q.name); spots.push([TR[0].body.start + 1, TR[0].body.start + 1, "if(" + p[2] + "===undefined&&+" + p[1] + "===" + p[1] + "){" + p[2] + "=TEXTS_[" + p[1] + "+1];" + p[1] + "=TEXTS_[" + p[1] + "]}"]);
   spots.sort((a, b) => b[0] - a[0]);
-  for (const [a, b, name] of spots) code = code.slice(0, a) + " " + name + " " + code.slice(b);
-  return head + ";\n" + code;
+  for (const [a, b, name] of spots) code = code.slice(0, a) + name + code.slice(b);
+  return { texts: list, code: UNPACK + "\nvar TEXTS_=UNPACK_(\"@TEXTS@\",\"@LETTERS@\");\nfunction LIST_(n,k){return TEXTS_.slice(n,n+(k||2))}\nvar [" + names + "]=TEXTS_" + head + ";\n" + code };
 }
 
 // new lines inside long lists of variables (terser does not make them there)
@@ -43,6 +105,7 @@ function splitVars(code) {
   const at = [];
   for (const n of require("acorn").parse(code, { ecmaVersion: 2020 }).body) {
     if (n.type !== "VariableDeclaration") continue;
+    for (const d of n.declarations) if (d.id.type === "ArrayPattern") { let k = d.start; for (const e of d.id.elements) if (e.start - k > 250) at.push((k = e.start)); }
     let from = code.lastIndexOf("\n", n.start) + 1;
     n.declarations.forEach((d, i) => { const next = n.declarations[i + 1]; if (next && next.end - from > 300) at.push((from = next.start)); });
     const lists = (q) => {                                    // and inside long lists of texts
@@ -78,7 +141,8 @@ async function buildOne(title, files, outFile, opt) {
       const at = out.indexOf("\n};", out.indexOf("var " + opt.alias + " = {")) + 3, twin = opt.alias + "_";
       code = out.slice(0, at) + "\nvar " + twin + " = " + opt.alias + ";\n" + out.slice(at).replace(new RegExp("\\b" + opt.alias + "(?=[.\\[])", "g"), twin);
     }
-    if (opt.pack) code = pack((await terser.minify(code, { ecma: 2015, compress: { passes: 3, unsafe_arrows: true, unsafe_methods: true }, mangle: false })).code);
+    let texts = null;
+    if (opt.pack) { const q = pack((await terser.minify(code, { ecma: 2015, compress: { passes: 3, unsafe_arrows: true, unsafe_methods: true }, mangle: false })).code, (opt.keep || [])[0]); code = q.code; texts = packTexts(q.texts); }
     if (opt.short) {                                          // _a, _b ... : a code block of the world that uses a name like t or i does not break anything
       await run(code, names);
       const uses = {}, list = Object.keys(names.vars.props).map((k) => k.slice(1)).filter((k) => !(opt.keep || []).includes(k));
@@ -88,6 +152,7 @@ async function buildOne(title, files, outFile, opt) {
     }
     const r = await run(code, names);
     min = (opt.pack ? splitVars(r.code) : r.code) + "\n";
+    if (texts) ["TEXTS", "LETTERS"].forEach((k, i) => { const was = min; min = min.replace('"@' + k + '@"', () => texts[i].match(/[^]{1,300}/g).map((q) => JSON.stringify(q)).join("+\n")); if (min === was) throw new Error("pack: no place for " + k); });
     if (opt.short && process.env.NAMES) fs.writeFileSync(process.env.NAMES, JSON.stringify(names.vars.props));
   } catch (e) {
     if (e && e.code !== "MODULE_NOT_FOUND") throw e;
