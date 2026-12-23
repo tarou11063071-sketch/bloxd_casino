@@ -92,7 +92,7 @@ opt = {}; optLog = [];
 const V = () => ctx.CAM_VIEW.p1, text = () => (opt.middleTextLower || []).map ? (opt.middleTextLower || []).map((s) => s.str).join("") : opt.middleTextLower;
 const click = (alt) => { tick(350); if (alt) ctx.onPlayerAltAction("p1", 0, 0, 0, null, null); else ctx.onPlayerClick("p1", false, 0, 0, 0, null, null); };
 const clean = () => !V() && opt.middleTextLower === "" && !opt.touchscreenActionButton && !opt.cameraTint && (!opt.gameCamera || opt.gameCamera.mode === "default") && !db.p1phone_cam_view && !db.p1phone_cam_hint;
-ctx.openPhone("p1", "home"); press("__app:camera");
+ctx.openPhone("p1", "home"); press("__app:camera"); tick(200);
 check(V() && !ph() && !meshes.size && /左クリック: 撮影/.test(text()) && opt.touchscreenActionButton === "撮影", "CAMERA: the phone goes away, the controls are shown " + text());
 check(ctx.onPlayerAttemptBreakBlock("p1") === "preventChange" && ctx.onPlayerAttemptAltAction("p1", 0, 0, 0, null, null) === "preventAction", "nothing breaks or opens"); 
 tick(500); click(false); check(sounds.includes(ctx.PHONE_CONFIG.CAM_SOUND_SHUTTER) && V() && opt.cameraTint, "photo at once, the view stays"); tick(200); check(!opt.cameraTint, "flash is short");

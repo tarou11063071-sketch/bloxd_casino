@@ -239,6 +239,12 @@ var PHONE_CONFIG = {
   SNS_BONUS_DAY_MAX: 1000,        // most Coins per author and day (Coins of the bank become real Gold Coins)
   SNS_MAX_VIDEOS: 15,             // posts with a video: the oldest one goes when there are more
   SNS_REAL_MS: 180000,            // longest look at real pictures of posts without a button (the phone opens again)
+  LOCK: true,                     // lock screen when the phone is taken out (each player: Settings, /phone_lock on | off)
+  LOCK_MS: 1800,                  // it opens by itself after this long, 3 times as long with news on it (0 = never a lock screen)
+  LOCK_NEWS: 3,                   // most notifications on it
+  DB_LOCK: "phone_lock",
+  ANIM_MS: 120,                   // an app grows out of its icon for so long (0 = it is there at once)
+  CALM: true,                     // name tags mode: black apps with tinted buttons like a phone in dark mode (false = the colors of the apps)
   BANNER_MS: 4000,                // a new like, reply or DM: this long at the top of the open phone (0 = off)
   SNS_REAL_FEED: true,            // SNS opens with the real pictures inside a big phone (03_real_phone.js); each player: /sns_real on | off
   SNS_REAL_FILL: 0.44,            // there: height of the picture, part of the height of the view

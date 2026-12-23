@@ -7,7 +7,11 @@
 var BANNER_Y = 0.492, BANNER_H = 0.122;
 function phoneNotify(pid, appId, title, text) {
   var ph = PHONES[pid], V = CAM_REAL[pid], app = APP_REGISTRY[appId];
-  if (!PHONE_CONFIG.BANNER_MS || !app) return false;
+  if (!app) return false;
+  if (!ph || ph.app !== appId) phoneBadgeAdd(pid, appId);
+  if (!ph && !V || ph && phoneLocked(ph)) phoneNews(pid, appId, title, text);
+  if (ph && phoneLocked(ph)) { phoneRenderApp(ph); return true; }
+  if (!PHONE_CONFIG.BANNER_MS) return false;
   if (V && V.ph) { realNote(V, snsCut(title + ": " + text, 15)); return true; }      // the big phone of the SNS has its own place for it
   if (!ph || !ph.app || ph.langThen || ph.hollow || lettersOn(pid) || ph.max < 60) return false;
   bannerEnd(ph);

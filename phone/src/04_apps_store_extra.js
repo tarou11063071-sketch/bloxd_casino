@@ -48,6 +48,21 @@ registerApp({
     }
     return out;
   },
+  // Dark look: icon, name, what it does, and a small button at the right
+  rows: function (pid, ui, list) {
+    var st = ui.state, t = ui.t, i, a, y, s, m = st.view === "manage", k;
+    for (i = 0; i < STORE_ROWS; i++) {
+      if (!(a = list[st.page * STORE_ROWS + i])) break;
+      y = 0.385 - i * 0.168;
+      ui.part(0, y - 0.084, 0.58, 0.003, "#33343a", -0.002, 0.004, "#33343a");
+      ui.icon(-0.23, y, 0.12, 0.012, a.iconColor, appName(pid, a), null); drawIconArt(ui, a, -0.23, y, 0.12, null, null, 0);
+      if (a.icon) ui.part(-0.23 + a.icon[0] * 0.12, y + a.icon[1] * 0.12, a.icon[2] * 0.12, a.icon[3] * 0.12, a.icon[4], 0.016, 0.008, pShade(a.icon[4], 0.7));
+      s = appName(pid, a); ui.line(-0.155, y + 0.024, Math.min(0.048, 0.27 / snsEm(s)), s, "#ffffff", "left", snsEm(s));
+      s = snsCut(appDesc(pid, a), 9.5); ui.line(-0.155, y - 0.028, 0.03, s, "#c3c8d2", "left", snsEm(s));
+      s = m ? t("REMOVE", "削除") : a.price ? pfmt(a.price) : t("GET", "入手");
+      ui.button(0.212, y, 0.15, 0.075, m ? PCOL.RED : PCOL.BLUE, (m ? t("[REMOVE] ", "[削除] ") : t("[GET] ", "[入手] ")) + appName(pid, a) + (m ? "" : " (" + priceText(pid, a) + ")"), (m ? "remove:" : "get:") + a.id, s);
+    }
+  },
   render: function (pid, ui) {
     var st = ui.state, t = ui.t;
     if (!st.view) st.view = "get";
@@ -55,7 +70,8 @@ registerApp({
     var list = this.listFor(pid, st.view);
     var pages = Math.max(1, Math.ceil(list.length / STORE_ROWS));
     st.page = Math.min(st.page, pages - 1);
-    for (var i = 0; i < STORE_ROWS; i++) {
+    var calm = PHONE_CONFIG.CALM && labelsOn(pid);
+    if (calm) this.rows(pid, ui, list); else for (var i = 0; i < STORE_ROWS; i++) {
       var a = list[st.page * STORE_ROWS + i];
       if (!a) break;
       var y = 0.38 - i * 0.14, info = appName(pid, a) + " (" + priceText(pid, a) + ") - " + appDesc(pid, a);
@@ -66,7 +82,7 @@ registerApp({
     }
     for (var pr = 0; pr < STORE_ROWS; pr++) { var pa = list[st.page * STORE_ROWS + pr]; if (pa && st.view !== "manage") ui.words(-0.075, 0.38 - pr * 0.14 - 0.066, 0.032, pa.price ? pa.price + " COINS" : "FREE", "#ffd83a", { align: "left", maxW: 0.33 }, pa.price ? pa.price + " コイン" : "ムリョウ"); }
     if (!list.length) ui.words(0, 0.3, 0.05, st.view === "manage" ? "NOTHING TO REMOVE" : "ALL APPS INSTALLED", "#ffffff", { maxW: 0.5 }, st.view === "manage" ? "ケセルモノハ ナイ" : "ゼンブ イレテアル");
-    if (!list.length) ui.block(0, 0.3, 0.54, 0.11, "#2a3040", st.view === "manage" ? t("No removable apps", "削除できるアプリはありません") : t("All apps installed", "すべてインストール済み"), 0.01, lettersOn(pid) ? null : undefined);
+    if (!list.length) ui.block(0, 0.3, 0.54, 0.11, "#1f1f24", st.view === "manage" ? t("No removable apps", "削除できるアプリはありません") : t("All apps installed", "すべてインストール済み"), 0.01, lettersOn(pid) ? null : undefined);
     ui.button(pages > 1 ? -0.14 : 0, -0.425, pages > 1 ? 0.27 : 0.55, 0.095, PCOL.GREY, st.view === "manage" ? t("[SHOW] Store", "[表示] ストア") : t("[SHOW] Manage (remove apps)", "[表示] 管理 (アプリ削除)"), "view", st.view === "manage" ? ui.w("GET APPS", "アプリヲ イレル") : ui.w("REMOVE", "アプリヲ ケス"));
     if (pages > 1) ui.button(0.14, -0.425, 0.27, 0.095, PCOL.GREY, t("[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "page", ui.w("NEXT " + (st.page + 1) + "/" + pages, "ツギヘ " + (st.page + 1) + "/" + pages) || t("NEXT ", "次へ ") + (st.page + 1) + "/" + pages);
     // price (or FREE) on the buttons, then the icon details
@@ -75,7 +91,7 @@ registerApp({
       if (sa) ui.sign(0.09, 0.38 - sg * 0.14, 0.045, st.view === "manage" ? "x" : (sa.price ? String(sa.price) : "GET"), "#ffffff");
     }
     if (pages > 1) ui.sign(0.14, -0.425, 0.04, (st.page + 1) + "/" + pages + " >", "#ffffff");
-    for (var ia = 0; ia < STORE_ROWS; ia++) { var aa = list[st.page * STORE_ROWS + ia]; if (aa) drawIconArt(ui, aa, -0.19, 0.38 - ia * 0.14, 0.1); }
+    for (var ia = 0; ia < STORE_ROWS; ia++) { var aa = list[st.page * STORE_ROWS + ia]; if (aa && !calm) drawIconArt(ui, aa, -0.19, 0.38 - ia * 0.14, 0.1); }
     var L = [st.view === "manage" ? t("Installed apps (removable)", "インストール済み (削除できる)") : t("Apps you can get", "入手できるアプリ")];
     for (var k = 0; k < list.length; k++) L.push(appName(pid, list[k]) + " (" + priceText(pid, list[k]) + ") " + appDesc(pid, list[k]));
     if (!list.length) L.push("-");
@@ -245,6 +261,7 @@ registerApp({
   render: function (pid, ui) {
     var V = { text: this.textRender, letters: this.letterRender, lang: this.langRender, frame: this.colorRender, wall: this.colorRender, zone: this.zoneRender }[ui.state.view];
     if (V) { V.call(this, pid, ui); return; }
+    if (PHONE_CONFIG.CALM && labelsOn(pid)) { this.listRender(pid, ui); return; }
     var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme), L = -0.14, R = 0.14, W = 0.27, H = 0.108, y = [0.415, 0.28, 0.145, 0.01, -0.125, -0.26], z = phoneZone(pid);
     ui.block(jp ? R : L, y[0], W + 0.02, H + 0.02, "#ffffff", null, 0.01);                       // the language that is on
     ui.button(L, y[0], W, H, PCOL.BLUE, "[LANGUAGE] English", "lang:en", ui.w("ENGLISH"));
@@ -261,9 +278,32 @@ registerApp({
     ui.button(0, y[5], 0.55, H, "#1f7a8c", t("[TIME ZONE] ", "[時間帯] ") + zoneName(pid, z), "view:zone", t("TIME ZONE ", "時間帯 ") + (ui.w(z.word, z.wordJp) || (jp ? z.jp : z.name)));
     ui.sign(L, y[0], 0.05, "EN", "#ffffff"); ui.sign(R, y[0], 0.05, "JP", "#ffffff"); ui.sign(L, y[1], 0.045, d.sound ? "ON" : "OFF", "#ffffff"); ui.sign(R, y[1], 0.045, "TEXT", "#0a3038");
     ui.sign(0, y[2], 0.05, "NEAR", "#ffffff"); ui.sign(0, y[3], 0.05, tn.slice(0, 3), "#ffffff"); ui.sign(L, y[4], 0.045, "BODY", "#ffffff"); ui.sign(R, y[4], 0.045, "WALL", "#ffffff"); ui.sign(0, y[5], 0.05, "TIME", "#ffffff", { must: true });
+    this.mainHud(pid, ui);
+  },
+  mainHud: function (pid, ui) {
+    var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme), dn = this.distName(pid), tn = phoneTurn(pid), z = phoneZone(pid), tw = tn === "90" ? t("4 directions (90)", "4方向 (90度)") : t("every angle (360)", "全方向 (360度)") + (tn === "360b" ? " B" : "");
     ui.hud([t("Language: English", "言語: 日本語"), t("Notification sound: ", "通知音: ") + (d.sound ? "ON" : "OFF"),
             t("Time zone: ", "時間帯: ") + zoneName(pid, z), t("Distance: ", "スマホの近さ: ") + dn + " (" + phoneDist(pid) + ")", t("Turns with your view: ", "視線に合わせた向き: ") + tw, t("Letters: ", "画面の文字: ") + (labelsOn(pid) ? t("name tags", "名札の文字") : lettersOn(pid) ? t("blocks", "ブロックの文字") : t("few", "少なめ")),
             t("Frame: ", "フレーム: ") + (jp ? fr.jp : fr.name), t("Wallpaper: ", "壁紙: ") + (jp ? th.jp : th.name), t("Saved automatically.", "設定は自動で保存されます。")]);
+  },
+  // Dark look: a list like the settings of a real phone. Icon, name, what it is set to
+  listRender: function (pid, ui) {
+    var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme), tn = phoneTurn(pid), z = phoneZone(pid), y = 0.417, i, q, h = 0.086, on = t("ON", "オン"), off = t("OFF", "オフ"), lock = phoneLockOn(pid);
+    var R = [["#0a6cf0", t("Language", "言語"), t("English", "日本語"), jp ? "lang:en" : "lang:jp"], ["#1f8a9c", t("Time zone", "時間帯"), jp ? z.jp : z.name, "view:zone"], ["#e0383a", t("Sound", "通知音"), d.sound, "sound"], ["#5a5d66", t("Lock screen", "ロック画面"), lock, "lock"], null,
+             ["#2aa04a", t("Text", "画面の文字"), t("Name tags", "名札"), "letters"], ["#8944c8", t("Distance", "近さ"), this.distName(pid), "dist"], ["#e07a10", t("Turning", "向き"), tn === "90" ? t("4 ways", "4方向") : tn, "turn"], null,
+             [th.color, t("Wallpaper", "壁紙"), jp ? th.jp : th.name, "view:wall"], [fr.metal, t("Frame", "フレーム"), jp ? fr.jp : fr.name, "view:frame"]];
+    for (i = 0; i < R.length; i++) {
+      q = R[i];
+      if (!q) { y -= 0.022; continue; }
+      var tip = "[" + q[1] + "] " + (typeof q[2] === "boolean" ? q[2] ? on : off : q[2]), id = ui.part(0, y, 0.6, h, "#1f1f24", 0, 0.025, "#1f1f24", tip, q[3]), v = typeof q[2] === "boolean" ? q[2] ? on : off : q[2] + "  >", sw = typeof q[2] === "boolean";
+      if (id !== null) promptShort(PHONES[pid], PMESH[id]);
+      ui.part(-0.257, y, 0.054, 0.054, q[0], 0.018, 0.006, q[0], tip, q[3]);
+      ui.line(-0.212, y, 0.046, q[1], "#ffffff", "left", snsEm(q[1]));
+      ui.line(sw ? 0.165 : 0.284, y, Math.min(0.041, 0.25 / snsEm(v)), v, sw && q[2] ? "#7be495" : "#c3c8d2", "right", snsEm(v));
+      if (sw) { ui.part(0.232, y, 0.1, 0.052, q[2] ? "#30c258" : "#4a4a52", 0.018, 0.006, q[2] ? "#30c258" : "#4a4a52", tip, q[3]); ui.part(0.232 + (q[2] ? 0.024 : -0.024), y, 0.044, 0.042, "#ffffff", 0.025, 0.006, "#ffffff", tip, q[3]); }      // switch
+      y -= h + 0.003;
+    }
+    this.mainHud(pid, ui);
   },
   // Six big buttons in the color they stand for: body or wallpaper
   colorRender: function (pid, ui) {
@@ -417,6 +457,7 @@ registerApp({
       ui.toast(t("Time zone: ", "時間帯: ") + zoneName(pid, z) + "   " + phoneClock(pid), "#80ff90");
       return true;
     }
+    if (btn === "lock") { phoneLockSet(pid, !phoneLockOn(pid)); return true; }
     if (btn === "sound") { d.sound = !d.sound; markDirty(pid); pSound(pid); return true; }
     if (btn.indexOf("frame:") === 0) {
       var f = FRAMES[Number(btn.slice(6))];

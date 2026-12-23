@@ -70,7 +70,7 @@ const api = {
 };
 const FakeDate = { now() { return clock; } };          // like the game: Date.now() works, "new Date" does not
 const ctx = { PHONE_DEBUG_TEXT: (t, c, l) => { if (ctx.__dbg) console.log("[skip]", t, c, l); }, api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) };
-vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.HUD_TEXT = true; ctx.PHONE_CONFIG.PRIVATE = true; ctx.PHONE_CONFIG.CAM_STYLE = "phone";    // test the private mode too
+vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.LOCK = false; ctx.PHONE_CONFIG.HUD_TEXT = true; ctx.PHONE_CONFIG.PRIVATE = true; ctx.PHONE_CONFIG.CAM_STYLE = "phone";    // test the private mode too
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 function press(pid, prompt) {
@@ -347,7 +347,7 @@ check(!!ctx.PHONES.p1, "item opens phone once (cooldown dedup)");
 { const m = ctx.PMESH[ctx.PHONES.p1.content.find((id) => ctx.PMESH[id].btnId)], e = [pos.p1[0], pos.p1[1] + 1.6, pos.p1[2]];
   facing.p1 = [m.wx - e[0], m.wy - e[1], m.wz - e[2]]; tick(300);
   ctx.onPlayerAttemptAltAction("p1", 0, 0, 0, "", undefined);
-  check(ctx.PHONES.p1.app === "map", "ray pick opened Map (" + ctx.PHONES.p1.app + ")");
+  tick(200); check(ctx.PHONES.p1.app === "map", "ray pick opened Map (" + ctx.PHONES.p1.app + ")");
   facing.p1 = [0, 0, 1]; }
 // distance auto close (only without follow; with follow the phone walks with the player)
 ctx.PHONE_CONFIG.FOLLOW = false;

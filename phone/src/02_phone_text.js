@@ -75,6 +75,10 @@ function drawSign(ph, x, y, h, str, fg, opt) {
   var bg = opt.bg || (btn ? btn.color : PD(ph.pid).theme), bgGlow = opt.bg ? opt.bg : btn ? btn.glow : pShade(bg, PHONE_CONFIG.SCREEN_LIGHT);
   fg = pInk(fg, bg);
   if (textOn(ph.pid) && !opt.display) return ids;          // the label says it already
+  if (labelsOn(ph.pid) && !opt.boxes && !opt.letters && ph.nLabels + (ph.labelReq || []).length < PHONE_CONFIG.MAX_LABELS - 1) {      // real digits like all the other words
+    var em = snsEm(str), z = Math.min(h * 1.25, (opt.maxW || 9) / em), lid = drawLabel(ph, opt.align === "left" ? x + em * z / 2 : opt.align === "right" ? x - em * z / 2 : x, y, em * z, z, str, null, fg, true);
+    if (lid !== null) { (ph.signRects || (ph.signRects = [])).push([x, y]); return [lid]; }
+  }
   var asBlocks = opt.letters || lettersOn(ph.pid) && letterMode(ph.pid);
   if (asBlocks && !opt.boxes) {
     ids = drawLetters(ph, x, y, h, str, fg, { align: opt.align, maxW: opt.maxW, dz: opt.dz, btn: btn, mode: asBlocks });
@@ -474,7 +478,7 @@ function phoneInfo(ph) {
     case "bank": return [tl(pid, "Wallet ", "財布 ") + pfmt(d.coins)];
     case "casino": return [st.view && st.view !== "main" ? coins : coins + tl(pid, "   Chips ", "   チップ ") + pfmt(PHONE_HOOKS.getChips(pid))];
     case "blozon": return [coins];
-    case "stock": return [coins + "   " + (H.filter(function (q) { return /損益合計|Total P/.test(q); })[0] || "").split("   ")[0]];
+    case "stock": return PHONE_CONFIG.CALM && labelsOn(pid) ? [coins] : [coins + "   " + (H.filter(function (q) { return /損益合計|Total P/.test(q); })[0] || "").split("   ")[0]];
     case "mail": return [H[0]];
     case "games": return st.game ? H.slice(1, 4) : [H[1]];
     case "calc": case "settings": case "store": case "stats": return [appName(pid, APP_REGISTRY[ph.app])];      // title, like the top line of a real app
@@ -482,11 +486,23 @@ function phoneInfo(ph) {
   return [];
 }
 var PHONE_TITLES = /^(calc|settings|store|stats)$/;
+// Dark look: name of the app big at the left, what the line says at the right, like the top of a real app
+function phoneHeadDraw(ph, s) {
+  var app = APP_REGISTRY[ph.app], a = appName(ph.pid, app), own = PHONE_TITLES.test(ph.app), z1 = own ? 0.066 : 0.054, w = snsEm(a) * z1, room = 0.575 - w, id;
+  if (own) s = ""; else s = String(s).replace(/   +/g, "  ").trim();
+  if (ph.infoKey === a + s) return;
+  if (!ph.infoIds) ph.infoIds = [];
+  if (ph.infoIds[0] === undefined) { id = drawLabel(ph, -0.29 + w / 2, INFO_Y + 0.006, w, z1, a, null, "#ffffff", true); if (id !== null) ph.infoIds[0] = id; }
+  if (ph.infoIds[1] !== undefined) { makeUI(ph).remove(ph.infoIds[1]); ph.infoIds[1] = undefined; }
+  if (s) { var z2 = Math.min(0.042, room / snsEm(s)); id = drawLabel(ph, 0.29 - snsEm(s) * z2 / 2, INFO_Y + 0.003, snsEm(s) * z2, z2, s, null, "#ffd860", true); if (id !== null) ph.infoIds[1] = id; }
+  ph.infoN = 1; ph.infoKey = a + s;
+}
 function phoneInfoDraw(ph) {
   var L, i, k, s, z, key;
   if (phoneHudOn(ph.pid) || ph.hollow) return;
   L = (psafe(function () { return phoneInfo(ph); }, null) || []).filter(function (q) { return !!q; });
   if (L.length > 2) L = [L[0], L.slice(1).join("   ")];
+  if (PHONE_CONFIG.CALM && labelsOn(ph.pid) && L.length === 1) { phoneHeadDraw(ph, L[0]); return; }
   key = L.join("\n");
   if (key === ph.infoKey) return;
   if (!ph.infoIds) ph.infoIds = [];

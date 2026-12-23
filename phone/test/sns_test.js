@@ -71,7 +71,7 @@ db.p2phone_apps = JSON.stringify(["map", "bank", "casino", "store", "settings"])
 for (const p of ["p1", "p2", "p3", "p4"]) join(p, { lang: p === "p3" ? "en" : "jp" });
 check(["p1", "p2"].every((p) => D(p).apps.includes("sns")) && ctx.APP_REGISTRY.sns.core && ctx.APP_REGISTRY.sns.defaultInstalled, "new and old phones have it");
 ctx.openPhone("p1", "home"); tick(300); check(has("__app:sns") && sees("SNS") && ["マップ", "銀行", "カジノ", "カメラ", "アルバム", "ストア", "設定"].every((n) => sees(n)), "icon and all names on the first page " + text().join("|")); healthy("p1", "home");
-press("__app:sns"); check(ph().app === "sns" && S().view === "feed" && sees("まだ投稿がありません") && sees("0 / 0"), "empty timeline " + text().join("|"));
+press("__app:sns"); tick(200); check(ph().app === "sns" && S().view === "feed" && sees("まだ投稿がありません") && sees("0 / 0"), "empty timeline " + text().join("|"));
 
 // ---- 3) a post through the chat --------------------------------------------------------------------------
 check(ctx.onPlayerChat("p1", "hello all") === undefined, "normal chat goes on");

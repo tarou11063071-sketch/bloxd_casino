@@ -41,8 +41,9 @@ registerApp({
     markDirty(pid);
     for (var i = 0; i < MAIL_ROWS; i++) {
       var m = box[st.page * MAIL_ROWS + i], y = 0.395 - i * 0.135;
-      if (m) { ui.block(0.012, y, 0.54, 0.125, "#24466a", m.from + ": " + m.text, 0.012, labelsOn(pid) ? null : undefined); if (labelsOn(pid)) { ui.line(-0.245, y + 0.031, 0.044, snsCut(m.from, 11), "#ffd860", "left"); ui.line(-0.245, y - 0.026, Math.max(0.038, Math.min(0.05, 0.515 / snsEm(m.text))), snsCut(m.text, 13.5), "#ffffff", "left"); } ui.part(-0.272, y, 0.028, 0.125, authorColor(m.from), 0.0, 0.016); }
-      else ui.block(0, y, 0.57, 0.125, "#2a3040", t("(no mail)", "(メッセージなし)"), 0.008, i ? undefined : ui.w("NO MAIL", "メッセージ ナシ"));
+      if (m) { ui.block(0.012, y, 0.54, 0.125, "#22324a", m.from + ": " + m.text, 0.012, labelsOn(pid) ? null : undefined); if (labelsOn(pid)) { ui.line(-0.245, y + 0.031, 0.044, snsCut(m.from, 11), "#ffd860", "left"); ui.line(-0.245, y - 0.026, Math.max(0.038, Math.min(0.05, 0.515 / snsEm(m.text))), snsCut(m.text, 13.5), "#ffffff", "left"); } ui.part(-0.272, y, 0.028, 0.125, authorColor(m.from), 0.0, 0.016); }
+      else if (!i || !labelsOn(pid) || box.length) ui.block(0, y, 0.57, 0.125, "#1f1f24", t("(no mail)", "(メッセージなし)"), 0.008, i ? undefined : ui.w("NO MAIL", "メッセージ ナシ"));
+      if (!m && !i && labelsOn(pid)) ui.line(0, y, 0.042, t("No messages yet", "メッセージはまだありません"), "#c3c8d2");
     }
     ui.button(-0.14, 0.0, 0.27, 0.088, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev", t("PREV", "前へ"));
     ui.button(0.14, 0.0, 0.27, 0.088, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next", t("NEXT", "次へ"));

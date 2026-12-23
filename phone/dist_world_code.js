@@ -242,6 +242,12 @@ var PHONE_CONFIG = {
   SNS_BONUS_DAY_MAX: 1000,        // most Coins per author and day (Coins of the bank become real Gold Coins)
   SNS_MAX_VIDEOS: 15,             // posts with a video: the oldest one goes when there are more
   SNS_REAL_MS: 180000,            // longest look at real pictures of posts without a button (the phone opens again)
+  LOCK: true,                     // lock screen when the phone is taken out (each player: Settings, /phone_lock on | off)
+  LOCK_MS: 1800,                  // it opens by itself after this long, 3 times as long with news on it (0 = never a lock screen)
+  LOCK_NEWS: 3,                   // most notifications on it
+  DB_LOCK: "phone_lock",
+  ANIM_MS: 120,                   // an app grows out of its icon for so long (0 = it is there at once)
+  CALM: true,                     // name tags mode: black apps with tinted buttons like a phone in dark mode (false = the colors of the apps)
   BANNER_MS: 4000,                // a new like, reply or DM: this long at the top of the open phone (0 = off)
   SNS_REAL_FEED: true,            // SNS opens with the real pictures inside a big phone (03_real_phone.js); each player: /sns_real on | off
   SNS_REAL_FILL: 0.44,            // there: height of the picture, part of the height of the view
@@ -980,14 +986,15 @@ function makeUI(ph) {
     // clickable box: base + lighter top edge is drawn by the caller when wanted
     // label: text of the name tag label (left out = made from the prompt, null = none)
     button: function (x, y, w, h, color, prompt, btnId, label) {
-      color = labelsOn(ph.pid) ? pDeep(color) : pFace(color);
+      var tint = phoneTint(ph, color, w, h, btnId);
+      color = tint ? tint[0] : labelsOn(ph.pid) ? pDeep(color) : pFace(color);
       var c = lettersOn(ph.pid) && ph.app !== "games" && phoneBoxes(ph) < 62 && phoneAlone(ph) ? Math.min(0.009, h * 0.15) : 0;      // rounded corners while there is room
       var cl = ph.caps && !c && !lettersOn(ph.pid) && ph.app !== "games" && !phoneRealText(ph) && phoneAlone(ph) ? Math.min(0.01, h * 0.15) : 0;      // later, when the rest is there
       var id = privateBox(ph, x, y, Z_UI, w, h - (c || cl) * 2, 0.025, color, prompt, btnId);
       if (id !== null) ph.content.push(id);
       if (c && id !== null) PMESH[id].cap = this.part(x, y, w - c * 2, h, color, 0, 0.025, null, prompt, btnId);
       if (cl && id !== null) ph.caps.push([id, x, y, w - cl * 2, h, color, prompt, btnId]);
-      if (label !== null) this.label(x, y, w, h, label || prompt, color);
+      if (label !== null) this.label(x, y, w, h, label || prompt, color, tint ? tint[1] : null);
       if (btnId === "back" || btnId === "tx:back") ph.backAt = [x, y];
       return id;
     },
@@ -1202,7 +1209,7 @@ function closePhone(pid, silent) {
 function togglePhone(pid) {
   if (CAM_REAL[pid]) { camRealEnd(pid); return; }
   if (PHONES[pid]) closePhone(pid);
-  else openPhone(pid, "home");
+  else phoneTakeOut(pid);
 }
 
 // Rebuild everything at the same spot (frame / wallpaper / language change)
@@ -1223,6 +1230,7 @@ function phoneOpenApp(pid, appId) {
   if (typeof finishPendingDownload === "function") finishPendingDownload(ph);
   if (appId !== "home" && !appOwned(pid, appId)) appId = "home";
   if (appId === "camera" && camStyle(pid) !== "phone") { camViewOpen(pid); return; }      // the phone goes away, the screen is the camera
+  phoneSeen(pid, appId);
   if (ph.app !== appId) {
     phoneLeaveApp(ph);
     ph.app = appId;
@@ -1287,7 +1295,7 @@ function phoneCaps(ph, ui) {
     if (id !== null) PMESH[q[0]].cap = id;
   }
 }
-function phoneBack(pid) { return pShade(PD(pid).theme, PHONE_CONFIG.APP_BACK); }      // color behind the buttons of an app
+function phoneBack(pid) { return PHONE_CONFIG.CALM && labelsOn(pid) ? "#08080a" : pShade(PD(pid).theme, PHONE_CONFIG.APP_BACK); }      // color behind the buttons of an app
 
 // ---- Home screen: date and big clock, 3 x 2 icons per page, dock with 3 apps that is on every page --------------
 var HOME_PER_PAGE = 6, HOME_CLOCK_Y = 0.402, HOME_DOCK = ["sns", "camera", "gallery"];
@@ -1305,8 +1313,9 @@ function homeDate(pid) {
 }
 function drawHomeClock(ph) {
   ph.clockText = phoneClock(ph.pid);
-  if (labelsOn(ph.pid)) { var id = drawLabel(ph, 0, HOME_CLOCK_Y, 0.6, 0.145, ph.clockText, null, "#ffffff", true); ph.clockIds = id === null ? [] : [id]; return; }      // one name tag instead of 13 boxes: they go to the icons
-  ph.clockIds = drawSign(ph, 0, HOME_CLOCK_Y, 0.1, ph.clockText, "#ffffff", { display: true, dz: 0.006 });
+  var lk = phoneLocked(ph);
+  if (labelsOn(ph.pid)) { var id = drawLabel(ph, 0, lk ? 0.3 : HOME_CLOCK_Y, 0.6, lk ? 0.2 : 0.145, ph.clockText, null, "#ffffff", true); ph.clockIds = id === null ? [] : [id]; return; }      // one name tag instead of 13 boxes: they go to the icons
+  ph.clockIds = drawSign(ph, 0, lk ? 0.3 : HOME_CLOCK_Y, lk ? 0.13 : 0.1, ph.clockText, "#ffffff", { display: true, dz: 0.006 });
 }
 function tickHomeClock(ph) {                                // once a minute: only the clock is drawn again
   if (ph.app !== "home" || !ph.clockIds || ph.clockText === phoneClock(ph.pid)) return;
@@ -1326,6 +1335,7 @@ function renderHome(ph, ui) {
     var gl = pShade(theme, 0.4), gw = pShade(gl, PHONE_CONFIG.SCREEN_LIGHT);      // the rounded end at the bottom
     ui.part(0, -0.6325, WALL_W - WALL_R, 0.051, gl, -0.009, 0.005, gw);
   }
+  if (st.lock) { renderLock(ph, ui); return; }
   if (ph.max >= 60) ui.line(0, HOME_CLOCK_Y + 0.1, 0.046, homeDate(pid), "#ffffff");
   if (dock.length && ui.meshesLeft() >= 40) ui.part(0, dockY - 0.027, 0.635, 0.234, dockC, -0.004, 0.006, pShade(dockC, PHONE_CONFIG.SCREEN_LIGHT));
   for (var k = 0; k < page.length + dock.length; k++) {
@@ -1346,6 +1356,7 @@ function renderHome(ph, ui) {
   if (pages > 1) ui.sign(0, -0.27, 0.04, (st.page + 1) + "/" + pages + " >", "#ffffff");
   var spare = lettersOn(pid) || !ph.clockText ? 0 : 14 - signCost(ph.clockText);      // a later time may need more boxes than this one
   shown = shown.slice(page.length).concat(shown.slice(0, page.length));      // the dock first
+  for (var bd = 0; bd < shown.length; bd++) drawBadge(ph, ui, shown[bd][1] + size / 2 - 0.004, shown[bd][2] + size / 2 - 0.006, phoneBadge(pid, shown[bd][0].id));
   for (var s = 0; s < shown.length; s++) drawIconArt(ui, shown[s][0], shown[s][1], shown[s][2], size, "__app:" + shown[s][0].id, shown[s][3], spare);
   ui.hud([tl(pid, "Home", "ホーム") + "  (" + tl(pid, "page ", "ページ ") + (st.page + 1) + "/" + pages + ")",
           tl(pid, "Apps: ", "アプリ: ") + all.length, names.join(" / "),
@@ -1364,6 +1375,8 @@ function phonePressBtn(pid, b) {
   if (now - d.lastClick < PHONE_CONFIG.CLICK_COOLDOWN_MS) return true;   // anti double fire
   d.lastClick = now;
   if (b === "__close") { closePhone(pid); return true; }
+  if (ph.zoom && now < ph.zoom) return true;                                  // an app is just growing out of its icon
+  if (phoneLocked(ph)) { if (b.indexOf("__app:") !== 0) { phoneUnlock(ph, true); return true; } ph.appState.home.lock = false; }
   if (ph.app !== "camera") camSound(pid, PHONE_CONFIG.SOUND_CLICK, 0.35);
   if (b === "__home") {
     var hm = ph.appState.home;
@@ -1374,7 +1387,7 @@ function phonePressBtn(pid, b) {
   }
   if (b === "__page") { var hs = ph.appState.home; hs.page = ((hs.page || 0) + 1) % Math.max(1, Math.ceil(homeGrid(pid).length / HOME_PER_PAGE)); phoneRenderApp(ph); return true; }
   if (b.indexOf("__note:") === 0) { bannerEnd(ph); if (ph.app !== b.slice(7)) phoneOpenApp(pid, b.slice(7)); return true; }      // a notification
-  if (b.indexOf("__app:") === 0) { phoneOpenApp(pid, b.slice(6)); return true; }
+  if (b.indexOf("__app:") === 0) { phoneZoomTo(pid, b.slice(6)); return true; }
   var app = APP_REGISTRY[ph.app];
   if (!app || !app.onClick) return true;
   var ui = makeUI(ph);
@@ -1495,6 +1508,7 @@ function phoneHandleClick(pid, targetId, altClick) {
     if (id !== null) return phonePress(pid, id);
     var zone = phoneZoneAt(pid);
     if (zone !== null) return phonePressBtn(pid, zone);
+    if (phoneLocked(PHONES[pid])) return phonePressBtn(pid, "__unlock");      // anywhere
   }
   if (altClick && heldIsPhone(pid)) {
     var d = PD(pid), now = Date.now();
@@ -1660,6 +1674,10 @@ function drawSign(ph, x, y, h, str, fg, opt) {
   var bg = opt.bg || (btn ? btn.color : PD(ph.pid).theme), bgGlow = opt.bg ? opt.bg : btn ? btn.glow : pShade(bg, PHONE_CONFIG.SCREEN_LIGHT);
   fg = pInk(fg, bg);
   if (textOn(ph.pid) && !opt.display) return ids;          // the label says it already
+  if (labelsOn(ph.pid) && !opt.boxes && !opt.letters && ph.nLabels + (ph.labelReq || []).length < PHONE_CONFIG.MAX_LABELS - 1) {      // real digits like all the other words
+    var em = snsEm(str), z = Math.min(h * 1.25, (opt.maxW || 9) / em), lid = drawLabel(ph, opt.align === "left" ? x + em * z / 2 : opt.align === "right" ? x - em * z / 2 : x, y, em * z, z, str, null, fg, true);
+    if (lid !== null) { (ph.signRects || (ph.signRects = [])).push([x, y]); return [lid]; }
+  }
   var asBlocks = opt.letters || lettersOn(ph.pid) && letterMode(ph.pid);
   if (asBlocks && !opt.boxes) {
     ids = drawLetters(ph, x, y, h, str, fg, { align: opt.align, maxW: opt.maxW, dz: opt.dz, btn: btn, mode: asBlocks });
@@ -2059,7 +2077,7 @@ function phoneInfo(ph) {
     case "bank": return [tl(pid, "Wallet ", "財布 ") + pfmt(d.coins)];
     case "casino": return [st.view && st.view !== "main" ? coins : coins + tl(pid, "   Chips ", "   チップ ") + pfmt(PHONE_HOOKS.getChips(pid))];
     case "blozon": return [coins];
-    case "stock": return [coins + "   " + (H.filter(function (q) { return /損益合計|Total P/.test(q); })[0] || "").split("   ")[0]];
+    case "stock": return PHONE_CONFIG.CALM && labelsOn(pid) ? [coins] : [coins + "   " + (H.filter(function (q) { return /損益合計|Total P/.test(q); })[0] || "").split("   ")[0]];
     case "mail": return [H[0]];
     case "games": return st.game ? H.slice(1, 4) : [H[1]];
     case "calc": case "settings": case "store": case "stats": return [appName(pid, APP_REGISTRY[ph.app])];      // title, like the top line of a real app
@@ -2067,11 +2085,23 @@ function phoneInfo(ph) {
   return [];
 }
 var PHONE_TITLES = /^(calc|settings|store|stats)$/;
+// Dark look: name of the app big at the left, what the line says at the right, like the top of a real app
+function phoneHeadDraw(ph, s) {
+  var app = APP_REGISTRY[ph.app], a = appName(ph.pid, app), own = PHONE_TITLES.test(ph.app), z1 = own ? 0.066 : 0.054, w = snsEm(a) * z1, room = 0.575 - w, id;
+  if (own) s = ""; else s = String(s).replace(/   +/g, "  ").trim();
+  if (ph.infoKey === a + s) return;
+  if (!ph.infoIds) ph.infoIds = [];
+  if (ph.infoIds[0] === undefined) { id = drawLabel(ph, -0.29 + w / 2, INFO_Y + 0.006, w, z1, a, null, "#ffffff", true); if (id !== null) ph.infoIds[0] = id; }
+  if (ph.infoIds[1] !== undefined) { makeUI(ph).remove(ph.infoIds[1]); ph.infoIds[1] = undefined; }
+  if (s) { var z2 = Math.min(0.042, room / snsEm(s)); id = drawLabel(ph, 0.29 - snsEm(s) * z2 / 2, INFO_Y + 0.003, snsEm(s) * z2, z2, s, null, "#ffd860", true); if (id !== null) ph.infoIds[1] = id; }
+  ph.infoN = 1; ph.infoKey = a + s;
+}
 function phoneInfoDraw(ph) {
   var L, i, k, s, z, key;
   if (phoneHudOn(ph.pid) || ph.hollow) return;
   L = (psafe(function () { return phoneInfo(ph); }, null) || []).filter(function (q) { return !!q; });
   if (L.length > 2) L = [L[0], L.slice(1).join("   ")];
+  if (PHONE_CONFIG.CALM && labelsOn(ph.pid) && L.length === 1) { phoneHeadDraw(ph, L[0]); return; }
   key = L.join("\n");
   if (key === ph.infoKey) return;
   if (!ph.infoIds) ph.infoIds = [];
@@ -2875,9 +2905,14 @@ registerApp({
     var st = ui.state, t = ui.t, d = PD(pid);
     if (st.amtIdx === undefined) st.amtIdx = 0;
     if (st.target === undefined) st.target = 0;
-    // balance card: gold card with a dark stripe
+    // balance card: gold card with a dark stripe (dark look: a blue card with real text)
+    var calm = PHONE_CONFIG.CALM && labelsOn(pid);
+    if (calm) {
+      ui.block(0, 0.375, 0.58, 0.19, "#1c56b8", null, 0.016, null); ui.part(0, 0.314, 0.58, 0.068, "#174a9c", 0.006, 0.004, "#174a9c"); ui.part(0.222, 0.424, 0.07, 0.05, "#e8c45a", 0.008, 0.004, "#e8c45a");
+      ui.line(-0.265, 0.428, 0.04, t("Balance", "口座残高"), "#dbe8ff", "left"); ui.line(-0.265, 0.346, Math.min(0.08, 0.52 / snsEm(pfmt(d.bank))), pfmt(d.bank), "#ffffff", "left", snsEm(pfmt(d.bank)));
+    } else {
     ui.block(0, 0.385, 0.55, 0.2, "#e0b85a", t("Wallet ", "財布 ") + pfmt(d.coins) + t("  /  Bank ", "  /  銀行 ") + pfmt(d.bank), 0.016, null);
-    ui.part(0, 0.468, 0.55, 0.024, "#3a2a10", 0.006, 0.004);
+    ui.part(0, 0.468, 0.55, 0.024, "#3a2a10", 0.006, 0.004); }
     var row = function (y, en, jp, color, dir) {
       var sg = dir === "dep" ? "+" : "-";
       ui.button(-0.185, y, 0.175, 0.105, color, t(en, jp) + " +100", dir + ":100", sg + "100");
@@ -2886,19 +2921,19 @@ registerApp({
     };
     row(0.155, "[DEPOSIT]", "[預ける]", PCOL.GREEN, "dep");
     row(-0.025, "[WITHDRAW]", "[引き出す]", PCOL.ORANGE, "wd");
-    ui.block(0, -0.145, 0.55, 0.012, pShade(PCOL.PURPLE, 0.8), t("Send (bank -> player's bank)", "送金 (銀行 -> 相手の銀行)"), 0.01, null);
+    ui.block(0, -0.145, 0.55, calm ? 0.004 : 0.012, calm ? "#3a3a42" : pShade(PCOL.PURPLE, 0.8), t("Send (bank -> player's bank)", "送金 (銀行 -> 相手の銀行)"), 0.01, null);
     var tg = sendTargets(pid), tname = tg.length ? pname(tg[st.target % tg.length]) : t("nobody online", "オンラインの人なし");
     ui.button(0, -0.235, 0.55, 0.09, PCOL.CYAN, t("[TO] ", "[送り先] ") + tname + t(" (click = next)", " (クリックで切替)"), "target", tg.length ? ui.w("TO " + tname, tname + "ヘ") : ui.w("NOBODY ONLINE", "アイテガ イナイ"));
     ui.button(-0.14, -0.345, 0.27, 0.105, PCOL.GOLD, t("[AMOUNT] ", "[金額] ") + SEND_AMOUNTS[st.amtIdx] + t(" (click = change)", " (クリックで変更)"), "amount", lettersOn(pid) ? String(SEND_AMOUNTS[st.amtIdx]) : undefined);
     ui.button(0.14, -0.345, 0.27, 0.105, PCOL.PURPLE, t("[SEND] ", "[送金] ") + SEND_AMOUNTS[st.amtIdx] + coinWord(pid) + " -> " + tname, "send", t("SEND", "送金"));
     // card: bank balance (big); arrows and amounts on the buttons
-    ui.sign(0.25, 0.4, 0.08, signNum(d.bank), "#2a1c06", { align: "right", maxW: 0.36, display: true });
+    if (!calm) ui.sign(0.25, 0.4, 0.08, signNum(d.bank), "#2a1c06", { align: "right", maxW: 0.36, display: true });
     ui.sign(-0.185, 0.155, 0.045, "+100", "#ffffff", { maxW: 0.13 }); ui.sign(0, 0.155, 0.045, "+500", "#ffffff", { maxW: 0.13 });
     ui.sign(-0.185, -0.025, 0.045, "-100", "#ffffff", { maxW: 0.13 }); ui.sign(0, -0.025, 0.045, "-500", "#ffffff", { maxW: 0.13 });
     ui.sign(0.14, -0.345, 0.04, ">", "#ffffff");
     ui.sign(-0.14, -0.345, 0.042, String(SEND_AMOUNTS[st.amtIdx]), "#2a1c06", { maxW: 0.14 });
     ui.sign(0, -0.235, 0.042, "TO", "#0a3038");
-    if (lettersOn(pid)) ui.words(-0.25, 0.4, 0.046, "BANK", "#15161a", { align: "left" }, "ギンコウ"); else ui.sign(-0.25, 0.4, 0.055, "BANK", "#4a3408", { align: "left", display: true, maxW: 0.11 });
+    if (lettersOn(pid)) ui.words(-0.25, 0.4, 0.046, "BANK", "#15161a", { align: "left" }, "ギンコウ"); else if (!calm) ui.sign(-0.25, 0.4, 0.055, "BANK", "#4a3408", { align: "left", display: true, maxW: 0.11 });
     ui.words(-0.25, 0.316, 0.038, "WALLET", "#15161a", { align: "left" }, "サイフ"); ui.words(0.25, 0.316, 0.038, signNum(d.coins), "#15161a", { align: "right", maxW: 0.3 });
     ui.caption(0, 0.241, 0.042, "DEPOSIT", "預ける", "#70f090", "アズケル"); ui.caption(0, 0.061, 0.042, "WITHDRAW", "引き出す", "#ffb060", "ヒキダス");
     this.hudLines(pid, ui);
@@ -2924,7 +2959,7 @@ registerApp({
       markDirty(pid); markDirty(to);
       ui.toast(t("Sent " + pfmt(amt) + " Coins to " + pname(to) + ".", pname(to) + " さんに " + pfmt(amt) + "コインを送金しました。"), "#80ff90");
       pmsg(to, tl(to, "[BANK] " + pname(pid) + " sent you " + pfmt(amt) + " Coins.", "[銀行] " + pname(pid) + " さんから " + pfmt(amt) + "コインが届きました。"), "#80ff90");
-      pSound(to);
+      pSound(to); phoneNotify(to, "bank", tl(to, "Bank", "銀行"), pname(pid) + tl(to, " sent you ", " さんから ") + pfmt(amt) + tl(to, " Coins", " コイン"));
       return true;
     }
     return false;
@@ -2981,9 +3016,12 @@ registerApp({
     ui.caption(0, 0.203, 0.038, "BUY CHIPS", "チップを買う", "#ffd83a", "チップヲ カウ"); ui.caption(0, 0.041, 0.038, "SELL CHIPS", "チップを売る", "#ffffff", "チップヲ ウル");
     ui.button(0, -0.175, 0.55, 0.1, "#c88a10", t("[WARP] Casino", "[ワープ] カジノへ"), "warp", ui.w("WARP", "カジノヘ"));
     ui.button(0, -0.3, 0.55, 0.1, "#d83050", t("[OPEN] Online casino", "[開く] オンラインカジノ"), "online", ui.w("PLAY", "アソブ"));
-    ui.sign(0, 0.426, 0.068, signNum(jp), "#ffe080", { display: true });                  // jackpot
+    if (PHONE_CONFIG.CALM && labelsOn(pid)) {
+      ui.line(-0.255, 0.426, 0.038, t("Jackpot", "ジャックポット"), "#ffd9de", "left"); ui.sign(0.255, 0.426, 0.06, pfmt(jp), "#ffe080", { display: true, align: "right", maxW: 0.24 });
+      ui.line(-0.255, 0.28, 0.038, t("Chips", "チップ"), "#e4d8ff", "left"); ui.sign(-0.025, 0.28, 0.04, pfmt(chips), "#ffffff", { display: true, align: "right", maxW: 0.11 });
+    } else { ui.sign(0, 0.426, 0.068, signNum(jp), "#ffe080", { display: true });                  // jackpot
     if (lettersOn(pid)) { ui.words(-0.14, 0.304, 0.03, "CHIPS", "#ffd83a", {}, "チップ"); ui.words(-0.14, 0.262, 0.038, signNum(chips), "#ffffff", { maxW: 0.22 }); }
-    else ui.sign(-0.14, 0.28, 0.045, signNum(chips), "#ffffff", { display: true, maxW: 0.22 });  // chips
+    else ui.sign(-0.14, 0.28, 0.045, signNum(chips), "#ffffff", { display: true, maxW: 0.22 }); }  // chips
     ui.sign(0.14, 0.28, 0.04, "VIP", "#ffd860");
     ui.sign(0.185, 0.125, 0.042, "ALL", "#2a1c06"); ui.sign(0.185, -0.04, 0.042, "ALL", "#ffffff");
     ui.sign(0, -0.3, 0.042, "ONLINE", "#ffffff"); ui.sign(0, -0.175, 0.042, "GO", "#ffffff");
@@ -3057,7 +3095,11 @@ function authorColor(name) {
 var BANNER_Y = 0.492, BANNER_H = 0.122;
 function phoneNotify(pid, appId, title, text) {
   var ph = PHONES[pid], V = CAM_REAL[pid], app = APP_REGISTRY[appId];
-  if (!PHONE_CONFIG.BANNER_MS || !app) return false;
+  if (!app) return false;
+  if (!ph || ph.app !== appId) phoneBadgeAdd(pid, appId);
+  if (!ph && !V || ph && phoneLocked(ph)) phoneNews(pid, appId, title, text);
+  if (ph && phoneLocked(ph)) { phoneRenderApp(ph); return true; }
+  if (!PHONE_CONFIG.BANNER_MS) return false;
   if (V && V.ph) { realNote(V, snsCut(title + ": " + text, 15)); return true; }      // the big phone of the SNS has its own place for it
   if (!ph || !ph.app || ph.langThen || ph.hollow || lettersOn(pid) || ph.max < 60) return false;
   bannerEnd(ph);
@@ -5621,6 +5663,132 @@ registerApp({
   }
 });
 
+// ---------------------------------------------------------------- 03_lock.js
+// ============================================================================
+// 03_lock.js  -  What makes it feel like a real phone: lock screen, number of new things on an icon, apps that grow out of their icon,
+//                and the calm dark look of the apps (name tags mode): black screen, tinted buttons, lists
+// ----------------------------------------------------------------------------
+//   lock screen   comes when the phone is taken out (not when an app opens it): time, date, what came while it was closed.
+//                 A click anywhere opens it, a click on a notification opens that app, and it opens by itself after LOCK_MS.
+//                 Each player: Settings > LOCK SCREEN, /phone_lock on | off
+//   badge         red dot with a number: unread DM, news of the SNS / the bank since the app was open
+//   phoneZoomTo   ANIM_MS long the icon grows to the size of the screen, then the app is there
+// ============================================================================
+
+// ---- Look of the buttons -----------------------------------------------------------------------------
+function pVivid(hex, lum) {                                  // the same color, bright: at least as light as lum
+  var c = camRgb(hex), m = Math.max(1, c[0], c[1], c[2]), h, k;
+  c = c.map(function (v) { return v * 255 / m; });
+  for (k = 0; k < 10; k++) { h = camHex(c); if (pLum(h) >= lum) return h; c = c.map(function (v) { return v + (255 - v) * 0.16; }); }
+  return h;
+}
+function pGrey(hex) { var c = camRgb(hex), a = Math.max(c[0], c[1], c[2]), b = Math.min(c[0], c[1], c[2]); return a - b < 32 || a - b < a * 0.2; }
+// -> [color of the button, color of its word] or null = as the app wants it
+function phoneTint(ph, color, w, h, btnId) {
+  var id = String(btnId || ""), cas = ph.app === "casino" && ph.appState.casino && casinoGame(ph.appState.casino);
+  if (!PHONE_CONFIG.CALM || !labelsOn(ph.pid) || cas || /^(games|calc|home)$/.test(ph.app) || /^(theme|frame|lang):/.test(id)) return null;
+  if (pGrey(color)) return ["#2c2c31", "#ffffff"];
+  if (w >= 0.5 && h >= 0.094) return [pDeep(pVivid(color, 0)), "#ffffff"];      // the main thing to do on this screen
+  return [pMix("#17171b", pVivid(color, 0), 0.24), pVivid(color, 165)];
+}
+
+// ---- News while the phone is away ---------------------------------------------------------------------
+function phoneNews(pid, appId, title, text) {                // called by phoneNotify
+  var d = PD(pid), L = d.news || (d.news = []);
+  L.unshift({ app: appId, title: title, text: text, at: Date.now() });
+  if (L.length > PHONE_CONFIG.LOCK_NEWS) L.length = PHONE_CONFIG.LOCK_NEWS;
+}
+function phoneBadgeAdd(pid, appId) { var d = PD(pid); d.badge = d.badge || {}; d.badge[appId] = (d.badge[appId] || 0) + 1; }
+function phoneBadge(pid, appId) {
+  var d = PD(pid), n = 0, i;
+  if (appId !== "mail") return d.badge && d.badge[appId] || 0;
+  for (i = 0; i < d.mail.length; i++) if (!d.mail[i].read) n++;
+  return n;
+}
+function phoneSeen(pid, appId) {                             // the app was opened
+  var d = PD(pid);
+  if (d.badge) d.badge[appId] = 0;
+  if (d.news) d.news = d.news.filter(function (q) { return q.app !== appId; });
+}
+function drawBadge(ph, ui, x, y, n) {
+  if (!n || phoneRoomFor(ph, ph.labelReq.length + 1) < 1) return;
+  var s = n > 9 ? "9+" : String(n);
+  ui.part(x, y, 0.056, 0.05, "#ff3b30", 0.03, 0.008, "#ff3b30");
+  if (navLines(ph)) ui.line(x, y, 0.042, s, "#ffffff");
+}
+
+// ---- Lock screen -----------------------------------------------------------------------------------------
+function phoneLockOn(pid) {
+  var d = PD(pid);
+  if (d.lock === undefined) d.lock = dbGetP(pid, PHONE_CONFIG.DB_LOCK) || null;
+  return PHONE_CONFIG.LOCK_MS > 0 && (d.lock ? d.lock === "on" : PHONE_CONFIG.LOCK) && !lettersOn(pid);
+}
+function phoneLockSet(pid, on) { PD(pid).lock = on ? "on" : "off"; dbSetP(pid, PHONE_CONFIG.DB_LOCK, on ? "on" : "off"); }
+function phoneTakeOut(pid) {                                 // the item was used: the phone comes out, locked
+  var ph = openPhone(pid, "home"), st;
+  if (!ph || ph.app !== "home" || !phoneLockOn(pid)) return ph;
+  st = ph.appState.home; st.lock = true;
+  phoneRenderApp(ph);
+  ph.timers.push({ at: Date.now() + PHONE_CONFIG.LOCK_MS * ((PD(pid).news || []).length ? 3 : 1), fn: function () { if (PHONES[pid] === ph && ph.app === "home") phoneUnlock(ph); } });
+  return ph;
+}
+function phoneLocked(ph) { return ph.app === "home" && !!ph.appState.home && !!ph.appState.home.lock; }
+function phoneUnlock(ph, click) {
+  if (!phoneLocked(ph)) return false;
+  ph.appState.home.lock = false; PD(ph.pid).news = [];
+  if (click) camSound(ph.pid, PHONE_CONFIG.SOUND_CLICK, 0.25);
+  phoneRenderApp(ph);
+  return true;
+}
+function phoneAgo(pid, at) { var m = Math.floor((Date.now() - at) / 60000); return m < 1 ? tl(pid, "now", "今") : m < 60 ? tl(pid, m + " min", m + "分前") : tl(pid, Math.floor(m / 60) + " h", Math.floor(m / 60) + "時間前"); }
+function renderLock(ph, ui) {
+  var pid = ph.pid, t = ui.t, L = PD(pid).news || [], i, q, a, y, w, s, tip, b, x, side, dark = pMix(PD(pid).theme, "#0b0d14", 0.72);
+  ui.part(0, 0.495, 0.05, 0.038, "#ffffff", 0, 0.006, "#ffffff"); ui.part(0, 0.523, 0.036, 0.026, "#ffffff", 0, 0.004, "#ffffff"); ui.part(0, 0.52, 0.02, 0.018, PD(pid).theme, 0.004, 0.004, pShade(PD(pid).theme, PHONE_CONFIG.SCREEN_LIGHT));      // padlock
+  ui.line(0, 0.425, 0.05, homeDate(pid), "#ffffff");
+  drawHomeClock(ph);
+  for (i = 0; i < L.length; i++) {
+    q = L[i]; a = APP_REGISTRY[q.app]; y = 0.105 - i * 0.135; b = "__app:" + (appOwned(pid, q.app) ? q.app : "store"); tip = tl(pid, "[OPEN] ", "[開く] ") + appName(pid, a);
+    ui.part(0, y, 0.6, 0.122, dark, 0, 0.025, dark, tip, b);
+    ui.part(-0.242, y, 0.082, 0.082, a.iconColor, 0.018, 0.006, a.iconColor, tip, b);
+    if (a.icon) ui.part(-0.242 + a.icon[0] * 0.082, y + a.icon[1] * 0.082, a.icon[2] * 0.082, a.icon[3] * 0.082, a.icon[4], 0.025, 0.005, a.icon[4], tip, b);
+    s = snsCut(q.title, 9); ui.line(-0.182, y + 0.026, Math.min(0.044, 0.33 / snsEm(s)), s, "#ffffff", "left", snsEm(s));
+    s = snsCut(q.text, 17); ui.line(-0.182, y - 0.026, Math.min(0.038, 0.455 / snsEm(s)), s, "#dbe5ec", "left", snsEm(s));
+    ui.line(0.282, y + 0.026, 0.032, phoneAgo(pid, q.at), "#c3ccd8", "right");
+  }
+  for (i = 0; i < 2; i++) {                                  // two shortcuts at the bottom
+    a = APP_REGISTRY[i ? "camera" : "sns"]; x = i ? 0.21 : -0.21;
+    if (!a || !appOwned(pid, a.id)) continue;
+    tip = tl(pid, "[OPEN] ", "[開く] ") + appName(pid, a); b = "__app:" + a.id;
+    ui.icon(x, -0.42, 0.125, 0.014, a.iconColor, tip, b);
+    if (a.icon) ui.part(x + a.icon[0] * 0.125, -0.42 + a.icon[1] * 0.125, a.icon[2] * 0.125, a.icon[3] * 0.125, a.icon[4], 0.016, 0.01, pShade(a.icon[4], 0.7), tip, b);
+    drawIconArt(ui, a, x, -0.42, 0.125, b, tip, 0);
+    ui.line(x, -0.52, 0.04, appWord(pid, a), "#ffffff");
+  }
+  ui.line(0, -0.47, 0.04, t("Click to open", "クリックで開く"), "#ffffff");
+  ui.hud([t("Lock screen", "ロック画面"), t("Click to open", "クリックで開く")]);
+}
+
+// ---- An app grows out of its icon --------------------------------------------------------------------------
+function phoneZoomTo(pid, appId) {
+  var ph = PHONES[pid], a = APP_REGISTRY[appId], i, m, best = null, x, y, n = 0, old = [], ms = PHONE_CONFIG.ANIM_MS, now = Date.now(), ui, art;
+  if (!ms || !a || ph.app !== "home" || lettersOn(pid) || ph.max < 60) { phoneOpenApp(pid, appId); return; }
+  for (i = 0; i < ph.content.length; i++) { m = PMESH[ph.content[i]]; if (m && m.btnId === "__app:" + appId && (!best || m.lw * m.h > best.lw * best.h)) best = m; }
+  if (!best) { phoneOpenApp(pid, appId); return; }
+  x = best.lx / ph.S; y = best.ly / ph.S;
+  bannerEnd(ph); clearContent(ph); ph.timers = []; ph.clockIds = null; ph.statId = null; ph.zoom = now + ms + 300;      // clicks wait so long
+  ui = makeUI(ph);
+  var step = function () {
+    var k = [0.45, 0.8][n], w = 0.155 + (WALL_W - 0.155) * k, h = 0.155 + (1.2 - 0.155) * k, cx = x * (1 - k), cy = y * (1 - k), z = Math.min(w, h) * 0.8;
+    for (var j = 0; j < old.length; j++) ui.remove(old[j]);
+    old = [ui.part(cx, cy, w, h, a.iconColor, 0.01 + n * 0.002, 0.006, a.iconColor)];
+    if (a.icon) old.push(ui.part(cx + a.icon[0] * z, cy + a.icon[1] * z, a.icon[2] * z, a.icon[3] * z, a.icon[4], 0.02, 0.006, a.icon[4]));
+    old = old.filter(function (id) { return id !== null; });
+    n++;
+  };
+  step();
+  ph.timers.push({ at: now + ms / 2, fn: step }, { at: now + ms, fn: function () { ph.zoom = 0; if (PHONES[pid] === ph) phoneOpenApp(pid, appId); } });
+}
+
 // ---------------------------------------------------------------- 03_movie.js
 // ============================================================================
 // 03_movie.js  -  REAL VIDEO: the game itself plays a recorded video, full screen and smooth
@@ -7973,6 +8141,21 @@ registerApp({
     }
     return out;
   },
+  // Dark look: icon, name, what it does, and a small button at the right
+  rows: function (pid, ui, list) {
+    var st = ui.state, t = ui.t, i, a, y, s, m = st.view === "manage", k;
+    for (i = 0; i < STORE_ROWS; i++) {
+      if (!(a = list[st.page * STORE_ROWS + i])) break;
+      y = 0.385 - i * 0.168;
+      ui.part(0, y - 0.084, 0.58, 0.003, "#33343a", -0.002, 0.004, "#33343a");
+      ui.icon(-0.23, y, 0.12, 0.012, a.iconColor, appName(pid, a), null); drawIconArt(ui, a, -0.23, y, 0.12, null, null, 0);
+      if (a.icon) ui.part(-0.23 + a.icon[0] * 0.12, y + a.icon[1] * 0.12, a.icon[2] * 0.12, a.icon[3] * 0.12, a.icon[4], 0.016, 0.008, pShade(a.icon[4], 0.7));
+      s = appName(pid, a); ui.line(-0.155, y + 0.024, Math.min(0.048, 0.27 / snsEm(s)), s, "#ffffff", "left", snsEm(s));
+      s = snsCut(appDesc(pid, a), 9.5); ui.line(-0.155, y - 0.028, 0.03, s, "#c3c8d2", "left", snsEm(s));
+      s = m ? t("REMOVE", "削除") : a.price ? pfmt(a.price) : t("GET", "入手");
+      ui.button(0.212, y, 0.15, 0.075, m ? PCOL.RED : PCOL.BLUE, (m ? t("[REMOVE] ", "[削除] ") : t("[GET] ", "[入手] ")) + appName(pid, a) + (m ? "" : " (" + priceText(pid, a) + ")"), (m ? "remove:" : "get:") + a.id, s);
+    }
+  },
   render: function (pid, ui) {
     var st = ui.state, t = ui.t;
     if (!st.view) st.view = "get";
@@ -7980,7 +8163,8 @@ registerApp({
     var list = this.listFor(pid, st.view);
     var pages = Math.max(1, Math.ceil(list.length / STORE_ROWS));
     st.page = Math.min(st.page, pages - 1);
-    for (var i = 0; i < STORE_ROWS; i++) {
+    var calm = PHONE_CONFIG.CALM && labelsOn(pid);
+    if (calm) this.rows(pid, ui, list); else for (var i = 0; i < STORE_ROWS; i++) {
       var a = list[st.page * STORE_ROWS + i];
       if (!a) break;
       var y = 0.38 - i * 0.14, info = appName(pid, a) + " (" + priceText(pid, a) + ") - " + appDesc(pid, a);
@@ -7991,7 +8175,7 @@ registerApp({
     }
     for (var pr = 0; pr < STORE_ROWS; pr++) { var pa = list[st.page * STORE_ROWS + pr]; if (pa && st.view !== "manage") ui.words(-0.075, 0.38 - pr * 0.14 - 0.066, 0.032, pa.price ? pa.price + " COINS" : "FREE", "#ffd83a", { align: "left", maxW: 0.33 }, pa.price ? pa.price + " コイン" : "ムリョウ"); }
     if (!list.length) ui.words(0, 0.3, 0.05, st.view === "manage" ? "NOTHING TO REMOVE" : "ALL APPS INSTALLED", "#ffffff", { maxW: 0.5 }, st.view === "manage" ? "ケセルモノハ ナイ" : "ゼンブ イレテアル");
-    if (!list.length) ui.block(0, 0.3, 0.54, 0.11, "#2a3040", st.view === "manage" ? t("No removable apps", "削除できるアプリはありません") : t("All apps installed", "すべてインストール済み"), 0.01, lettersOn(pid) ? null : undefined);
+    if (!list.length) ui.block(0, 0.3, 0.54, 0.11, "#1f1f24", st.view === "manage" ? t("No removable apps", "削除できるアプリはありません") : t("All apps installed", "すべてインストール済み"), 0.01, lettersOn(pid) ? null : undefined);
     ui.button(pages > 1 ? -0.14 : 0, -0.425, pages > 1 ? 0.27 : 0.55, 0.095, PCOL.GREY, st.view === "manage" ? t("[SHOW] Store", "[表示] ストア") : t("[SHOW] Manage (remove apps)", "[表示] 管理 (アプリ削除)"), "view", st.view === "manage" ? ui.w("GET APPS", "アプリヲ イレル") : ui.w("REMOVE", "アプリヲ ケス"));
     if (pages > 1) ui.button(0.14, -0.425, 0.27, 0.095, PCOL.GREY, t("[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "page", ui.w("NEXT " + (st.page + 1) + "/" + pages, "ツギヘ " + (st.page + 1) + "/" + pages) || t("NEXT ", "次へ ") + (st.page + 1) + "/" + pages);
     // price (or FREE) on the buttons, then the icon details
@@ -8000,7 +8184,7 @@ registerApp({
       if (sa) ui.sign(0.09, 0.38 - sg * 0.14, 0.045, st.view === "manage" ? "x" : (sa.price ? String(sa.price) : "GET"), "#ffffff");
     }
     if (pages > 1) ui.sign(0.14, -0.425, 0.04, (st.page + 1) + "/" + pages + " >", "#ffffff");
-    for (var ia = 0; ia < STORE_ROWS; ia++) { var aa = list[st.page * STORE_ROWS + ia]; if (aa) drawIconArt(ui, aa, -0.19, 0.38 - ia * 0.14, 0.1); }
+    for (var ia = 0; ia < STORE_ROWS; ia++) { var aa = list[st.page * STORE_ROWS + ia]; if (aa && !calm) drawIconArt(ui, aa, -0.19, 0.38 - ia * 0.14, 0.1); }
     var L = [st.view === "manage" ? t("Installed apps (removable)", "インストール済み (削除できる)") : t("Apps you can get", "入手できるアプリ")];
     for (var k = 0; k < list.length; k++) L.push(appName(pid, list[k]) + " (" + priceText(pid, list[k]) + ") " + appDesc(pid, list[k]));
     if (!list.length) L.push("-");
@@ -8170,6 +8354,7 @@ registerApp({
   render: function (pid, ui) {
     var V = { text: this.textRender, letters: this.letterRender, lang: this.langRender, frame: this.colorRender, wall: this.colorRender, zone: this.zoneRender }[ui.state.view];
     if (V) { V.call(this, pid, ui); return; }
+    if (PHONE_CONFIG.CALM && labelsOn(pid)) { this.listRender(pid, ui); return; }
     var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme), L = -0.14, R = 0.14, W = 0.27, H = 0.108, y = [0.415, 0.28, 0.145, 0.01, -0.125, -0.26], z = phoneZone(pid);
     ui.block(jp ? R : L, y[0], W + 0.02, H + 0.02, "#ffffff", null, 0.01);                       // the language that is on
     ui.button(L, y[0], W, H, PCOL.BLUE, "[LANGUAGE] English", "lang:en", ui.w("ENGLISH"));
@@ -8186,9 +8371,32 @@ registerApp({
     ui.button(0, y[5], 0.55, H, "#1f7a8c", t("[TIME ZONE] ", "[時間帯] ") + zoneName(pid, z), "view:zone", t("TIME ZONE ", "時間帯 ") + (ui.w(z.word, z.wordJp) || (jp ? z.jp : z.name)));
     ui.sign(L, y[0], 0.05, "EN", "#ffffff"); ui.sign(R, y[0], 0.05, "JP", "#ffffff"); ui.sign(L, y[1], 0.045, d.sound ? "ON" : "OFF", "#ffffff"); ui.sign(R, y[1], 0.045, "TEXT", "#0a3038");
     ui.sign(0, y[2], 0.05, "NEAR", "#ffffff"); ui.sign(0, y[3], 0.05, tn.slice(0, 3), "#ffffff"); ui.sign(L, y[4], 0.045, "BODY", "#ffffff"); ui.sign(R, y[4], 0.045, "WALL", "#ffffff"); ui.sign(0, y[5], 0.05, "TIME", "#ffffff", { must: true });
+    this.mainHud(pid, ui);
+  },
+  mainHud: function (pid, ui) {
+    var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme), dn = this.distName(pid), tn = phoneTurn(pid), z = phoneZone(pid), tw = tn === "90" ? t("4 directions (90)", "4方向 (90度)") : t("every angle (360)", "全方向 (360度)") + (tn === "360b" ? " B" : "");
     ui.hud([t("Language: English", "言語: 日本語"), t("Notification sound: ", "通知音: ") + (d.sound ? "ON" : "OFF"),
             t("Time zone: ", "時間帯: ") + zoneName(pid, z), t("Distance: ", "スマホの近さ: ") + dn + " (" + phoneDist(pid) + ")", t("Turns with your view: ", "視線に合わせた向き: ") + tw, t("Letters: ", "画面の文字: ") + (labelsOn(pid) ? t("name tags", "名札の文字") : lettersOn(pid) ? t("blocks", "ブロックの文字") : t("few", "少なめ")),
             t("Frame: ", "フレーム: ") + (jp ? fr.jp : fr.name), t("Wallpaper: ", "壁紙: ") + (jp ? th.jp : th.name), t("Saved automatically.", "設定は自動で保存されます。")]);
+  },
+  // Dark look: a list like the settings of a real phone. Icon, name, what it is set to
+  listRender: function (pid, ui) {
+    var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme), tn = phoneTurn(pid), z = phoneZone(pid), y = 0.417, i, q, h = 0.086, on = t("ON", "オン"), off = t("OFF", "オフ"), lock = phoneLockOn(pid);
+    var R = [["#0a6cf0", t("Language", "言語"), t("English", "日本語"), jp ? "lang:en" : "lang:jp"], ["#1f8a9c", t("Time zone", "時間帯"), jp ? z.jp : z.name, "view:zone"], ["#e0383a", t("Sound", "通知音"), d.sound, "sound"], ["#5a5d66", t("Lock screen", "ロック画面"), lock, "lock"], null,
+             ["#2aa04a", t("Text", "画面の文字"), t("Name tags", "名札"), "letters"], ["#8944c8", t("Distance", "近さ"), this.distName(pid), "dist"], ["#e07a10", t("Turning", "向き"), tn === "90" ? t("4 ways", "4方向") : tn, "turn"], null,
+             [th.color, t("Wallpaper", "壁紙"), jp ? th.jp : th.name, "view:wall"], [fr.metal, t("Frame", "フレーム"), jp ? fr.jp : fr.name, "view:frame"]];
+    for (i = 0; i < R.length; i++) {
+      q = R[i];
+      if (!q) { y -= 0.022; continue; }
+      var tip = "[" + q[1] + "] " + (typeof q[2] === "boolean" ? q[2] ? on : off : q[2]), id = ui.part(0, y, 0.6, h, "#1f1f24", 0, 0.025, "#1f1f24", tip, q[3]), v = typeof q[2] === "boolean" ? q[2] ? on : off : q[2] + "  >", sw = typeof q[2] === "boolean";
+      if (id !== null) promptShort(PHONES[pid], PMESH[id]);
+      ui.part(-0.257, y, 0.054, 0.054, q[0], 0.018, 0.006, q[0], tip, q[3]);
+      ui.line(-0.212, y, 0.046, q[1], "#ffffff", "left", snsEm(q[1]));
+      ui.line(sw ? 0.165 : 0.284, y, Math.min(0.041, 0.25 / snsEm(v)), v, sw && q[2] ? "#7be495" : "#c3c8d2", "right", snsEm(v));
+      if (sw) { ui.part(0.232, y, 0.1, 0.052, q[2] ? "#30c258" : "#4a4a52", 0.018, 0.006, q[2] ? "#30c258" : "#4a4a52", tip, q[3]); ui.part(0.232 + (q[2] ? 0.024 : -0.024), y, 0.044, 0.042, "#ffffff", 0.025, 0.006, "#ffffff", tip, q[3]); }      // switch
+      y -= h + 0.003;
+    }
+    this.mainHud(pid, ui);
   },
   // Six big buttons in the color they stand for: body or wallpaper
   colorRender: function (pid, ui) {
@@ -8342,6 +8550,7 @@ registerApp({
       ui.toast(t("Time zone: ", "時間帯: ") + zoneName(pid, z) + "   " + phoneClock(pid), "#80ff90");
       return true;
     }
+    if (btn === "lock") { phoneLockSet(pid, !phoneLockOn(pid)); return true; }
     if (btn === "sound") { d.sound = !d.sound; markDirty(pid); pSound(pid); return true; }
     if (btn.indexOf("frame:") === 0) {
       var f = FRAMES[Number(btn.slice(6))];
@@ -9128,7 +9337,7 @@ registerApp({
     for (var k = 0; k < rows.length; k++) {
       var r = rows[k], y = 0.42 - k * 0.12, frac = k === 2 ? r[1] / 100 : r[1] / mx;
       var w = Math.max(0.02, 0.52 * Math.min(1, frac));
-      ui.block(0, y, 0.54, 0.1, "#1c2030", r[0] + ": " + r[2], 0.012, null);
+      ui.block(0, y, 0.54, 0.1, "#1f1f24", r[0] + ": " + r[2], 0.012, null);
       if (lettersOn(pid)) { ui.words(-0.25, y + 0.012, 0.034, STAT_WORDS[k], "#ffffff", { align: "left", maxW: 0.27 }, STAT_WORDS_JP[k]); ui.words(0.25, y + 0.012, 0.038, k === 2 ? r[1].toFixed(0) : shortNum(r[1]), "#ffd83a", { align: "right", maxW: 0.2 }); }
       else if (labelsOn(pid)) { var a = r[0], b = r[2].replace(/ +VIP.*$| \(.*\)$/, "").replace(coinWord(pid), ""); ui.line(-0.262, y + 0.013, Math.min(0.048, 0.29 / snsEm(a)), a, "#ffffff", "left", snsEm(a)); ui.line(0.262, y + 0.013, Math.min(0.05, 0.225 / snsEm(b)), b, "#ffd860", "right", snsEm(b)); }
       ui.part(-0.26 + w / 2, y - 0.033, w, 0.022, r[3], 0.006, 0.01, r[3], r[0] + ": " + r[2]);
@@ -9188,8 +9397,9 @@ registerApp({
     markDirty(pid);
     for (var i = 0; i < MAIL_ROWS; i++) {
       var m = box[st.page * MAIL_ROWS + i], y = 0.395 - i * 0.135;
-      if (m) { ui.block(0.012, y, 0.54, 0.125, "#24466a", m.from + ": " + m.text, 0.012, labelsOn(pid) ? null : undefined); if (labelsOn(pid)) { ui.line(-0.245, y + 0.031, 0.044, snsCut(m.from, 11), "#ffd860", "left"); ui.line(-0.245, y - 0.026, Math.max(0.038, Math.min(0.05, 0.515 / snsEm(m.text))), snsCut(m.text, 13.5), "#ffffff", "left"); } ui.part(-0.272, y, 0.028, 0.125, authorColor(m.from), 0.0, 0.016); }
-      else ui.block(0, y, 0.57, 0.125, "#2a3040", t("(no mail)", "(メッセージなし)"), 0.008, i ? undefined : ui.w("NO MAIL", "メッセージ ナシ"));
+      if (m) { ui.block(0.012, y, 0.54, 0.125, "#22324a", m.from + ": " + m.text, 0.012, labelsOn(pid) ? null : undefined); if (labelsOn(pid)) { ui.line(-0.245, y + 0.031, 0.044, snsCut(m.from, 11), "#ffd860", "left"); ui.line(-0.245, y - 0.026, Math.max(0.038, Math.min(0.05, 0.515 / snsEm(m.text))), snsCut(m.text, 13.5), "#ffffff", "left"); } ui.part(-0.272, y, 0.028, 0.125, authorColor(m.from), 0.0, 0.016); }
+      else if (!i || !labelsOn(pid) || box.length) ui.block(0, y, 0.57, 0.125, "#1f1f24", t("(no mail)", "(メッセージなし)"), 0.008, i ? undefined : ui.w("NO MAIL", "メッセージ ナシ"));
+      if (!m && !i && labelsOn(pid)) ui.line(0, y, 0.042, t("No messages yet", "メッセージはまだありません"), "#c3c8d2");
     }
     ui.button(-0.14, 0.0, 0.27, 0.088, PCOL.GREY, t("[PREV] Page", "[前へ] ページ"), "prev", t("PREV", "前へ"));
     ui.button(0.14, 0.0, 0.27, 0.088, PCOL.GREY, t("[NEXT] Page", "[次へ] ページ"), "next", t("NEXT", "次へ"));
@@ -9346,6 +9556,11 @@ function phoneCommand(pid, command) {
     case "photo_real": {                // the game's own picture in full screen: on | off
       if (arg === "on" || arg === "off") camRealSet(pid, arg === "on");
       pmsg(pid, "[CAMERA] real photo = " + (camRealOn(pid) ? "ON" : CAM_REAL_REFUSED ? "OFF (the game refused it: /phone_errors)" : "OFF") + "   /photo_real on | off");
+      return true;
+    }
+    case "phone_lock": {                // lock screen when the phone is taken out
+      if (arg === "on" || arg === "off") phoneLockSet(pid, arg === "on");
+      pmsg(pid, "[PHONE] " + tl(pid, "lock screen = ", "ロック画面 = ") + (phoneLockOn(pid) ? "on" : "off") + "   (/phone_lock on | off)");
       return true;
     }
     case "sns_real": {                  // SNS opens with the real pictures: on | off

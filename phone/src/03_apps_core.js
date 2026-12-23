@@ -55,9 +55,14 @@ registerApp({
     var st = ui.state, t = ui.t, d = PD(pid);
     if (st.amtIdx === undefined) st.amtIdx = 0;
     if (st.target === undefined) st.target = 0;
-    // balance card: gold card with a dark stripe
+    // balance card: gold card with a dark stripe (dark look: a blue card with real text)
+    var calm = PHONE_CONFIG.CALM && labelsOn(pid);
+    if (calm) {
+      ui.block(0, 0.375, 0.58, 0.19, "#1c56b8", null, 0.016, null); ui.part(0, 0.314, 0.58, 0.068, "#174a9c", 0.006, 0.004, "#174a9c"); ui.part(0.222, 0.424, 0.07, 0.05, "#e8c45a", 0.008, 0.004, "#e8c45a");
+      ui.line(-0.265, 0.428, 0.04, t("Balance", "口座残高"), "#dbe8ff", "left"); ui.line(-0.265, 0.346, Math.min(0.08, 0.52 / snsEm(pfmt(d.bank))), pfmt(d.bank), "#ffffff", "left", snsEm(pfmt(d.bank)));
+    } else {
     ui.block(0, 0.385, 0.55, 0.2, "#e0b85a", t("Wallet ", "財布 ") + pfmt(d.coins) + t("  /  Bank ", "  /  銀行 ") + pfmt(d.bank), 0.016, null);
-    ui.part(0, 0.468, 0.55, 0.024, "#3a2a10", 0.006, 0.004);
+    ui.part(0, 0.468, 0.55, 0.024, "#3a2a10", 0.006, 0.004); }
     var row = function (y, en, jp, color, dir) {
       var sg = dir === "dep" ? "+" : "-";
       ui.button(-0.185, y, 0.175, 0.105, color, t(en, jp) + " +100", dir + ":100", sg + "100");
@@ -66,19 +71,19 @@ registerApp({
     };
     row(0.155, "[DEPOSIT]", "[預ける]", PCOL.GREEN, "dep");
     row(-0.025, "[WITHDRAW]", "[引き出す]", PCOL.ORANGE, "wd");
-    ui.block(0, -0.145, 0.55, 0.012, pShade(PCOL.PURPLE, 0.8), t("Send (bank -> player's bank)", "送金 (銀行 -> 相手の銀行)"), 0.01, null);
+    ui.block(0, -0.145, 0.55, calm ? 0.004 : 0.012, calm ? "#3a3a42" : pShade(PCOL.PURPLE, 0.8), t("Send (bank -> player's bank)", "送金 (銀行 -> 相手の銀行)"), 0.01, null);
     var tg = sendTargets(pid), tname = tg.length ? pname(tg[st.target % tg.length]) : t("nobody online", "オンラインの人なし");
     ui.button(0, -0.235, 0.55, 0.09, PCOL.CYAN, t("[TO] ", "[送り先] ") + tname + t(" (click = next)", " (クリックで切替)"), "target", tg.length ? ui.w("TO " + tname, tname + "ヘ") : ui.w("NOBODY ONLINE", "アイテガ イナイ"));
     ui.button(-0.14, -0.345, 0.27, 0.105, PCOL.GOLD, t("[AMOUNT] ", "[金額] ") + SEND_AMOUNTS[st.amtIdx] + t(" (click = change)", " (クリックで変更)"), "amount", lettersOn(pid) ? String(SEND_AMOUNTS[st.amtIdx]) : undefined);
     ui.button(0.14, -0.345, 0.27, 0.105, PCOL.PURPLE, t("[SEND] ", "[送金] ") + SEND_AMOUNTS[st.amtIdx] + coinWord(pid) + " -> " + tname, "send", t("SEND", "送金"));
     // card: bank balance (big); arrows and amounts on the buttons
-    ui.sign(0.25, 0.4, 0.08, signNum(d.bank), "#2a1c06", { align: "right", maxW: 0.36, display: true });
+    if (!calm) ui.sign(0.25, 0.4, 0.08, signNum(d.bank), "#2a1c06", { align: "right", maxW: 0.36, display: true });
     ui.sign(-0.185, 0.155, 0.045, "+100", "#ffffff", { maxW: 0.13 }); ui.sign(0, 0.155, 0.045, "+500", "#ffffff", { maxW: 0.13 });
     ui.sign(-0.185, -0.025, 0.045, "-100", "#ffffff", { maxW: 0.13 }); ui.sign(0, -0.025, 0.045, "-500", "#ffffff", { maxW: 0.13 });
     ui.sign(0.14, -0.345, 0.04, ">", "#ffffff");
     ui.sign(-0.14, -0.345, 0.042, String(SEND_AMOUNTS[st.amtIdx]), "#2a1c06", { maxW: 0.14 });
     ui.sign(0, -0.235, 0.042, "TO", "#0a3038");
-    if (lettersOn(pid)) ui.words(-0.25, 0.4, 0.046, "BANK", "#15161a", { align: "left" }, "ギンコウ"); else ui.sign(-0.25, 0.4, 0.055, "BANK", "#4a3408", { align: "left", display: true, maxW: 0.11 });
+    if (lettersOn(pid)) ui.words(-0.25, 0.4, 0.046, "BANK", "#15161a", { align: "left" }, "ギンコウ"); else if (!calm) ui.sign(-0.25, 0.4, 0.055, "BANK", "#4a3408", { align: "left", display: true, maxW: 0.11 });
     ui.words(-0.25, 0.316, 0.038, "WALLET", "#15161a", { align: "left" }, "サイフ"); ui.words(0.25, 0.316, 0.038, signNum(d.coins), "#15161a", { align: "right", maxW: 0.3 });
     ui.caption(0, 0.241, 0.042, "DEPOSIT", "預ける", "#70f090", "アズケル"); ui.caption(0, 0.061, 0.042, "WITHDRAW", "引き出す", "#ffb060", "ヒキダス");
     this.hudLines(pid, ui);
@@ -104,7 +109,7 @@ registerApp({
       markDirty(pid); markDirty(to);
       ui.toast(t("Sent " + pfmt(amt) + " Coins to " + pname(to) + ".", pname(to) + " さんに " + pfmt(amt) + "コインを送金しました。"), "#80ff90");
       pmsg(to, tl(to, "[BANK] " + pname(pid) + " sent you " + pfmt(amt) + " Coins.", "[銀行] " + pname(pid) + " さんから " + pfmt(amt) + "コインが届きました。"), "#80ff90");
-      pSound(to);
+      pSound(to); phoneNotify(to, "bank", tl(to, "Bank", "銀行"), pname(pid) + tl(to, " sent you ", " さんから ") + pfmt(amt) + tl(to, " Coins", " コイン"));
       return true;
     }
     return false;
@@ -161,9 +166,12 @@ registerApp({
     ui.caption(0, 0.203, 0.038, "BUY CHIPS", "チップを買う", "#ffd83a", "チップヲ カウ"); ui.caption(0, 0.041, 0.038, "SELL CHIPS", "チップを売る", "#ffffff", "チップヲ ウル");
     ui.button(0, -0.175, 0.55, 0.1, "#c88a10", t("[WARP] Casino", "[ワープ] カジノへ"), "warp", ui.w("WARP", "カジノヘ"));
     ui.button(0, -0.3, 0.55, 0.1, "#d83050", t("[OPEN] Online casino", "[開く] オンラインカジノ"), "online", ui.w("PLAY", "アソブ"));
-    ui.sign(0, 0.426, 0.068, signNum(jp), "#ffe080", { display: true });                  // jackpot
+    if (PHONE_CONFIG.CALM && labelsOn(pid)) {
+      ui.line(-0.255, 0.426, 0.038, t("Jackpot", "ジャックポット"), "#ffd9de", "left"); ui.sign(0.255, 0.426, 0.06, pfmt(jp), "#ffe080", { display: true, align: "right", maxW: 0.24 });
+      ui.line(-0.255, 0.28, 0.038, t("Chips", "チップ"), "#e4d8ff", "left"); ui.sign(-0.025, 0.28, 0.04, pfmt(chips), "#ffffff", { display: true, align: "right", maxW: 0.11 });
+    } else { ui.sign(0, 0.426, 0.068, signNum(jp), "#ffe080", { display: true });                  // jackpot
     if (lettersOn(pid)) { ui.words(-0.14, 0.304, 0.03, "CHIPS", "#ffd83a", {}, "チップ"); ui.words(-0.14, 0.262, 0.038, signNum(chips), "#ffffff", { maxW: 0.22 }); }
-    else ui.sign(-0.14, 0.28, 0.045, signNum(chips), "#ffffff", { display: true, maxW: 0.22 });  // chips
+    else ui.sign(-0.14, 0.28, 0.045, signNum(chips), "#ffffff", { display: true, maxW: 0.22 }); }  // chips
     ui.sign(0.14, 0.28, 0.04, "VIP", "#ffd860");
     ui.sign(0.185, 0.125, 0.042, "ALL", "#2a1c06"); ui.sign(0.185, -0.04, 0.042, "ALL", "#ffffff");
     ui.sign(0, -0.3, 0.042, "ONLINE", "#ffffff"); ui.sign(0, -0.175, 0.042, "GO", "#ffffff");

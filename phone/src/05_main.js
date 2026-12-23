@@ -114,6 +114,11 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[CAMERA] real photo = " + (camRealOn(pid) ? "ON" : CAM_REAL_REFUSED ? "OFF (the game refused it: /phone_errors)" : "OFF") + "   /photo_real on | off");
       return true;
     }
+    case "phone_lock": {                // lock screen when the phone is taken out
+      if (arg === "on" || arg === "off") phoneLockSet(pid, arg === "on");
+      pmsg(pid, "[PHONE] " + tl(pid, "lock screen = ", "ロック画面 = ") + (phoneLockOn(pid) ? "on" : "off") + "   (/phone_lock on | off)");
+      return true;
+    }
     case "sns_real": {                  // SNS opens with the real pictures: on | off
       if (arg === "on" || arg === "off") snsRealFirstSet(pid, arg === "on");
       pmsg(pid, "[SNS] " + (snsRealFirst(pid) ? tl(pid, "opens with the real pictures", "開くと本物の写真が出ます") : tl(pid, "opens with the list on the phone", "開くとスマホの一覧が出ます")) + "   /sns_real on | off");
