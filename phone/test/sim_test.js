@@ -312,11 +312,7 @@ check(ctx.PPD.p1.stats.spent === 8000, "spent counted");
 press("p1", "[ホーム] ホーム画面");
 
 // ---- games
-openApp("ゲーム"); press("p1", "[遊ぶ] 数当て");
-{ const st = ctx.PHONES.p1.appState.games; st.val = st.secret; const before = ctx.PPD.p1.coins;
-  press("p1", "[決定]"); check(/正解/.test(st.msg) && ctx.PPD.p1.coins === before + 70, "guess reward"); }
-press("p1", "[戻る] ゲーム"); press("p1", "[遊ぶ] タップラッシュ"); press("p1", "[スタート]");
-{ const st = ctx.PHONES.p1.appState.games; tick(25000); check(!st.run, "tap rush ends"); }
+openApp("ゲーム"); { const go = (b) => { tick(300); ctx.phonePressBtn("p1", b); tick(100); }, st = ctx.PHONES.p1.appState.games; go("page"); go("play:guess"); go("start"); st.val = st.secret; ctx.gData("p1").done = [0, 1, 2]; const before = ctx.PPD.p1.coins; go("ok"); check(ctx.PPD.p1.coins === before + 70, "guess reward"); tick(3000); check(st.view === "over", "result"); go("back"); }      // everything else: games_test.js
 press("p1", "[ホーム] ホーム画面");
 
 // ---- settings: frame, wallpaper, sound, language (saved)
@@ -539,17 +535,17 @@ ctx.playerCommand("p1", "/phone");
   const want = { home: ["BANK", "MAP", "SETTINGS"], bank: ["DEPOSIT", "WITHDRAW", "SEND"], casino: ["BUY CHIPS", "PLAY"], store: ["CALC", "FREE", "REMOVE"], settings: ["ENGLISH", "ニホンゴ", "NEAR", "TURN 360", "TIME ZONE"], map: ["HOME"], stock: ["BUY", "SELL"], mail: ["NO MAIL"], camera: ["ZOOM", "PHOTO", "ALBUM"], gallery: ["CAMERA", "NO PHOTOS YET"] };
   const wantJp = { home: ["ギンコウ", "マップ", "セッテイ"], bank: ["アズケル", "ヒキダス", "ソウキン"], casino: ["チップヲ カウ", "アソブ"], store: ["デンタク", "ムリョウ", "ケス"], settings: ["ENGLISH", "ニホンゴ", "チカイ", "ムキ 360", "ジカンタイ ニホン"], map: ["ホーム"], stock: ["カウ", "ウル"], mail: ["メッセージ ナシ"], camera: ["ズーム", "サツエイ", "アルバム"], gallery: ["カメラ", "シャシン ナシ"] };
   // every button says something, in both languages (the photo itself and the finder are pictures)
-  const silent = (p) => { const ph = ctx.PHONES[p], B = new Set(), T = new Set(); for (const id of ph.content.concat(ph.chrome)) { const m = ctx.PMESH[id]; if (m.btnId) (m.sign && !m.tile ? T : B).add(m.btnId); } return [...B].filter((b) => !T.has(b) && b !== "photo" && ph.app !== "map"); };      // the map has real text everywhere (map_test.js)
+  const silent = (p) => { const ph = ctx.PHONES[p], B = new Set(), T = new Set(); for (const id of ph.content.concat(ph.chrome)) { const m = ctx.PMESH[id]; if (m.btnId) (m.sign && !m.tile ? T : B).add(m.btnId); } return [...B].filter((b) => !T.has(b) && b !== "photo" && ph.app !== "map" && ph.app !== "games"); };      // the map has real text everywhere (map_test.js)
   const spoken = (what) => { tick(700); const q = silent("p1"); check(!q.length, what + ": buttons without a word: " + q.join(" ") + " letters " + ctx.PHONES.p1.nBlocks + " meshes " + ctx.PMESH_COUNT + " boxes " + ctx.phoneBoxes(ctx.PHONES.p1)); };
   ctx.PPD.p1.mail = []; ctx.PHONES.p1.appState.store = {};
   for (const lang of ["jp", "en"]) for (const a of ["home"].concat(ctx.PPD.p1.apps)) {
     ctx.playerCommand("p1", "/lang " + lang); drawn.length = 0; ctx.phoneOpenApp("p1", a); const before = blocks("p1").length; tick(400); const W = words("p1"); fine("p1", a + " " + lang);
-    check(W.length >= (a === "map" ? 2 : 3) && before <= 115, a + " " + lang + ": words " + W.length + ", at once " + before); check(W.every((s) => /^[\x20-\x7e\u30a1-\u30fc]+$/.test(s) && !/undefined|NaN|\[|\]/.test(s)), a + ": texts " + W.join(" | "));
+    check(W.length >= (a === "map" || a === "games" ? 0 : 3) && before <= 115, a + " " + lang + ": words " + W.length + ", at once " + before); check(W.every((s) => /^[\x20-\x7e\u30a1-\u30fc]+$/.test(s) && !/undefined|NaN|\[|\]/.test(s)), a + ": texts " + W.join(" | "));
     for (const w of (lang === "jp" ? wantJp : want)[a] || []) check(W.some((s) => s.indexOf(w) >= 0), a + " " + lang + ": " + w + " is there: " + W.join(" | ")); check(drawn.every((q) => !q[2] || q[3] >= 0.024), a + " " + lang + ": readable size " + drawn.filter((q) => q[2] && q[3] < 0.024).map((q) => q[1] + " " + q[3].toFixed(3)));
     spoken(a + " " + lang);
     if (process.env.SHOW) console.log(a, lang, boxes("p1"), blocks("p1").length, W.join(" | "));
   }
-  const views = [["home", "__page"], ["settings", "view:frame"], ["settings", "view:wall"], ["settings", "view:zone"], ["settings", "letters"], ["casino", "online"], ["casino", "online", "game:0"], ["casino", "online", "game:1"], ["casino", "online", "game:2"], ["store", "view"], ["games", "play:TAP RUSH"], ["games", "play:TAP RUSH", "start"], ["games", "play:MEMORY"], ["games", "play:GUESS"], ["blozon", "cat:1"], ["blozon", "cat:4"]];
+  const views = [["home", "__page"], ["settings", "view:frame"], ["settings", "view:wall"], ["settings", "view:zone"], ["settings", "letters"], ["casino", "online"], ["casino", "online", "game:0"], ["casino", "online", "game:1"], ["casino", "online", "game:2"], ["store", "view"], ["blozon", "cat:1"], ["blozon", "cat:4"]];
   for (const lang of ["jp", "en"]) for (const v of views) {
     ctx.playerCommand("p1", "/lang " + lang); ctx.phoneOpenApp("p1", "home"); for (const k in ctx.PHONES.p1.appState) if (k !== "home") delete ctx.PHONES.p1.appState[k]; if (v[0] !== "home") ctx.phoneOpenApp("p1", v[0]);
     for (const b of v.slice(1)) { ctx.PPD.p1.lastClick = 0; ctx.phonePressBtn("p1", b); } spoken(v.join(" ") + " " + lang); fine("p1", v.join(" ") + " " + lang);

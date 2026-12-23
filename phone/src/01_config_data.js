@@ -93,6 +93,7 @@ var PHONE_CONFIG = {
 
   // ---- Interaction --------------------------------------------------------
   CLICK_COOLDOWN_MS: 280,
+  CLICK_FAST_MS: 170,             // in the Games app (a held key repeats every 50 - 150 ms)
   RAY_MAX_DIST: 4,
   LIGHT_MS: 80,                   // the button under the eyes gets a bright edge, looked at this often (0 = off)
   LIGHT_EDGE: 0.012,              // width of the edge (screen units)

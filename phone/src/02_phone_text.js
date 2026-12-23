@@ -480,7 +480,6 @@ function phoneInfo(ph) {
     case "blozon": return [coins];
     case "stock": return PHONE_CONFIG.CALM && labelsOn(pid) ? [coins] : [coins + "   " + (H.filter(function (q) { return /損益合計|Total P/.test(q); })[0] || "").split("   ")[0]];
     case "mail": return [H[0]];
-    case "games": return st.game ? H.slice(1, 4) : [H[1]];
     case "calc": case "settings": case "store": case "stats": return [appName(pid, APP_REGISTRY[ph.app])];      // title, like the top line of a real app
   }
   return [];

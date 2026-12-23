@@ -96,6 +96,7 @@ var PHONE_CONFIG = {
 
   // ---- Interaction --------------------------------------------------------
   CLICK_COOLDOWN_MS: 280,
+  CLICK_FAST_MS: 170,             // in the Games app (a held key repeats every 50 - 150 ms)
   RAY_MAX_DIST: 4,
   LIGHT_MS: 80,                   // the button under the eyes gets a bright edge, looked at this often (0 = off)
   LIGHT_EDGE: 0.012,              // width of the edge (screen units)
@@ -646,6 +647,7 @@ var KANA_KEYS = [];
 //   hollow: true                      optional, the body gets a real hole to look through (CAM_* geometry)
 //   closer: true                      optional, the phone is held closer (CAM_PHONE_SIZE times as big)
 //   realText: true                    optional, the app writes with ui.line: name tags in every text mode
+//   fast: true                        optional, clicks may follow each other quickly (games)
 //   aim(ph, eye, dir, u, now)         optional, returns the unit vector eyes -> phone (own way to follow the eyes)
 // })
 var APP_REGISTRY = {};
@@ -1372,12 +1374,12 @@ function phonePress(pid, id) {
 }
 function phonePressBtn(pid, b) {
   var ph = PHONES[pid], d = PD(pid), now = Date.now();
-  if (now - d.lastClick < PHONE_CONFIG.CLICK_COOLDOWN_MS) return true;   // anti double fire
+  if (now - d.lastClick < (APP_REGISTRY[ph.app] && APP_REGISTRY[ph.app].fast ? PHONE_CONFIG.CLICK_FAST_MS : PHONE_CONFIG.CLICK_COOLDOWN_MS)) return true;   // anti double fire
   d.lastClick = now;
   if (b === "__close") { closePhone(pid); return true; }
   if (ph.zoom && now < ph.zoom) return true;                                  // an app is just growing out of its icon
   if (phoneLocked(ph)) { if (b.indexOf("__app:") !== 0) { phoneUnlock(ph, true); return true; } ph.appState.home.lock = false; }
-  if (ph.app !== "camera") camSound(pid, PHONE_CONFIG.SOUND_CLICK, 0.35);
+  if (ph.app !== "camera" && b.indexOf("z:") !== 0) camSound(pid, PHONE_CONFIG.SOUND_CLICK, 0.35);
   if (b === "__home") {
     var hm = ph.appState.home;
     if (hm) { hm.highlight = null; if (ph.app === "home") hm.page = 0; }      // on the home screen: back to the first page
@@ -1386,7 +1388,7 @@ function phonePressBtn(pid, b) {
     return true;
   }
   if (b === "__page") { var hs = ph.appState.home; hs.page = ((hs.page || 0) + 1) % Math.max(1, Math.ceil(homeGrid(pid).length / HOME_PER_PAGE)); phoneRenderApp(ph); return true; }
-  if (b.indexOf("__note:") === 0) { bannerEnd(ph); if (ph.app !== b.slice(7)) phoneOpenApp(pid, b.slice(7)); return true; }      // a notification
+  if (b.indexOf("__note:") === 0) { bannerEnd(ph); if (ph.app !== b.slice(7)) phoneOpenApp(pid, b.slice(7)); else if (APP_REGISTRY[ph.app].onNote) APP_REGISTRY[ph.app].onNote(pid, makeUI(ph)); return true; }      // a notification
   if (b.indexOf("__app:") === 0) { phoneZoomTo(pid, b.slice(6)); return true; }
   var app = APP_REGISTRY[ph.app];
   if (!app || !app.onClick) return true;
@@ -2079,7 +2081,6 @@ function phoneInfo(ph) {
     case "blozon": return [coins];
     case "stock": return PHONE_CONFIG.CALM && labelsOn(pid) ? [coins] : [coins + "   " + (H.filter(function (q) { return /損益合計|Total P/.test(q); })[0] || "").split("   ")[0]];
     case "mail": return [H[0]];
-    case "games": return st.game ? H.slice(1, 4) : [H[1]];
     case "calc": case "settings": case "store": case "stats": return [appName(pid, APP_REGISTRY[ph.app])];      // title, like the top line of a real app
   }
   return [];
@@ -8967,207 +8968,963 @@ registerApp({
 
 // ---------------------------------------------------------------- 04_dgames.js
 // ============================================================================
-// 04_dgames.js  -  GAMES app: mini games (download from the Store, free)
-//   TAP RUSH : hit the lit square, 20 seconds          reward 2 Coins / hit
-//   MEMORY   : repeat the color order, it gets longer  reward 10 Coins / level
-//   GUESS    : find the number 1..100 in 7 tries       reward 70 - 10 per try
-//   Rewards are capped at GAMES_DAILY_CAP Coins per player per day.
+// 04_dgames.js  -  GAMES app: list, records, medals, missions, ranking, matches (the games are in 04_dgames_*.js)
+// ----------------------------------------------------------------------------
+//   pgame({ id, en, jp, color, art, how: [[en, jp], [en, jp]], medals: [3 scores], coins(score), start(ui, st), frame(ui, st, now), click(ui, st, btn, now), live })
+//   frame() says every tick what is on the screen (gq = box, gt = text, gb = button, gz = clickable area). Only what is different from
+//   the tick before is sent to the game, so a moving ball costs one call.
+//   gEnd(ui, score, message)   the game is over: record, medal, Coins, mission, ranking
+//   Coins of the games are capped at GAMES_DAILY_CAP per player per day, 3 missions a day give GAMES_MISSION_COINS each.
 // ============================================================================
-var GAMES_DAILY_CAP = 300;
-var GAMES_PADS = [["#d83030", "#ff8080"], ["#28a048", "#80ff90"], ["#2a6ae0", "#90c0ff"], ["#e0b020", "#fff080"]];
+var GAMES_DAILY_CAP = 300, GAMES_MISSION_COINS = 50, GAMES_TURN_MS = 40000, GAMES_AWAY_MS = 25000, GAMES_INVITE_MS = 60000;
+var GAMES_DB = "phone_games", GAMES_DB_RANK = "phone_game_rank";
+var PGAMES = [], PGAME = {}, GAME_RANK = null, GAME_WAIT = {}, GAME_OF = {};
+var MEDALS = ["#c8794a", "#c9d2dc", "#ffcf3a"];
+function pgame(g) { PGAMES.push(g); PGAME[g.id] = g; }
 
-function gamesReward(pid, ui, amt) {
+// ---- Drawing: a list of what is there, compared with the last one ---------------------------------------
+function gq(ui, key, x, y, w, h, color, dz, btn, tip) { ui.state.L.push(["q", "q" + key, x, y, w, h, color, dz || 0, btn || null, tip || null]); }
+function gt(ui, key, x, y, size, text, color, align) {
+  text = String(text); if (!text) return;
+  var w = snsEm(text) * size;
+  ui.state.L.push(["t", "t" + key, align === "left" ? x + w / 2 : align === "right" ? x - w / 2 : x, y, w, size, color || "#ffffff", text]);
+}
+function gFit(text, w, size) { return Math.min(size, w / Math.max(0.5, snsEm(String(text)))); }
+function gb(ui, key, x, y, w, h, color, text, btn, size) {
+  gq(ui, key, x, y, w, h, color, 0, btn, "[" + text + "]");
+  gt(ui, key, x, y, gFit(text, w - 0.03, Math.min(size || 0.052, h * 0.66)), text, "#ffffff");
+}
+function gz(ui, x, y, w, h, btn) { ui.state.Z.push([x, y, w, h, btn]); }
+function gBegin(st) { st.L = []; st.Z = []; }
+function gFlush(ui) {
+  var st = ui.state, ph = PHONES[ui.pid], N = st.N, now = {}, i, q, o, id;
+  for (i = 0; i < st.L.length; i++) now[st.L[i][1]] = true;
+  for (i in N) if (!now[i]) { ui.remove(N[i].id); delete N[i]; }      // first make room
+  for (i = 0; i < st.L.length; i++) {
+    q = st.L[i]; o = N[q[1]];
+    if (o && !PMESH[o.id]) o = null;
+    if (q[0] === "q") {
+      if (o && o.w === q[4] && o.h === q[5] && o.c === q[6] && o.z === q[7] && o.b === q[8]) { if (o.x !== q[2] || o.y !== q[3]) ui.move(o.id, o.x = q[2], o.y = q[3]); continue; }
+      if (o) ui.remove(o.id);
+      id = ui.part(q[2], q[3], q[4], q[5], q[6], q[7], q[8] && !q[7] ? 0.025 : 0.008, q[6], q[9], q[8]);      // buttons are thick: the bright edge around them stays behind. What stands on one needs dz 0.016 or more
+      if (id === null) { delete N[q[1]]; continue; }
+      if (q[8]) promptShort(ph, PMESH[id]);
+      N[q[1]] = { id: id, x: q[2], y: q[3], w: q[4], h: q[5], c: q[6], z: q[7], b: q[8] };
+    } else {
+      if (o) {
+        if (o.s !== q[7] || o.h !== q[5] || o.c !== q[6]) { labelWrite(ph, o.id, q[7], q[5], q[6]); o.s = q[7]; o.h = q[5]; o.c = q[6]; }
+        if (o.x !== q[2] || o.y !== q[3]) ui.move(o.id, o.x = q[2], o.y = q[3]);
+        continue;
+      }
+      id = drawLabel(ph, q[2], q[3], q[4], q[5], q[7], null, q[6], true);
+      if (id === null) delete N[q[1]]; else N[q[1]] = { id: id, x: q[2], y: q[3], h: q[5], c: q[6], s: q[7] };
+    }
+  }
+  ph.zones = st.Z.concat([[0, 0, WALL_W, WALL_H, "z:"]]);      // a click beside a button never puts the phone away
+  st.L = []; st.Z = [];
+}
+// Where the player looks on the screen, [x, y] or null
+function gLook(pid) { var ph = PHONES[pid], g = ph && phoneGaze(pid); return g ? phoneLocalHit(ph, g.o, g.dir, Z_UI) : null; }
+function gIn(h, x, y, w, ht) { return !!h && Math.abs(h[0] - x) <= w / 2 && Math.abs(h[1] - y) <= ht / 2; }
+function gSound(ui, name, vol, rate) { camSound(ui.pid, name, vol || 0.3, rate || 1); }
+function gRnd(n) { return Math.floor(Math.random() * n); }
+function gCopy(b) { return b.slice(); }
+
+// ---- Records -------------------------------------------------------------------------------------------
+function gData(pid) {
+  var d = PD(pid);
+  if (!d.gm) { d.gm = dbGetJSON(pid, GAMES_DB, null) || {}; d.gm.best = d.gm.best || {}; d.gm.wins = d.gm.wins || {}; d.gm.plays = d.gm.plays || {}; }
+  var day = Math.floor(Date.now() / 86400000);
+  if (d.gm.day !== day) { d.gm.day = day; d.gm.done = []; }
+  return d.gm;
+}
+function gSave(pid) { dbSetP(pid, GAMES_DB, JSON.stringify(PD(pid).gm)); }
+function gMedal(g, score) { var n = 0; while (n < 3 && score >= g.medals[n]) n++; return n; }
+function gMedals(pid) { var B = gData(pid).best, n = 0; for (var i = 0; i < PGAMES.length; i++) n += gMedal(PGAMES[i], B[PGAMES[i].id] || 0); return n; }
+function gName(pid, g) { return tl(pid, g.en, g.jp); }
+function gScore(pid, g, n) { return g.vs ? [tl(pid, "none", "なし"), tl(pid, "Easy", "弱い"), tl(pid, "Normal", "普通"), tl(pid, "Hard", "強い")][n] : pfmt(n); }
+function gamesToday(pid) {
   var day = Math.floor(Date.now() / 86400000), d = PD(pid);
   if (d.gameDay === undefined) { d.gameDay = dbGetP(pid, "phone_game_day"); d.gameEarned = dbGetP(pid, "phone_game_earned") || 0; }
   if (d.gameDay !== day) { d.gameDay = day; d.gameEarned = 0; }
-  var give = Math.max(0, Math.min(amt, GAMES_DAILY_CAP - d.gameEarned));
+  return d.gameEarned;
+}
+function gamesReward(pid, amt) {
+  var d = PD(pid), give = Math.max(0, Math.min(Math.floor(amt), GAMES_DAILY_CAP - gamesToday(pid)));
+  if (!give) return 0;
   d.gameEarned += give;
-  dbSetP(pid, "phone_game_day", day); dbSetP(pid, "phone_game_earned", d.gameEarned);
-  if (give > 0) { d.coins = d.coins + give; statAdd(pid, "earned", give); }
-  ui.toast(give > 0 ? ui.t("Reward: +" + give + " Coins (today " + d.gameEarned + " / " + GAMES_DAILY_CAP + ")", "報酬: +" + give + "コイン (今日 " + d.gameEarned + " / " + GAMES_DAILY_CAP + ")")
-                    : ui.t("Daily reward limit reached (" + GAMES_DAILY_CAP + " Coins). Play for fun!", "今日の報酬は上限です (" + GAMES_DAILY_CAP + "コイン)。遊ぶのは自由です!"), give > 0 ? "#80ff90" : "#ffd060");
+  dbSetP(pid, "phone_game_day", d.gameDay); dbSetP(pid, "phone_game_earned", d.gameEarned);
+  d.coins = d.coins + give; statAdd(pid, "earned", give);
   return give;
+}
+
+// ---- Missions: 3 a day, the same for everybody ------------------------------------------------------------
+function gMissions(pid) {
+  var day = gData(pid).day, n = PGAMES.length, out = [];
+  for (var k = 0; k < 3; k++) { var g = PGAMES[(day * 4 + k * 5) % n]; out.push({ g: g, goal: g.medals[g.vs || (day + k) % 2 ? 0 : 1], done: gData(pid).done.indexOf(k) >= 0 }); }
+  return out;
+}
+function gMissionCheck(pid, g, score) {                      // -> Coins
+  var L = gMissions(pid), G = gData(pid), sum = 0;
+  for (var k = 0; k < L.length; k++) if (!L[k].done && L[k].g === g && score >= L[k].goal) { G.done.push(k); sum += GAMES_MISSION_COINS; }
+  if (sum) { PD(pid).coins = PD(pid).coins + sum; statAdd(pid, "earned", sum); }
+  return sum;
+}
+
+// ---- Ranking of this world: 5 names per game ----------------------------------------------------------------
+function gRank(id) { if (!GAME_RANK) GAME_RANK = snsRead(GAMES_DB_RANK) || {}; return GAME_RANK[id] || (GAME_RANK[id] = []); }
+function gRankAdd(pid, g, score) {                           // -> place 1 ... 5, or 0
+  if (!score) return 0;
+  var L = gRank(g.id), who = snsWho(pid), i, was = L[0] && L[0][0], place = 0;
+  for (i = 0; i < L.length; i++) if (L[i][0] === who) { if (L[i][2] >= score) return 0; L.splice(i, 1); break; }
+  for (i = 0; i < L.length && L[i][2] >= score; i++) { }
+  if (i >= 5) return 0;
+  L.splice(i, 0, [who, pname(pid), score]); L.length = Math.min(L.length, 5); place = i + 1;
+  snsSave(GAMES_DB_RANK, GAME_RANK);
+  var other = place === 1 && was && was !== who ? snsOnline(was) : null;
+  if (other && appOwned(other, "games")) phoneNotify(other, "games", gName(other, g), pname(pid) + tl(other, " took your 1st place", " に1位をぬかれた"));
+  return place;
+}
+
+// ---- The end of a game ------------------------------------------------------------------------------------------
+function gEnd(ui, score, msg, wait) {
+  var st = ui.state, pid = ui.pid, g = PGAME[st.game], G = gData(pid), was = G.best[g.id] || 0, m0 = gMedal(g, was), r = st.res = { score: score, msg: msg || "" };
+  if (st.view !== "play") return;
+  score = r.score = Math.max(0, Math.floor(score));
+  st.view = "end"; st.msg = msg || ""; st.endAt = Date.now() + (wait === undefined ? 1100 : wait);
+  G.plays[g.id] = (G.plays[g.id] || 0) + 1;
+  if (score > was) { G.best[g.id] = score; r.isNew = true; }
+  if (g.vs && st.won) G.wins[g.id] = (G.wins[g.id] || 0) + 1;
+  r.medal = gMedal(g, score); r.up = r.medal > m0;
+  r.coins = gamesReward(pid, g.coins(score));
+  r.full = !r.coins && Math.floor(g.coins(score)) > 0;
+  r.mission = gMissionCheck(pid, g, score);
+  r.place = gRankAdd(pid, g, g.vs ? st.won ? G.wins[g.id] : 0 : score);
+  gSave(pid);
+  gSound(ui, r.up || r.isNew ? "levelup" : st.won === false || !score ? "bass" : "harp_pling", 0.45);
+}
+
+// ---- Matches (Reversi, Four in a row): against the CPU or another player. Both phones draw the same match ----------------
+function gMatch(g, a, b, level) { return { g: g, board: g.init(), p: [a, b], turn: 0, level: level || 0, last: null, over: false, win: -1, at: Date.now(), away: [0, 0] }; }
+function gSide(M, pid) { return M.p[0] === pid ? 0 : 1; }
+function gOther(M, pid) { return M.p[1 - gSide(M, pid)]; }
+function gBegun(pid, M) {
+  var ph = PHONES[pid], st = ph && ph.appState.games;
+  GAME_OF[pid] = M;
+  if (!st) return;
+  st.game = M.g.id; st.view = "play"; st.m = M; st.won = undefined; st.score = 0; st.msg = "";
+}
+function gWaiting(pid, id) { var ph = pid && PHONES[pid], st = ph && ph.app === "games" && ph.appState.games; return !!st && st.view === "wait" && st.game === id; }
+function gFind(ui, g) {                                      // somebody waits already? then it starts, else we wait
+  var pid = ui.pid, w = GAME_WAIT[g.id], L = onlineIds(), i, d = PD(pid), now = Date.now();
+  if (w !== pid && gWaiting(w, g.id)) {
+    GAME_WAIT[g.id] = null;
+    var M = gMatch(g, w, pid, 0); gBegun(w, M); gBegun(pid, M);
+    gSound({ pid: w }, "jobComplete", 0.5); gSound(ui, "jobComplete", 0.5);
+    return;
+  }
+  GAME_WAIT[g.id] = pid; ui.state.view = "wait";
+  if (now - (d.gameCall || 0) < GAMES_INVITE_MS) return;
+  d.gameCall = now;
+  for (i = 0; i < L.length; i++) if (L[i] !== pid && appOwned(L[i], "games")) phoneNotify(L[i], "games", gName(L[i], g), pname(pid) + tl(L[i], " wants to play", " が対戦相手を募集中"));
+}
+function gMove(M, mv, now) {
+  M.board = M.g.play(M.board, mv, M.turn); M.last = mv; M.at = now;
+  var w = M.g.over(M.board, M.turn);
+  if (w !== null) { M.over = true; M.win = w; return; }
+  M.turn = 1 - M.turn;
+  if (!M.g.moves(M.board, M.turn).length) M.turn = 1 - M.turn;      // no move: the other one goes on
+}
+// The CPU looks at one move per tick, so the server never waits for it. -> its move, or null = still thinking
+function gThink(M) {
+  var g = M.g, J = M.job, v;
+  if (!J) { J = M.job = { L: g.moves(M.board, M.turn), i: 0, top: -1e9, best: null }; if (M.level === 1 && Math.random() < g.luck) { M.job = null; return J.L[gRnd(J.L.length)]; } }
+  v = g.rate(M.board, J.L[J.i], M.turn, M.level) + Math.random() * 0.9;
+  if (v > J.top) { J.top = v; J.best = J.L[J.i]; }
+  if (++J.i < J.L.length) return null;
+  M.job = null;
+  return J.best;
+}
+function gMatchTick(ui, st, now) {
+  var M = st.m, me = gSide(M, ui.pid), o = gOther(M, ui.pid), ph, mv, s;
+  if (!M.over && o) {
+    ph = PHONES[o]; s = ph && ph.app === "games" && ph.appState.games;
+    if (s && s.m === M) M.away[1 - me] = 0; else if (!M.away[1 - me]) M.away[1 - me] = now;
+    else if (now - M.away[1 - me] > GAMES_AWAY_MS) { M.over = true; M.win = me; M.left = true; }
+  }
+  if (!M.over && !o && M.turn !== me && now - M.at > 500) { mv = gThink(M); if (mv !== null) gMove(M, mv, now); else st.dirty = true; }
+  if (!M.over && o && now - M.at > GAMES_TURN_MS) { mv = M.g.moves(M.board, M.turn); gMove(M, mv[gRnd(mv.length)], now); }
+  if (!M.over) return;
+  delete GAME_OF[ui.pid];
+  st.won = M.win === me ? true : M.win < 0 ? undefined : false;
+  gEnd(ui, st.won ? o ? 2 : M.level : 0, M.left ? ui.t("The other player left. You win!", "相手がいなくなった。勝ち!") : st.won ? ui.t("You win!", "あなたの勝ち!") : st.won === false ? ui.t("You lose", "あなたの負け") : ui.t("Draw", "引き分け"), 2000);
+}
+function gMatchHead(ui, st, now) {
+  var M = st.m, me = gSide(M, ui.pid), o = gOther(M, ui.pid), left = Math.max(0, Math.ceil((GAMES_TURN_MS - (now - M.at)) / 1000));
+  gHead(ui, o ? snsCut(pname(o), 9) : ui.t("CPU ", "コンピューター ") + gScore(ui.pid, M.g, M.level), "");
+  gt(ui, "turn", 0, -0.27, 0.05, M.over ? st.msg : M.turn === me ? ui.t("Your turn", "あなたの番") + (o ? "  " + left : "") : o && M.away[1 - me] ? ui.t("Waiting for the other phone", "相手のスマホを待っています") : ui.t("Thinking...", "相手が考え中..."), M.over ? "#ffd860" : M.turn === me ? "#7be495" : "#c3c8d2");
+}
+function gMatchClick(ui, st, mv, now) { var M = st.m; if (M.over || M.turn !== gSide(M, ui.pid) || M.g.moves(M.board, M.turn).indexOf(mv) < 0) return false; gSound(ui, "wood1", 0.4); gMove(M, mv, now); return true; }
+
+// ---- Screens --------------------------------------------------------------------------------------------------
+var G_TOP = 0.505;
+function gPer(pid) { return gFew(pid) ? 4 : 8; }              // games on one page
+function gHead(ui, left, right, color) { gt(ui, "h1", -0.29, G_TOP, gFit(left, 0.33, 0.054), left, "#ffffff", "left"); gt(ui, "h2", 0.29, G_TOP, gFit(right, 0.29, 0.05), right, color || "#ffd860", "right"); }
+function gQuit(ui) { gb(ui, "quit", 0, -0.525, 0.3, 0.066, "#2c2c31", ui.t("QUIT", "やめる"), "quit"); }
+function gBack(ui) { gb(ui, "back", 0, -0.52, 0.4, 0.074, "#2c2c31", ui.t("BACK", "戻る"), "back"); }
+function gFew(pid) { return PHONES[pid].max < 60; }      // many phones are open: the meshes of the world are nearly used up
+function gArt(ui, key, g, x, y, s) { if (gFew(ui.pid)) return; for (var i = 0; i < g.art.length; i++) { var a = g.art[i]; gq(ui, key + "a" + i, x + a[0] * s, y + a[1] * s, a[2] * s, a[3] * s, a[4], 0.022 + i * 0.001, "play:" + g.id, "[" + gName(ui.pid, g) + "]"); } }
+
+function gMenu(ui, st) {
+  var pid = ui.pid, G = gData(pid), t = ui.t, pages = Math.ceil(PGAMES.length / gPer(pid)), i, g, x, y, b, m, nm;
+  st.page = Math.min(st.page || 0, pages - 1);
+  gHead(ui, t("Games", "ゲーム"), t("Medals ", "メダル ") + gMedals(pid) + "/" + PGAMES.length * 3);
+  for (i = 0; i < gPer(pid); i++) {
+    g = PGAMES[st.page * gPer(pid) + i];
+    if (!g) break;
+    x = i % 2 ? 0.148 : -0.148; y = 0.37 - Math.floor(i / 2) * 0.198; b = G.best[g.id] || 0; m = gMedal(g, b); nm = gName(pid, g);
+    gq(ui, "c" + i, x, y, 0.284, 0.186, g.color, 0, "play:" + g.id, "[" + t("PLAY", "遊ぶ") + "] " + nm);
+    gArt(ui, "c" + i, g, x - 0.075, y + 0.032, 0.1);
+    if (m && !gFew(pid)) gq(ui, "m" + i, x + 0.108, y + 0.065, 0.036, 0.034, MEDALS[m - 1], 0.018);
+    if (!gFew(pid)) gt(ui, "b" + i, x + 0.128, y + 0.018, 0.034, b ? gScore(pid, g, b) : t("NEW", "未プレイ"), b ? "#ffffff" : "#ffe37a", "right");
+    gt(ui, "n" + i, x, y - 0.058, gFit(nm, 0.262, 0.046), nm, "#ffffff");
+  }
+  gb(ui, "mis", -0.148, -0.375, 0.284, 0.08, "#7a4a10", t("MISSIONS", "ミッション"), "missions");
+  gb(ui, "rank", 0.148, -0.375, 0.284, 0.08, "#23468c", t("RANKING", "ランキング"), "ranking");
+  gb(ui, "next", 0, -0.48, 0.58, 0.08, "#2c2c31", t("NEXT ", "次へ ") + (st.page + 1) + "/" + pages, "page");
+}
+function gTitle(ui, st) {
+  var pid = ui.pid, g = PGAME[st.game], b = gData(pid).best[g.id] || 0, t = ui.t, i, m = gMedal(g, b), nm = gName(pid, g), h, wt = GAME_WAIT[g.id] !== pid && gWaiting(GAME_WAIT[g.id], g.id);
+  gq(ui, "plate", 0, 0.365, 0.24, 0.22, g.color, 0); gArt(ui, "big", g, 0, 0.365, 0.2);
+  gt(ui, "name", 0, 0.2, gFit(nm, 0.56, 0.085), nm, "#ffffff");
+  for (i = 0; i < 2; i++) { h = tl(pid, g.how[i][0], g.how[i][1]); gt(ui, "how" + i, 0, 0.115 - i * 0.052, gFit(h, 0.59, 0.042), h, "#dbe5ec"); }
+  for (i = 0; i < 3; i++) { gq(ui, "md" + i, -0.21 + i * 0.19, -0.015, 0.04, 0.038, i < m ? MEDALS[i] : "#3a3a42"); gt(ui, "mt" + i, -0.182 + i * 0.19, -0.015, g.vs ? 0.036 : 0.04, gScore(pid, g, g.medals[i]), i < m ? MEDALS[i] : "#c3c8d2", "left"); }
+  gt(ui, "best", 0, -0.085, 0.046, t("Best ", "最高 ") + (b ? gScore(pid, g, b) : "-") + (g.vs ? t("   Wins ", "   勝ち ") + (gData(pid).wins[g.id] || 0) : ""), "#ffd860");
+  if (g.vs) {
+    for (i = 1; i <= 3; i++) gb(ui, "lv" + i, -0.195 + (i - 1) * 0.195, -0.18, 0.185, 0.09, ["#1f7a3e", "#8a6410", "#a02a34"][i - 1], gScore(pid, g, i), "cpu:" + i);
+    gb(ui, "vs", 0, -0.295, 0.575, 0.1, "#2456b8", wt ? t("PLAY WITH ", "対戦する: ") + snsCut(pname(GAME_WAIT[g.id]), 9) : t("PLAY WITH SOMEBODY", "ほかの人と対戦"), "vs");
+  } else gb(ui, "start", 0, -0.24, 0.575, 0.12, "#1f8a46", t("START", "スタート"), "start", 0.07);
+  gb(ui, "rk", 0, -0.405, 0.4, 0.08, "#23468c", t("RANKING", "ランキング"), "ranking");
+  gBack(ui);
+}
+function gWait(ui, st, now) {
+  var g = PGAME[st.game], t = ui.t, n = Math.floor(now / 400) % 3;
+  gHead(ui, gName(ui.pid, g), "");
+  for (var i = 0; i < 3; i++) gq(ui, "w" + i, -0.08 + i * 0.08, 0.2, 0.05, 0.05, i === n ? "#7be495" : "#33343a");
+  gt(ui, "w1", 0, 0.08, 0.05, t("Waiting for a player", "相手を待っています"), "#ffffff");
+  gt(ui, "w2", 0, 0.01, 0.036, t("They press the same button to start", "相手も同じボタンを押すと始まります"), "#c3c8d2");
+  gb(ui, "cpu", 0, -0.2, 0.575, 0.1, "#1f7a3e", t("PLAY THE CPU NOW", "コンピューターと遊ぶ"), "cpu:2");
+  gBack(ui);
+}
+function gResult(ui, st) {
+  var r = st.res, g = PGAME[st.game], pid = ui.pid, t = ui.t, L = [], i, best = gData(pid).best[g.id] || 0;
+  gt(ui, "h1", 0, 0.44, 0.052, gName(pid, g), "#c3c8d2");
+  if (g.vs) gt(ui, "big", 0, 0.29, 0.09, st.won ? t("YOU WIN", "勝ち!") : st.won === false ? t("YOU LOSE", "負け") : t("DRAW", "引き分け"), st.won ? "#ffd860" : "#ffffff");
+  else { gt(ui, "sc", 0, 0.37, 0.04, t("Score", "スコア"), "#c3c8d2"); gt(ui, "big", 0, 0.27, gFit(pfmt(r.score), 0.55, 0.14), pfmt(r.score), "#ffffff"); }
+  if (r.isNew) L.push([t("NEW RECORD!", "新記録!"), "#ffd860"]); else if (best && !g.vs) L.push([t("Best ", "最高 ") + pfmt(best), "#c3c8d2"]);
+  if (r.up) L.push([t("New medal: ", "メダル獲得: ") + [t("bronze", "銅"), t("silver", "銀"), t("gold", "金")][r.medal - 1], MEDALS[r.medal - 1]]);
+  if (r.place) L.push([t("Ranking: place ", "ランキング ") + r.place + t("", "位"), "#8fc4ff"]);
+  if (r.mission) L.push([t("Mission done! +", "ミッション達成! +") + r.mission, "#ffb35a"]);
+  L.push(r.coins ? ["+" + r.coins + t(" Coins  (today ", " コイン  (今日 ") + gamesToday(pid) + "/" + GAMES_DAILY_CAP + ")", "#7be495"] : r.full ? [t("Coins of today are all yours", "今日のコインはもう上限です"), "#c3c8d2"] : [r.msg, "#c3c8d2"]);
+  for (i = 0; i < L.length; i++) gt(ui, "r" + i, 0, 0.14 - i * 0.066, gFit(L[i][0], 0.58, 0.048), L[i][0], L[i][1]);
+  for (i = 0; i < 3 && !g.vs; i++) gq(ui, "md" + i, -0.08 + i * 0.08, -0.225, 0.052, 0.048, i < r.medal ? MEDALS[i] : "#2c2c31");
+  gb(ui, "again", 0, -0.33, 0.575, 0.11, "#1f8a46", t("PLAY AGAIN", "もう一回"), "again", 0.062);
+  gb(ui, "back", 0, -0.46, 0.575, 0.085, "#2c2c31", t("ALL GAMES", "ゲーム一覧"), "back");
+}
+function gMissionView(ui) {
+  var pid = ui.pid, t = ui.t, L = gMissions(pid), best;
+  gHead(ui, t("Missions", "ミッション"), t("new every day", "毎日変わります"), "#c3c8d2");
+  for (var i = 0; i < 3; i++) {
+    var q = L[i], y = 0.36 - i * 0.215, nm = gName(pid, q.g);
+    gq(ui, "p" + i, 0, y, 0.58, 0.195, q.done ? "#173a24" : "#1f1f24", 0, "play:" + q.g.id, "[" + t("PLAY", "遊ぶ") + "] " + nm);
+    gq(ui, "i" + i, -0.215, y, 0.12, 0.115, q.g.color, 0.016, "play:" + q.g.id, "[" + nm + "]"); gArt(ui, "i" + i, q.g, -0.215, y, 0.1);
+    gt(ui, "n" + i, -0.135, y + 0.045, gFit(nm, 0.4, 0.05), nm, "#ffffff", "left");
+    best = q.g.vs ? t("Win against the CPU: ", "コンピューターに勝つ: ") + gScore(pid, q.g, q.goal) : t("Score ", "スコア ") + pfmt(q.goal) + t(" or more", " 以上");
+    gt(ui, "g" + i, -0.135, y - 0.01, gFit(best, 0.41, 0.04), best, "#c3c8d2", "left");
+    gt(ui, "r" + i, -0.135, y - 0.062, 0.042, q.done ? t("DONE", "達成!") : "+" + GAMES_MISSION_COINS + t(" Coins", " コイン"), q.done ? "#7be495" : "#ffd860", "left");
+  }
+  gt(ui, "today", 0, -0.29, 0.04, t("Coins of the games today ", "今日のゲームのコイン ") + gamesToday(pid) + "/" + GAMES_DAILY_CAP, "#c3c8d2");
+  gBack(ui);
+}
+function gRankView(ui, st) {
+  var pid = ui.pid, t = ui.t, g = PGAMES[st.rk = ((st.rk || 0) + PGAMES.length) % PGAMES.length], L = gRank(g.id), me = snsWho(pid), nm = gName(pid, g), i, y, G = gData(pid);
+  gHead(ui, t("Ranking", "ランキング"), t("this world", "このワールド"), "#c3c8d2");
+  gb(ui, "p", -0.245, 0.4, 0.09, 0.085, "#2c2c31", "<", "rk:-1"); gb(ui, "n", 0.245, 0.4, 0.09, 0.085, "#2c2c31", ">", "rk:1");
+  gq(ui, "gm", 0, 0.4, 0.38, 0.085, g.color, 0, "play:" + g.id, "[" + nm + "]"); gt(ui, "gm", 0, 0.4, gFit(nm, 0.35, 0.052), nm, "#ffffff");
+  for (i = 0; i < 5; i++) {
+    y = 0.29 - i * 0.105;
+    gq(ui, "r" + i, 0, y, 0.58, 0.094, L[i] && L[i][0] === me ? "#23468c" : "#1f1f24"); gq(ui, "k" + i, -0.247, y, 0.062, 0.062, i < 3 ? MEDALS[2 - i] : "#3a3a42", 0.006);
+    gt(ui, "k" + i, -0.247, y, 0.044, i + 1, "#ffffff");
+    if (L[i]) { gt(ui, "w" + i, -0.195, y, gFit(snsCut(L[i][1], 11), 0.3, 0.046), snsCut(L[i][1], 11), "#ffffff", "left"); gt(ui, "s" + i, 0.275, y, 0.046, pfmt(L[i][2]) + (g.vs ? t(" wins", "勝") : ""), "#ffd860", "right"); }
+    else gt(ui, "w" + i, -0.195, y, 0.04, "-", "#8a8f99", "left");
+  }
+  gt(ui, "me", 0, -0.29, 0.044, t("You: ", "あなた: ") + (g.vs ? (G.wins[g.id] || 0) + t(" wins", "勝") : pfmt(G.best[g.id] || 0)), "#7be495");
+  gb(ui, "go", 0, -0.39, 0.4, 0.09, "#1f8a46", t("PLAY", "遊ぶ"), "play:" + g.id);
+  gBack(ui);
+}
+function gStart(ui, id) {                                    // the game itself
+  var st = ui.state, g = PGAME[id];
+  if (gFew(ui.pid)) { ui.toast(ui.t("Too many phones are open in this world right now. Try again in a moment.", "今はスマホを開いている人が多すぎてゲームを表示できません。少し待ってからもう一度押してください。"), "#ffd060"); return false; }
+  st.game = id; st.view = "play"; st.msg = ""; st.score = 0; st.res = null; st.won = undefined; st.m = null; st.at = Date.now(); st.last = st.at; st.fx = null;
+  if (g.start) g.start(ui, st);
+  return true;
+}
+function gDraw(ui, now) {
+  var st = ui.state, v = st.view || "menu", g = PGAME[st.game];
+  if (ui.pid && !PHONES[ui.pid]) return;
+  st.N = st.N || {}; gBegin(st); st.dirty = false;
+  if (v === "play" || v === "end") {
+    if (v === "play" && st.m) gMatchTick(ui, st, now);
+    g.frame(ui, st, now, Math.min(0.1, Math.max(0, (now - st.last) / 1000)));
+    st.last = now;
+    if (st.view === "play") gQuit(ui);
+    else if (!st.m && st.msg) { gq(ui, "msg", 0, 0.08, 0.58, 0.12, "#23262e", 0.03); gt(ui, "msg", 0, 0.08, gFit(st.msg, 0.55, 0.058), st.msg, "#ffd860"); }
+    if (st.view === "end" && now >= st.endAt) { st.view = "over"; gBegin(st); gResult(ui, st); }
+  }
+  else if (v === "over") gResult(ui, st);
+  else if (v === "title") gTitle(ui, st);
+  else if (v === "wait") gWait(ui, st, now);
+  else if (v === "missions") gMissionView(ui);
+  else if (v === "ranking") gRankView(ui, st);
+  else gMenu(ui, st);
+  gFlush(ui);
+  st.drawn = now;
 }
 
 registerApp({
   id: "games", name: "Games", jp: "ゲーム", iconColor: "#178a8a",
   icon: [0, 0, 0.66, 0.34, "#18181c"],
-  defaultInstalled: false, price: 0,
-  description: "Mini games: TAP RUSH, MEMORY, GUESS. Small Coin rewards.", descJp: "ミニゲーム: タップラッシュ・メモリー・数当て。少しコインがもらえる。",
+  defaultInstalled: false, price: 0, realText: true, fast: true,
+  description: "13 games with records, ranking and matches.", descJp: "13種類のゲーム。記録、ランキング、対戦も。",
+  onNote: function (pid, ui) { if (ui.state.view === "play" || ui.state.view === "end") return; this.onEnter(PHONES[pid]); ui.state.dirty = true; },      // a click on the banner while the app is open
+  onEnter: function (ph) {
+    var st = ph.appState.games || (ph.appState.games = {});
+    if (GAME_OF[ph.pid]) return;
+    st.view = "menu";
+    for (var k in GAME_WAIT) if (GAME_WAIT[k] !== ph.pid && gWaiting(GAME_WAIT[k], k)) { st.game = k; st.view = "title"; }      // somebody waits for a player: straight to that game
+  },
   render: function (pid, ui) {
-    var st = ui.state;
-    if (st.game === "TAP RUSH") return this.tapRender(pid, ui, st);
-    if (st.game === "MEMORY") return this.memRender(pid, ui, st);
-    if (st.game === "GUESS") return this.guessRender(pid, ui, st);
-    var t = ui.t;
-    var list = [["TAP RUSH", "#d83050", t("TAP RUSH - hit the lit square", "タップラッシュ - 光ったマスを押す")],
-                ["MEMORY", "#2a6ae0", t("MEMORY - repeat the colors", "メモリー - 色の順番を覚える")],
-                ["GUESS", "#20a060", t("GUESS - find the number", "数当て - 1から100の数を当てる")]];
-    for (var i = 0; i < list.length; i++) {
-      ui.part(0, 0.3 - i * 0.2, 0.52, 0.17, "#20242c", -0.006, 0.004);
-      ui.button(0, 0.3 - i * 0.2, 0.48, 0.135, list[i][1], t("[PLAY] ", "[遊ぶ] ") + list[i][2], "play:" + list[i][0], ui.w(list[i][0], ["タップラッシュ", "メモリー", "カズアテ"][i]) || list[i][2].split(" - ")[0]);
-    }
-    ui.sign(0, 0.3, 0.05, "TAP", "#ffffff"); ui.sign(0, 0.1, 0.05, "MEMORY", "#ffffff"); ui.sign(0, -0.1, 0.05, "1-100", "#ffffff");
-    var d = PD(pid);
-    ui.hud([t("GAMES", "ゲーム"), t("Rewards today: ", "今日の報酬: ") + (d.gameEarned || 0) + " / " + GAMES_DAILY_CAP + coinWord(pid),
-            t("TAP RUSH: 2 per hit", "タップラッシュ: 1回 2コイン"), t("MEMORY: 10 per level", "メモリー: 1レベル 10コイン"), t("GUESS: 70 - 10 per try", "数当て: 70 - 1回ごとに10")]);
+    var st = ui.state, M = GAME_OF[pid];
+    st.N = {};                                               // the old meshes are gone
+    if (M && st.m !== M) gBegun(pid, M);                      // back in a match that still runs
+    psafe(function () { gDraw(ui, Date.now()); }, null);
+    ui.hud([ui.t("Games", "ゲーム"), ui.t("Look at a game and click it.", "ゲームを見てクリックで遊べます。")]);
   },
-  back: function (ui) { ui.button(0, -0.44, 0.42, 0.082, PCOL.GREY, ui.t("[BACK] Games", "[戻る] ゲーム"), "back", ui.t("BACK", "戻る")); },
+  onFrame: function (pid, ui, now) {
+    var st = ui.state, play = st.view === "play" || st.view === "end";
+    if (!st.N || !(st.dirty || play && !st.m || now - st.drawn >= (play || st.view === "wait" ? 200 : 1000))) return;
+    gDraw(ui, now);
+  },
+  onLeave: function (ph) {                                   // HOME, CLOSE: what was played so far counts (a match goes on for GAMES_AWAY_MS)
+    var ui, st = ph.appState.games;
+    if (!st || st.view !== "play" || st.m || !st.score || PHONES[ph.pid] !== ph) return;
+    ui = makeUI(ph); ui.state = st; gEnd(ui, st.score, ""); st.view = "menu";
+  },
   onClick: function (pid, btn, ui) {
-    var st = ui.state;
-    if (btn === "back") { st.game = null; st.run = false; return true; }
-    if (btn.indexOf("play:") === 0) { st.game = btn.slice(5); st.run = false; st.msg = null; return true; }
-    if (st.game === "TAP RUSH") return this.tapClick(pid, btn, ui, st);
-    if (st.game === "MEMORY") return this.memClick(pid, btn, ui, st);
-    if (st.game === "GUESS") return this.guessClick(pid, btn, ui, st);
+    var st = ui.state, g = PGAME[st.game], v = st.view || "menu", now = Date.now(), M;
+    st.dirty = true;
+    if (btn.indexOf("play:") === 0) { st.game = btn.slice(5); st.view = "title"; }
+    else if (btn === "page") st.page = ((st.page || 0) + 1) % Math.ceil(PGAMES.length / gPer(pid));
+    else if (btn === "missions") st.view = "missions";
+    else if (btn === "ranking") { if (v === "title") st.rk = PGAMES.indexOf(g); st.view = "ranking"; }
+    else if (btn.indexOf("rk:") === 0) st.rk = (st.rk || 0) + Number(btn.slice(3));
+    else if (btn === "back") st.view = v === "wait" ? "title" : "menu";
+    else if (btn === "start") gStart(ui, st.game);
+    else if (btn.indexOf("cpu:") === 0) { if (gStart(ui, st.game)) gBegun(pid, gMatch(g, pid, null, Number(btn.slice(4)))); }
+    else if (btn === "vs") { if (gStart(ui, st.game)) { st.view = "title"; gFind(ui, g); } }
+    else if (btn === "again") { if (g.vs) st.view = "title"; else gStart(ui, st.game); }
+    else if (btn === "quit" && v === "play") {
+      if (st.m) { M = st.m; M.over = true; M.left = true; M.win = 1 - gSide(M, pid); delete GAME_OF[pid]; st.view = "title"; }
+      else if (st.score) gEnd(ui, st.score, "", 0); else st.view = "title";
+    }
+    else if (v === "play" && g.click) g.click(ui, st, btn, now);
     return false;
-  },
+  }
+});
 
-  // ---- TAP RUSH: 3 x 3, one lit square moves every 650 ms ----------------------
-  tapCell: function (ui, st, i) {
-    var lit = st.run && st.lit === i, x = -0.17 + (i % 3) * 0.17, y = 0.25 - Math.floor(i / 3) * 0.16, col = lit ? "#ffe040" : "#2a303c", C = st.caps || (st.caps = {});
-    var id = ui.button(x, y, 0.158, 0.146, col, (lit ? ui.t("[HIT!]", "[押す!]") : "[ " + (i + 1) + " ]"), "tap:" + i, lettersOn(ui.pid) ? null : undefined);
-    C[i] = ui.cap(C[i], x, y, 0.158, lit ? 0.09 : 0.08, lit ? ui.t("TAP!", "オス!") : String(i + 1), col);
-    return id;
-  },
-  tapRender: function (pid, ui, st) {
-    ui.part(0, 0.09, 0.55, 0.52, "#101420", -0.008, 0.004);
-    st.cells = []; st.caps = {};
-    for (var i = 0; i < 9; i++) st.cells.push(this.tapCell(ui, st, i));
-    var t = ui.t;
-    if (!st.run) ui.button(0, -0.235, 0.5, 0.1, "#d83050", t("[START] 20 seconds", "[スタート] 20秒"), "start", t("START", "スタート")), ui.sign(0, -0.235, 0.05, "START", "#ffffff");
-    ui.block(0, -0.34, 0.54, 0.075, "#262a34", st.msg || t("Hit the yellow square", "黄色のマスを押そう"), 0.012);
-    this.back(ui);
-    ui.hud([t("TAP RUSH", "タップラッシュ"), st.run ? this.tapHud(ui, st) : t("20 seconds. 2 Coins per hit.", "20秒間。1回 2コイン。"), st.msg || ""]);
-  },
-  tapHud: function (ui, st) {
-    return ui.t("Hits: ", "ヒット: ") + st.hits + "   " + ui.t("Time: ", "残り: ") + Math.max(0, Math.ceil((st.end - Date.now()) / 1000)) + ui.t(" s", "秒");
-  },
-  tapMove: function (ui, st) {
-    var old = st.lit, n = Math.floor(Math.random() * 8);
-    st.lit = n >= old ? n + 1 : n;
-    if (old >= 0) { ui.remove(st.cells[old]); st.cells[old] = this.tapCell(ui, st, old); }
-    ui.remove(st.cells[st.lit]); st.cells[st.lit] = this.tapCell(ui, st, st.lit);
-  },
-  tapClick: function (pid, btn, ui, st) {
-    var self = this;
-    if (btn === "start" && !st.run) {
-      st.run = true; st.hits = 0; st.lit = -1; st.end = Date.now() + 20000; st.msg = null;
-      var token = st.token = Math.random();
-      var loop = function () {
-        if (st.token !== token || !st.run) return;
-        if (Date.now() >= st.end) {
-          st.run = false;
-          st.msg = ui.t("Time up! " + st.hits + " hits", "終了! " + st.hits + "ヒット");
-          gamesReward(pid, ui, st.hits * 2);
-          ui.refresh();
-          return;
+// ---------------------------------------------------------------- 04_dgames_a.js
+// ============================================================================
+// 04_dgames_a.js  -  Games that move: SNAKE, BLOCK DROP, BREAKOUT, SPACE SHOOTER, BIRD, TAP RUSH
+//   Steering is looking: the paddle, the ship and the falling block follow the point of the screen the player looks at.
+// ============================================================================
+
+// ---- SNAKE: 12 x 16, it turns to where you look ------------------------------------------------------------
+var SN_W = 12, SN_H = 16, SN_C = 0.048, SN_X = -0.264, SN_Y = 0.44;
+var SN_DIR = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+function snFree(st) { for (var k = 0; k < 300; k++) { var c = [gRnd(SN_W), gRnd(SN_H)]; if (!snHit(st.body, c, 0) && !(st.food && st.food[0] === c[0] && st.food[1] === c[1])) return c; } return [0, 0]; }
+function snHit(B, c, skip) { for (var i = 0; i < B.length - skip; i++) if (B[i][0] === c[0] && B[i][1] === c[1]) return true; return false; }
+function snTurn(st, d) { if (d[0] !== -st.dir[0] || d[1] !== -st.dir[1]) st.want = d; }
+function snRect(ui, key, a, b, color, dz, pad) {             // cells a to b in one box
+  var x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+  gq(ui, key, SN_X + (x0 + x1) / 2 * SN_C, SN_Y - (y0 + y1) / 2 * SN_C, (x1 - x0 + 1) * SN_C - pad, (y1 - y0 + 1) * SN_C - pad, color, dz);
+}
+pgame({ id: "snake", en: "Snake", jp: "スネーク", color: "#1d6b3a", medals: [10, 25, 50], coins: function (s) { return s * 2; },
+  art: [[-0.1, 0.25, 0.7, 0.2, "#7be495"], [0.15, 0, 0.2, 0.5, "#7be495"], [-0.15, -0.25, 0.6, 0.2, "#7be495"], [-0.32, 0, 0.18, 0.18, "#ff5a50"]],
+  how: [["It turns to where you look", "見た方向へヘビが曲がります"], ["Eat apples, do not hit a wall or yourself", "りんごを食べる。壁と体に当たると終わり"]],
+  start: function (ui, st) { st.body = [[5, 8], [4, 8], [3, 8]]; st.dir = [1, 0]; st.want = null; st.food = null; st.food = snFree(st); st.gold = null; st.eaten = 0; st.next = st.at + 1200; st.late = false; },
+  frame: function (ui, st, now) {
+    var h = gLook(ui.pid), B = st.body, hd = B[0], i, dx, dy, d, n, c, k;
+    if (st.view === "play") {
+      if (gIn(h, 0, SN_Y - 7.5 * SN_C, 0.6, 0.78)) {
+        dx = (h[0] - SN_X) / SN_C - hd[0]; dy = (SN_Y - h[1]) / SN_C - hd[1];
+        d = st.dir;
+        if (d[0]) { if (Math.abs(dy) > 0.9 && (Math.abs(dy) > Math.abs(dx) || dx * d[0] < 0)) st.want = [0, dy > 0 ? 1 : -1]; else if (dx * d[0] > 0) st.want = null; }
+        else if (Math.abs(dx) > 0.9 && (Math.abs(dx) > Math.abs(dy) || dy * d[1] < 0)) st.want = [dx > 0 ? 1 : -1, 0]; else if (dy * d[1] > 0) st.want = null;
+      }
+      if (st.gold && now > st.goldEnd) st.gold = null;
+      if (now >= st.next) {
+        if (st.want) { st.dir = st.want; st.want = null; }
+        n = [hd[0] + st.dir[0], hd[1] + st.dir[1]];
+        if (n[0] < 0 || n[1] < 0 || n[0] >= SN_W || n[1] >= SN_H || snHit(B, n, 1)) {
+          if (st.late) { gEnd(ui, st.score, ui.t("Ouch!", "ぶつかった!")); }
+          else { st.late = true; st.next = now + 200; }      // a last moment to turn
+        } else {
+          st.late = false; B.unshift(n);
+          k = n[0] === st.food[0] && n[1] === st.food[1] ? 1 : st.gold && n[0] === st.gold[0] && n[1] === st.gold[1] ? 5 : 0;
+          if (k) {
+            st.score += k; gSound(ui, k > 1 ? "coinsDrop" : "pop", 0.4, k > 1 ? 1 : 1.2);
+            if (k === 1) { st.eaten++; st.food = snFree(st); if (st.eaten % 5 === 0) { st.gold = snFree(st); st.goldEnd = now + 7000; } } else st.gold = null;
+          } else B.pop();
+          st.next = now + Math.max(110, 270 - st.score * 4);
         }
-        self.tapMove(ui, st);
-        ui.hud([ui.t("TAP RUSH", "タップラッシュ"), self.tapHud(ui, st)]);
-        ui.after(650, loop);
-      };
-      ui.refresh();
-      ui.after(300, loop);
-      return false;
+      }
     }
-    if (btn.indexOf("tap:") === 0 && st.run) {
-      if (Number(btn.slice(4)) === st.lit) { st.hits++; this.tapMove(ui, st); }
-      ui.hud([ui.t("TAP RUSH", "タップラッシュ"), this.tapHud(ui, st)]);
-    }
-    return false;
+    gHead(ui, gName(ui.pid, PGAME.snake), ui.t("Score ", "スコア ") + st.score);
+    gq(ui, "bg", 0, SN_Y - 7.5 * SN_C, 0.588, 0.78, "#0f2417", -0.004);
+    for (i = 1, c = 0; i <= B.length; i++) if (i === B.length || B[i][0] !== B[c][0] && B[i][1] !== B[c][1]) { snRect(ui, "s" + c, B[c], B[i - 1], "#4fce78", 0.002, 0.008); c = i - 1; }
+    snRect(ui, "head", B[0], B[0], st.view === "play" ? "#d6ffe0" : "#ff8a80", 0.006, 0.004);
+    snRect(ui, "food", st.food, st.food, "#ff5a50", 0.003, 0.012);
+    if (st.gold) snRect(ui, "gold", st.gold, st.gold, "#ffcf3a", 0.003, 0.002);
+    var A = [["left", "左", "LEFT"], ["up", "上", "UP"], ["down", "下", "DOWN"], ["right", "右", "RIGHT"]];
+    for (i = 0; i < 4; i++) gb(ui, A[i][0], -0.219 + i * 0.146, -0.42, 0.138, 0.09, "#2c2c31", ui.t(A[i][2], A[i][1]), "d:" + A[i][0]);
   },
+  click: function (ui, st, btn) { if (btn.indexOf("d:") === 0) snTurn(st, SN_DIR[btn.slice(2)]); }
+});
 
-  // ---- MEMORY: 4 pads flash an order, repeat it -------------------------------
-  memPad: function (ui, i, lit) {
-    var c = GAMES_PADS[i][lit ? 1 : 0], x = -0.125 + (i % 2) * 0.25, y = 0.3 - Math.floor(i / 2) * 0.22, C = ui.state.caps || (ui.state.caps = {});
-    var id = ui.button(x, y, 0.235, 0.205, c, ui.t("[PAD] ", "[パッド] ") + (i + 1), "pad:" + i, lettersOn(ui.pid) ? null : undefined);
-    C[i] = ui.cap(C[i], x, y, 0.2, 0.13, String(i + 1), pFace(c));
-    return id;
-  },
-  memRender: function (pid, ui, st) {
-    ui.part(0, 0.19, 0.52, 0.46, "#101420", -0.008, 0.004);
-    st.pads = []; st.caps = {};
-    for (var i = 0; i < 4; i++) st.pads.push(this.memPad(ui, i, false));
-    var t = ui.t;
-    if (!st.run) ui.button(0, -0.13, 0.5, 0.1, "#2a6ae0", t("[START]", "[スタート]"), "start", t("START", "スタート")), ui.sign(0, -0.13, 0.05, "START", "#ffffff");
-    ui.block(0, -0.26, 0.54, 0.075, "#262a34", st.msg || t("Watch, then repeat", "光った順に押そう"), 0.012);
-    this.back(ui);
-    ui.hud([t("MEMORY", "メモリー"), st.run ? t("Level ", "レベル ") + st.seq.length : t("10 Coins per level", "1レベル 10コイン"), st.msg || ""]);
-  },
-  memFlash: function (ui, st, i, ms) {
-    var self = this;
-    ui.remove(st.pads[i]); st.pads[i] = self.memPad(ui, i, true);
-    ui.after(ms, function () { if (st.pads) { ui.remove(st.pads[i]); st.pads[i] = self.memPad(ui, i, false); } });
-  },
-  memShow: function (ui, st) {
-    var self = this, k = 0;
-    st.input = false; st.pos = 0;
-    var next = function () {
-      if (!st.run) return;
-      if (k >= st.seq.length) { st.input = true; ui.hud([ui.t("MEMORY", "メモリー"), ui.t("Level ", "レベル ") + st.seq.length, ui.t("Your turn!", "あなたの番!")]); return; }
-      self.memFlash(ui, st, st.seq[k++], 380);
-      ui.after(600, next);
-    };
-    ui.hud([ui.t("MEMORY", "メモリー"), ui.t("Level ", "レベル ") + st.seq.length, ui.t("Watch...", "よく見て...")]);
-    ui.after(500, next);
-  },
-  memClick: function (pid, btn, ui, st) {
-    if (btn === "start" && !st.run) {
-      st.run = true; st.seq = [Math.floor(Math.random() * 4)]; st.msg = null;
-      ui.refresh();
-      this.memShow(ui, st);
-      return false;
+// ---- BLOCK DROP: 8 x 15. Look = column, click = turn, DROP under the field ------------------------------------
+var BD_W = 8, BD_H = 15, BD_C = 0.053, BD_X = -0.27, BD_Y = 0.434;
+var BD_SHAPES = [[[0, 0], [1, 0], [2, 0], [3, 0]], [[0, 0], [1, 0], [0, 1], [1, 1]], [[1, 0], [0, 1], [1, 1], [2, 1]], [[1, 0], [2, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [1, 1], [2, 1]], [[0, 0], [0, 1], [1, 1], [2, 1]], [[2, 0], [0, 1], [1, 1], [2, 1]]];
+var BD_COLORS = ["#3cc8e8", "#f0c93a", "#a35ae0", "#4fce5e", "#ee4a4a", "#4a78f0", "#f08a2e"];
+function bdTurn(S) { var m = 0, out = [], i; for (i = 0; i < 4; i++) m = Math.max(m, S[i][1]); for (i = 0; i < 4; i++) out.push([m - S[i][1], S[i][0]]); return out; }
+function bdWide(S) { var m = 0; for (var i = 0; i < 4; i++) m = Math.max(m, S[i][0]); return m + 1; }
+function bdFits(st, S, x, y) { for (var i = 0; i < 4; i++) { var a = x + S[i][0], b = y + S[i][1]; if (a < 0 || a >= BD_W || b >= BD_H || b >= 0 && st.map[b][a] >= 0) return false; } return true; }
+function bdNew(st, now) { st.k = st.nk === undefined ? gRnd(7) : st.nk; st.nk = gRnd(7); st.S = BD_SHAPES[st.k]; st.x = Math.floor((BD_W - bdWide(st.S)) / 2); st.y = 0; st.next = now + bdSpeed(st) + 200; return bdFits(st, st.S, st.x, 0); }
+function bdSpeed(st) { return Math.max(120, 750 - Math.floor(st.lines / 6) * 80); }
+function bdRow() { var r = []; for (var i = 0; i < BD_W; i++) r.push(-1); return r; }
+function bdCells(ui, key, S, x, y, color, dz, pad, c, x0, y0) {      // a piece in as few boxes as possible
+  var R = {}, i, k, a, b;
+  for (i = 0; i < 4; i++) (R[S[i][1]] = R[S[i][1]] || []).push(S[i][0]);
+  for (k in R) { a = Math.min.apply(null, R[k]); b = Math.max.apply(null, R[k]); gq(ui, key + k, x0 + (x + (a + b) / 2) * c, y0 - (y + Number(k)) * c, (b - a + 1) * c - pad, c - pad, color, dz); }
+}
+function bdLand(ui, st, now) {
+  var i, y, n = 0, top = false;
+  for (i = 0; i < 4; i++) { y = st.y + st.S[i][1]; if (y < 0) top = true; else st.map[y][st.x + st.S[i][0]] = st.k; }
+  for (y = BD_H - 1; y >= 0; y--) if (st.map[y].indexOf(-1) < 0) { st.map.splice(y, 1); n++; }
+  while (st.map.length < BD_H) st.map.unshift(bdRow());
+  if (n) { st.lines += n; st.score += [0, 1, 3, 5, 8][n]; st.fx = { text: n === 4 ? ui.t("4 LINES!", "4ライン!") : "+" + [0, 1, 3, 5, 8][n], until: now + 900 }; }
+  gSound(ui, n ? n === 4 ? "levelup" : "harp_pling" : "stone1", n ? 0.45 : 0.25);
+  if (top || !bdNew(st, now)) gEnd(ui, st.score, ui.t("No more room", "いっぱいになった!"));
+}
+pgame({ id: "drop", en: "Block Drop", jp: "ブロック落とし", color: "#5a2c96", medals: [5, 15, 35], coins: function (s) { return s * 3; },
+  art: [[-0.2, -0.28, 0.5, 0.24, "#3cc8e8"], [0.28, -0.16, 0.24, 0.48, "#f0c93a"], [-0.08, -0.02, 0.24, 0.24, "#ee4a4a"], [0, 0.3, 0.6, 0.2, "#4fce5e"]],
+  how: [["Look: move.  Click: turn", "見る = 横に動く、クリック = 回す"], ["Click DROP under the field: down", "下の「落とす」で一気に落ちます"]],
+  start: function (ui, st) { st.map = []; for (var i = 0; i < BD_H; i++) st.map.push(bdRow()); st.lines = 0; st.nk = undefined; st.slide = 0; bdNew(st, st.at + 500); },
+  frame: function (ui, st, now) {
+    var h = gLook(ui.pid), cx = BD_X + 3.5 * BD_C, cy = BD_Y - 7 * BD_C, i, r, a, want, y, n = 0, mono, col;
+    if (st.view === "play") {
+      if (gIn(h, cx, cy, 0.6, BD_H * BD_C) && now >= st.slide) {
+        want = Math.max(0, Math.min(BD_W - bdWide(st.S), Math.round((h[0] - BD_X) / BD_C - (bdWide(st.S) - 1) / 2)));
+        if (want !== st.x) { a = want > st.x ? 1 : -1; if (bdFits(st, st.S, st.x + a, st.y)) { st.x += a; st.slide = now + 60; } }
+      }
+      if (now >= st.next) { if (bdFits(st, st.S, st.x, st.y + 1)) { st.y++; st.next = now + bdSpeed(st); } else bdLand(ui, st, now); }
     }
-    if (btn.indexOf("pad:") !== 0 || !st.run || !st.input) return false;
-    var i = Number(btn.slice(4));
-    this.memFlash(ui, st, i, 200);
-    if (i !== st.seq[st.pos]) {
-      var lv = st.seq.length - 1;
-      st.run = false; st.input = false;
-      st.msg = ui.t("Wrong! Cleared " + lv + " levels", "ちがいます! " + lv + "レベルまでクリア");
-      gamesReward(pid, ui, lv * 10);
-      ui.after(400, function () { ui.refresh(); });
-      return false;
+    gHead(ui, gName(ui.pid, PGAME.drop), ui.t("Score ", "スコア ") + st.score);
+    gq(ui, "bg", cx, cy, BD_W * BD_C + 0.012, BD_H * BD_C + 0.012, "#16121f", -0.004);
+    for (r = 0; r < BD_H; r++) for (i = 0; i < BD_W; i++) if (st.map[r][i] >= 0 && (!i || st.map[r][i - 1] !== st.map[r][i])) n++;
+    mono = n > 40;                                           // too many small pieces for one screen: rows in one color
+    for (r = 0; r < BD_H; r++) for (i = 0; i < BD_W; i = a) {
+      col = st.map[r][i]; a = i + 1;
+      if (col < 0) continue;
+      while (a < BD_W && st.map[r][a] >= 0 && (mono || st.map[r][a] === col)) a++;
+      gq(ui, "m" + r + "_" + i, BD_X + (i + a - 1) / 2 * BD_C, BD_Y - r * BD_C, (a - i) * BD_C - 0.005, BD_C - 0.005, mono ? "#8a8fd0" : BD_COLORS[col], 0.002);
     }
-    st.pos++;
-    if (st.pos >= st.seq.length) { st.seq.push(Math.floor(Math.random() * 4)); this.memShow(ui, st); }
-    return false;
+    if (st.view === "play") {
+      y = st.y; while (bdFits(st, st.S, st.x, y + 1)) y++;
+      if (n < 34 && y > st.y + 1) bdCells(ui, "g", st.S, st.x, y, "#3b3550", 0, 0.012, BD_C, BD_X, BD_Y);
+      bdCells(ui, "p", st.S, st.x, st.y, BD_COLORS[st.k], 0.006, 0.004, BD_C, BD_X, BD_Y);
+    }
+    gt(ui, "nx", 0.218, 0.42, 0.04, ui.t("Next", "次"), "#c3c8d2");
+    bdCells(ui, "x", BD_SHAPES[st.nk], -(bdWide(BD_SHAPES[st.nk]) - 1) / 2, 0, BD_COLORS[st.nk], 0, 0.003, 0.034, 0.218, 0.36);
+    gt(ui, "ln", 0.218, 0.22, 0.036, ui.t("Lines", "ライン"), "#c3c8d2"); gt(ui, "lv", 0.218, 0.17, 0.05, st.lines, "#ffffff");
+    if (st.fx && now < st.fx.until) gt(ui, "fx", 0.218, 0.06, gFit(st.fx.text, 0.15, 0.06), st.fx.text, "#ffd860");
+    gb(ui, "drop", 0, -0.42, 0.59, 0.09, "#2456b8", ui.t("DROP", "落とす"), "drop", 0.06); gz(ui, cx, cy, 0.62, 0.82, "z:turn");
   },
+  click: function (ui, st, btn, now) {
+    if (btn === "drop") { while (bdFits(st, st.S, st.x, st.y + 1)) st.y++; bdLand(ui, st, now); return; }
+    if (btn !== "z:turn") return;
+    var S = bdTurn(st.S), K = [0, -1, 1, -2, 2];
+    for (var i = 0; i < K.length; i++) if (bdFits(st, S, st.x + K[i], st.y)) { st.S = S; st.x += K[i]; gSound(ui, "uiClick", 0.25, 1.3); return; }
+  }
+});
 
-  // ---- GUESS: number 1..100, HIGHER / LOWER hints, 7 tries ---------------------
-  guessRender: function (pid, ui, st) {
-    if (!st.run) { st.run = true; st.secret = 1 + Math.floor(Math.random() * 100); st.val = 50; st.tries = 0; st.lo = 1; st.hi = 100; }
-    var t = ui.t;
-    ui.block(0, 0.3, 0.3, 0.14, "#0c1810", t("Your guess: ", "予想: ") + st.val, 0.014);
-    ui.block(0, 0.17, 0.54, 0.06, "#202630", t("Between " + st.lo + " and " + st.hi, st.lo + " から " + st.hi + " の間"), 0.012);
-    var steps = [-10, -1, 1, 10];
-    for (var i = 0; i < 4; i++) ui.button(-0.2025 + i * 0.135, 0.055, 0.125, 0.1, "#3a3f48", "[" + (steps[i] > 0 ? "+" : "") + steps[i] + "]", "step:" + steps[i]);
-    ui.button(0, -0.07, 0.53, 0.105, "#20a060", t("[GUESS] try " + (st.tries + 1) + " of 7", "[決定] " + (st.tries + 1) + "回目 / 7回"), "guess", t("GUESS", "決定"));
-    // tries left as lamps
-    for (var lp = 0; lp < 7; lp++) ui.part(-0.15 + lp * 0.05, -0.17, 0.03, 0.03, lp < 7 - st.tries ? "#40e060" : "#303640", 0.004, 0.006);
-    ui.block(0, -0.27, 0.54, 0.075, "#262a34", st.msg || t("Find the number", "数を当てよう"), 0.012);
-    this.back(ui);
-    ui.sign(0, 0.3, 0.1, String(st.val), "#60ff90", { display: true });
-    for (var sg = 0; sg < 4; sg++) ui.sign(-0.2025 + sg * 0.135, 0.055, 0.042, (steps[sg] > 0 ? "+" : "") + steps[sg], "#ffffff", { maxW: 0.095 });
-    ui.sign(0, -0.07, 0.05, "OK", "#ffffff"); ui.sign(0, 0.17, 0.038, st.lo + "-" + st.hi, "#c8d0e0", { display: true });
-    ui.hud([t("GUESS", "数当て"), t("Range: ", "範囲: ") + st.lo + " - " + st.hi, t("Tries left: ", "残り回数: ") + (7 - st.tries), st.msg || ""]);
+// ---- BREAKOUT ------------------------------------------------------------------------------------------------------
+var BO_Y = 0.02, BO_H = 0.88, BO_W = 0.59, BO_P = -0.375, BO_ROW = ["#ee4a4a", "#f08a2e", "#f0c93a", "#4fce5e", "#3c9cf0"];
+function boWall(st) {
+  var P = [0x3f, 0x2d, 0x33, 0x1e, 0x2a, 0x3f], r, c, k = (st.level - 1) % 4;
+  st.B = [];
+  for (r = 0; r < 5; r++) for (c = 0; c < 6; c++) if (k === 0 || P[(r * k + k) % 6] >> c & 1) st.B.push({ x: -0.235 + c * 0.094, y: 0.36 - r * 0.052, c: BO_ROW[r], hp: st.level > 2 && r === 0 ? 2 : 1, n: r * 6 + c });
+}
+function boBall(st, x) { return { x: x, y: BO_P + 0.03, vx: 0, vy: 0, on: true }; }
+function boServe(st, now) { var b = st.balls[0], v = Math.min(0.95, 0.52 + st.level * 0.05); if (!b || !b.on) return; b.on = false; b.vx = v * (Math.random() < 0.5 ? -0.4 : 0.4); b.vy = v * 0.92; }
+pgame({ id: "breakout", en: "Breakout", jp: "ブロックくずし", color: "#a0341e", medals: [30, 80, 160], coins: function (s) { return s / 2; },
+  art: [[-0.2, 0.3, 0.38, 0.14, "#f0c93a"], [0.23, 0.3, 0.38, 0.14, "#4fce5e"], [0.05, -0.02, 0.15, 0.15, "#ffffff"], [0, -0.33, 0.5, 0.11, "#8fc4ff"]],
+  how: [["The paddle follows your eyes", "見た所にバーが動きます"], ["Yellow falls: catch it for a bonus", "落ちてくる黄色を取るとパワーアップ"]],
+  start: function (ui, st) { st.level = 1; st.lives = 3; st.px = 0; st.wide = 0; st.balls = [boBall(st, 0)]; st.serve = st.at + 2000; st.drops = []; boWall(st); },
+  frame: function (ui, st, now, dt) {
+    var h = gLook(ui.pid), w = now < st.wide ? 0.22 : 0.14, i, j, k, b, q, n, hx, v, a;
+    if (st.view === "play") {
+      if (h) { hx = Math.max(-BO_W / 2 + w / 2, Math.min(BO_W / 2 - w / 2, h[0])); st.px += Math.max(-2.4 * dt, Math.min(2.4 * dt, hx - st.px)); }
+      if (now >= st.serve) boServe(st);
+      for (i = st.balls.length - 1; i >= 0; i--) {
+        b = st.balls[i];
+        if (b.on) { b.x = st.px; continue; }
+        n = Math.max(1, Math.ceil(Math.max(Math.abs(b.vx), Math.abs(b.vy)) * dt / 0.012));
+        for (j = 0; j < n; j++) {
+          b.x += b.vx * dt / n; b.y += b.vy * dt / n;
+          if (b.x < -BO_W / 2 + 0.015 && b.vx < 0 || b.x > BO_W / 2 - 0.015 && b.vx > 0) b.vx = -b.vx;
+          if (b.y > BO_Y + BO_H / 2 - 0.015 && b.vy > 0) b.vy = -b.vy;
+          if (b.vy < 0 && Math.abs(b.y - BO_P) < 0.022 && Math.abs(b.x - st.px) < w / 2 + 0.014) {
+            v = Math.sqrt(b.vx * b.vx + b.vy * b.vy); a = Math.max(-1, Math.min(1, (b.x - st.px) / (w / 2))) * 1.05; b.vx = v * Math.sin(a); b.vy = v * Math.cos(a); gSound(ui, "wood1", 0.3, 1.2);
+          }
+          for (k = 0; k < st.B.length; k++) {
+            q = st.B[k];
+            if (Math.abs(b.x - q.x) > 0.057 || Math.abs(b.y - q.y) > 0.036) continue;
+            if ((Math.abs(b.x - q.x) - 0.045) > (Math.abs(b.y - q.y) - 0.024)) b.vx = (b.x > q.x ? 1 : -1) * Math.abs(b.vx) || 0.1; else b.vy = (b.y > q.y ? 1 : -1) * Math.abs(b.vy);
+            if (--q.hp <= 0) { st.B.splice(k, 1); st.score++; if (Math.random() < 0.13 && st.drops.length < 3) st.drops.push({ x: q.x, y: q.y, id: now + k }); gSound(ui, "pop", 0.35, 0.9 + (q.n % 6) * 0.08); }
+            break;
+          }
+        }
+        if (b.y < BO_Y - BO_H / 2) st.balls.splice(i, 1);
+      }
+      for (i = st.drops.length - 1; i >= 0; i--) {
+        q = st.drops[i]; q.y -= 0.28 * dt;
+        if (Math.abs(q.y - BO_P) < 0.03 && Math.abs(q.x - st.px) < w / 2 + 0.02) {
+          st.drops.splice(i, 1); gSound(ui, "coinsDrop", 0.4);
+          if (Math.random() < 0.5 || st.balls.length > 2) { st.wide = now + 12000; st.fx = { text: ui.t("WIDE!", "バーが長くなった!"), until: now + 1200 }; }
+          else { b = st.balls[0]; if (b) for (j = -1; j <= 1; j += 2) st.balls.push({ x: b.x, y: b.y, vx: j * 0.4, vy: 0.5, on: false }); st.fx = { text: ui.t("3 BALLS!", "ボールが増えた!"), until: now + 1200 }; }
+        } else if (q.y < BO_Y - BO_H / 2 + 0.02) st.drops.splice(i, 1);
+      }
+      if (!st.B.length) { st.level++; st.score += 5; st.balls = [boBall(st, st.px)]; st.drops = []; st.serve = now + 2000; boWall(st); st.fx = { text: ui.t("LEVEL ", "レベル ") + st.level, until: now + 1500 }; gSound(ui, "levelup", 0.45); }
+      else if (!st.balls.length) { st.lives--; gSound(ui, "bass", 0.4); if (st.lives <= 0) gEnd(ui, st.score, ui.t("No balls left", "ボールがなくなった!")); else { st.balls = [boBall(st, st.px)]; st.serve = now + 1500; } }
+    }
+    gHead(ui, ui.t("Level ", "レベル ") + st.level, ui.t("Score ", "スコア ") + st.score);
+    gq(ui, "bg", 0, BO_Y, BO_W, BO_H, "#11131c", -0.004);
+    for (i = 0; i < st.B.length; i++) { q = st.B[i]; gq(ui, "b" + q.n, q.x, q.y, 0.088, 0.045, q.hp > 1 ? "#d5dae2" : q.c, 0.002); }
+    for (i = 0; i < st.balls.length; i++) gq(ui, "o" + i, st.balls[i].x, st.balls[i].y, 0.03, 0.03, "#ffffff", 0.005);
+    for (i = 0; i < st.drops.length; i++) gq(ui, "d" + st.drops[i].id, st.drops[i].x, st.drops[i].y, 0.05, 0.028, "#ffcf3a", 0.005);
+    gq(ui, "pad", st.px, BO_P - 0.012, w, 0.024, now < st.wide ? "#ffcf3a" : "#8fc4ff", 0.004);
+    for (i = 0; i < st.lives; i++) gq(ui, "l" + i, -0.27 + i * 0.045, -0.46, 0.03, 0.03, "#ff5a70");
+    if (st.fx && now < st.fx.until) gt(ui, "fx", 0, -0.12, 0.055, st.fx.text, "#ffd860"); else if (st.balls[0] && st.balls[0].on) gt(ui, "fx", 0, -0.12, 0.045, ui.t("Click: go", "クリックで発射"), "#ffffff");
+    gz(ui, 0, BO_Y, 0.66, 0.95, "z:go");
   },
-  guessClick: function (pid, btn, ui, st) {
-    if (btn.indexOf("step:") === 0) { st.val = Math.max(1, Math.min(100, st.val + Number(btn.slice(5)))); return true; }
-    if (btn !== "guess") return false;
+  click: function (ui, st, btn, now) { if (btn === "z:go") boServe(st, now); }
+});
+
+// ---- SPACE SHOOTER ----------------------------------------------------------------------------------------------------
+var SH_KIND = [{ w: 0.055, hp: 1, v: 0.15, c: "#ee4a7a", p: 1 }, { w: 0.045, hp: 1, v: 0.27, c: "#f0c93a", p: 2 }, { w: 0.085, hp: 4, v: 0.1, c: "#a35ae0", p: 4 }];
+pgame({ id: "space", en: "Space Shooter", jp: "スペースシューター", color: "#1a2a6c", medals: [40, 120, 250], coins: function (s) { return s / 3; },
+  art: [[0, -0.25, 0.4, 0.16, "#8fc4ff"], [0, -0.12, 0.14, 0.3, "#ffffff"], [-0.22, 0.28, 0.2, 0.2, "#ee4a7a"], [0.24, 0.22, 0.2, 0.2, "#f0c93a"]],
+  how: [["The ship flies to where you look", "見た所に船が動き、弾は自動です"], ["A boss comes every 40 points", "40点ごとにボスが来ます"]],
+  start: function (ui, st) { st.px = 0; st.lives = 3; st.shots = []; st.foes = []; st.bombs = []; st.n = 0; st.fire = 0; st.spawn = st.at + 1200; st.boss = 40; st.power = 0; st.safe = 0; st.item = null; },
+  frame: function (ui, st, now, dt) {
+    var h = gLook(ui.pid), i, j, q, s, hard = Math.min(1, st.score / 200), hurt = false, boss = null, K;
+    if (st.view === "play") {
+      if (h) st.px += Math.max(-1.9 * dt, Math.min(1.9 * dt, Math.max(-0.26, Math.min(0.26, h[0])) - st.px));
+      if (now >= st.fire) { st.fire = now + 330; if (st.shots.length < 9) { if (now < st.power) st.shots.push({ x: st.px - 0.028, y: -0.31, n: st.n++ }, { x: st.px + 0.028, y: -0.31, n: st.n++ }); else st.shots.push({ x: st.px, y: -0.31, n: st.n++ }); } }
+      for (i = 0; i < st.foes.length; i++) if (st.foes[i].boss) boss = st.foes[i];
+      if (!boss && st.score >= st.boss) { st.foes.push({ boss: true, x: 0, y: 0.36, w: 0.17, hp: 14 + st.boss / 8, max: 14 + st.boss / 8, v: 0, c: "#ff5a30", p: 15, n: st.n++, t: now }); st.boss += 40 + st.boss / 4; st.fx = { text: ui.t("BOSS!", "ボス登場!"), until: now + 1500 }; gSound(ui, "trumpetFlare", 0.4); }
+      else if (now >= st.spawn && !boss && st.foes.length < 9) { K = SH_KIND[Math.random() < 0.12 + hard * 0.1 ? 2 : Math.random() < 0.25 ? 1 : 0]; st.foes.push({ x: -0.23 + Math.random() * 0.46, y: 0.43, w: K.w, hp: K.hp, v: K.v * (1 + hard), c: K.c, p: K.p, n: st.n++ }); st.spawn = now + 950 - hard * 550; }
+      for (i = st.shots.length - 1; i >= 0; i--) {
+        s = st.shots[i]; s.y += 0.95 * dt;
+        for (j = 0; j < st.foes.length; j++) {
+          q = st.foes[j];
+          if (Math.abs(s.x - q.x) > q.w / 2 + 0.012 || Math.abs(s.y - q.y) > q.w / 2 + 0.03) continue;
+          s.y = 9; q.hp--; q.hit = now + 80;
+          if (q.hp <= 0) { st.score += q.p; st.foes.splice(j, 1); gSound(ui, q.boss ? "levelup" : "pop", 0.35, 0.8); if (!st.item && (q.boss || Math.random() < 0.07)) st.item = { x: q.x, y: q.y, heart: q.boss && st.lives < 3 }; }
+          break;
+        }
+        if (s.y > 0.44) st.shots.splice(i, 1);
+      }
+      for (i = st.foes.length - 1; i >= 0; i--) {
+        q = st.foes[i];
+        if (q.boss) { q.x = 0.19 * Math.sin((now - q.t) / 900); if (now - (q.shot || q.t) > 1100 - hard * 400 && st.bombs.length < 4) { q.shot = now; st.bombs.push({ x: q.x, y: q.y - 0.1, vx: (st.px - q.x) * 0.45, n: st.n++ }); } continue; }
+        q.y -= q.v * dt;
+        if (Math.abs(q.y + 0.36) < q.w / 2 + 0.03 && Math.abs(q.x - st.px) < q.w / 2 + 0.04) { hurt = true; st.foes.splice(i, 1); }
+        else if (q.y < -0.42) st.foes.splice(i, 1);
+      }
+      for (i = st.bombs.length - 1; i >= 0; i--) { s = st.bombs[i]; s.y -= 0.42 * dt; s.x += s.vx * dt; if (Math.abs(s.y + 0.36) < 0.035 && Math.abs(s.x - st.px) < 0.05) { hurt = true; st.bombs.splice(i, 1); } else if (s.y < -0.42 || Math.abs(s.x) > 0.29) st.bombs.splice(i, 1); }
+      if (st.item) { s = st.item; s.y -= 0.22 * dt; if (Math.abs(s.y + 0.36) < 0.05 && Math.abs(s.x - st.px) < 0.07) { if (s.heart) st.lives++; else st.power = now + 12000; st.item = null; st.fx = { text: s.heart ? ui.t("+1 LIFE", "ライフ +1") : ui.t("DOUBLE SHOT!", "弾が2つに!"), until: now + 1200 }; gSound(ui, "coinsDrop", 0.4); } else if (s.y < -0.42) st.item = null; }
+      if (hurt && now > st.safe) { st.lives--; st.safe = now + 1500; gSound(ui, "bass", 0.5); if (st.lives <= 0) gEnd(ui, st.score, ui.t("Ship lost", "やられた!")); }
+    }
+    gHead(ui, gName(ui.pid, PGAME.space), ui.t("Score ", "スコア ") + st.score);
+    gq(ui, "bg", 0, 0.02, 0.59, 0.88, "#070a18", -0.004);
+    if (now > st.safe || Math.floor(now / 150) % 2) { gq(ui, "s1", st.px, -0.37, 0.1, 0.028, "#8fc4ff", 0.004); gq(ui, "s2", st.px, -0.35, 0.034, 0.07, now < st.power ? "#ffcf3a" : "#ffffff", 0.006); }
+    for (i = 0; i < st.shots.length; i++) gq(ui, "f" + st.shots[i].n, st.shots[i].x, st.shots[i].y, 0.012, 0.04, "#9dffb0", 0.002);
+    for (i = 0; i < st.foes.length; i++) { q = st.foes[i]; gq(ui, "e" + q.n, q.x, q.y, q.w, q.boss ? 0.1 : q.w, now < (q.hit || 0) ? "#ffffff" : q.c, 0.003); if (q.w > 0.05) { gq(ui, "y" + q.n, q.x - q.w * 0.22, q.y, q.w * 0.16, q.w * 0.16, "#10131c", 0.008); gq(ui, "z" + q.n, q.x + q.w * 0.22, q.y, q.w * 0.16, q.w * 0.16, "#10131c", 0.008); } if (q.boss) gq(ui, "hp", 0, 0.445, Math.max(0.01, Math.round(q.hp / q.max * 28) / 50), 0.012, "#ff5a30", 0.004); }
+    for (i = 0; i < st.bombs.length; i++) gq(ui, "k" + st.bombs[i].n, st.bombs[i].x, st.bombs[i].y, 0.026, 0.026, "#ffb35a", 0.004);
+    if (st.item) gq(ui, "it", st.item.x, st.item.y, 0.05, 0.04, st.item.heart ? "#ff5a70" : "#ffcf3a", 0.005);
+    for (i = 0; i < st.lives; i++) gq(ui, "l" + i, -0.27 + i * 0.045, -0.46, 0.03, 0.03, "#ff5a70");
+    if (st.fx && now < st.fx.until) gt(ui, "fx", 0, 0.05, 0.06, st.fx.text, "#ffd860");
+  }
+});
+
+// ---- BIRD: click = up ---------------------------------------------------------------------------------------------------
+var BR_X = -0.15, BR_T = 0.45, BR_B = -0.43;
+pgame({ id: "bird", en: "Flying Bird", jp: "とべとべバード", color: "#2a86b8", medals: [5, 15, 35], coins: function (s) { return s * 3; },
+  art: [[-0.12, 0.02, 0.34, 0.28, "#ffcf3a"], [0.1, 0, 0.14, 0.1, "#f08a2e"], [0.32, 0.32, 0.18, 0.3, "#4fce5e"], [0.32, -0.28, 0.18, 0.38, "#4fce5e"]],
+  how: [["Click anywhere to fly up", "どこでもクリックで上に飛びます"], ["Fly through the gaps", "柱のすき間を通ろう"]],
+  start: function (ui, st) { st.y = 0.05; st.v = 0; st.go = false; st.P = []; st.n = 0; },
+  frame: function (ui, st, now, dt) {
+    var i, q, sp = Math.min(0.4, 0.23 + st.score * 0.004), gap, a, b, x0, x1, hit = false;
+    if (st.view === "play" && st.go) {
+      st.v = Math.max(-0.85, st.v - 1.35 * dt); st.y += st.v * dt;
+      if (st.y > BR_T - 0.03) { st.y = BR_T - 0.03; st.v = 0; }
+      if (!st.P.length || st.P[st.P.length - 1].x < -0.01) {
+        gap = Math.max(0.21, 0.29 - st.score * 0.003); a = BR_B + 0.09 + gap / 2; b = BR_T - 0.09 - gap / 2; q = st.P.length ? st.P[st.P.length - 1].c : 0.05;
+        a = Math.max(a, q - 0.2); b = Math.min(b, q + 0.2);      // never further away than a bird can fly
+        st.P.push({ x: 0.33, g: gap, c: a + Math.random() * (b - a), n: st.n++ });
+      }
+      for (i = st.P.length - 1; i >= 0; i--) {
+        q = st.P[i]; q.x -= sp * dt;
+        if (!q.done && q.x < BR_X - 0.06) { q.done = true; st.score++; gSound(ui, "harp_pling", 0.3, 1 + (st.score % 5) * 0.1); }
+        if (Math.abs(q.x - BR_X) < 0.062 && Math.abs(st.y - q.c) > q.g / 2 - 0.022) hit = true;
+        if (q.x < -0.34) st.P.splice(i, 1);
+      }
+      if (hit || st.y < BR_B + 0.025) { gSound(ui, "bass", 0.4); gEnd(ui, st.score, ui.t("Bump!", "ぶつかった!")); }
+    }
+    gHead(ui, gName(ui.pid, PGAME.bird), ui.t("Score ", "スコア ") + st.score);
+    gq(ui, "bg", 0, (BR_T + BR_B) / 2, 0.59, BR_T - BR_B, "#3f9fd0", -0.004); gq(ui, "gr", 0, BR_B + 0.012, 0.59, 0.024, "#7a5a2c", 0.004);
+    for (i = 0; i < st.P.length; i++) {
+      q = st.P[i]; x0 = Math.max(-0.293, q.x - 0.045); x1 = Math.min(0.293, q.x + 0.045); a = q.c + q.g / 2; b = q.c - q.g / 2;
+      if (x1 - x0 < 0.012) continue;
+      gq(ui, "u" + q.n, (x0 + x1) / 2, (BR_T + a) / 2, x1 - x0 > 0.0899 ? 0.09 : x1 - x0, BR_T - a, "#38a84c", 0.001); gq(ui, "d" + q.n, (x0 + x1) / 2, (b + BR_B) / 2, x1 - x0 > 0.0899 ? 0.09 : x1 - x0, b - BR_B, "#38a84c", 0.001);
+    }
+    gq(ui, "bird", BR_X, st.y, 0.058, 0.05, "#ffcf3a", 0.006); gq(ui, "beak", BR_X + 0.034, st.y - 0.004, 0.022, 0.016, "#f08a2e", 0.007); gq(ui, "eye", BR_X + 0.012, st.y + 0.01, 0.012, 0.012, "#10131c", 0.013); gq(ui, "wing", BR_X - 0.014, st.y + (st.v > 0 ? -0.012 : 0.008), 0.028, 0.016, "#ffffff", 0.012);
+    if (!st.go) gt(ui, "fx", 0, 0.2, 0.05, ui.t("Click to start", "クリックでスタート"), "#ffffff");
+    gz(ui, 0, 0.02, 0.676, 1, "z:up");
+  },
+  click: function (ui, st, btn) { if (btn !== "z:up") return; st.go = true; st.v = 0.5; gSound(ui, "cloth1", 0.3, 1.4); }
+});
+
+// ---- TAP RUSH: 3 x 3, 30 seconds, combos, gold and red squares ----------------------------------------------------------------
+pgame({ id: "tap", en: "Tap Rush", jp: "タップラッシュ", color: "#a82848", medals: [20, 45, 80], coins: function (s) { return s; },
+  art: [[-0.25, 0.25, 0.34, 0.34, "#5a1626"], [0.25, 0.25, 0.34, 0.34, "#ffe040"], [-0.25, -0.25, 0.34, 0.34, "#5a1626"], [0.25, -0.25, 0.34, 0.34, "#5a1626"]],
+  how: [["Hit yellow (+1) and gold (+3), not red", "黄色は+1、金は+3、赤はさわらない"], ["5 in a row: one point more each", "5回続けるごとに1点ずつ増えます"]],
+  start: function (ui, st) { st.end = st.at + 31000; st.lit = -1; st.kind = 0; st.combo = 0; st.move = st.at + 1000; },
+  put: function (st, now) { var n = gRnd(8), r = Math.random(); st.lit = n >= st.lit && st.lit >= 0 ? n + 1 : n; st.kind = r < 0.14 ? 2 : r < 0.3 ? 1 : 0; st.move = now + (st.kind === 2 ? 700 : Math.max(620, 1150 - (now - st.at) / 60)); },
+  frame: function (ui, st, now) {
+    var i, on, left = Math.max(0, Math.min(30, Math.ceil((st.end - now) / 1000))), W = [ui.t("HIT", "押す"), "+3", ui.t("NO", "ダメ")];
+    if (st.view === "play") { if (now >= st.end) gEnd(ui, st.score, ui.t("Time up!", "終了!")); else if (now >= st.move) { if (st.lit >= 0 && st.kind < 2) st.combo = 0; this.put(st, now); } }
+    gHead(ui, ui.t("Time ", "残り ") + left + ui.t(" s", "秒"), ui.t("Score ", "スコア ") + st.score);
+    gq(ui, "bar", 0, 0.455, Math.max(0.01, Math.round(left / 30 * 58) / 100), 0.014, left < 6 ? "#ff5a50" : "#7be495");
+    for (i = 0; i < 9; i++) {
+      on = i === st.lit && st.view === "play";
+      gq(ui, "c" + i, -0.197 + (i % 3) * 0.197, 0.34 - Math.floor(i / 3) * 0.2, 0.187, 0.19, on ? ["#f0c020", "#ff9a10", "#d02a30"][st.kind] : "#262a34", 0, "c:" + i, "[" + (i + 1) + "]");
+      gt(ui, "c" + i, -0.197 + (i % 3) * 0.197, 0.34 - Math.floor(i / 3) * 0.2, on ? 0.07 : 0.045, on ? W[st.kind] : i + 1, on ? "#ffffff" : "#8a93a5");
+    }
+    gt(ui, "cb", 0, -0.24, 0.055, st.combo > 1 ? ui.t("Combo ", "コンボ ") + st.combo + "   +" + (1 + Math.floor(st.combo / 5)) : ui.t("Hit the lit square", "光ったマスを押そう"), st.combo > 4 ? "#ffd860" : "#c3c8d2");
+  },
+  click: function (ui, st, btn, now) {
+    if (btn.indexOf("c:") !== 0 || st.lit < 0) return;
+    if (Number(btn.slice(2)) !== st.lit) { st.combo = 0; return; }
+    if (st.kind === 2) { st.score = Math.max(0, st.score - 5); st.combo = 0; gSound(ui, "bass", 0.45); }
+    else { st.combo++; st.score += (st.kind ? 3 : 1) + Math.floor(st.combo / 5); gSound(ui, st.kind ? "coinsDrop" : "pop", 0.4, Math.min(1.8, 1 + st.combo * 0.04)); }
+    this.put(st, now);
+  }
+});
+
+// ---------------------------------------------------------------- 04_dgames_b.js
+// ============================================================================
+// 04_dgames_b.js  -  Games to think: 2048, REVERSI, FOUR IN A ROW, MINES, MATH RUSH, MEMORY, GUESS
+//   REVERSI and FOUR: g.init() board, g.moves(board, who), g.play(board, move, who) -> new board, g.over(board, who just played) -> null | 0 | 1 | -1 (draw),
+//   g.rate(board, move, who, level) how good a move is, g.luck: how often the easy CPU plays anything
+// ============================================================================
+
+// ---- 2048 ---------------------------------------------------------------------------------------------------
+var MG_COLORS = { 2: "#5a5048", 4: "#7a684e", 8: "#d0783a", 16: "#dd6230", 32: "#e34f38", 64: "#e8321e", 128: "#c49a1e", 256: "#cfa312", 512: "#d8ac08", 1024: "#4a9c3c", 2048: "#2a8ae0" };
+function mgAdd(st, now) { var F = [], i; for (i = 0; i < 16; i++) if (!st.b[i]) F.push(i); if (!F.length) return; i = F[gRnd(F.length)]; st.b[i] = Math.random() < 0.9 ? 2 : 4; st.fresh = i; st.freshAt = now; }
+function mgSlide(b, dir) {                                    // -> [new board, points, moved]
+  var out = b.slice(), pts = 0, moved = false, l, k, C, L, r, i;
+  for (l = 0; l < 4; l++) {
+    C = []; for (k = 0; k < 4; k++) C.push(dir === "left" ? l * 4 + k : dir === "right" ? l * 4 + 3 - k : dir === "up" ? k * 4 + l : (3 - k) * 4 + l);
+    L = C.map(function (c) { return b[c]; }).filter(function (v) { return v; }); r = [];
+    for (i = 0; i < L.length; i++) if (L[i] === L[i + 1]) { r.push(L[i] * 2); pts += L[i] * 2; i++; } else r.push(L[i]);
+    for (k = 0; k < 4; k++) { if (out[C[k]] !== (r[k] || 0)) moved = true; out[C[k]] = r[k] || 0; }
+  }
+  return [out, pts, moved];
+}
+pgame({ id: "merge", en: "2048", jp: "2048", color: "#b0701c", medals: [500, 2500, 8000], coins: function (s) { return s / 40; },
+  art: [[-0.24, 0.24, 0.42, 0.42, "#e34f38"], [0.24, 0.24, 0.42, 0.42, "#f0d9a8"], [-0.24, -0.24, 0.42, 0.42, "#f0d9a8"], [0.24, -0.24, 0.42, 0.42, "#2a8ae0"]],
+  how: [["Push all tiles to one side", "全部の数字を1方向に寄せます"], ["Same numbers join. Make 2048!", "同じ数字は合体。2048を作ろう"]],
+  start: function (ui, st) { st.b = []; for (var i = 0; i < 16; i++) st.b.push(0); mgAdd(st, st.at); mgAdd(st, st.at); },
+  frame: function (ui, st, now) {
+    var i, v, x, y, A = [["left", "左", "LEFT"], ["up", "上", "UP"], ["down", "下", "DOWN"], ["right", "右", "RIGHT"]];
+    gHead(ui, "2048", ui.t("Score ", "スコア ") + pfmt(st.score));
+    gq(ui, "bg", 0, 0.17, 0.59, 0.59, "#1e1a17", -0.004);
+    for (i = 0; i < 16; i++) {
+      v = st.b[i]; x = -0.216 + (i % 4) * 0.144; y = 0.386 - Math.floor(i / 4) * 0.144;
+      if (!v) continue;
+      var s = i === st.fresh && now - st.freshAt < 120 ? 0.08 : 0.134;
+      gq(ui, "c" + i, x, y, s, s, MG_COLORS[v] || "#8a3ad0", 0.002);
+      gt(ui, "c" + i, x, y, [0, 0.085, 0.078, 0.062, 0.049, 0.042][String(v).length] || 0.036, v, "#ffffff");
+    }
+    for (i = 0; i < 4; i++) gb(ui, A[i][0], -0.219 + i * 0.146, -0.24, 0.138, 0.12, "#2c2c31", ui.t(A[i][2], A[i][1]), "d:" + A[i][0], 0.06);
+    if (st.b.indexOf(0) >= 0 && st.score < 60) gt(ui, "tip", 0, -0.36, 0.038, ui.t("or click a side of the board", "盤の端をクリックしても動きます"), "#c3c8d2");
+    gz(ui, 0, 0.17, 0.6, 0.6, "z:side");
+  },
+  click: function (ui, st, btn, now) {
+    var d = btn.indexOf("d:") === 0 ? btn.slice(2) : null, h, r, k, D = ["left", "right", "up", "down"];
+    if (btn === "z:side" && (h = gLook(ui.pid))) { h = [h[0], h[1] - 0.17]; d = Math.abs(h[0]) > Math.abs(h[1]) ? h[0] > 0 ? "right" : "left" : h[1] > 0 ? "up" : "down"; }
+    if (!d) return;
+    r = mgSlide(st.b, d);
+    if (!r[2]) return;
+    st.b = r[0]; st.score += r[1]; mgAdd(st, now); gSound(ui, r[1] ? "pop" : "cloth2", 0.35, r[1] ? Math.min(1.8, 0.8 + String(r[1]).length * 0.15) : 1);
+    if (!st.done && st.b.indexOf(2048) >= 0) { st.done = true; gSound(ui, "levelup", 0.5); ui.toast(ui.t("2048! Go on as far as you can.", "2048 達成! このまま続けられます。"), "#ffd860"); }
+    for (k = 0; k < 4; k++) if (mgSlide(st.b, D[k])[2]) return;
+    gEnd(ui, st.score, ui.t("No more moves", "もう動かせません"), 1800);
+  }
+});
+
+// ---- REVERSI 6 x 6 ----------------------------------------------------------------------------------------------
+var RV = 6, RV_W = [30, -8, 6, 6, -8, 30, -8, -12, 1, 1, -12, -8, 6, 1, 2, 2, 1, 6, 6, 1, 2, 2, 1, 6, -8, -12, 1, 1, -12, -8, 30, -8, 6, 6, -8, 30];
+function rvFlips(b, m, who) {
+  var out = [], x = m % RV, y = Math.floor(m / RV), dx, dy, cx, cy, L, v;
+  if (b[m] >= 0) return out;
+  for (dy = -1; dy <= 1; dy++) for (dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue;
+    L = [];
+    for (cx = x + dx, cy = y + dy; cx >= 0 && cy >= 0 && cx < RV && cy < RV; cx += dx, cy += dy) { v = b[cy * RV + cx]; if (v < 0) { L = []; break; } if (v === who) break; L.push(cy * RV + cx); }
+    if (L.length && cx >= 0 && cy >= 0 && cx < RV && cy < RV) out = out.concat(L);
+  }
+  return out;
+}
+function rvCount(b, who) { var n = 0; for (var i = 0; i < b.length; i++) if (b[i] === who) n++; return n; }
+function rvSearch(g, b, who, me, deep, lo, hi) {               // alpha beta: how good is this board for me
+  var L = g.moves(b, who), i, v;
+  if (!L.length) { if (!g.moves(b, 1 - who).length) return (rvCount(b, me) - rvCount(b, 1 - me)) * 100; return deep ? rvSearch(g, b, 1 - who, me, deep - 1, lo, hi) : g.value(b, me); }
+  if (!deep) return g.value(b, me);
+  for (i = 0; i < L.length; i++) {
+    v = rvSearch(g, g.play(b, L[i], who), 1 - who, me, deep - 1, lo, hi);
+    if (who === me) { if (v > lo) lo = v; } else if (v < hi) hi = v;
+    if (lo >= hi) break;
+  }
+  return who === me ? lo : hi;
+}
+pgame({ id: "reversi", en: "Reversi", jp: "リバーシ", color: "#17694a", medals: [1, 2, 3], vs: true, coins: function (s) { return [0, 10, 30, 60][s]; },
+  art: [[-0.22, 0.22, 0.36, 0.36, "#10131c"], [0.22, 0.22, 0.36, 0.36, "#ffffff"], [-0.22, -0.22, 0.36, 0.36, "#ffffff"], [0.22, -0.22, 0.36, 0.36, "#10131c"]],
+  how: [["Trap the other color to turn it", "相手の色をはさんで自分の色に"], ["More pieces at the end wins", "最後に多いほうが勝ち"]],
+  init: function () { var b = []; for (var i = 0; i < 36; i++) b.push(-1); b[14] = 1; b[15] = 0; b[20] = 0; b[21] = 1; return b; },
+  moves: function (b, who) { var L = []; for (var i = 0; i < 36; i++) if (b[i] < 0 && rvFlips(b, i, who).length) L.push(i); return L; },
+  play: function (b, m, who) { var F = rvFlips(b, m, who), c = b.slice(); c[m] = who; for (var i = 0; i < F.length; i++) c[F[i]] = who; return c; },
+  over: function (b) { if (this.moves(b, 0).length || this.moves(b, 1).length) return null; var d = rvCount(b, 0) - rvCount(b, 1); return d > 0 ? 0 : d < 0 ? 1 : -1; },
+  value: function (b, me) { var v = 0; for (var i = 0; i < 36; i++) if (b[i] >= 0) v += b[i] === me ? RV_W[i] : -RV_W[i]; return v + (this.moves(b, me).length - this.moves(b, 1 - me).length) * 3; },
+  luck: 0.6,
+  rate: function (b, m, who, level) { return rvSearch(this, this.play(b, m, who), 1 - who, who, level < 3 ? 0 : rvCount(b, -1) < 7 ? 5 : 2, -1e9, 1e9); },
+  frame: function (ui, st, now) {
+    var M = st.m, me = gSide(M, ui.pid), b = M.board, i, x, y, L, S = 0.094, mine = !M.over && M.turn === me;
+    gMatchHead(ui, st, now);
+    gq(ui, "bg", 0, 0.16, 0.58, 0.58, "#1c7a50", -0.006);
+    for (i = 1; i < 6; i++) { gq(ui, "v" + i, -0.282 + i * S, 0.16, 0.005, 0.565, "#0d4a30", -0.002); gq(ui, "h" + i, 0, 0.442 - i * S, 0.565, 0.005, "#0d4a30", -0.002); }
+    for (i = 0; i < 36; i++) if (b[i] >= 0) { x = -0.235 + (i % 6) * S; y = 0.395 - Math.floor(i / 6) * S; gq(ui, "d" + i, x, y, 0.072, 0.072, b[i] ? "#f4f4f0" : "#14161c", 0.004); }
+    if (M.last !== null) gq(ui, "last", -0.235 + (M.last % 6) * S, 0.395 - Math.floor(M.last / 6) * S, 0.018, 0.018, "#ff5a50", 0.012);
+    if (mine) for (L = this.moves(b, me), i = 0; i < L.length; i++) gq(ui, "o" + L[i], -0.235 + (L[i] % 6) * S, 0.395 - Math.floor(L[i] / 6) * S, 0.026, 0.026, "#ffe040", 0.002);
+    gq(ui, "c0", -0.25, -0.36, 0.06, 0.06, "#2a2d36"); gq(ui, "c1", 0.06, -0.36, 0.06, 0.06, "#f4f4f0");
+    gt(ui, "c0", -0.205, -0.36, 0.05, rvCount(b, 0) + (me ? "" : ui.t(" you", " あなた")), "#ffffff", "left"); gt(ui, "c1", 0.105, -0.36, 0.05, rvCount(b, 1) + (me ? ui.t(" you", " あなた") : ""), "#ffffff", "left");
+    gz(ui, 0, 0.16, 0.6, 0.6, "z:board");
+  },
+  click: function (ui, st, btn, now) { var h = btn === "z:board" && gLook(ui.pid); if (h) gMatchClick(ui, st, Math.max(0, Math.min(5, Math.floor((h[0] + 0.282) / 0.094))) + 6 * Math.max(0, Math.min(5, Math.floor((0.442 - h[1]) / 0.094))), now); }
+});
+
+// ---- FOUR IN A ROW 7 x 6: the piece falls down ---------------------------------------------------------------------
+function fcWin(b, m) {                                       // is there a line of four through the place m
+  var x = m % 7, y = Math.floor(m / 7), who = b[m], D = [[1, 0], [0, 1], [1, 1], [1, -1]], d, s, n, cx, cy;
+  for (d = 0; d < 4; d++) { for (n = 1, s = -1; s <= 1; s += 2) for (cx = x + D[d][0] * s, cy = y + D[d][1] * s; cx >= 0 && cx < 7 && cy >= 0 && cy < 6 && b[cy * 7 + cx] === who; cx += D[d][0] * s, cy += D[d][1] * s) n++; if (n >= 4) return true; }
+  return false;
+}
+function fcTop(b, c) { for (var y = 5; y >= 0; y--) if (b[y * 7 + c] < 0) return y * 7 + c; return -1; }
+var FC_LINES = null;
+function fcValue(b, me) {
+  var i, k, a, o, v = 0, x, y;
+  if (!FC_LINES) { FC_LINES = []; for (y = 0; y < 6; y++) for (x = 0; x < 7; x++) [[1, 0], [0, 1], [1, 1], [-1, 1]].forEach(function (d) { if (x + d[0] * 3 >= 0 && x + d[0] * 3 < 7 && y + d[1] * 3 < 6) FC_LINES.push([0, 1, 2, 3].map(function (n) { return (y + d[1] * n) * 7 + x + d[0] * n; })); }); }
+  for (i = 0; i < FC_LINES.length; i++) { a = 0; o = 0; for (k = 0; k < 4; k++) { x = b[FC_LINES[i][k]]; if (x === me) a++; else if (x >= 0) o++; } if (!o) v += [0, 1, 5, 25, 0][a]; if (!a) v -= [0, 1, 5, 28, 0][o]; }
+  return v;
+}
+function fcSearch(b, who, me, deep, lo, hi) {
+  var i, m, c, v, any = false, O = [3, 2, 4, 1, 5, 0, 6];
+  if (!deep) return fcValue(b, me);
+  for (i = 0; i < 7; i++) {
+    if ((m = fcTop(b, O[i])) < 0) continue;
+    any = true; b[m] = who; v = fcWin(b, m) ? (who === me ? 1 : -1) * (5000 + deep) : fcSearch(b, 1 - who, me, deep - 1, lo, hi); b[m] = -1;
+    if (who === me) { if (v > lo) lo = v; } else if (v < hi) hi = v;
+    if (lo >= hi) break;
+  }
+  return any ? who === me ? lo : hi : 0;
+}
+pgame({ id: "four", en: "Four in a Row", jp: "四目ならべ", color: "#1f4fae", medals: [1, 2, 3], vs: true, coins: function (s) { return [0, 10, 30, 60][s]; },
+  art: [[-0.27, -0.27, 0.22, 0.22, "#ff5a50"], [-0.08, -0.08, 0.22, 0.22, "#ff5a50"], [0.11, 0.11, 0.22, 0.22, "#ff5a50"], [0.3, 0.3, 0.22, 0.22, "#ff5a50"]],
+  how: [["Click a column, the piece falls", "列をクリックするとコマが落ちます"], ["Four in a line wins", "たて・横・ななめに4つで勝ち"]],
+  init: function () { var b = []; for (var i = 0; i < 42; i++) b.push(-1); return b; },
+  moves: function (b) { var L = []; for (var c = 0; c < 7; c++) if (b[c] < 0) L.push(fcTop(b, c)); return L; },
+  play: function (b, m, who) { var c = b.slice(); c[m] = who; return c; },
+  over: function (b, who) { for (var i = 0; i < 42; i++) if (b[i] === who && fcWin(b, i)) return who; return b.indexOf(-1) < 0 ? -1 : null; },
+  luck: 0.35,
+  rate: function (b, m, who, level) { b = this.play(b, m, who); return (fcWin(b, m) ? 9000 : fcSearch(b, 1 - who, who, [0, 1, 2, 4][level], -1e9, 1e9)) - Math.abs(m % 7 - 3) * 0.3; },
+  frame: function (ui, st, now) {
+    var M = st.m, me = gSide(M, ui.pid), b = M.board, i, S = 0.083, h = gLook(ui.pid), c, C = ["#ff5a50", "#ffd23a"];
+    gMatchHead(ui, st, now);
+    gq(ui, "bg", 0, 0.15, 0.588, 0.51, "#1a3f94", -0.006);
+    for (i = 1; i < 7; i++) gq(ui, "v" + i, -0.2905 + i * S, 0.15, 0.005, 0.5, "#122c68", -0.002);
+    for (i = 0; i < 42; i++) if (b[i] >= 0) gq(ui, "d" + i, -0.249 + (i % 7) * S, 0.3575 - Math.floor(i / 7) * S, 0.068, 0.068, C[b[i]], 0.004);
+    if (M.last !== null) gq(ui, "last", -0.249 + (M.last % 7) * S, 0.3575 - Math.floor(M.last / 7) * S, 0.02, 0.02, "#ffffff", 0.012);
+    if (!M.over && M.turn === me && gIn(h, 0, 0.17, 0.588, 0.6)) { c = Math.max(0, Math.min(6, Math.floor((h[0] + 0.2905) / S))); gq(ui, "aim", -0.249 + c * S, 0.432, 0.06, 0.04, C[me], 0.004); if (fcTop(b, c) >= 0) gq(ui, "to", -0.249 + c * S, 0.3575 - Math.floor(fcTop(b, c) / 7) * S, 0.03, 0.03, C[me], 0.001); }
+    gq(ui, "c0", -0.16, -0.36, 0.06, 0.06, C[me]); gt(ui, "c0", -0.115, -0.36, 0.05, ui.t("your color", "あなたの色"), "#ffffff", "left");
+    gz(ui, 0, 0.17, 0.62, 0.6, "z:board");
+  },
+  click: function (ui, st, btn, now) { var h = btn === "z:board" && gLook(ui.pid); if (h) gMatchClick(ui, st, fcTop(st.m.board, Math.max(0, Math.min(6, Math.floor((h[0] + 0.2905) / 0.083)))), now); }
+});
+
+// ---- MINES 5 x 6, every cleared field gives a harder one -----------------------------------------------------------------
+var MN_W = 5, MN_H = 6, MN_COLORS = ["", "#7ab8ff", "#7be495", "#ff8a80", "#d5a0ff", "#ffd060", "#7ff0f0", "#ffffff", "#ffffff"];
+function mnNear(i) { var L = [], x = i % MN_W, y = Math.floor(i / MN_W); for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) if ((a || b) && x + b >= 0 && x + b < MN_W && y + a >= 0 && y + a < MN_H) L.push((y + a) * MN_W + x + b); return L; }
+function mnNew(st) { st.mine = null; st.open = []; st.flag = []; st.num = []; for (var i = 0; i < MN_W * MN_H; i++) { st.open.push(false); st.flag.push(false); st.num.push(0); } st.count = Math.min(9, 3 + st.level); }
+function mnPlant(st, first) {
+  var safe = mnNear(first).concat(first), L = [], i, k, t;
+  for (i = 0; i < 30; i++) if (safe.indexOf(i) < 0) L.push(i);
+  for (i = L.length - 1; i > 0; i--) { k = gRnd(i + 1); t = L[i]; L[i] = L[k]; L[k] = t; }
+  st.mine = L.slice(0, st.count);
+  for (i = 0; i < 30; i++) st.num[i] = mnNear(i).filter(function (n) { return st.mine.indexOf(n) >= 0; }).length;
+}
+pgame({ id: "mines", en: "Mines", jp: "マインスイーパー", color: "#4a5262", medals: [25, 60, 120], coins: function (s) { return s; },
+  art: [[0, 0, 0.44, 0.44, "#14161c"], [0, 0, 0.7, 0.12, "#14161c"], [0, 0, 0.12, 0.7, "#14161c"], [-0.08, 0.08, 0.12, 0.12, "#ff5a50"]],
+  how: [["The number says how many mines touch it", "数字 = まわりにある爆弾の数"], ["Open every square without a mine", "爆弾のないマスを全部開けよう"]],
+  start: function (ui, st) { st.level = 1; st.mark = false; mnNew(st); },
+  frame: function (ui, st, now) {
+    var i, x, y, o, n, dead = st.view === "end" && st.dead, flags = 0;
+    if (st.nextAt && now >= st.nextAt) { st.nextAt = 0; st.level++; mnNew(st); }
+    for (i = 0; i < 30; i++) if (st.flag[i]) flags++;
+    gHead(ui, ui.t("Level ", "レベル ") + st.level, ui.t("Score ", "スコア ") + st.score);
+    for (i = 0; i < 30; i++) {
+      x = -0.236 + (i % MN_W) * 0.118; y = 0.4 - Math.floor(i / MN_W) * 0.118; o = st.open[i]; n = st.num[i];
+      var bomb = dead && st.mine.indexOf(i) >= 0;
+      gq(ui, "c" + i, x, y, 0.11, 0.11, bomb ? "#a02a34" : o ? "#1b1d24" : (i % 2 ? "#4a6fb0" : "#5279ba"), 0, o ? null : "o:" + i, "[" + (i + 1) + "]");
+      if (bomb) gq(ui, "k" + i, x, y, 0.045, 0.045, "#14161c", 0.018);
+      else if (!o && st.flag[i]) gq(ui, "k" + i, x, y, 0.05, 0.05, "#ff5a50", 0.018, "o:" + i, "[" + (i + 1) + "]");
+      else if (o && n === 1) gq(ui, "k" + i, x, y, 0.012, 0.056, MN_COLORS[1], 0.004);      // a 1 is only a line: saves the name tags for the others
+      else if (o && n) gt(ui, "k" + i, x, y, 0.07, n, MN_COLORS[n]);
+    }
+    gt(ui, "left", 0, -0.29, 0.044, st.nextAt ? ui.t("Cleared! +10", "クリア! +10") : ui.t("Mines ", "爆弾 ") + st.count + ui.t("   marked ", "   印 ") + flags, st.nextAt ? "#ffd860" : "#c3c8d2");
+    gb(ui, "mode", 0, -0.39, 0.575, 0.1, st.mark ? "#a02a34" : "#2c2c31", st.mark ? ui.t("CLICK = MARK A MINE", "クリックで印をつける") : ui.t("CLICK = OPEN", "クリックで開ける"), "mode");
+  },
+  click: function (ui, st, btn, now) {
+    if (btn === "mode") { st.mark = !st.mark; return; }
+    if (btn.indexOf("o:") !== 0 || st.nextAt) return;
+    var i = Number(btn.slice(2)), Q = [i], c, k, left = 0;
+    if (st.open[i]) return;
+    if (st.mark) { st.flag[i] = !st.flag[i]; gSound(ui, "wood2", 0.3); return; }
+    if (st.flag[i]) return;
+    if (!st.mine) mnPlant(st, i);
+    if (st.mine.indexOf(i) >= 0) { st.dead = true; gSound(ui, "bass", 0.5); gEnd(ui, st.score, ui.t("Boom!", "ドカン!"), 2000); return; }
+    while (Q.length) { c = Q.pop(); if (st.open[c]) continue; st.open[c] = true; st.flag[c] = false; st.score++; if (!st.num[c]) Q = Q.concat(mnNear(c)); }
+    for (k = 0; k < 30; k++) if (!st.open[k]) left++;
+    if (left === st.count) { st.score += 10; st.nextAt = now + 1600; gSound(ui, "levelup", 0.45); } else gSound(ui, "pop", 0.3);
+  }
+});
+
+// ---- MATH RUSH: 30 seconds, 4 answers --------------------------------------------------------------------------------------
+function mtNew(st) {
+  var s = st.right, r = gRnd(s < 5 ? 2 : 3), a, b, v, L, k;
+  if (r === 2) { a = 2 + gRnd(s < 12 ? 8 : 11); b = 2 + gRnd(8); v = a * b; st.q = a + " x " + b; }
+  else { a = 3 + gRnd(10 + s * 3); b = 2 + gRnd(8 + s * 2); if (r) { v = a; st.q = (a + b) + " - " + b; } else { v = a + b; st.q = a + " + " + b; } }
+  L = [v];
+  while (L.length < 4) { k = v + (gRnd(2) ? 1 : -1) * [1, 2, 3, 10][gRnd(4)]; if (k >= 0 && L.indexOf(k) < 0) L.push(k); }
+  st.v = v; st.A = L.sort(function () { return Math.random() - 0.5; });
+}
+pgame({ id: "math", en: "Math Rush", jp: "計算ラッシュ", color: "#7a3a9c", medals: [10, 20, 35], coins: function (s) { return s * 2; },
+  art: [[-0.22, 0.2, 0.36, 0.1, "#ffffff"], [-0.22, 0.2, 0.1, 0.36, "#ffffff"], [0.24, 0.2, 0.34, 0.1, "#ffcf3a"], [0, -0.26, 0.6, 0.1, "#7be495"]],
+  how: [["30 seconds. Click the right answer", "30秒間。正しい答えをクリック"], ["Wrong: 3 seconds less", "まちがえると残り時間が3秒へる"]],
+  start: function (ui, st) { st.end = st.at + 30000; st.right = 0; st.combo = 0; mtNew(st); },
+  frame: function (ui, st, now) {
+    var left = Math.max(0, Math.ceil((st.end - now) / 1000)), i;
+    if (st.view === "play" && now >= st.end) gEnd(ui, st.score, ui.t("Time up!", "終了!"));
+    gHead(ui, ui.t("Time ", "残り ") + left + ui.t(" s", "秒"), ui.t("Score ", "スコア ") + st.score);
+    gq(ui, "bar", 0, 0.45, Math.max(0.01, Math.round(left / 30 * 58) / 100), 0.016, left < 6 ? "#ff5a50" : "#7be495");
+    gq(ui, "q", 0, 0.29, 0.58, 0.24, now < (st.bad || 0) ? "#5a1a22" : now < (st.good || 0) ? "#17502c" : "#1f1f24"); gt(ui, "q", 0, 0.29, gFit(st.q, 0.52, 0.13), st.q, "#ffffff");
+    for (i = 0; i < 4; i++) gb(ui, "a" + i, i % 2 ? 0.148 : -0.148, i < 2 ? 0.05 : -0.13, 0.284, 0.165, "#23468c", st.A[i], "a:" + i, 0.1);
+    gt(ui, "cb", 0, -0.29, 0.05, st.combo > 2 ? ui.t("Combo ", "コンボ ") + st.combo : "", "#ffd860");
+  },
+  click: function (ui, st, btn, now) {
+    if (btn.indexOf("a:") !== 0) return;
+    if (st.A[Number(btn.slice(2))] === st.v) { st.right++; st.combo++; st.score += st.combo > 9 ? 2 : 1; st.good = now + 250; st.bad = 0; gSound(ui, "harp_pling", 0.35, Math.min(1.8, 1 + st.combo * 0.05)); }
+    else { st.combo = 0; st.end -= 3000; st.bad = now + 350; st.good = 0; gSound(ui, "bass", 0.45); }
+    mtNew(st);
+  }
+});
+
+// ---- MEMORY: the pads light up, repeat it ---------------------------------------------------------------------------------------
+var MM_PADS = [["#7a1c1c", "#ff6a5a"], ["#14602a", "#6af08a"], ["#1a3c86", "#7ab4ff"], ["#806410", "#ffe45a"]];
+function mmShow(st, now) { st.seq.push(gRnd(4)); st.pos = 0; st.turn = false; st.k = 0; st.t = now + 700; }
+pgame({ id: "memory", en: "Memory", jp: "メモリー", color: "#2454b0", medals: [5, 9, 14], coins: function (s) { return s * 10; },
+  art: [[-0.22, 0.22, 0.38, 0.38, "#ff6a5a"], [0.22, 0.22, 0.38, 0.38, "#6af08a"], [-0.22, -0.22, 0.38, 0.38, "#7ab4ff"], [0.22, -0.22, 0.38, 0.38, "#ffe45a"]],
+  how: [["Watch the colors light up", "色が光る順番を覚えます"], ["Then click them in the same order", "同じ順番でクリックしよう"]],
+  start: function (ui, st) { st.seq = []; st.lit = -1; mmShow(st, st.at + 300); },
+  frame: function (ui, st, now) {
+    var on = Math.max(170, 420 - st.seq.length * 20), i, x, y, l;
+    if (st.view === "play" && !st.turn && now >= st.t) {
+      if (st.lit >= 0) { st.lit = -1; st.t = now + 130; }
+      else if (st.k >= st.seq.length) st.turn = true;
+      else { st.lit = st.seq[st.k++]; st.t = now + on; gSound(ui, "harp_pling", 0.4, [0.8, 1, 1.2, 1.5][st.lit]); }
+    }
+    gHead(ui, gName(ui.pid, PGAME.memory), ui.t("Level ", "レベル ") + st.seq.length);
+    for (i = 0; i < 4; i++) {
+      x = i % 2 ? 0.148 : -0.148; y = i < 2 ? 0.3 : 0.01; l = i === st.lit || now < (st.tap || 0) && i === st.tapped;
+      gq(ui, "p" + i, x, y, 0.284, 0.278, MM_PADS[i][l ? 1 : 0], 0, "p:" + i, "[" + (i + 1) + "]"); gt(ui, "p" + i, x, y, l ? 0.12 : 0.08, i + 1, "#ffffff");
+    }
+    gt(ui, "say", 0, -0.22, 0.06, st.view === "end" ? "" : st.turn ? ui.t("Your turn  ", "あなたの番  ") + st.pos + "/" + st.seq.length : ui.t("Watch...", "よく見て..."), st.turn ? "#7be495" : "#ffd860");
+  },
+  click: function (ui, st, btn, now) {
+    if (btn.indexOf("p:") !== 0 || !st.turn) return;
+    var i = Number(btn.slice(2)); st.tapped = i; st.tap = now + 200;
+    if (i !== st.seq[st.pos]) { gEnd(ui, st.seq.length - 1, ui.t("Wrong! It was ", "ちがいます! 正解は ") + (st.seq[st.pos] + 1), 1600); return; }
+    gSound(ui, "harp_pling", 0.4, [0.8, 1, 1.2, 1.5][i]); st.score = st.seq.length - 1;
+    if (++st.pos >= st.seq.length) { st.score = st.seq.length; mmShow(st, now); }
+  }
+});
+
+// ---- GUESS: 1 ... 100 in 7 tries ----------------------------------------------------------------------------------------------------
+pgame({ id: "guess", en: "Guess", jp: "数当て", color: "#187a7a", medals: [20, 40, 60], coins: function (s) { return s; },
+  art: [[0, 0.26, 0.12, 0.12, "#ffffff"], [0.12, 0.14, 0.14, 0.2, "#ffffff"], [0, 0.0, 0.14, 0.14, "#ffffff"], [0, -0.26, 0.14, 0.14, "#ffcf3a"]],
+  how: [["Find the number from 1 to 100", "1から100の数を当てよう"], ["7 tries, fewer tries = more points", "7回まで。早く当てるほど高得点"]],
+  start: function (ui, st) { st.secret = 1 + gRnd(100); st.val = 50; st.tries = 0; st.lo = 1; st.hi = 100; st.say = ""; },
+  frame: function (ui, st) {
+    var i, S = [-10, -1, 1, 10], t = ui.t, f = function (n) { return Math.round((n - 1) / 99 * 560) / 1000 - 0.28; };
+    gHead(ui, gName(ui.pid, PGAME.guess), t("Tries left ", "残り ") + (7 - st.tries) + t("", "回"));
+    gq(ui, "v", 0, 0.32, 0.4, 0.21, "#10261c"); gt(ui, "v", 0, 0.32, 0.17, st.val, "#7be495");
+    gq(ui, "l", 0, 0.165, 0.58, 0.022, "#2c2c31"); gq(ui, "r", (f(st.lo) + f(st.hi)) / 2, 0.165, Math.max(0.012, f(st.hi) - f(st.lo)), 0.022, "#2a9a9a", 0.004); gq(ui, "at", f(st.val), 0.165, 0.014, 0.05, "#ffffff", 0.008);
+    gt(ui, "lo", -0.28, 0.115, 0.042, st.lo, "#c3c8d2", "left"); gt(ui, "hi", 0.28, 0.115, 0.042, st.hi, "#c3c8d2", "right");
+    gt(ui, "say", 0, 0.06, gFit(st.say || " ", 0.56, 0.05), st.say || t("Which number is it?", "どの数でしょう?"), "#ffd860");
+    for (i = 0; i < 4; i++) gb(ui, "s" + i, -0.219 + i * 0.146, -0.06, 0.138, 0.12, "#2c2c31", (S[i] > 0 ? "+" : "") + S[i], "s:" + S[i], 0.065);
+    gb(ui, "mid", 0, -0.19, 0.575, 0.09, "#23468c", t("MIDDLE OF THE RANGE", "範囲のまん中"), "mid");
+    gb(ui, "ok", 0, -0.33, 0.575, 0.14, "#1f8a46", t("THIS NUMBER!", "この数で決定"), "ok", 0.07);
+  },
+  click: function (ui, st, btn) {
+    if (btn.indexOf("s:") === 0) st.val = Math.max(1, Math.min(100, st.val + Number(btn.slice(2))));
+    if (btn === "mid") st.val = Math.floor((st.lo + st.hi) / 2);
+    if (btn !== "ok") return;
     st.tries++;
-    if (st.val === st.secret) {
-      var r = Math.max(0, 70 - (st.tries - 1) * 10);
-      st.msg = ui.t("Correct! " + st.secret + " in " + st.tries + " tries", "正解! " + st.secret + " (" + st.tries + "回目)");
-      gamesReward(pid, ui, r);
-      st.run = false;
-      return true;
-    }
-    if (st.val < st.secret) { st.lo = Math.max(st.lo, st.val + 1); st.msg = ui.t(st.val + " is too LOW", st.val + " より大きい"); }
-    else { st.hi = Math.min(st.hi, st.val - 1); st.msg = ui.t(st.val + " is too HIGH", st.val + " より小さい"); }
-    if (st.tries >= 7) { st.msg = ui.t("Out of tries. It was " + st.secret, "残念! 答えは " + st.secret); st.run = false; ui.toast(st.msg); }
-    return true;
+    if (st.val === st.secret) { st.lo = st.hi = st.val; gEnd(ui, 80 - st.tries * 10, ui.t("Correct! ", "正解! ") + st.secret + " (" + st.tries + ui.t(" tries)", "回目)"), 1600); return; }
+    if (st.val < st.secret) { st.lo = Math.max(st.lo, st.val + 1); st.say = ui.t("Bigger than ", "もっと大きい: ") + st.val + ui.t("", " より上"); }
+    else { st.hi = Math.min(st.hi, st.val - 1); st.say = ui.t("Smaller than ", "もっと小さい: ") + st.val + ui.t("", " より下"); }
+    if (st.tries >= 7) gEnd(ui, 0, ui.t("It was ", "残念! 答えは ") + st.secret, 1800); else gSound(ui, "wood2", 0.35);
   }
 });
 

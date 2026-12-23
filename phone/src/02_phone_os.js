@@ -19,6 +19,7 @@
 //   hollow: true                      optional, the body gets a real hole to look through (CAM_* geometry)
 //   closer: true                      optional, the phone is held closer (CAM_PHONE_SIZE times as big)
 //   realText: true                    optional, the app writes with ui.line: name tags in every text mode
+//   fast: true                        optional, clicks may follow each other quickly (games)
 //   aim(ph, eye, dir, u, now)         optional, returns the unit vector eyes -> phone (own way to follow the eyes)
 // })
 var APP_REGISTRY = {};
@@ -745,12 +746,12 @@ function phonePress(pid, id) {
 }
 function phonePressBtn(pid, b) {
   var ph = PHONES[pid], d = PD(pid), now = Date.now();
-  if (now - d.lastClick < PHONE_CONFIG.CLICK_COOLDOWN_MS) return true;   // anti double fire
+  if (now - d.lastClick < (APP_REGISTRY[ph.app] && APP_REGISTRY[ph.app].fast ? PHONE_CONFIG.CLICK_FAST_MS : PHONE_CONFIG.CLICK_COOLDOWN_MS)) return true;   // anti double fire
   d.lastClick = now;
   if (b === "__close") { closePhone(pid); return true; }
   if (ph.zoom && now < ph.zoom) return true;                                  // an app is just growing out of its icon
   if (phoneLocked(ph)) { if (b.indexOf("__app:") !== 0) { phoneUnlock(ph, true); return true; } ph.appState.home.lock = false; }
-  if (ph.app !== "camera") camSound(pid, PHONE_CONFIG.SOUND_CLICK, 0.35);
+  if (ph.app !== "camera" && b.indexOf("z:") !== 0) camSound(pid, PHONE_CONFIG.SOUND_CLICK, 0.35);
   if (b === "__home") {
     var hm = ph.appState.home;
     if (hm) { hm.highlight = null; if (ph.app === "home") hm.page = 0; }      // on the home screen: back to the first page
@@ -759,7 +760,7 @@ function phonePressBtn(pid, b) {
     return true;
   }
   if (b === "__page") { var hs = ph.appState.home; hs.page = ((hs.page || 0) + 1) % Math.max(1, Math.ceil(homeGrid(pid).length / HOME_PER_PAGE)); phoneRenderApp(ph); return true; }
-  if (b.indexOf("__note:") === 0) { bannerEnd(ph); if (ph.app !== b.slice(7)) phoneOpenApp(pid, b.slice(7)); return true; }      // a notification
+  if (b.indexOf("__note:") === 0) { bannerEnd(ph); if (ph.app !== b.slice(7)) phoneOpenApp(pid, b.slice(7)); else if (APP_REGISTRY[ph.app].onNote) APP_REGISTRY[ph.app].onNote(pid, makeUI(ph)); return true; }      // a notification
   if (b.indexOf("__app:") === 0) { phoneZoomTo(pid, b.slice(6)); return true; }
   var app = APP_REGISTRY[ph.app];
   if (!app || !app.onClick) return true;
