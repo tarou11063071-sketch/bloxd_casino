@@ -711,8 +711,8 @@ var PHOTO_TILE_NAMES = ["Light Blue Concrete", "Light Blue Chalk", "Light Blue W
   "Cherry Leaves", "Autumn Maple Leaves", "Stone", "Messy Stone", "Smooth Stone", "Mossy Stone", "Dirt", "Sand", "Red Sand", "Smooth Sandstone", "Smooth Granite", "Smooth Diorite", "Smooth Andesite", "Block of Quartz"];
 var PHOTO_TILE_NEAR = {}, PHOTO_TILE_NEAR_N = 0;
 // Nearest block to a color: { name, d: how far off (0 = same) }. Thin and small pieces get plain blocks only: a pattern squeezed into them looks like noise
-function photoTile(r) {
-  var big = Math.min(r.w, r.h) >= 6 && r.w * r.h >= 56 && Math.max(r.w, r.h) <= Math.min(r.w, r.h) * 2.5, key = r.c + (big ? "+" : "");
+function photoTile(r, any) {                                         // any: patterns in small pieces too (leaves on the map)
+  var big = any || Math.min(r.w, r.h) >= 6 && r.w * r.h >= 56 && Math.max(r.w, r.h) <= Math.min(r.w, r.h) * 2.5, key = r.c + (big ? "+" : "");
   if (PHOTO_TILE_NEAR[key]) return PHOTO_TILE_NEAR[key];
   if (++PHOTO_TILE_NEAR_N > 3000) { PHOTO_TILE_NEAR = {}; PHOTO_TILE_NEAR_N = 0; }
   var c = camRgb(r.c), best = null;
@@ -730,28 +730,29 @@ function photoTilesOn(pid) {
 }
 function colorFar(c, q) { var r = c[0] - q[0], g = c[1] - q[1], b = c[2] - q[2]; return r * r * 0.7 + g * g + b * b * 0.5; }
 // Pieces of blocks that go on top of the "boxes" boxes of a photo: only where a block comes closer to the photo than the box below it
-function photoFine(photo, boxes, most) {
-  var key = photo.pal + photo.px + "f" + boxes + "," + most;
+function photoFine(photo, boxes, most, near) {                      // near: how far off the color of a block may be
+  var key = photo.pal + photo.px + "f" + boxes + "," + most + "," + near;
   if (PHOTO_RECTS[key]) return PHOTO_RECTS[key];
   var C = photoColors(photo), W = photo.w, B = photoRects(photo, boxes), R = photoRects(photo, boxes + most * 2), P = [], L = [], i, x, y, r;
   for (i = 0; i < B.length; i++) { r = B[i]; r.rgb = camRgb(r.c); for (y = r.y; y < r.y + r.h; y++) for (x = r.x; x < r.x + r.w; x++) P[y * W + x] = r.rgb; }
   for (i = 0; i < R.length; i++) {
     r = R[i];
-    var t = photoTile(r), q = camBlock(t.name), gain = q.tex && t.d < 24 && Math.min(r.w, r.h) >= 6 ? r.w * r.h * 120 : 0;      // a real pattern is worth something too
+    var t = photoTile(r, !!near), q = camBlock(t.name), gain = q.tex && t.d < 24 && Math.min(r.w, r.h) >= 6 ? r.w * r.h * 120 : 0;      // a real pattern is worth something too
     for (y = r.y; y < r.y + r.h; y++) for (x = r.x; x < r.x + r.w; x++) { var c = camRgb(C[y * W + x]); gain += colorFar(c, P[y * W + x]) - colorFar(c, q.side); }
-    if (gain > 150 && t.d < (gain > r.w * r.h * 1600 ? 45 : 33)) L.push({ x: r.x, y: r.y, w: r.w, h: r.h, name: t.name, gain: gain });
+    if (gain > 150 && t.d < (near || (gain > r.w * r.h * 1600 ? 45 : 33))) L.push({ x: r.x, y: r.y, w: r.w, h: r.h, name: t.name, gain: gain });
   }
   L.sort(function (a, b) { return b.gain - a.gain; });
   PHOTO_RECTS_N++;
   return (PHOTO_RECTS[key] = L.slice(0, most));
 }
 // opt: { max: most boxes, dz: layer, prompt, btn }. Returns the mesh ids.
-// opt.tiles: phone that may use block pieces too (they come in the next ticks), opt.keep: pieces the words of the screen need
+// opt.tiles: phone that may use block pieces too (they come in the next ticks), opt.keep: pieces the words of the screen need,
+// opt.pieces: most pieces, opt.near: see photoFine
 function drawPhoto(ui, photo, x, y, w, opt) {
   opt = opt || {};
   var s = w / photo.w, h = s * photo.h, max = Math.max(1, Math.min(opt.max || 99, ui.meshesLeft())), ids = [], ph = opt.tiles, more = 0;
-  if (ph && photoTilesOn(ph.pid)) more = Math.max(0, Math.min(PHONE_CONFIG.PHOTO_TILES, PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT - max - (opt.keep || 0) - 6, letterShare(Object.keys(PHONES).length) - (opt.keep || 0)));
-  var R = photoRects(photo, max), F = more > 0 ? photoFine(photo, max, more) : [];
+  if (ph && photoTilesOn(ph.pid)) more = Math.max(0, Math.min(PHONE_CONFIG.PHOTO_TILES, opt.pieces || 999, PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT - max - (opt.keep || 0) - 6, letterShare(Object.keys(PHONES).length) - (opt.keep || 0)));
+  var R = photoRects(photo, max), F = more > 0 ? photoFine(photo, max, more, opt.near) : [];
   for (var k = 0; k < F.length; k++) {
     var q = F[k];
     ph.tiles.push({ name: q.name, x: x - w / 2 + (q.x + q.w / 2) * s, y: y + h / 2 - (q.y + q.h / 2) * s, z: Z_UI + (opt.dz || 0) + 0.005, w: q.w * s, h: q.h * s, btnId: opt.btn || null, prompt: opt.prompt || null });

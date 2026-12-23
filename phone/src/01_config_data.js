@@ -205,6 +205,19 @@ var PHONE_CONFIG = {
 
   // ---- Apps ---------------------------------------------------------------
   ALLOW_WARP: true,
+  // ---- Map (03_app_map.js) --------------------------------------------------
+  MAP_BOXES: 46,                  // most boxes of the picture
+  MAP_PIECES: 200,                // most pieces of real blocks on top of them (players who chose their block letters once, and /photo_tiles on)
+  MAP_READS_PER_TICK: 1500,       // api.getBlock calls per tick while the picture is made
+  MAP_KEEP_MS: 90000,             // a point is looked at again after this time
+  MAP_NAMES: 6,                   // most names on the picture (the other marks are dots)
+  MAP_MAX_MARKS: 30,              // per player
+  MAP_MEMORY: true,               // the map remembers where players have been, for everybody in this world (one color per 16 x 16 blocks)
+  MAP_MEMORY_NEAR: 4,             // so many fields around a walking player
+  MAP_MEMORY_READS: 150,          // api.getBlock calls per tick for it, all players together
+  MAP_MEMORY_TILES: 60,           // saved pieces of 512 x 512 blocks, the oldest goes first
+  MAP_SAVE_MS: 5000,              // one changed piece is saved this often
+  DB_MAP: "phone_map",
   JACKPOT_START: 10000,
   JACKPOT_GROW_PER_MIN: 25,
   VIP_RANKS: [                    // total assets (coins + bank + chips) -> rank
@@ -236,13 +249,13 @@ var PHONE_CONFIG = {
   SHOW_HUD_WHEN_CLOSED: true
 };
 
-// Map spots: world positions. letter = mark on the HUD radar.
+// Map spots: world positions that every player sees on the map (empty list: only the marks of the players)
 var MAP_SPOTS = [
-  { id: "lobby",  name: "Lobby",  jp: "ロビー", letter: "L", pos: [0, 6, 0],     color: "#f0f0f0" },
-  { id: "casino", name: "Casino", jp: "カジノ", letter: "C", pos: [40, 6, 0],    color: "#e8b923" },
-  { id: "bank",   name: "Bank",   jp: "銀行",   letter: "B", pos: [0, 6, 40],    color: "#30c060" },
-  { id: "shop",   name: "Shop",   jp: "ショップ", letter: "S", pos: [-40, 6, 30], color: "#f07a20" },
-  { id: "plaza",  name: "Plaza",  jp: "広場",   letter: "Q", pos: [-40, 6, -30], color: "#3a8af0" }
+  { id: "lobby",  name: "Lobby",  jp: "ロビー", pos: [0, 6, 0],     color: "#f0f0f0" },
+  { id: "casino", name: "Casino", jp: "カジノ", pos: [40, 6, 0],    color: "#e8b923" },
+  { id: "bank",   name: "Bank",   jp: "銀行",   pos: [0, 6, 40],    color: "#30c060" },
+  { id: "shop",   name: "Shop",   jp: "ショップ", pos: [-40, 6, 30], color: "#f07a20" },
+  { id: "plaza",  name: "Plaza",  jp: "広場",   pos: [-40, 6, -30], color: "#3a8af0" }
 ];
 
 var PCOL = {

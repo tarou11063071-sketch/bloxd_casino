@@ -185,39 +185,24 @@ for (const app of ["マップ", "銀行", "カジノ", "ストア", "設定"]) {
   press("p1", "[ホーム] ホーム画面");
 }
 
-// ---- map: grid, radar, live update, warp, pin
+// ---- map: more in map_test.js
 press("p1", "[開く] マップ");
 { const st = ctx.PHONES.p1.appState.map;
   tick(600);
-  check(/向き: /.test(hud.p1) && /X 0  Y 5  Z 0/.test(hud.p1), "map HUD: facing + XYZ\n" + hud.p1);
-  check(/レーダー/.test(hud.p1) && /@/.test(hud.p1) && /最寄り: ロビー 0m/.test(hud.p1), "map HUD radar + nearest");
-  const radar = hud.p1.split("\n").filter((l) => /^  [.@A-Z+P] /.test(l));
-  check(radar.length === 9 && radar[4].split(" ").filter(Boolean)[4] === "@", "radar 9x9, @ in the middle");
-  check(/C/.test(radar.join("")), "casino (C) on the radar edge");
-  check(hasPrompt("p1", "自分") && hasPrompt("p1", "[ワープ] ロビー"), "you marker + warp button");
+  check(/X 0  Y 5  Z 0/.test(hud.p1) && /向き: /.test(hud.p1) && /ロビー  0m/.test(hud.p1), "map HUD: XYZ, facing, places\n" + hud.p1);
+  check(hasPrompt("p1", "自分") && hasPrompt("p1", "[目印を置く]") && hasPrompt("p1", "[縮小]"), "you + buttons");
   pos.p2 = [6, 5, -3]; ctx.phoneRenderApp(ctx.PHONES.p1); screenCheck("p1", "map with player");
-  check(st.otherIds.length === 1, "other player on the grid");
-  press("p1", "[ズーム]"); press("p1", "[ズーム]"); press("p1", "[ズーム]"); check(st.zoom === 0, "zoom 4 blocks per cell");
-  const meBefore = meshes.get(st.meId).pos.slice(), redraws = st.drawnAt;
-  pos.p1 = [1.5, 5, 1]; tick(600);
-  check(meshes.get(st.meId).pos[0] !== meBefore[0] && st.drawnAt === redraws, "small move: marker moves, no redraw");
-  pos.p1 = [2.5, 5, 1]; tick(1200);
-  check(st.drawnAt === redraws && st.drawnCell === "0,0", "same cell: no redraw (" + st.drawnCell + ")");
-  pos.p1 = [-0.5, 5, 0.5]; tick(1200);
-  check(!!ctx.PHONES.p1 && st.drawnCell === "-1,0", "new cell: map redrawn (" + st.drawnCell + ")");
-  check(ctx.PHONES.p1.overBudget === 0, "map within the budget");
-  pos.p1 = [0, 5, 0]; tick(1200);
-  press("p1", "[ズーム]"); press("p1", "[ズーム]"); check(st.zoom === 2, "zoom");
-  press("p1", "[目的地] ロビー"); check(st.target === 1 && hasPrompt("p1", "[ワープ] カジノ"), "target -> casino");
-  press("p1", "[ピン]"); check(ctx.PPD.p1.pins.length === 1 && hasPrompt("p1", "[ワープ] ピン1"), "pin saved and targeted");
-  press("p1", "[目的地] ピン1"); press("p1", "[目的地] ロビー");
-  press("p1", "[ワープ] カジノ");
+  check(st.others.length === 1, "other player on the map");
+  const n0 = st.picAt; pos.p1 = [2, 5, 1]; const was = meshes.get(st.meIds[0]).pos.slice(); tick(600);
+  check(meshes.get(st.meIds[0]).pos[0] !== was[0] && st.picAt === n0, "small move: you move, the picture stays"); pos.p1 = [0, 5, 0]; tick(600);
+  press("p1", "[目印を置く]"); check(ctx.PPD.p1.pins.length === 1 && hasPrompt("p1", "[OK]"), "mark saved, asks for its name"); press("p1", "[OK]");
+  ctx.phonePressBtn("p1", "m:s1"); tick(300); press("p1", "[ワープ] カジノ");
   check(!ctx.PHONES.p1, "phone closed for warp"); tick(600);
   check(pos.p1[0] === 40 && ctx.PHONES.p1 && ctx.PHONES.p1.app === "map", "warped and reopened on the map");
-  // crowded: 2 pins + 4 players near -> still within the budget
-  press("p1", "[ピン]"); pos.p2 = [41, 5, 2]; pos.p3 = [43, 5, -1]; pos.p4 = [38, 5, 3]; pos.p5 = [44, 5, 4];
-  ctx.phoneRenderApp(ctx.PHONES.p1); screenCheck("p1", "crowded map");
-  check(ctx.PHONES.p1.overBudget === 0 && phoneMeshes("p1") <= 98 && hasPrompt("p1", "[ワープ]") && hasPrompt("p1", "[ピン]"), "crowded map fits, buttons kept (" + phoneMeshes("p1") + ")");
+  // crowded: marks + 4 players near -> still within the budget
+  press("p1", "[目印を置く]"); press("p1", "[OK]"); pos.p2 = [41, 5, 2]; pos.p3 = [43, 5, -1]; pos.p4 = [38, 5, 3]; pos.p5 = [44, 5, 4];
+  ctx.phoneRenderApp(ctx.PHONES.p1); tick(600); screenCheck("p1", "crowded map");
+  check(ctx.PHONES.p1.overBudget === 0 && phoneMeshes("p1") <= 98 && hasPrompt("p1", "[一覧]") && hasPrompt("p1", "[目印を置く]"), "crowded map fits, buttons kept (" + phoneMeshes("p1") + ")");
   delete pos.p3; delete pos.p4; delete pos.p5;
   pos.p2 = [3, 5, 0];
 }
@@ -551,10 +536,10 @@ ctx.playerCommand("p1", "/phone");
     check(blocks(p).every((id) => { const m = ctx.PMESH[id], g = meshes.get(id).pos; return m.pid === p && Math.abs(g[0] - m.wx) + Math.abs(g[2] - m.wz) < 1e-6 && Math.abs(g[1] - m.wy + (m.mid ? 0 : m.wh / 2)) < 1e-6; }), what + ": letters are where they should be"); check(privacyOk(), what + ": private");
   };
   ctx.playerCommand("p1", "/phone_letters"); tick(300); check(ctx.PHONES.p1.appState.settings.view === "letters", "/phone_letters: check screen"); press("p1", "[これ]"); check(db.p1phone_letters === "b1" && lobbyDb.phone_letters === "b1" && ctx.lettersOn("p1") && !ctx.lettersOn("p2"), "one click: saved for the player and the world, p2 keeps his answer");
-  const want = { home: ["BANK", "MAP", "SETTINGS"], bank: ["DEPOSIT", "WITHDRAW", "SEND"], casino: ["BUY CHIPS", "PLAY"], store: ["CALC", "FREE", "REMOVE"], settings: ["ENGLISH", "ニホンゴ", "NEAR", "TURN 360", "TIME ZONE"], map: ["WARP"], stock: ["BUY", "SELL"], mail: ["NO MAIL"], camera: ["ZOOM", "PHOTO", "ALBUM"], gallery: ["CAMERA", "NO PHOTOS YET"] };
-  const wantJp = { home: ["ギンコウ", "マップ", "セッテイ"], bank: ["アズケル", "ヒキダス", "ソウキン"], casino: ["チップヲ カウ", "アソブ"], store: ["デンタク", "ムリョウ", "ケス"], settings: ["ENGLISH", "ニホンゴ", "チカイ", "ムキ 360", "ジカンタイ ニホン"], map: ["ワープ"], stock: ["カウ", "ウル"], mail: ["メッセージ ナシ"], camera: ["ズーム", "サツエイ", "アルバム"], gallery: ["カメラ", "シャシン ナシ"] };
+  const want = { home: ["BANK", "MAP", "SETTINGS"], bank: ["DEPOSIT", "WITHDRAW", "SEND"], casino: ["BUY CHIPS", "PLAY"], store: ["CALC", "FREE", "REMOVE"], settings: ["ENGLISH", "ニホンゴ", "NEAR", "TURN 360", "TIME ZONE"], map: ["OUT", "IN", "ADD MARK", "LIST"], stock: ["BUY", "SELL"], mail: ["NO MAIL"], camera: ["ZOOM", "PHOTO", "ALBUM"], gallery: ["CAMERA", "NO PHOTOS YET"] };
+  const wantJp = { home: ["ギンコウ", "マップ", "セッテイ"], bank: ["アズケル", "ヒキダス", "ソウキン"], casino: ["チップヲ カウ", "アソブ"], store: ["デンタク", "ムリョウ", "ケス"], settings: ["ENGLISH", "ニホンゴ", "チカイ", "ムキ 360", "ジカンタイ ニホン"], map: ["シュクショウ", "カクダイ", "メジルシ", "イチラン"], stock: ["カウ", "ウル"], mail: ["メッセージ ナシ"], camera: ["ズーム", "サツエイ", "アルバム"], gallery: ["カメラ", "シャシン ナシ"] };
   // every button says something, in both languages (the photo itself and the finder are pictures)
-  const silent = (p) => { const ph = ctx.PHONES[p], B = new Set(), T = new Set(); for (const id of ph.content.concat(ph.chrome)) { const m = ctx.PMESH[id]; if (m.btnId) (m.sign && !m.tile ? T : B).add(m.btnId); } return [...B].filter((b) => !T.has(b) && b !== "photo"); };
+  const silent = (p) => { const ph = ctx.PHONES[p], B = new Set(), T = new Set(); for (const id of ph.content.concat(ph.chrome)) { const m = ctx.PMESH[id]; if (m.btnId) (m.sign && !m.tile ? T : B).add(m.btnId); } return [...B].filter((b) => !T.has(b) && b !== "photo" && !(ph.app === "map" && (b === "chip" || /^m:/.test(b)))); };      // names of places are real text
   const spoken = (what) => { tick(700); const q = silent("p1"); check(!q.length, what + ": buttons without a word: " + q.join(" ") + " letters " + ctx.PHONES.p1.nBlocks + " meshes " + ctx.PMESH_COUNT + " boxes " + ctx.phoneBoxes(ctx.PHONES.p1)); };
   ctx.PPD.p1.mail = []; ctx.PHONES.p1.appState.store = {};
   for (const lang of ["jp", "en"]) for (const a of ["home"].concat(ctx.PPD.p1.apps)) {

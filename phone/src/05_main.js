@@ -33,6 +33,14 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[DEBUG] held: " + psafe(function () { return JSON.stringify(it); }, String(it)) + "  isPhone=" + heldIsPhone(pid));
       return true;
     }
+    case "mark": {                      // "/mark my house": a mark on the map where the player stands
+      var mk = mapMe(pid), mn = mapNameClean(parts.slice(1).join(" ")), mq2 = mapAdd(pid, mk[0], mk[1], mk[2]);
+      if (!mq2) return true;
+      if (mn) mapRename(pid, mq2, mn);
+      pmsg(pid, tl(pid, "[MAP] Saved: ", "[マップ] 登録しました: ") + mapPinName(pid, mq2), "#80ffb0");
+      if (PHONES[pid] && PHONES[pid].app === "map") phoneRenderApp(PHONES[pid]);
+      return true;
+    }
     case "lang": {
       var nl = (arg === "jp" || arg === "ja") ? "jp" : (arg === "en") ? "en" : (PHONE_HOOKS.getLang(pid) === "en" ? "jp" : "en");
       setPlayerLang(pid, nl);
@@ -293,6 +301,7 @@ PHONE_CB.onPlayerLeave = function (playerId) {
   photoFileClear(playerId);
   delete PENDING_CHAT[playerId];
   delete PENDING_REOPEN[playerId];
+  delete MAPM_WALK[playerId];
   savePhoneData(playerId);
   delete PPD[playerId];
 };
@@ -307,6 +316,7 @@ PHONE_CB.onPlayerChat = function (playerId, message) {
   if (w) {
     delete PENDING_CHAT[playerId];
     if (w.sns) { psafe(function () { snsChat(playerId, w, message); }, null); return false; }
+    else if (w.mark) { psafe(function () { mapChat(playerId, w, message); }, null); return false; }
     else if (w.mailTo !== undefined) mailSend(playerId, w.mailTo, message);
     var ph = PHONES[playerId];
     if (ph && ph.app === "mail") phoneRenderApp(ph);
@@ -424,6 +434,7 @@ PHONE_CB.tick = function (ms) {
         if (app && app.onTick) { var ui = makeUI(p2); psafe(function () { app.onTick(p2.pid, ui, now); }, null); }
       }
       walletTick();
+      if (PHONE_CONFIG.MAP_MEMORY) for (var mp in PPD) { var mq = camPos(PPD[mp].pid); if (mq) mapWalk(PPD[mp].pid, mq); }
       stockTick(now);
       if (now - (PHONE_CB.lastClockAt || 0) >= 10000) {      // status bar clock in the HUD
         PHONE_CB.lastClockAt = now;
@@ -437,6 +448,7 @@ PHONE_CB.tick = function (ms) {
     flushPhoneHud(now);
     flushPhoneData(now);
     snsFlush(now);
+    mapTick(now);
   }, null);
 };
 

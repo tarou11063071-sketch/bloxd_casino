@@ -799,10 +799,15 @@ function phonePick(pid) {
   if (!gz) return null;
   var o = gz.o, dir = gz.dir, S = ph.S;
   var best = null, bt = PHONE_CONFIG.RAY_MAX_DIST, fr = ph.frame;
-  var all = ph.content.concat(ph.chrome), x = o[0] - fr.ox, z = o[2] - fr.oz;
+  var all = ph.content.concat(ph.chrome), x = o[0] - fr.ox, z = o[2] - fr.oz, i, m, h = fr.up ? null : phoneLocalHit(ph, o, dir, Z_UI + 0.012), top = -9;
+  for (i = 0; h && i < all.length; i++) {      // exactly on a button; only beside one the nearest counts
+    m = PMESH[all[i]];
+    if (m && m.btnId && !m.isLabel && Math.abs(h[0] * S - m.lx) <= m.lw / 2 && Math.abs(h[1] * S - m.ly) <= m.h / 2 && m.lz + m.ld / 2 > top) { top = m.lz + m.ld / 2; best = m.id; }
+  }
+  if (best !== null) return best;
   o = [x * fr.Rx + z * fr.Rz, o[1] - fr.oy, x * fr.Fx + z * fr.Fz]; dir = [dir[0] * fr.Rx + dir[2] * fr.Rz, dir[1], dir[0] * fr.Fx + dir[2] * fr.Fz];      // as the phone sees it
-  for (var i = 0; i < all.length; i++) {
-    var m = PMESH[all[i]];
+  for (i = 0; i < all.length; i++) {
+    m = PMESH[all[i]];
     if (!m || !m.btnId) continue;
     var t = pRayBox(o, dir, [m.lx, m.ly, m.lz], m.lw / 2 + 0.01 * S, m.h / 2 + 0.01 * S, m.ld / 2 + 0.03 * S);
     if (t >= 0 && t < bt) { bt = t; best = m.id; }
