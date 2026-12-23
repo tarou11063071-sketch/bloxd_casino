@@ -49,7 +49,8 @@ function pcTyped(pid, w, text) {                             // PENDING_CHAT { p
 }
 function netMood(s) { var k = stockPrice(s.id) / s.base; return k < 0.75 ? ["cheap: buy", "割安・買い時", "#6df0a0"] : k > 1.3 ? ["high: sell", "割高・売り時", "#ff9a9a"] : ["normal", "ふつう", "#ffffff"]; }
 pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
-  word: "BROWSER", wordJp: "ブラウザ", few: true,
+  word: "BROWSER", wordJp: "ブラウザ",
+  tab: function (st, t) { var k = st.h ? st.h[st.i].split(":")[0] : "home", q = NET_PAGES.filter(function (p) { return p[0] === k; })[0]; return (k === "home" || !q ? t("New tab", "新しいタブ") : t(q[1], q[2])) + " - BloxNet"; },
   render: function (pid, ui) {
     var st = ui.state, t = ui.t, at, k, L = NET_PAGES.filter(function (q) { return q[0] !== "home" && (q[0] !== "secret" || PCD(pid).sec); }), i, w = 1.79 / L.length, url;
     if (!st.h) { st.h = ["home"]; st.i = 0; }
@@ -57,7 +58,7 @@ pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
     pcBtn(ui, -0.845, 0.382, 0.1, 0.075, st.i ? "#3a4560" : "#1c2029", "<", "back", st.i ? "#ffffff" : "#7a8290", t("[<] Back", "[<] 戻る")); pcBtn(ui, -0.735, 0.382, 0.1, 0.075, st.i < st.h.length - 1 ? "#3a4560" : "#1c2029", ">", "next", st.i < st.h.length - 1 ? "#ffffff" : "#7a8290", t("[>] Forward", "[>] 進む"));
     pcBtn(ui, -0.565, 0.382, 0.22, 0.075, "#3a4560", glyphInk(pid, "house") + t("HOME", "ホーム"), "to:home");
     st.wait = !!(PENDING_CHAT[pid] && PENDING_CHAT[pid].pc);
-    ui.button(0.225, 0.382, 1.34, 0.075, "#0a0d14", t("[Address] Type an address or a word", "[アドレス] アドレスや言葉を入力"), "url", null);
+    ui.button(0.225, 0.382, 1.34, 0.075, "#10141e", t("[Address] Type an address or a word", "[アドレス] アドレスや言葉を入力"), "url", null);
     pcT(ui, -0.42, 0.382, 0.044, glyphInk(pid, st.wait ? "pen" : "lock") + (st.wait ? t("Type in the chat now...  (cancel = stop)", "チャットに入力してください...  (cancel で中止)") : url), st.wait ? "#ffe25a" : "#ffffff", "left", 0.9); pcT(ui, 0.875, 0.382, 0.036, t("click to type", "クリックで入力"), "#8fa0bc", "right");
     for (i = 0; i < L.length; i++) pcBtn(ui, -0.895 + w * (i + 0.5), 0.3, w - 0.014, 0.066, k === L[i][0] ? "#1f5fd0" : "#28303f", glyphInk(pid, L[i][3]) + t(L[i][1], L[i][2]), "to:" + L[i][0]);
     pcPart(ui, 0, -0.078, 1.79, 0.665, "#171d29"); st.ver = this.ver(k);
@@ -65,10 +66,15 @@ pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
   },
   ver: function (k) { return k === "market" || k === "news" ? STOCK_STATE.version : k === "ranking" ? JSON.stringify(NET) : 0; },
   p_home: function (pid, ui, t) {
-    var i, q, x, y, D = [["Server news, events, updates", "サーバーの最新情報"], ["Coins, likes, Sweeper, Blokemon", "所持金・いいね・最速・勝数"], ["How everything works", "スマホ・PC・ゲームの使い方"], ["Stocks and prices today", "株と資源の相場"]];
-    pcT(ui, 0, 0.175, 0.12, tagInk("#5ab0ff") + "Blox" + tagInk("#ffffff") + "Net", "#ffffff", "center"); pcT(ui, 0, 0.085, 0.042, t("The web of this world. Players online: ", "このワールドだけのWeb。いまオンライン: ") + onlineIds().length + t("", "人"), "#c3ccd8", "center");
-    for (i = 0; i < 4; i++) { q = NET_PAGES[i + 1]; x = i % 2 ? 0.445 : -0.445; y = -0.045 - Math.floor(i / 2) * 0.165; ui.button(x, y, 0.86, 0.15, "#24304a", "[" + t(q[1], q[2]) + "]", "to:" + q[0], null); pcT(ui, x - 0.4, y + 0.03, 0.054, glyphInk(pid, q[3]) + t(q[1], q[2]), "#ffffff", "left", 0.8); pcT(ui, x - 0.4, y - 0.036, 0.042, t(D[i][0], D[i][1]), "#c3ccd8", "left", 0.8); }
-    pcT(ui, 0, -0.345, 0.04, t("Not everything is in the bookmarks. Try a word in the address bar...", "ブックマークにないページもあるらしい... アドレスバーに言葉を入れてみよう"), "#ffd860", "center", 1.7);
+    var i, q, x, y, D = [["News of the server", "サーバーの最新情報"], ["Coins, likes, wins", "所持金・いいね・最速・勝数"], ["How everything works", "スマホ・PC・ゲームの使い方"], ["Stocks and prices today", "株と資源の相場"]];
+    pcT(ui, 0, 0.175, 0.12, tagInk("#5ab0ff") + "Blox" + tagInk("#ffffff") + "Net", "#ffffff", "center");
+    ui.button(0, 0.06, 1.1, 0.085, "#e8ecf4", t("[Search]", "[検索]"), "url", null); pcT(ui, -0.51, 0.06, 0.046, tagInk("#8fd0ff") + glyphInk(pid, "magnifying-glass") + tagInk("#ffffff") + t("Click and type a word or an address", "クリックして、言葉やアドレスを入力"), "#ffffff", "left", 1);
+    pcT(ui, 0, -0.018, 0.04, t("Players online: ", "いまオンライン: ") + onlineIds().length + t("", "人"), "#c3ccd8", "center");
+    for (i = 0; i < 4; i++) {                                // shortcuts: sign, name, what is there
+      q = NET_PAGES[i + 1]; x = -0.66 + i * 0.44; ui.button(x, -0.175, 0.42, 0.23, "#28344e", "[" + t(q[1], q[2]) + "]", "to:" + q[0], null);
+      ui.glyph(x, -0.115, 0.07, q[3], ["#8fd0ff", "#ffd860", "#7be495", "#ff9ab8"][i]); pcT(ui, x, -0.19, 0.05, t(q[1], q[2]), "#ffffff", "center", 0.4); pcT(ui, x, -0.252, 0.036, t(D[i][0], D[i][1]), "#c3ccd8", "center", 0.4);
+    }
+    pcT(ui, 0, -0.35, 0.04, t("Not everything is in the bookmarks. Try a word in the address bar...", "ブックマークにないページもあるらしい... アドレスバーに言葉を入れてみよう"), "#ffd860", "center", 1.7);
   },
   p_news: function (pid, ui, t) {
     var i, N = PHONE_CONFIG.NET_NEWS, L = [], S = STOCKS.slice().sort(function (a, b) { return Math.abs(stockChange(b.id)) - Math.abs(stockChange(a.id)); })[0], c = stockChange(S.id), p = snsStore().posts[0], T = netTops("coins")[0], W = netTops("sw2")[0] || netTops("sw1")[0] || netTops("sw0")[0];

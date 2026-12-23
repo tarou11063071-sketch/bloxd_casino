@@ -27,7 +27,7 @@ pcApp("trade", "Trade Pro", "トレードPro", "gauge-high", "#123a6a", {
     this.chart(ui);
   },
   chart: function (ui) {
-    var st = ui.state, t = ui.t, s = STOCKS[st.sel], h = stockLong(s), n = st.line ? 17 : 24, hi, lo, i, a, b, x, w = 1.08 / n, Y, last;
+    var st = ui.state, t = ui.t, s = STOCKS[st.sel], h = stockLong(s), n = st.line ? 15 : 22, hi, lo, i, a, b, x, w = 1.08 / n, Y, last;
     h = h.slice(-n - 1); hi = Math.max.apply(null, h); lo = Math.min.apply(null, h); st.ver = STOCK_STATE.version; last = h[h.length - 1];
     Y = function (v) { return -0.17 + (hi === lo ? 0.2 : (v - lo) / (hi - lo) * 0.46); };
     camPart(ui, "chart", function () {

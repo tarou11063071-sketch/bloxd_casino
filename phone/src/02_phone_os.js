@@ -116,7 +116,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
   var p = phoneToWorld(fr, lx, ly, lz);
   PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, lw: w, h: h, ld: d, prompt: prompt || null, color: color, glow: glow,
                 wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd, look: look };
-  if (ph.pub) publicMesh(pid, id); else { privateMesh(pid, id, prompt); visNote(ph, id); }
+  if (ph.pub) publicMesh(pid, id); else { privateMesh(pid, id, prompt && ph.pc && labelsOn(pid) && PHONE_CONFIG.SHORT_PROMPT || prompt); visNote(ph, id); }
   if (!isLabel || emissive) pPlace(PMESH[id], ph);                       // words: labelHost knows their place
   if (prompt && btnId && !ph.inChrome) noteScreenText(ph, prompt);
   return id;
@@ -783,7 +783,7 @@ function phoneRender(ph) {
   phoneWall(ph, ph.app === "home");
   phoneNavText(ph, ui);             // first in line: these two always have their words
   phoneStatus(ph);
-  if (ph.max >= 60 && glyphsOn(ph.pid)) drawLabel(ph, 0.203, STATUS_Y, 0.17, 0.042, glyphInk(ph.pid, "signal") + glyphInk(ph.pid, "wifi") + tagIcon("fa-solid fa-battery-full"), null, "#ffffff", true);      // signal, Wi-Fi, battery: one name tag, in line with the clock
+  if (ph.max >= 60 && glyphsOn(ph.pid)) drawLabel(ph, 0.203, STATUS_Y, 0.17, 0.042, "\u2582\u2584\u2586 " + glyphInk(ph.pid, "wifi") + "100%", null, "#ffffff", true);      // signal, Wi-Fi, battery: one name tag, in line with the clock
   if (phoneRoom(ph) > 30 && !ph.langThen) ui.part(0, -0.6475, 0.22, 0.007, "#e8e8ec", 0.004, 0.004, "#e8e8ec");      // the white bar at the bottom edge
   ph.caps = [];
   if (ph.app !== "home" && !ph.hollow && !(PHONE_CONFIG.CALM && labelsOn(ph.pid))) { var bk = phoneBack(ph.pid), bg = pShade(bk, PHONE_CONFIG.SCREEN_LIGHT), cr = phoneRoom(ph) > 30 && !ph.langThen; ui.part(0, 0, WALL_W, WALL_H - WALL_R, bk, -0.0095, 0.005, bg); if (cr) ui.part(0, 0, WALL_W - WALL_R, WALL_H, bk, -0.0095, 0.005, bg); }      // an app fills the screen up to its round corners; dark: buttons and words stand out
@@ -994,19 +994,24 @@ function phoneLight(ph, now) {
   ph.litAt = now;
   var id = phonePick(ph.pid), b = id === null ? null : PMESH[id].btnId;
   if (b === "vpic") b = null;       // the picture of a video is no button to look at
-  if (b === ph.litBtn) return;
+  var P = b && PMESH[id], R = ph.litAll;
+  if (b === ph.litBtn && (!b || R && P.lx > R[0] && P.lx < R[1] && P.ly > R[2] && P.ly < R[3])) return;
   phoneUnlight(ph);
   ph.litBtn = b;
   if (!b || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT - 4) return;
   var all = ph.chrome.concat(ph.content), S = ph.S, x0 = 9, x1 = -9, y0 = 9, y1 = -9, col = "#000000", big = 0;
+  // all parts of this button. Not another button that does the same somewhere else on the screen: they have to touch
+  var g = 0.012 * S, X0 = P.lx - P.lw / 2, X1 = P.lx + P.lw / 2, Y0 = P.ly - P.h / 2, Y1 = P.ly + P.h / 2;
   for (var i = 0; i < all.length; i++) {
     var m = PMESH[all[i]];
     if (!m || m.btnId !== b || m.name || m.sign || m.isLabel) continue;
+    if (m.lx - m.lw / 2 > X1 + g || m.lx + m.lw / 2 < X0 - g || m.ly - m.h / 2 > Y1 + g || m.ly + m.h / 2 < Y0 - g) continue;
     x0 = Math.min(x0, m.lx - m.lw / 2); x1 = Math.max(x1, m.lx + m.lw / 2); y0 = Math.min(y0, m.ly - m.h / 2); y1 = Math.max(y1, m.ly + m.h / 2);
     if (m.lw * m.h > big) { big = m.lw * m.h; col = m.color; }
   }
+  ph.litAll = big ? [x0, x1, y0, y1] : null;
   if (!big) return;
-  var c = parseInt(col.slice(1), 16), e = PHONE_CONFIG.LIGHT_EDGE, hot = ((c >> 16) & 255) > 170 && ((c >> 8) & 255) > 120 && (c & 255) < 120 ? "#ffffff" : "#ffe040";      // yellow buttons: a white edge
+  var c = parseInt(col.slice(1), 16), e = ph.pc ? 0.006 : PHONE_CONFIG.LIGHT_EDGE, hot = ph.pc ? "#8fd0ff" : ((c >> 16) & 255) > 170 && ((c >> 8) & 255) > 120 && (c & 255) < 120 ? "#ffffff" : "#ffe040";      // yellow buttons: a white edge
   ph.lit = privateBox(ph, (x0 + x1) / 2 / S, (y0 + y1) / 2 / S, Z_UI - 0.004, (x1 - x0) / S + e * 2, (y1 - y0) / S + e * 2, 0.02, hot, null, null, hot, true);
   if (ph.lit !== null) PMESH[ph.lit].lamp = true;
 }

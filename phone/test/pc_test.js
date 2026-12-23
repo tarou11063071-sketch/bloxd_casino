@@ -111,6 +111,23 @@ boot(); join("p1", "jp"); join("p2", "en");
   C("p2").l = was[0]; C("p2").d = was[1]; ctx.PD("p2").coins = was[2]; bag.p2 = (bag.p2 || []).filter((q) => !laps("p2").includes(q));
   const l = C().l; C().l = 1; ctx.pcOpen("p1", "l"); tick(300); const ids = [...ph().content].sort().join(); ctx.phoneRenderApp(ph()); check([...ph().content].sort().join() === ids && !ph().keep, "drawn again: the same meshes"); healthy("p1", "drawn again"); ctx.closePhone("p1"); C().l = l; C().bat = 100; C().bt = clock;
 }
+// ---- the edge around the button under the eyes; signs that the game does not know --------------------------------
+{
+  const l = C().l; C().l = 1; ctx.pcOpen("p1", "l", "pc:net"); tick(300); if (ph().app !== "pc:net") ctx.phoneOpenApp("p1", "pc:net"); tick(300);
+  const L = ph().content.map((id) => ctx.PMESH[id]).filter((m) => m.btnId === "to:wiki" && !m.isLabel); check(L.length === 2, "two buttons for one page " + L.length);
+  for (const m of L) {
+    const e = [pos.p1[0], pos.p1[1] + 1.6, pos.p1[2]]; facing.p1 = [m.wx - e[0], m.wy - e[1], m.wz - e[2]].map((v, i, a) => v / Math.hypot(...a)); tick(500);
+    const q = ctx.PMESH[ph().lit]; check(q && Math.abs(q.lx - m.lx) < 0.01 && Math.abs(q.ly - m.ly) < 0.01 && q.lw < m.lw * 1.2 && q.h < m.h * 1.6, "the edge is around the button that is looked at only");
+  }
+  delete facing.p1;
+  const send = api.setOtherEntitySetting, bad = "fa-solid fa-globe"; api.setOtherEntitySetting = function (p, id, k, v) { if (k === "nameTagInfo" && v.content.some((c) => c.icon === bad)) throw new Error("unknown icon"); return send.call(this, p, id, k, v); };
+  ctx.phoneOpenApp("p1", "pc:home"); tick(400); const icons = () => ph().content.map((id) => (meshes.get(id).set.nameTagInfo || { content: [] }).content).flat().map((c) => c.icon).filter(Boolean);
+  check(icons().includes("fa-solid fa-heart") && !icons().includes(bad) && ctx.glyphsOn("p1"), "one unknown sign: the others stay"); api.setOtherEntitySetting = send; ctx.glyphSet("p1", true); tick(300); check(icons().includes(bad), "all signs again");
+  for (let i = errors.length; i--;) if (/icon refused|unknown icon/.test(errors[i])) errors.splice(i, 1);
+  const known = new Set(fs.readFileSync(path.join(__dirname, "icons.txt"), "utf8").split("\n")), text = fs.readdirSync(path.join(__dirname, "..", "src")).map((f) => fs.readFileSync(path.join(__dirname, "..", "src", f), "utf8")).join("\n");
+  const used = [...text.matchAll(/fa-solid fa-([a-z0-9-]+)|(?:glyphInk|drawGlyph|\.glyph)\([^"\n()]*"([a-z0-9-]+)"/g)].map((m) => m[1] || m[2]).concat(Object.values(ctx.APP_GLYPH), ctx.PC_APPS.map((a) => a.sign), ctx.NET_PAGES.map((q) => q[3]), ctx.PC_LOGO);
+  check(used.length > 40 && used.every((n) => known.has(n)), "signs that are not in the list of the game: " + used.filter((n) => !known.has(n))); ctx.closePhone("p1"); C().l = l; C().bat = 100; C().bt = clock;
+}
 // ---- 3) the laptop: the item, the battery ----------------------------------------------------------------
 {
   cmd("p1", "pc remove"); held.p1 = laps("p1")[0]; click("p1"); check(ph() && ph().pc === "l", "right click with the Laptop"); check(sees("BAT 100%"), "battery"); check(/^[\ue000-\uefff]? ?[\d,]+ +[\ue000-\uefff]? ?Wi-Fi +BAT 100%$/.test(ph().statText.trim()) && /^\d\d:\d\d$/.test(ph().statTime) && sees(ph().statTime), "status: " + ph().statText);
@@ -121,7 +138,7 @@ boot(); join("p1", "jp"); join("p2", "en");
 // ---- 4) every screen in both languages ----------------------------------------------------------------------
 for (const lang of ["jp", "en"]) for (const kind of ["d", "l"]) {
   D().lang = lang; if (kind === "d") { cmd("p1", "pc place"); C().ud = [5, 5, 5, 5]; } else { C().ul = [3, 3, 3, 3]; } D().coins = 987654; C().bat = 100; C().bt = clock;
-  ctx.pcOpen("p1", kind); healthy("p1", "home"); press("start"); check(has("cfg") && has("__close") && ctx.PC_APPS.every((a) => has("go:" + a.id)), "start menu"); check(tags().some((t) => (lang === "jp" ? /電源を切る/ : /POWER OFF/).test(t.s)), "power off"); press("start");
+  ctx.pcOpen("p1", kind); healthy("p1", "home"); press("start"); check(has("cfg") && has("__close") && ctx.PC_APPS.every((a) => has("go:" + a.id)), "start menu"); check(tags().some((t) => (lang === "jp" ? /電源を切る/ : /POWER OFF/i).test(t.s)), "power off"); press("start");
   if (!ctx.photosOf("p1").length) for (let i = 0; i < 3; i++) photo("p1", i);
   for (const a of ctx.PC_APPS) {
     const id = a.id.slice(3); if (!has("go:" + a.id)) press("min"); press("go:" + a.id); check(ph().app === a.id && has("min") && has("shut"), id + " is a window"); tick(1500); healthy("p1", id + " after a while");

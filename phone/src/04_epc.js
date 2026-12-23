@@ -194,6 +194,7 @@ function pcChrome(ph, add) {
     if (u[3]) add(privateBox(ph, 0, -0.5415, 0.034, 1.88, 0.012, 0.01, glow, null, null, glow));
   } else {                                                   // the flat half with the keys, toward the player
     add(privateBox(ph, 0, -0.585, 0.15, 1.96, 0.035, 0.32, c, null, null, pShade(c, 0.6))); add(privateBox(ph, 0, -0.565, 0.13, 1.74, 0.012, 0.2, "#22242b", null, null, u[3] ? pShade(glow, 0.4) : "#101116"));
+    [[0.13, 1.68, 0.14], [0.27, 0.46, 0.06]].forEach(function (q) { add(privateBox(ph, 0, q[0] > 0.25 ? -0.566 : -0.557, q[0], q[1], 0.006, q[2], "#4a4d59", null, null, "#2a2c35")); });      // keys, touch pad
   }
 }
 // One line of text, never wider than max
@@ -255,8 +256,10 @@ function pcDraw(ph, ui, app) {
   } else {                                                   // a window: shadow, light edge, panel, title bar with [_] [口] [X]
     if (!few) pcPart(ui, 0, 0.0425, 1.86, 0.951, pShade(W[3], 0.4), -0.0095);      // the wallpaper around it, in the shadow
     pcPart(ui, 0, 0.0445, 1.838, 0.934, "#5b6983", -0.0085); pcPart(ui, 0, 0.0065, 1.828, 0.848, "#10141c", -0.0075); pcPart(ui, 0, 0.47, 1.828, 0.074, "#222a3a", -0.0065);
+    a = app.tab && app.tab(ui.state, t);                     // like a browser: the title is a tab that belongs to the bar below
+    if (a) { pcPart(ui, -0.6, 0.466, 0.62, 0.066, "#3a4458", -0.0055); pcPart(ui, 0, 0.385, 1.828, 0.098, "#3a4458", -0.0055); }
     pcPart(ui, -0.88, 0.47, 0.054, 0.054, app.iconColor, 0);
-    pcT(ui, -0.88, 0.47, 0.034, pcInk(pid, app) || appWord(pid, app).charAt(0), "#ffffff", "center"); pcT(ui, -0.84, 0.47, 0.046, appName(pid, app), "#ffffff", "left", 1.2);
+    pcT(ui, -0.88, 0.47, 0.034, pcInk(pid, app) || appWord(pid, app).charAt(0), "#ffffff", "center"); pcT(ui, -0.84, 0.47, 0.046, a || appName(pid, app), "#ffffff", "left", a ? 0.52 : 1.2);
     [["_", "min", "#303a4e", "[_] Minimize", "[_] 最小化"], ["口", "big", "#303a4e", "[口] Bigger / smaller", "[口] 大きく / 元に戻す"], ["X", "shut", "#c42b2b", "[X] Close the window", "[X] ウィンドウを閉じる"]].forEach(function (q, k) {
       pcBtn(ui, 0.655 + k * 0.102, 0.47, 0.096, 0.056, q[2], q[0], q[1], null, t(q[3], q[4]));
     });
@@ -279,11 +282,18 @@ pcApp("home", "Desktop", "デスクトップ", "house", "#1f5fd0", {
   render: function (pid, ui) {
     var st = ui.state, t = ui.t, i, a, x, y, d = PD(pid);
     if (st.start) {
-      pcPart(ui, -0.455, -0.082, 0.93, 0.69, "#5b6983", -0.005); pcPart(ui, -0.455, -0.082, 0.92, 0.68, "#171c27", -0.003);
-      pcT(ui, -0.895, 0.217, 0.044, tagInk("#5ab8ff") + glyphInk(pid, PC_LOGO) + tagInk("#ffffff") + pname(pid), "#ffffff", "left", 0.42); pcT(ui, -0.015, 0.217, 0.036, t("All apps", "すべてのアプリ"), "#aab6c8", "right", 0.4);
-      for (i = 0; i < PC_APPS.length; i++) { a = PC_APPS[i]; pcBtn(ui, -0.683 + i % 2 * 0.456, 0.133 - Math.floor(i / 2) * 0.1, 0.444, 0.088, "#28303f", pcInk(pid, a) + appName(pid, a), "go:" + a.id); }
-      pcBtn(ui, -0.683, -0.37, 0.444, 0.08, "#3a4560", glyphInk(pid, "gear") + t("PC SETTINGS", "PC設定"), "cfg");
-      pcBtn(ui, -0.227, -0.37, 0.444, 0.08, "#a02828", glyphInk(pid, "power-off") + t("POWER OFF", "電源を切る"), "__close");
+      pcPart(ui, -0.455, -0.017, 0.93, 0.82, "#5b6983", -0.005); pcPart(ui, -0.455, -0.017, 0.92, 0.81, "#1b2130", -0.003); pcPart(ui, -0.455, -0.367, 0.92, 0.11, "#121722", 0);
+      ui.button(-0.455, 0.325, 0.84, 0.08, "#0d111a", t("[Search]", "[検索]"), "find", null); pcT(ui, -0.86, 0.325, 0.042, glyphInk(pid, "magnifying-glass") + t("Search pages and words", "ページや言葉を検索"), "#aab6c8", "left", 0.78);
+      pcT(ui, -0.86, 0.25, 0.04, t("Pinned", "ピン留め済み"), "#ffffff");
+      for (i = 0; i < PC_APPS.length; i++) {                 // a tile: sign, word
+        a = PC_APPS[i]; x = -0.8 + i % 5 * 0.1725; y = 0.135 - Math.floor(i / 5) * 0.235;
+        ui.icon(x, y, 0.11, 0, a.iconColor, "[" + appName(pid, a) + "]", "go:" + a.id);
+        if (ui.glyph(x, y, 0.068, a.sign) === null) pcT(ui, x, y, 0.07, appWord(pid, a).charAt(0), "#ffffff", "center");
+        pcT(ui, x, y - 0.083, 0.038, appWord(pid, a), "#ffffff", "center", 0.166);
+      }
+      pcT(ui, -0.88, -0.367, 0.044, tagInk("#5ab8ff") + glyphInk(pid, "user") + tagInk("#ffffff") + pname(pid), "#ffffff", "left", 0.24);
+      pcBtn(ui, -0.435, -0.367, 0.3, 0.075, "#2b3446", glyphInk(pid, "gear") + t("Settings", "PC設定"), "cfg");
+      pcBtn(ui, -0.145, -0.367, 0.26, 0.075, "#a02828", glyphInk(pid, "power-off") + t("Power off", "電源を切る"), "__close");
     } else for (i = 0; i < PC_APPS.length; i++) {
       a = PC_APPS[i]; x = -0.79 + Math.floor(i / 4) * 0.25; y = 0.42 - i % 4 * 0.228;
       ui.icon(x, y, 0.12, 0, a.iconColor, "[" + appName(pid, a) + "]", "go:" + a.id);
