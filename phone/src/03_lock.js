@@ -77,14 +77,14 @@ function phoneUnlock(ph, click) {
 function phoneAgo(pid, at) { var m = Math.floor((Date.now() - at) / 60000); return m < 1 ? tl(pid, "now", "今") : m < 60 ? tl(pid, m + " min", m + "分前") : tl(pid, Math.floor(m / 60) + " h", Math.floor(m / 60) + "時間前"); }
 function renderLock(ph, ui) {
   var pid = ph.pid, t = ui.t, L = PD(pid).news || [], i, q, a, y, w, s, tip, b, x, side, dark = pMix(PD(pid).theme, "#0b0d14", 0.72);
-  ui.part(0, 0.495, 0.05, 0.038, "#ffffff", 0, 0.006, "#ffffff"); ui.part(0, 0.523, 0.036, 0.026, "#ffffff", 0, 0.004, "#ffffff"); ui.part(0, 0.52, 0.02, 0.018, PD(pid).theme, 0.004, 0.004, pShade(PD(pid).theme, PHONE_CONFIG.SCREEN_LIGHT));      // padlock
+  if (ui.glyph(0, 0.508, 0.05, "lock") === null) { ui.part(0, 0.495, 0.05, 0.038, "#ffffff", 0, 0.006, "#ffffff"); ui.part(0, 0.523, 0.036, 0.026, "#ffffff", 0, 0.004, "#ffffff"); ui.part(0, 0.52, 0.02, 0.018, PD(pid).theme, 0.004, 0.004, pShade(PD(pid).theme, PHONE_CONFIG.SCREEN_LIGHT)); }      // padlock
   ui.line(0, 0.425, 0.05, homeDate(pid), "#ffffff");
   drawHomeClock(ph);
   for (i = 0; i < L.length; i++) {
     q = L[i]; a = APP_REGISTRY[q.app]; y = 0.105 - i * 0.135; b = "__app:" + (appOwned(pid, q.app) ? q.app : "store"); tip = tl(pid, "[OPEN] ", "[開く] ") + appName(pid, a);
     ui.part(0, y, 0.6, 0.122, dark, 0, 0.025, dark, tip, b);
     ui.part(-0.242, y, 0.082, 0.082, a.iconColor, 0.018, 0.006, a.iconColor, tip, b);
-    if (a.icon) ui.part(-0.242 + a.icon[0] * 0.082, y + a.icon[1] * 0.082, a.icon[2] * 0.082, a.icon[3] * 0.082, a.icon[4], 0.025, 0.005, a.icon[4], tip, b);
+    if (!appGlyph(ui, a, -0.242, y, 0.082) && a.icon) ui.part(-0.242 + a.icon[0] * 0.082, y + a.icon[1] * 0.082, a.icon[2] * 0.082, a.icon[3] * 0.082, a.icon[4], 0.025, 0.005, a.icon[4], tip, b);
     s = snsCut(q.title, 9); ui.line(-0.182, y + 0.026, Math.min(0.044, 0.33 / snsEm(s)), s, "#ffffff", "left", snsEm(s));
     s = snsCut(q.text, 17); ui.line(-0.182, y - 0.026, Math.min(0.038, 0.455 / snsEm(s)), s, "#dbe5ec", "left", snsEm(s));
     ui.line(0.282, y + 0.026, 0.032, phoneAgo(pid, q.at), "#c3ccd8", "right");
@@ -94,6 +94,7 @@ function renderLock(ph, ui) {
     if (!a || !appOwned(pid, a.id)) continue;
     tip = tl(pid, "[OPEN] ", "[開く] ") + appName(pid, a); b = "__app:" + a.id;
     ui.icon(x, -0.42, 0.125, 0.014, a.iconColor, tip, b);
+    if (appGlyph(ui, a, x, -0.42, 0.125)) { ui.line(x, -0.52, 0.04, appWord(pid, a), "#ffffff"); continue; }
     if (a.icon) ui.part(x + a.icon[0] * 0.125, -0.42 + a.icon[1] * 0.125, a.icon[2] * 0.125, a.icon[3] * 0.125, a.icon[4], 0.016, 0.01, pShade(a.icon[4], 0.7), tip, b);
     drawIconArt(ui, a, x, -0.42, 0.125, b, tip, 0);
     ui.line(x, -0.52, 0.04, appWord(pid, a), "#ffffff");

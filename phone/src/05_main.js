@@ -120,6 +120,11 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[CAMERA] real photo = " + (camRealOn(pid) ? "ON" : CAM_REAL_REFUSED ? "OFF (the game refused it: /phone_errors)" : "OFF") + "   /photo_real on | off");
       return true;
     }
+    case "phone_icons": {               // signs of the game or pictures made of boxes
+      if (arg === "on" || arg === "off") glyphSet(pid, arg === "on");
+      pmsg(pid, "[PHONE] " + tl(pid, "clear icons = ", "くっきりアイコン = ") + (glyphsOn(pid) ? "on" : "off") + "   (/phone_icons on | off)");
+      return true;
+    }
     case "phone_lock": {                // lock screen when the phone is taken out
       if (arg === "on" || arg === "off") phoneLockSet(pid, arg === "on");
       pmsg(pid, "[PHONE] " + tl(pid, "lock screen = ", "ロック画面 = ") + (phoneLockOn(pid) ? "on" : "off") + "   (/phone_lock on | off)");

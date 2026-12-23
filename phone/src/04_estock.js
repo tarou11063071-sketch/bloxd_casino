@@ -73,7 +73,7 @@ registerApp({
     // chart of the selected one: 6 bars, height = price
     var ss = STOCKS[st.sel], h = STOCK_STATE.hist[ss.id], mx = 1, mn = 1e9;
     for (var k = 0; k < h.length; k++) { mx = Math.max(mx, h[k]); mn = Math.min(mn, h[k]); }
-    for (var b = 0; b < h.length; b++) {
+    for (var b = 0; h.length > 1 && b < h.length; b++) {
       var hh = 0.04 + (mx === mn ? 0.1 : (h[b] - mn) / (mx - mn) * 0.16), last = b === h.length - 1;
       var col = b > 0 && h[b] < h[b - 1] ? "#ff5050" : "#40e080";
       ui.part(-0.22 + b * 0.088, -0.31 + hh / 2, 0.068, hh, last ? "#ffe040" : col, 0.004, 0.012, last ? "#ffe040" : col,

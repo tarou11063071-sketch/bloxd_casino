@@ -52,7 +52,7 @@ boot(); opt.p1RightInfoText = "[04:21] old text"; join("p1", [0.5, 5, 0.5]); joi
 
 
 // name tags of the phone of p1 (only what is there now: `set` keeps the old ones)
-const texts = () => (ph() ? ph().content : []).filter((id) => ctx.PMESH[id] && ctx.PMESH[id].isLabel).map((id) => { const t = set[key("p1", id, "nameTagInfo")]; return t ? t.content.map((c) => c.str).join("") : ""; });
+const texts = () => (ph() ? ph().content : []).filter((id) => ctx.PMESH[id] && ctx.PMESH[id].isLabel && !ctx.PMESH[id].isIcon).map((id) => { const t = set[key("p1", id, "nameTagInfo")]; return t ? t.content.map((c) => c.str || "").join("").trim() : ""; });
 const PART = process.env.PART || "";                       // label_jp, label_en, off_jp, off_en, rules: one part only (they can run at the same time)
 const words = () => texts().join("|"), S = () => ph().appState.games, btns = () => new Set(Object.values(ctx.PMESH).map((m) => m.btnId).filter(Boolean)), G = ctx.PGAMES;
 const fine = (what) => { check(ph() && !ph().overBudget, what + ": nothing left out " + (ph() && ph().overBudget)); check(meshes.size <= 98, what + ": meshes " + meshes.size); check(texts().length <= 26, what + ": labels " + texts().length); check(!/undefined|NaN|null|Infinity/.test(words()), what + ": " + words()); most = Math.max(most, meshes.size); if (ctx.PPD.p1.lang === "en") check(!/[\u3040-\u30ff\u4e00-\u9fff]/.test(words()), what + ": English " + words()); };

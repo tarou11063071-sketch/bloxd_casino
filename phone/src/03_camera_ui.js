@@ -526,7 +526,7 @@ function camOnButton(ph, g) {
 }
 
 registerApp({
-  id: "camera", name: "CAMERA", jp: "カメラ", iconColor: "#c4cad4", icon: [0, -0.02, 0.5, 0.5, "#4a525e"], defaultInstalled: true, since: 1, price: 0, hollow: true, closer: true,
+  id: "camera", name: "CAMERA", jp: "カメラ", iconColor: "#5a616e", icon: [0, -0.02, 0.5, 0.5, "#c4cad4"], defaultInstalled: true, since: 1, price: 0, hollow: true, closer: true,
   description: "Photos of what you see: zoom, filters, timer, flash, selfie.", descJp: "目の前の景色を撮影。ズーム・フィルター・タイマー・フラッシュ・自撮り。",
   onEnter: function (ph) {
     var st = camState(ph);

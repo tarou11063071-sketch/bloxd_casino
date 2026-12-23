@@ -180,23 +180,40 @@ function labelFlat(ph, on, now) {
   var i, m, L = ph.content, start = !!ph.flat !== on;
   if (start) { ph.flat = on; ph.flatAt = now + 90; } else if (!ph.flatAt || now < ph.flatAt) return; else ph.flatAt = 0;
   for (i = 0; i < L.length; i++) if ((m = PMESH[L[i]]) && m.txt) {
-    if (!start || on) { if (m.isIcon) iconWrite(ph, m.id, m.txt[0], m.txt[1]); else labelWrite(ph, m.id, m.txt[0], m.txt[1], m.txt[2]); }
+    if (!start || on) { if (m.isIcon) iconWrite(ph, m.id, m.txt[0], m.txt[1], m.txt[2]); else labelWrite(ph, m.id, m.txt[0], m.txt[1], m.txt[2]); }
     if (!start || !on) { var F = labelFar(ph, m.txt[1], m); if (F !== m.F) { m.F = F; pPlace(m, ph); } }
   }
 }
 // Real picture of an item (or block) on the screen: the game's own icon as a name tag. size: screen units. Works without screen text too
-function drawItemIcon(ph, x, y, size, item) {
+function drawItemIcon(ph, x, y, size, item, color) {
   if (phoneRoom(ph) <= 0 || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
   var id = labelHost(ph, x, y, true, size);
   if (id === null) return null;
-  iconWrite(ph, id, item, size);
+  iconWrite(ph, id, item, size, color);
   pEnt(ph.pid, id, "opacity", 0);
   return id;
 }
-function iconWrite(ph, id, item, size) {
-  PMESH[id].txt = [item, size];
-  tagSend(ph.pid, id, [{ icon: item, style: { fontSize: Math.max(8, Math.min(300, Math.round(size * ph.S * labelFar(ph, size, PMESH[id]) / phoneTextCfg(ph.pid).k))) + "px" } }]);
+function iconWrite(ph, id, item, size, color) {
+  PMESH[id].txt = [item, size, color];
+  tagSend(ph.pid, id, [{ icon: item, style: glyphStyle(Math.max(8, Math.min(300, Math.round(size * ph.S * labelFar(ph, size, PMESH[id]) / phoneTextCfg(ph.pid).k))) + "px", color) }]);
 }
+function glyphStyle(px, color) { return color ? { fontSize: px, color: color } : { fontSize: px }; }
+// Signs like on a real phone (Font Awesome, part of the game): one mesh instead of a picture made of 4 to 7 boxes. /phone_icons on | off
+var GLYPH_REFUSED = false;                                 // the game does not take them: pictures made of boxes
+function glyphsOn(pid) {
+  var d = PD(pid);
+  if (d.glyphs === undefined) d.glyphs = dbGetP(pid, "phone_icons") !== "off";
+  return d.glyphs && !GLYPH_REFUSED && labelsOn(pid) && phoneTextCfg(pid).mode !== 2;
+}
+function glyphSet(pid, on) { PD(pid).glyphs = on; dbSetP(pid, "phone_icons", on ? "on" : "off"); if (on) GLYPH_REFUSED = false; if (PHONES[pid]) phoneReopen(pid); }
+function glyphInk(pid, name) { return glyphsOn(pid) ? tagIcon("fa-solid fa-" + name) + " " : ""; }      // inside a text: costs nothing
+function drawGlyph(ph, x, y, size, name, color) {
+  if (!glyphsOn(ph.pid)) return null;
+  var id = drawItemIcon(ph, x, y, size, "fa-solid fa-" + name, color || "#ffffff");
+  return id;
+}
+var APP_GLYPH = { camera: "camera-alt", sns: "heart", map: "globe", bank: "coins", casino: "dice", store: "cart-shopping", settings: "gear", stats: "ranking-star", mail: "comment-dots", cash: "gem", blozon: "truck", games: "gamepad", rpg: "paw" };
+function appGlyph(ui, a, x, y, size) { return !!APP_GLYPH[a.id] && drawGlyph(PHONES[ui.pid], x, y, size * 0.58, APP_GLYPH[a.id]) !== null; }
 // One label: a tiny hidden mesh below the text; its name tag (only for the owner) is the text.
 function drawLabel(ph, x, y, w, h, text, bg, color, raw) {      // raw: the text as it is, letters h high
   if (ph.nLabels >= PHONE_CONFIG.MAX_LABELS || phoneBoxes(ph) >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
@@ -244,12 +261,20 @@ function tagParts(str, style) {
 }
 var TAG_BRIGHT = true;                                     // false: the game refused minLighting
 function tagSend(pid, id, content, back) {
+  if (GLYPH_REFUSED && content.some(function (q) { return /^fa-/.test(q.icon); })) content = content.filter(function (q) { return !/^fa-/.test(q.icon); });
   var o = { backgroundColor: back || "transparent", content: content }, b = PHONE_CONFIG.LABEL_BRIGHT;
   if (TAG_BRIGHT && typeof b === "number") {
     o.minLighting = b;
-    try { api.setOtherEntitySetting(pid, id, "nameTagInfo", o); return; } catch (e) { TAG_BRIGHT = false; delete o.minLighting; }
+    try { api.setOtherEntitySetting(pid, id, "nameTagInfo", o); return; } catch (e) { if (!glyphFail(pid, id, o)) { TAG_BRIGHT = false; delete o.minLighting; } else return; }
   }
   pEnt(pid, id, "nameTagInfo", o);
+}
+function glyphFail(pid, id, o) {                            // was it the sign? Then the words without it, and the next screen has pictures made of boxes
+  var c = o.content.filter(function (q) { return !/^fa-/.test(q.icon); });
+  if (c.length === o.content.length) return false;
+  GLYPH_REFUSED = true; o.content = c; PHONE_ERRORS.push("phone icons refused"); pEnt(pid, id, "nameTagInfo", o);
+  if (PHONES[pid]) PHONES[pid].timers.push({ at: Date.now(), fn: function () { if (PHONES[pid]) rebuildPhone(pid); } });
+  return true;
 }
 // after a screen is drawn: labels for everything that asked for one
 function flushLabels(ph, from) {                             // from: words in line before this one stay as they are

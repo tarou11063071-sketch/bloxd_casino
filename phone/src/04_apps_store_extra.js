@@ -64,8 +64,8 @@ registerApp({
       if (!(a = list[st.page * STORE_ROWS + i])) break;
       y = 0.385 - i * 0.168;
       ui.part(0, y - 0.084, 0.58, 0.003, "#33343a", -0.002, 0.004, "#33343a");
-      ui.icon(-0.23, y, 0.12, 0.012, a.iconColor, appName(pid, a), null); drawIconArt(ui, a, -0.23, y, 0.12, null, null, 0);
-      if (a.icon) ui.part(-0.23 + a.icon[0] * 0.12, y + a.icon[1] * 0.12, a.icon[2] * 0.12, a.icon[3] * 0.12, a.icon[4], 0.016, 0.008, pShade(a.icon[4], 0.7));
+      ui.icon(-0.23, y, 0.12, 0.012, a.iconColor, appName(pid, a), null); k = appGlyph(ui, a, -0.23, y, 0.12); if (!k) drawIconArt(ui, a, -0.23, y, 0.12, null, null, 0);
+      if (a.icon && !k) ui.part(-0.23 + a.icon[0] * 0.12, y + a.icon[1] * 0.12, a.icon[2] * 0.12, a.icon[3] * 0.12, a.icon[4], 0.016, 0.008, pShade(a.icon[4], 0.7));
       s = appName(pid, a); ui.line(-0.155, y + 0.045, Math.min(0.05, 0.27 / snsEm(s)), s, "#ffffff", "left", snsEm(s));
       for (k = 0, s = snsWrap(appDesc(pid, a), 8); k < 2 && s[k]; k++) ui.line(-0.155, y - 0.007 - k * 0.04, 0.034, k && s[2] ? snsCut(s[1] + t(" ", "") + s[2], 8) : s[k], "#dfe4ec", "left", snsEm(k && s[2] ? snsCut(s[1] + t(" ", "") + s[2], 8) : s[k]));
       s = m ? t("REMOVE", "削除") : appPrice(pid, a) ? pfmt(a.price) : t("GET", "入手");
@@ -311,12 +311,13 @@ registerApp({
     var R = [["#0a6cf0", t("Language", "言語"), t("English", "日本語"), jp ? "lang:en" : "lang:jp"], ["#1f8a9c", t("Time zone", "時間帯"), jp ? z.jp : z.name, "view:zone"], ["#e0383a", t("Sound", "通知音"), d.sound, "sound"], ["#5a5d66", t("Lock screen", "ロック画面"), lock, "lock"], null,
              ["#2aa04a", t("Text", "画面の文字"), t("Name tags", "名札"), "letters"], ["#8944c8", t("Distance", "近さ"), this.distName(pid), "dist"], ["#e07a10", t("Turning", "向き"), tn === "90" ? t("4 ways", "4方向") : tn, "turn"], null,
              [th.color, t("Wallpaper", "壁紙"), jp ? th.jp : th.name, "view:wall"], [fr.metal, t("Frame", "フレーム"), jp ? fr.jp : fr.name, "view:frame"]];
+    var G = ["globe", "alarm-clock", "bell", "lock", "", "pen", "magnifying-glass", "arrows-rotate", "", "image", "palette"];
     for (i = 0; i < R.length; i++) {
       q = R[i];
       if (!q) { y -= 0.022; continue; }
       var tip = "[" + q[1] + "] " + (typeof q[2] === "boolean" ? q[2] ? on : off : q[2]), id = ui.part(0, y, 0.6, h, "#1f1f24", 0, 0.025, "#1f1f24", tip, q[3]), v = typeof q[2] === "boolean" ? q[2] ? on : off : q[2] + "  >", sw = typeof q[2] === "boolean";
       if (id !== null) promptShort(PHONES[pid], PMESH[id]);
-      ui.part(-0.257, y, 0.054, 0.054, q[0], 0.018, 0.006, q[0], tip, q[3]);
+      if (ui.glyph(-0.254, y, 0.046, G[i], pVivid(q[0], 125)) === null) ui.part(-0.257, y, 0.054, 0.054, q[0], 0.018, 0.006, q[0], tip, q[3]);
       ui.line(-0.212, y, 0.046, q[1], "#ffffff", "left", snsEm(q[1]));
       ui.line(sw ? 0.165 : 0.284, y, Math.min(0.041, 0.25 / snsEm(v)), v, sw && q[2] ? "#7be495" : "#c3c8d2", "right", snsEm(v));
       if (sw) { ui.part(0.232, y, 0.1, 0.052, q[2] ? "#30c258" : "#4a4a52", 0.018, 0.006, q[2] ? "#30c258" : "#4a4a52", tip, q[3]); ui.part(0.232 + (q[2] ? 0.024 : -0.024), y, 0.044, 0.042, "#ffffff", 0.025, 0.006, "#ffffff", tip, q[3]); }      // switch

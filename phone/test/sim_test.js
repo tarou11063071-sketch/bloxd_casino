@@ -460,7 +460,7 @@ ctx.playerCommand("p1", "/phone");
 {
   ctx.playerCommand("p1", "/lang jp"); pos.p1 = [0, 5, 0]; facing.p1 = [0, 0, 1]; tick(300);
   const SYS = (id) => { const n = meshes.get(id).set.nameTagInfo; return ctx.PHONES.p1.statId === id || !!n && !ctx.labelsOn("p1") && /^(HOME|CLOSE|ホーム|閉じる)$/.test(n.content[0].str); };      // time, HOME and CLOSE: always real text
-  const txt = () => ctx.PHONES.p1.content.filter((id) => meshes.get(id).set.nameTagInfo && !meshes.get(id).set.nameTagInfo.content[0].icon && !SYS(id)).map((id) => meshes.get(id).set.nameTagInfo.content[0]);
+  const txt = () => ctx.PHONES.p1.content.filter((id) => meshes.get(id).set.nameTagInfo && !ctx.PMESH[id].isIcon && !SYS(id)).map((id) => meshes.get(id).set.nameTagInfo.content.filter((c) => c.str)[0]);
   ctx.playerCommand("p1", "/phone_text"); tick(300);
   check(ctx.PHONES.p1.app === "settings" && txt().length === 1 && txt()[0].str === "文字 ABC 123", "fit screen shows one sample " + JSON.stringify(txt()));
   const px = () => parseFloat(txt()[0].style.fontSize), px0 = px();
