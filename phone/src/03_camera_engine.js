@@ -393,9 +393,9 @@ function camJobStep(job, maxPixels, maxReads, maxMs) {
     try { s = camSample(job, job.at((col + 0.5) / w - 0.5, 0.5 - (row + 0.5) / h)); }
     catch (e) { s = { c: CAM_SKY_LOW, who: -1 }; }                   // one bad pixel must not cost the photo
     if (s.who >= 0) { job.seen[s.who] = true; if (job.quick) camSpot(job, s.who, col, row); }
-    job.out.push(s.c);
+    job.out[job.i] = s.c;
     job.i++;
-    if (job.i < all && (job.reads - r0 >= maxReads || Date.now() - t0 >= maxMs || (job.i % 16 === 0 && camNearLimit()))) return false;
+    if (job.i < all && (job.reads - r0 >= maxReads || Date.now() - t0 >= maxMs || (job.i % 8 === 0 && camNearLimit()))) return false;
   }
   if (job.i < all) return false;
   if (!camSmooth(job, t0, r0, maxPixels, maxReads, maxMs)) return false;
@@ -421,11 +421,13 @@ function camSpot(job, who, x, y) {
 }
 // Pixels that differ much from a neighbor get two rays more: smooth edges
 function camSmooth(job, t0, r0, maxPixels, maxReads, maxMs) {
-  var w = job.w, h = job.h, C = job.out, i, k, x, y;
+  var w = job.w, h = job.h, C = job.out, i, k, x, y, n;
   if (job.live || job.quick || !PHONE_CONFIG.CAM_SMOOTH) return true;
-  if (!job.edges) {
-    job.edges = []; job.e = 0; job.first = C.slice();
-    for (i = 0; i < w * h; i++) {
+  if (!job.first) { job.first = C.slice(); job.edges = []; job.e = job.look = 0; return false; }      // goes on with the next tick
+  if (job.look < w * h) {
+    for (n = 0; job.look < w * h; job.look++) {
+      if (++n % 64 === 0 && (Date.now() - t0 >= maxMs || camNearLimit())) return false;
+      i = job.look;
       x = i % w; y = Math.floor(i / w);
       var N = [x ? i - 1 : i, x < w - 1 ? i + 1 : i, y ? i - w : i, y < h - 1 ? i + w : i], big = 0;
       for (k = 0; k < 4; k++) { var q = C[N[k]]; big = Math.max(big, Math.abs(q[0] - C[i][0]) + Math.abs(q[1] - C[i][1]) * 2 + Math.abs(q[2] - C[i][2])); }
@@ -434,13 +436,13 @@ function camSmooth(job, t0, r0, maxPixels, maxReads, maxMs) {
     job.all += job.edges.length;
     return !job.edges.length;                                         // the rays start with the next tick
   }
-  for (var n = 0; job.e < job.edges.length && n < maxPixels; n += 2) {
+  for (n = 0; job.e < job.edges.length && n < maxPixels; n += 2) {
     i = job.edges[job.e++]; x = i % w; y = Math.floor(i / w);
     try {
       var a = camSample(job, job.at((x + 0.22) / w - 0.5, 0.5 - (y + 0.72) / h)).c, b = camSample(job, job.at((x + 0.74) / w - 0.5, 0.5 - (y + 0.26) / h)).c, c = C[i];
       C[i] = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
     } catch (e) {}
-    if (job.reads - r0 >= maxReads || Date.now() - t0 >= maxMs || (n % 16 === 0 && camNearLimit())) break;
+    if (job.reads - r0 >= maxReads || Date.now() - t0 >= maxMs || (n % 16 === 14 && camNearLimit())) break;
   }
   return job.e >= job.edges.length;
 }
@@ -458,11 +460,19 @@ function camDir(a, b) {
   var d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) || 1;
   return [d[0] / l, d[1] / l, d[2] / l];
 }
-// Finished colors -> the photo that is saved (filter applied here)
+// Finished colors -> palette and letters (filter applied here). true = ready
+function camPrep(job, filter, stop) {
+  var L = job.rgb || (job.rgb = []), n = 0, i;
+  while ((i = L.length) < job.out.length) {
+    L.push(camFilter(filter, camTone(job.out[i], (i % job.w + 0.5) / job.w - 0.5, (Math.floor(i / job.w) + 0.5) / job.h - 0.5)));
+    if (++n % 32 === 0 && stop && stop()) return false;
+  }
+  if (!job.pack) job.pack = camPackNew(L);
+  return camPackStep(job.pack, stop);
+}
 function camMakePhoto(job, o) {
-  var rgb = [], names = [], dist = [], i;
-  for (i = 0; i < job.out.length; i++) rgb.push(camFilter(o.filter, camTone(job.out[i], (i % job.w + 0.5) / job.w - 0.5, (Math.floor(i / job.w) + 0.5) / job.h - 0.5)));
-  var P = camPack(rgb);
+  var names = [], dist = [], i, P;
+  camPrep(job, o.filter, null); P = job.pack;
   var put = function (e) { if (names.length < 8 && names.indexOf(e.name) < 0) { names.push(e.name); dist.push(e.self ? 0 : Math.round(e.dist * 10) / 10); } };
   if (o.mode === "SELFIE") {                                       // yourself, then friends within 5 blocks
     for (i = 0; i < job.ents.length; i++) if (job.ents[i].self) put(job.ents[i]);
@@ -481,51 +491,64 @@ function camMakePhoto(job, o) {
 
 // ---- Palette: all colors -> at most CAM_PALETTE colors + one letter per pixel ----------------------
 var CAM_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-function camPack(rgb) {
-  var i, k, c, max = Math.max(2, Math.min(64, PHONE_CONFIG.CAM_PALETTE)), box = [[]], same = {};
-  rgb = rgb.map(function (q) { return [0, 1, 2].map(function (n) { return Math.max(0, Math.min(255, Math.round(q[n]))); }); });
-  // colors that are nearly the same are looked at once (many pixels, little time)
-  var keys = rgb.map(function (q) { return (q[0] >> 2) * 4096 + (q[1] >> 2) * 64 + (q[2] >> 2); }), found = {};
-  for (i = 0; i < rgb.length; i++) if (!same[keys[i]]) { same[keys[i]] = true; box[0].push(rgb[i]); }
-  // split the group with the widest range of colors until there are enough groups
-  var wide = function (b) {
-    var best = [-1, 0];
-    for (var a = 0; a < 3; a++) {
-      var lo = 255, hi = 0;
-      for (var n = 0; n < b.length; n++) { lo = Math.min(lo, b[n][a]); hi = Math.max(hi, b[n][a]); }
-      if (hi - lo > best[0]) best = [hi - lo, a];
+// The game stops a tick that takes too long, and what it was doing is gone without an error. So everything long goes on in small parts:
+// stop() = true: the time of this tick is used up, go on with the next one. stop = null: all at once
+function camSlice(ms) { var t0 = Date.now(); return function () { return Date.now() - t0 >= ms || camNearLimit(); }; }
+// q: colors nearer than this are looked at as one
+function camPackNew(rgb, q) { return { rgb: rgb, q: q || 4, step: 0, n: 0, at: {}, U: [], K: [], no: [], used: 0, pal: "", px: "" }; }
+function camPackStep(P, stop) {                                      // true = finished: P.pal, P.px
+  var U = P.U, w = 0, i, k, a, c, b, best, max = Math.max(2, Math.min(64, PHONE_CONFIG.CAM_PALETTE)), over = function (n) { return ++w % n === 0 && stop && stop(); };
+  if (P.step === 0) {                                                // U: the different colors [r, g, b, how many]
+    for (; P.n < P.rgb.length; P.n++) {
+      if (over(64)) return false;
+      c = P.rgb[P.n].map(function (v) { return Math.max(0, Math.min(255, v)); });
+      k = Math.floor(c[0] / P.q) * 4096 + Math.floor(c[1] / P.q) * 64 + Math.floor(c[2] / P.q); i = P.at[k];
+      if (i === undefined) { i = P.at[k] = U.length; U.push([0, 0, 0, 0]); }
+      a = U[i]; a[0] += c[0]; a[1] += c[1]; a[2] += c[2]; a[3]++; P.K[P.n] = i;
     }
-    return best;
-  };
-  var W = [wide(box[0])];
-  while (box.length < max) {
-    var at = 0;
-    for (i = 1; i < box.length; i++) if (W[i][0] > W[at][0]) at = i;
-    if (W[at][0] <= 3) break;
-    var ax = W[at][1], b = box[at].sort(function (p, q) { return p[ax] - q[ax]; }), mid = (b[0][ax] + b[b.length - 1][ax]) / 2, n1 = 1;
-    while (n1 < b.length - 1 && b[n1][ax] <= mid) n1++;
-    box[at] = b.slice(0, n1); box.push(b.slice(n1));
-    W[at] = wide(box[at]); W.push(wide(box[box.length - 1]));
+    P.box = [U.map(function (q) { return [q[0] / q[3], q[1] / q[3], q[2] / q[3], q[3]]; })]; P.all = P.box[0]; P.W = [camWide(P.all)]; P.step = 1;
   }
-  var P = box.map(function (g) { var s = [0, 0, 0]; g.forEach(function (q) { s = [s[0] + q[0], s[1] + q[1], s[2] + q[2]]; }); return [s[0] / g.length, s[1] / g.length, s[2] / g.length]; });
-  var pick = [], sum = [];
-  for (k = 0; k < P.length; k++) sum.push([0, 0, 0, 0]);
-  for (i = 0; i < rgb.length; i++) {
-    var best = found[keys[i]], bd = 1e9;
-    if (best === undefined) for (best = k = 0; k < P.length; k++) { var r = rgb[i][0] - P[k][0], g = rgb[i][1] - P[k][1], bl = rgb[i][2] - P[k][2], d = r * r * 0.7 + g * g + bl * bl * 0.5; if (d < bd) { bd = d; best = k; } }
-    found[keys[i]] = best; pick.push(best); c = sum[best]; c[0] += rgb[i][0]; c[1] += rgb[i][1]; c[2] += rgb[i][2]; c[3]++;
+  for (; P.step === 1; ) {                                           // the group with the widest range of colors is split, until there are enough groups
+    for (i = 1, k = 0; i < P.box.length; i++) if (P.W[i][0] > P.W[k][0]) k = i;
+    if (P.box.length >= max || P.W[k][0] <= 3) {
+      P.C = P.box.map(camMean); P.sum = P.C.map(function () { return [0, 0, 0, 0]; }); P.near = []; P.n = 0; P.step = 2; break;
+    }
+    a = P.W[k][1]; c = P.W[k][2]; b = P.box[k];
+    P.box[k] = b.filter(function (q) { return q[a] <= c; }); b = b.filter(function (q) { return q[a] > c; });
+    P.W[k] = camWide(P.box[k]); P.box.push(b); P.W.push(camWide(b));
+    if (stop && stop()) return false;
   }
-  var pal = "", px = "", no = [], used = 0;
-  for (i = 0; i < pick.length; i++) {
-    k = pick[i];
-    if (no[k] === undefined) { c = sum[k]; no[k] = used++; pal += camHex([c[0] / c[3], c[1] / c[3], c[2] / c[3]]).slice(1); }
-    px += CAM_LETTERS.charAt(no[k]);
+  if (P.step === 2) {                                                // every color goes to the nearest one of the palette
+    for (; P.near.length < P.all.length; P.near.push(best)) {
+      if (over(8)) return false;
+      c = P.all[P.near.length]; best = 0;
+      for (i = 0, b = 1e9; i < P.C.length; i++) { k = colorFar(c, P.C[i]); if (k < b) { b = k; best = i; } }
+      a = P.sum[best]; for (i = 0; i < 3; i++) a[i] += c[i] * c[3]; a[3] += c[3];
+    }
+    P.step = 3;
   }
-  return { pal: pal, px: px };
+  while (P.px.length < P.K.length) {
+    if (over(128)) return false;
+    k = P.near[P.K[P.px.length]];
+    if (P.no[k] === undefined) { c = P.sum[k]; P.pal += camHex([c[0] / c[3], c[1] / c[3], c[2] / c[3]]).slice(1); P.no[k] = P.used++; }
+    P.px += CAM_LETTERS.charAt(P.no[k]);
+  }
+  return true;
 }
+function camWide(b) {                                                // [widest range, which of r g b, its middle]
+  var best = [-1, 0, 0], a, n, lo, hi;
+  for (a = 0; a < 3; a++) {
+    for (n = 0, lo = 255, hi = 0; n < b.length; n++) { if (b[n][a] < lo) lo = b[n][a]; if (b[n][a] > hi) hi = b[n][a]; }
+    if (hi - lo > best[0]) best = [hi - lo, a, (lo + hi) / 2];
+  }
+  return best;
+}
+function camMean(b) { var s = [0, 0, 0, 0], i, q; for (i = 0; i < b.length; i++) { q = b[i]; s[0] += q[0] * q[3]; s[1] += q[1] * q[3]; s[2] += q[2] * q[3]; s[3] += q[3]; } return [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; }
+function camPack(rgb) { var P = camPackNew(rgb); camPackStep(P, null); return P; }
+function camLettersOk(s, colors) { return new RegExp("^[" + CAM_LETTERS.slice(0, Math.floor(colors)).replace("-", "\\-") + "]+$").test(s); }      // only letters that have a color
 function photoOk(p) {
   if (!p || !p.id || !(p.w > 0) || !(p.h > 0) || typeof p.pal !== "string" || typeof p.px !== "string" || p.px.length !== p.w * p.h) return false;
-  for (var i = 0; i < p.px.length; i++) if ((CAM_LETTERS.indexOf(p.px.charAt(i)) + 1) * 6 > p.pal.length || CAM_LETTERS.indexOf(p.px.charAt(i)) < 0) return false;
+  if (p.pal.length < 6 || !camLettersOk(p.px, p.pal.length / 6)) return false;
   p.subjects = p.subjects || []; p.pos = p.pos || [0, 0, 0];
   if (p.real && !camRealOk(p.real)) delete p.real;
   return true;

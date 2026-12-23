@@ -80,7 +80,7 @@ for (const n of [0, 1, 2, 3, 4]) check(ctx.bytesToText([1, 2, 3, 250].slice(0, n
 
 // ---- a photo, then SAVE
 box(-4, -2, 5, 8, 9, 11, "Red Wool"); box(3, 6, 5, 9, 14, 18, "Maple Wood Planks"); box(-20, 20, 5, 9, 40, 41, "Stone");
-db.p1phone_lang_ok = db.p2phone_lang_ok = true; db.p1phone_letters = "b1"; ctx.onPlayerJoin("p1"); ctx.onPlayerJoin("p2"); ctx.phoneTextCfg("p1").seen = true; tick(2);
+db.p1phone_lang_ok = db.p2phone_lang_ok = true; db.p1phone_letters = "b1"; ctx.onPlayerJoin("p1"); ctx.onPlayerJoin("p2"); ctx.phoneTextCfg("p1").seen = true; ctx.snsRealFirstSet("p1", false); tick(2);      // the album page on the phone
 ctx.openPhone("p1", "camera"); tick(20); press("shutter"); tick(160); if (ctx.CAM_REAL.p1) ctx.camRealEnd("p1", true); tick(10);
 const P = ctx.getPlayerPhotos("p1")[0]; check(P && P.real && P.real.who.length === 1 && P.real.who[0].s === ctx.camHash("p2"), "a photo with Ken in it");
 ctx.closePhone("p1", true); ctx.openPhone("p1", "gallery"); tick(30); check(!/\u2588/.test(hud.p1), "no text photo in the HUD unless it is asked for");

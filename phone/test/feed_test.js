@@ -78,7 +78,7 @@ const F = post("p2", "far away", q), T = post("p2", "only words, nothing else"),
 // ---- 2) like, notes, next, back -----------------------------------------------------------------------------------------------------------------
 {
   hit("like"); tick(100); check(A.likes.length === 1 && /いいね 1/.test(shellLabels()), "LIKE " + shellLabels()); const big = mine().length; tick(1200); check(mine().length < big, "the big heart goes"); good("liked"); hit("like"); check(!A.likes.length, "and back");
-  hit("prev"); tick(100); check(/最初の投稿/.test(shellLabels()), "a note at the end of the list"); tick(3000); check(!/最初の投稿/.test(shellLabels()), "for a moment");
+  hit("prev"); tick(100); check(/これが最初です/.test(shellLabels()), "a note at the end of the list"); tick(3000); check(!/これが最初です/.test(shellLabels()), "for a moment");
   const n = cams.length; hit("next"); tick(200); check(real().opt.sns.id === T.id && real().kind === "text" && cams.length === n, "words only: the same camera, a card"); good("text"); check(/only/.test(shellLabels()), shellLabels()); check(!/big/.test(ids()), "nothing to make bigger " + ids()); tick(1500); check(T.impressions === 1, "counted too");
   hit("next"); tick(300); check(real().opt.sns.id === F.id && real().kind === "far" && /本物は \d+m/.test(shellLabels()), "far away: drawn, says how far " + shellLabels()); good("far");
   const old = mine(); hit("next"); tick(1500); check(real().opt.sns.id === V1.id && real().kind === "video" && /O で再生/.test(shellLabels()), "video: its first real picture " + shellLabels()); check(old.every((i) => !meshes.has(i)), "the phone before is gone"); good("video"); check(people().length >= 1, "with the people of it");

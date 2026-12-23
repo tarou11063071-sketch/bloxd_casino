@@ -301,6 +301,7 @@ function snsAsk(pid, w) {
   PENDING_CHAT[pid] = w;
   if (w.sns === "post") snsSay(pid, "Type your post in the chat (\"cancel\" = stop).", "チャットに投稿内容を入力してください（キャンセルは cancel）", "#ffd860");
   else snsSay(pid, "Type your reply in the chat (\"cancel\" = stop).", "チャットに返信内容を入力してください（キャンセルは cancel）", "#ffd860");
+  snsSay(pid, "No answer? Use the command  /post your text", "反応しないときは、コマンド  /post 文章  でも送れます");
   return true;
 }
 function snsStop(pid) {
@@ -308,6 +309,19 @@ function snsStop(pid) {
   if (!w || !w.sns) return;
   delete PENDING_CHAT[pid];
   snsSay(pid, "Cancelled. The chat is normal again.", "入力をやめました。チャットは普通に使えます。", "#b0bec5");
+}
+// From the chat, or "/post text" when the chat does not answer. Nothing typed gets lost without a word
+function snsTyped(pid, w, message) {
+  if (psafe(function () { snsChat(pid, w, message); return true; }, false)) return;
+  PENDING_CHAT[pid] = w;
+  snsSay(pid, "That did not work. Please send it again.", "うまくいきませんでした。もう一度送ってください。", "#ff8080");
+}
+function snsCommand(pid, text) {
+  var w = PENDING_CHAT[pid], wait = w && w.sns;
+  if (!text) { snsSay(pid, "/post your text", "/post 文章   と入力すると投稿できます"); return; }
+  delete PENDING_CHAT[pid];
+  snsTyped(pid, wait ? w : { sns: "post", photo: null }, text);
+  if (!wait) delete PENDING_CHAT[pid];
 }
 function snsChat(pid, w, message) {                          // the chat line that somebody was waiting for
   var ph = PHONES[pid], st = ph && ph.app === "sns" ? ph.appState.sns : null, word = String(message).trim().toLowerCase(), done = null;

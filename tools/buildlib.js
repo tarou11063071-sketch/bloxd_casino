@@ -21,13 +21,19 @@ async function buildOne(title, files, outFile, opt) {
     const terser = require("terser"), names = {};
     // without opt.short toplevel:false keeps global names (callbacks, api) intact; locals are shortened
     const run = (src, names) => terser.minify(src, { compress: { passes: 2 }, mangle: opt.short ? { toplevel: true, reserved: opt.keep || [] } : true, nameCache: names, format: { comments: false, max_line_len: 300 } });      // short lines: one huge line is easily cut off when it is copied
+    // opt.alias: the settings object keeps its name (people change values in it), but the code calls it by a short second name
+    let code = out;
+    if (opt.alias) {
+      const at = out.indexOf("\n};", out.indexOf("var " + opt.alias + " = {")) + 3, twin = opt.alias + "_";
+      code = out.slice(0, at) + "\nvar " + twin + " = " + opt.alias + ";\n" + out.slice(at).replace(new RegExp("\\b" + opt.alias + "(?=[.\\[])", "g"), twin);
+    }
     if (opt.short) {                                          // _a, _b ... : a code block of the world that uses a name like t or i does not break anything
-      await run(out, names);
+      await run(code, names);
       const uses = {}, list = Object.keys(names.vars.props).map((k) => k.slice(1)).filter((k) => !(opt.keep || []).includes(k));
-      for (const w of out.match(/[A-Za-z_$][\w$]*/g)) uses[w] = (uses[w] || 0) + 1;
+      for (const w of code.match(/[A-Za-z_$][\w$]*/g)) uses[w] = (uses[w] || 0) + 1;
       list.sort((x, y) => uses[y] - uses[x]).forEach((k, i) => (names.vars.props["$" + k] = "_" + i.toString(36)));
     }
-    const r = await run(out, names);
+    const r = await run(code, names);
     min = r.code + "\n";
     if (opt.short && process.env.NAMES) fs.writeFileSync(process.env.NAMES, JSON.stringify(names.vars.props));
   } catch (e) {

@@ -122,7 +122,7 @@ var PHONE_CONFIG = {
   CAM_SHOT_MS: 180000,            // SCREENSHOT: longest time without HUD
   SAVE_SIZES: [[480, 320, 48000, 86], [240, 160, 16000, 84]],      // IMAGE FILE, SMALL FILE: width, height, most letters of the text, JPEG quality to start with
   SAVE_RANGE: 90,                 // farthest block
-  SAVE_MS_PER_TICK: 24,           // work per tick (of 50 ms) while an image is made
+  SAVE_MS_PER_TICK: 12,           // work per tick (of 50 ms) while an image is made
   SAVE_PIXELS_PER_TICK: 1600,
   // Calculated photo: on the phone and wherever the real one can not be shown
   CAM_COLS: 72,                   // CAM_COLS x CAM_ROWS pixels (3456), one ray each
@@ -135,7 +135,8 @@ var PHONE_CONFIG = {
   CAM_CLOUDS: true,               // clouds in the sky of a photo
   CAM_SHADOW: 22,                 // blocks a shadow can reach (0 = no shadows)
   CAM_READS_PER_TICK: 6000,       // brakes: a tick stops earlier after this many api.getBlock calls
-  CAM_MS_PER_TICK: 30,            // or this many ms (the photo then takes a few ticks more)
+  CAM_MS_PER_TICK: 10,            // or this many ms (the photo then takes a few ticks more). The game breaks off ticks that are too long
+  SLICE_MS: 6,                    // the same for saving photos and videos
   CAM_GRAIN: 0.05,                // blocks differ in brightness by this much (0 = flat areas)
   CAM_PHONE_SIZE: 1.2,            // the phone looks this much bigger while the camera is open (at DISTANCE 1.15): bigger finder, wider photo
   CAM_PALETTE: 64,                // colors per saved photo (at most 64)

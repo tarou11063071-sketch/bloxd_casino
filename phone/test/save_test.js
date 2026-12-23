@@ -1,0 +1,54 @@
+// phone/test/save_test.js - the game stops a tick that takes too long: photos and videos are saved in small parts all the same.
+// Then: posting with the chat, with /post, with pictures, and all of it again after the code was started anew.
+//   node build.js && node test/save_test.js
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const code = fs.readFileSync(path.join(__dirname, "..", "dist_world_code.js"), "utf8");
+const errors = [], chat = [], db = {}, lobby = {}, opt = {}, meshes = new Map(), pos = { p1: [0.5, 5, 0.5], p2: [3.5, 5, 9.5] }, facing = { p1: [0, 0, 1], p2: [0, 0, -1] };
+let base = 1766000000000, start = Date.now(), nextId = 1, near = 0, asked = 0, ctx;
+const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); }, now = () => base + Date.now() - start;
+const api = {
+  attemptCreateMeshEntity(k, o) { meshes.set(nextId, { o }); return nextId++; }, setPosition(id) { if (!meshes.has(id)) throw new Error("no mesh"); }, setEntityRotation() {}, getEntityRotation: () => [0, 0, 0], deleteMeshEntity(id) { meshes.delete(id); }, updateMeshEntity() {},
+  setTargetedPlayerSettingForEveryone() {}, setOtherEntitySetting() {}, setOtherEntitySettings() {}, getOtherEntitySetting: () => null, getPlayerDbValue: (p, k) => (db[p + k] === undefined ? null : db[p + k]), setPlayerDbValue(p, k, v) { db[p + k] = v; }, getLobbyDbValue: (k) => (lobby[k] === undefined ? null : lobby[k]), setLobbyDbValue(k, v) { lobby[k] = v; },
+  sendMessage(p, t) { chat.push(p + ": " + (typeof t === "string" ? t : JSON.stringify(t))); }, getEntityName: (p) => ({ p1: "Taro", p2: "Ken" }[p]), getPlayerDbId: (p) => "db" + p, getPlayerIds: () => Object.keys(pos), getPosition: (p) => pos[p].slice(), getPlayerFacingInfo: (p) => ({ camPos: [pos[p][0], pos[p][1] + 1.6, pos[p][2]], dir: facing[p] }),
+  getHeldItem: () => null, getItemSlot: () => ({ name: "Smartphone" }), giveItem() {}, setBlock() {}, configureShopCategory() {}, createShopItem() {}, getMobIds: () => [], getEntityType: () => "Player", getClientOption: (p, k) => (opt[k] === undefined ? null : opt[k]), setClientOption(p, k, v) { opt[k] = v; }, setCameraZoom() {}, setCameraDirection() {},
+  playSound() {}, isPlayerCrouching: () => false, getHealth: () => 100, isNearInterrupt() { asked++; return near === 1; },
+  getBlock(x, y, z) { const h = 4 + ((x * 7 + z * 13) % 5 === 0 && z > 12 ? 3 : 0); return y > h ? "Air" : (x * 31 + z * 17 + y * 5) % 11 === 0 ? "Maple Wood Planks" : y === h ? "Grass Block" : x & 1 ? "Stone" : "Dirt"; }
+};
+const boot = () => { ctx = { api, Math, Date: { now }, console, JSON, PHONE_DEBUG: (e) => { const s = e.stack || String(e); if (!/is not a function/.test(s)) errors.push(s); } }; vm.createContext(ctx); vm.runInContext(code, ctx); ctx.onPlayerJoin("p1"); ctx.onPlayerJoin("p2"); };
+const tick = (ms) => { for (let t = 0; t < ms; t += 50) { base += 50; ctx.tick(50); } }, wait = (f, ms) => { for (let t = 0; t < ms && !f(); t += 500) tick(500); return f(); };
+const quiet = () => { for (const k in ctx.CAM_VIEW) ctx.camViewClose(k); for (const k in ctx.CAM_REAL) ctx.camRealEnd(k); for (const p of ["p1", "p2"]) ctx.closePhone(p, true); tick(300); };
+const shot = (video) => { quiet(); ctx.PPD.p1.camVideo = video; ctx.openPhone("p1", "camera"); tick(1000); if (ctx.CAM_VIEW.p1) ctx.onPlayerClick("p1", false); else ctx.phonePressBtn("p1", "shutter"); };
+for (const p of ["p1", "p2"]) { db[p + "phone_lang_ok"] = true; db[p + "phone_far"] = "top,0,2"; }
+boot(); tick(200); for (const p of ["p1", "p2"]) ctx.phoneTextCfg(p).seen = true;
+
+// ---- 1) the game says "nearly out of time" at every question: slower, but everything arrives
+near = 1; shot(false); check(wait(() => ctx.photosOf("p1").length === 1, 90000), "a photo is saved"); check(asked > 100, "asks the game for the time that is left " + asked);
+check(chat.some((c) => /写真を保存しました/.test(c)) && db.p1phone_photo_0 && ctx.photoOk(JSON.parse(db.p1phone_photo_0)), "told and written");
+near = 0; shot(true); tick(3000); if (ctx.CAM_VIEW.p1) ctx.onPlayerClick("p1", false); near = 1; check(wait(() => ctx.vidsOf("p1").length === 1, 400000), "a video is saved"); check(db.p1phone_video_0 && ctx.vidOk(JSON.parse(db.p1phone_video_0)), "and can be read again");
+near = 0; shot(false); check(wait(() => ctx.photosOf("p1").length === 2, 90000), "second photo");
+{ // slices: the same result as all at once
+  const c = []; for (let i = 0; i < 3000; i++) c.push([(i * 37) % 256, (i * 11) % 256, (i * 5) % 200]); const A = ctx.camPack(c), B = ctx.camPackNew(c); let n = 0; while (!ctx.camPackStep(B, () => true) && n < 9999) n++; check(n > 100 && A.px === B.px && A.pal === B.pal, "in small parts: the same picture " + n);
+  const o = ctx.vidsOf("p1")[0], z = ctx.vidCode(o); check(ctx.vidOk(z) && z.frames.join() === o.frames.join(), "packed and unpacked"); check(!ctx.vidOk(Object.assign({}, o, { frames: o.frames.map((s) => "_" + s.slice(1)), pal: o.pal.slice(0, 60) })), "a letter without a color is refused");
+}
+// ---- 2) posting
+const posts = () => ctx.snsStore().posts, sns = () => ctx.PHONES.p1 && ctx.PHONES.p1.appState.sns;
+quiet(); ctx.openPhone("p1", "sns"); tick(600); ctx.phonePressBtn("p1", "post"); tick(300); ctx.phonePressBtn("p1", "text"); tick(300); check(ctx.onPlayerChat("p1", "チャットから", "all") === false && posts()[0].text === "チャットから", "with the chat"); tick(16000); quiet();
+ctx.openPhone("p1", "sns"); ctx.snsKeep = null; tick(300); quiet(); ctx.playerCommand("p1", "/post コマンド から Hello"); check(posts()[0].text === "コマンド から Hello" && !ctx.PENDING_CHAT.p1, "with /post: " + posts()[0].text);
+ctx.playerCommand("p1", "/post too early"); check(posts().length === 2 && !ctx.PENDING_CHAT.p1 && ctx.onPlayerChat("p1", "normal") !== false, "too early: the chat stays normal"); ctx.playerCommand("p1", "/post"); check(posts().length === 2 && /post 文章/.test(chat[chat.length - 1]), "how to use it"); tick(16000);
+ctx.openSnsComposerWithPhoto("p1", ctx.photosOf("p1")[0]); tick(300); ctx.phonePressBtn("p1", "cap"); tick(300); check(/\/post 文章/.test(chat[chat.length - 1]), "says that there is a command"); ctx.playerCommand("p1", "/post 写真つき"); check(posts()[0].text === "写真つき" && posts()[0].photo && !ctx.PENDING_CHAT.p1, "/post answers the question of the phone"); tick(16000); quiet();
+ctx.openSnsComposerWithPhoto("p1", ctx.vidsOf("p1")[0]); tick(300); ctx.phonePressBtn("p1", "only"); check(posts()[0].video, "video"); tick(16000); quiet();
+{ const was = ctx.snsPost; ctx.PENDING_CHAT.p1 = { sns: "post", photo: null }; ctx.snsClean = ((f) => () => { ctx.snsClean = f; throw new Error("broken"); })(ctx.snsClean); ctx.onPlayerChat("p1", "x"); check(errors.length && /broken/.test(errors.pop()) && ctx.PENDING_CHAT.p1 && /うまくいきません/.test(chat[chat.length - 1]), "an error is told, the next line counts"); ctx.onPlayerChat("p1", "again"); check(posts()[0].text === "again", "again"); tick(3000); quiet(); }
+{ const n = posts().length; boot(); tick(300); check(posts().length === n && posts()[2].photo && ctx.photosOf("p1").length === 2 && ctx.vidsOf("p1").length === 1, "all there after a new start: " + posts().length); }
+
+// ---- 3) the album opens with the real pictures, like SNS
+const V = () => ctx.CAM_REAL.p1, hit = (b) => { tick(300); ctx.onPlayerPressedButton("p1", "phone_real_" + b); tick(900); }, open = () => { ctx.openPhone("p1", "gallery"); tick(1800); };
+quiet(); open(); const [P1, P0] = ctx.photosOf("p1"), vid = ctx.vidsOf("p1")[0]; check(V() && V().ph && V().opt.sns.gal && !ctx.PHONES.p1 && V().opt.sns.id === P1.id && V().kind === "photo", "the newest photo, for real"); check(opt.gameCamera.mode === "fixed" && opt.gameCamera.position.join() === P1.real.o.join(), "the camera stands there");
+check(opt.customButtons.map((b) => b.id.replace("phone_real_", "")).join() === "next,prev,like,reply,big,new,exit" && opt.customButtons.some((b) => /お気に入り/.test(b.description)), "buttons " + JSON.stringify(opt.customButtons.map((b) => b.description)));
+hit("like"); check(P1.fav && JSON.parse(db["p1phone_photo_" + ctx.PPD.p1.photoSlot[P1.id]]).fav, "favorite"); hit("next"); check(V().kind === "video" && V().opt.sns.id === vid.id, "then the video"); hit("next"); check(V().opt.sns.id === P0.id && V().kind === "photo", "then the older photo"); hit("next"); check(V().opt.sns.id === P0.id && V().note, "the last one");
+hit("big"); check(V() && !V().ph && V().photo.id === P0.id, "bigger"); tick(500); ctx.onPlayerClick("p1", false); tick(1800); check(V() && V().ph && V().opt.sns.id === P0.id, "and back in the album"); tick(600); ctx.onPlayerClick("p1", false); tick(900); check(!V() && ctx.PHONES.p1 && ctx.PHONES.p1.app === "gallery" && ctx.PHONES.p1.appState.gallery.id === P0.id && ctx.PHONES.p1.content.some((id) => ctx.PMESH[id].btnId === "menu"), "a click: the page with the menu"); tick(1500); check(!V(), "it stays there");
+quiet(); open(); hit("next"); ctx.onPlayerClick("p1", false); tick(900); check(ctx.PHONES.p1 && ctx.PHONES.p1.app === "video" && ctx.PHONES.p1.appState.video.id === vid.id, "a video: its page"); quiet(); open(); hit("new"); check(sns() && sns().view === "photo" && sns().photo.id === P1.id, "post it"); quiet(); open(); hit("reply"); check(ctx.CAM_VIEW.p1 || ctx.PHONES.p1 && ctx.PHONES.p1.app === "camera", "camera"); quiet(); open(); hit("exit"); check(!V() && !ctx.PHONES.p1, "closed");
+pos.p1 = [400.5, 5, 0.5]; open(); check(V() && V().kind === "far", "far away: the small photo on the same phone " + (V() && V().kind)); quiet(); pos.p1 = [0.5, 5, 0.5];
+ctx.snsRealFirstSet("p1", false); open(); check(!V() && ctx.PHONES.p1.app === "gallery", "/sns_real off: the page on the phone"); quiet(); ctx.snsRealFirstSet("p1", true); for (const p of ctx.photosOf("p1").slice()) ctx.photoDelete("p1", p.id); ctx.vidDelete("p1", vid.id); open(); check(!V() && ctx.PHONES.p1.app === "gallery", "empty album"); quiet(); check(!meshes.size, "nothing left " + meshes.size);
+
+const E = [...new Set(errors)]; if (E.length) { console.log("FAILED (" + errors.length + "):\n" + E.slice(0, 12).join("\n")); process.exit(1); }
+console.log("[save_test] OK");

@@ -77,7 +77,7 @@ function realSet(V, key, val, plain) {                               // only wha
   catch (e) { PHONE_ERRORS.push("real picture " + key + ": " + String(e && e.message || e)); if (plain !== undefined) pOpt(pid, key, plain); }
 }
 function realUiTick(V, now) {
-  var pid = V.pid, s = V.opt.sns, p = s ? snsGet(s.id) : null, T, R;
+  var pid = V.pid, s = V.opt.sns, p = s ? shellPost(pid, s) : null, T, R;
   if (s && !p) { camRealClose(pid); return; }                        // deleted meanwhile
   if (s && !s.counted && now - V.cut >= PHONE_CONFIG.SNS_VIEW_MS) { s.counted = true; snsSeen(pid, p); }
   if (!realUiOn(V)) { realUiEnd(V); return; }

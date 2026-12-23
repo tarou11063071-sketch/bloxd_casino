@@ -23,8 +23,11 @@ function vidCopy(v) {
 function vidCode(v) {
   var o = vidCopy(v);
   o.frames = v.frames.map(function (s, k) {
-    var was = k ? v.frames[k - 1] : null, t = "";
-    for (var i = 0; i < s.length; i++) t += was && s.charAt(i) === was.charAt(i) ? "." : s.charAt(i);
+    var was = k ? v.frames[k - 1] : null, t = was ? "" : s, i, a;
+    for (i = 0; was && i < s.length; ) {                             // in rows: much quicker than letter by letter
+      if (s.substr(i, 8) === was.substr(i, 8)) { a = Math.min(8, s.length - i); t += "........".slice(0, a); i += a; continue; }
+      t += s.charAt(i) === was.charAt(i) ? "." : s.charAt(i); i++;
+    }
     return t.replace(/([\w.-])\1{3,63}/g, function (m, c) { return c + "*" + CAM_LETTERS.charAt(m.length - 1); });
   });
   o.z = 1;
@@ -33,15 +36,14 @@ function vidCode(v) {
 // Saved or new -> ready to be shown. false: something is wrong with it
 function vidOk(v) {
   if (!isVideo(v) || !v.id || !(v.w > 0) || !(v.h > 0) || typeof v.pal !== "string" || !v.frames || !(v.frames.length > 0) || v.frames.length > 120) return false;
-  var F = [], colors = v.pal.length / 6, k, i;
+  var F = [], colors = v.pal.length / 6, k;
   for (k = 0; k < v.frames.length; k++) {
-    var s = String(v.frames[k]), was = F[k - 1], t = "";
+    var s = String(v.frames[k]), was = F[k - 1];
     if (v.z) {
       s = s.replace(/([\w.-])\*([\w-])/g, function (m, c, n) { var r = ""; for (var q = CAM_NO[n]; q >= 0; q--) r += c; return r; });
-      if (was) { for (i = 0; i < s.length; i++) t += s.charAt(i) === "." ? was.charAt(i) : s.charAt(i); s = t; }
+      if (was) s = s.replace(/\.+/g, function (m, at) { return was.substr(at, m.length); });
     }
-    if (s.length !== v.w * v.h) return false;
-    for (i = 0; i < s.length; i++) if (!(CAM_NO[s.charAt(i)] < colors)) return false;
+    if (s.length !== v.w * v.h || !camLettersOk(s, colors)) return false;
     F.push(s);
   }
   v.frames = F; delete v.z;
@@ -53,24 +55,26 @@ function vidOk(v) {
 }
 var VID_NEAR = 400;                // colors this near are the same in a video (20 of 255 steps in one color)
 // Frames as lists of [r, g, b] -> a video. o: { fps, slide, filter, mode, zoom, subjects, dist, pos, time }
-function vidMake(list, w, h, o) {
-  var all = [], k;
-  for (k = 0; k < list.length; k++) all = all.concat(list[k]);
-  var P = camPack(all), F = [], C = [], i, was = null;
-  for (i = 0; i * 6 < P.pal.length; i++) C.push(camRgb("#" + P.pal.substr(i * 6, 6)));
-  for (k = 0; k < list.length; k++) {                                // nearly the color of the frame before, or of the pixel on the left: that one is used. Nobody sees it, and it saves a lot of room
-    var s = P.px.substr(k * w * h, w * h), t = "", l = null, c;
-    for (i = 0; i < s.length; i++) {
-      c = C[CAM_NO[s.charAt(i)]];
-      if (was && colorFar(c, C[CAM_NO[was.charAt(i)]]) < VID_NEAR) l = was.charAt(i);
-      else if (!(i % w && colorFar(c, C[CAM_NO[l]]) < VID_NEAR)) l = s.charAt(i);
+function vidMakeNew(list, w, h, o) { return { P: camPackNew([].concat.apply([], list), 8), n: list.length, w: w, h: h, o: o, F: [] }; }
+function vidMakeStep(M, stop) {                                      // true = finished: M.v
+  var P = M.P, size = M.w * M.h, i;
+  if (!camPackStep(P, stop)) return false;
+  if (!M.C) for (M.C = [], i = 0; i * 6 < P.pal.length; i++) M.C.push(camRgb("#" + P.pal.substr(i * 6, 6)));
+  while (M.F.length < M.n) {                                         // nearly the color of the frame before, or of the pixel on the left: that one is used. Nobody sees it, and it saves a lot of room
+    var s = P.px.substr(M.F.length * size, size), was = M.F[M.F.length - 1], t = "", l = null, c, b;
+    for (i = 0; i < size; i++) {
+      c = s.charAt(i); b = was && was.charAt(i);
+      if (c === b || was && colorFar(M.C[CAM_NO[c]], M.C[CAM_NO[b]]) < VID_NEAR) l = b;
+      else if (!(i % M.w && (c === l || colorFar(M.C[CAM_NO[c]], M.C[CAM_NO[l]]) < VID_NEAR))) l = c;
       t += l;
     }
-    F.push(was = t);
+    M.F.push(t);
+    if (stop && stop()) return false;
   }
-  o.id = "v_" + o.time; o.w = w; o.h = h; o.pal = P.pal; o.frames = F;
-  return vidCopy(o);
+  if (!M.v) { var o = M.o; o.id = "v_" + o.time; o.w = M.w; o.h = M.h; o.pal = P.pal; o.frames = M.F; M.v = vidCopy(o); if (stop) return false; }
+  return true;
 }
+function vidMake(list, w, h, o) { var M = vidMakeNew(list, w, h, o); vidMakeStep(M, null); return M.v; }
 // One frame as a photo (right HUD, small pictures)
 function vidStill(v, k) { return { id: v.id, w: v.w, h: v.h, pal: v.pal, px: v.frames[k || 0], filter: v.filter, mode: v.mode, zoom: v.zoom, subjects: v.subjects, dist: v.dist, pos: v.pos, time: v.time }; }
 // The colors of a photo with w x h pixels
@@ -103,16 +107,14 @@ function vidSmaller(v, w) {                                          // less det
   if (o.spots) o.spots = o.spots.map(function (q) { return (q || []).map(function (n, i) { return i % 2 ? Math.round(n * h / v.h) : Math.round(n * w / v.w); }); });
   return vidMake(v.frames.map(function (px) { return vidShrink(photoColors({ px: px, pal: v.pal }).map(camRgb), v.w, v.h, w, h); }), w, h, o);
 }
-// 2 to 6 photos -> one video, every photo is one frame
+// 2 to 6 photos -> one video, every photo is one frame. Made like a recorded one: a little with every tick (recStep)
 function vidFromPhotos(pid, photos) {
-  var C = PHONE_CONFIG, w = C.CAM_VIDEO_COLS, h = C.CAM_VIDEO_ROWS, who = [], dist = [], i, k, F = [];
-  for (i = 0; i < photos.length && i < C.CAM_SLIDE_MAX; i++) {
-    var p = photos[i];
-    F.push(vidShrink(photoColors(p).map(camRgb), p.w, p.h, w, h));
-    for (k = 0; k < p.subjects.length; k++) if (who.length < 8 && who.indexOf(p.subjects[k]) < 0) { who.push(p.subjects[k]); dist.push((p.dist || [])[k] || 0); }
-  }
-  if (F.length < 2) return null;
-  return vidMake(F, w, h, { fps: 1000 / C.CAM_SLIDE_MS, slide: 1, filter: photos[0].filter, mode: "SLIDESHOW", zoom: 1, subjects: who, dist: dist, pos: photos[0].pos, time: Date.now() });
+  var L = photos.slice(0, PHONE_CONFIG.CAM_SLIDE_MAX), who = [], dist = [], i, k, p;
+  if (L.length < 2 || CAM_REC[pid]) return false;
+  for (i = 0; i < L.length; i++) for (p = L[i], k = 0; k < p.subjects.length; k++) if (who.length < 8 && who.indexOf(p.subjects[k]) < 0) { who.push(p.subjects[k]); dist.push((p.dist || [])[k] || 0); }
+  CAM_REC[pid] = { pid: pid, todo: L, list: [], out: [], names: who, dist: dist, n: L.length, w: PHONE_CONFIG.CAM_VIDEO_COLS, h: PHONE_CONFIG.CAM_VIDEO_ROWS, trk: [], swing: {}, stop: true, over: true, slide: 1,
+                   meta: { filter: L[0].filter, mode: "SLIDESHOW", zoom: 1, pos: L[0].pos, time: Date.now() } };
+  return true;
 }
 
 // ---- Album: a few videos per player, each one in its own place -------------------------------------
@@ -189,6 +191,7 @@ function recTick(now) {
 }
 function recStep(R, now, players) {
   var C = PHONE_CONFIG, J, S;
+  if (R.todo && (J = R.todo.shift())) { R.out.push(vidShrink(photoColors(J).map(camRgb), J.w, J.h, R.w, R.h)); return; }
   if (!R.stop && !R.over && now < R.end && (now >= R.next || now >= R.look)) {
     S = R.sees();
     if (!S) { R.stop = true; R.watch = false; }
@@ -213,7 +216,7 @@ function recStep(R, now, players) {
     recFrame(R, J); R.list.shift();
     return;
   }
-  if (R.over) { delete CAM_REC[R.pid]; recDone(R, now); }
+  if (R.over && (!R.mk && !(R.mk = recMake(R)) || vidMakeStep(R.mk, camSlice(PHONE_CONFIG.SLICE_MS)))) { delete CAM_REC[R.pid]; recDone(R, now); }
 }
 function recPreview(R) { var m = R.meta; return { id: "v_" + m.time, type: "video", real: R.real, filter: m.filter, mode: m.mode }; }      // enough for the full screen
 function recWatch(R) {                                               // true = the real video plays
@@ -235,11 +238,11 @@ function recFrame(R, J) {
 function recMake(R) {
   if (R.out.length < 2) return null;
   var m = R.meta, p = m.pos;
-  return vidMake(R.out, R.w, R.h, { spots: R.spots, real: R.real, fps: 1000 / PHONE_CONFIG.CAM_VIDEO_INTERVAL_MS, filter: m.filter, mode: m.mode, zoom: m.zoom, subjects: R.names, dist: R.dist, pos: [Math.round(p[0]), Math.round(p[1]), Math.round(p[2])], time: m.time });
+  return vidMakeNew(R.out, R.w, R.h, { spots: R.spots, real: R.real, fps: 1000 / (R.slide ? PHONE_CONFIG.CAM_SLIDE_MS : PHONE_CONFIG.CAM_VIDEO_INTERVAL_MS), slide: R.slide, filter: m.filter, mode: m.mode, zoom: m.zoom, subjects: R.names, dist: R.dist, pos: [Math.round(p[0]), Math.round(p[1]), Math.round(p[2])], time: m.time });
 }
 // All frames are there: save, tell, show it on the phone when the camera or the full screen is still open
 function recDone(R, now) {
-  var pid = R.pid, v = recMake(R), V = CAM_VIEW[pid], F = CAM_REAL[pid], ph = PHONES[pid], full = !!F && !!F.opt.rec, wait = !!ph && ph.app === "video" && ph.appState.video.wait, here = !!V || full || wait || !!ph && ph.app === "camera", max = PHONE_CONFIG.CAM_MAX_VIDEOS;
+  var pid = R.pid, v = R.mk && R.mk.v, V = CAM_VIEW[pid], F = CAM_REAL[pid], ph = PHONES[pid], full = !!F && !!F.opt.rec, wait = !!ph && ph.app === "video" && ph.appState.video.wait, here = !!V || full || wait || !!ph && ph.app === "camera", max = PHONE_CONFIG.CAM_MAX_VIDEOS;
   if (!v) {
     camSay(pid, "The video was too short.", "動画が短すぎたので保存しませんでした。", "#ffb060");
     if (V) camViewSay(V, "Too short", "短すぎました", "#ffb060");
@@ -268,8 +271,8 @@ function recEnd(pid) {
       if (i % step === 0 || !R.out.length) { camRush(R.list[i]); recFrame(R, R.list[i]); }
       else { R.out.push(R.out[R.out.length - 1]); R.spots.push(R.spots[R.spots.length - 1]); }
     }
-    var v = recMake(R);
-    if (v) vidAdd(pid, v);
+    var M = R.mk || recMake(R);
+    if (M) { while (!vidMakeStep(M, null)); vidAdd(pid, M.v); }
   }, null);
 }
 
@@ -596,11 +599,8 @@ APP_REGISTRY.video = {
       if (btn !== "create") return false;
       L = st.sel.map(function (id) { for (var q = 0; q < P.length; q++) if (P[q].id === id) return P[q]; return null; }).filter(function (p) { return !!p; });
       if (L.length < 2) { camSay(pid, "Choose 2 photos or more.", "写真を2枚以上選んでください。", "#ffb060"); return false; }
-      v = vidFromPhotos(pid, L);
-      k = vidAdd(pid, v);
-      st.view = "play"; st.sel = []; st.id = v.id; st.draft = k ? null : v;
-      if (k) camSay(pid, "VIDEO SAVED (" + vidsOf(pid).length + "/" + PHONE_CONFIG.CAM_MAX_VIDEOS + ")", "VIDEO SAVED (" + vidsOf(pid).length + "/" + PHONE_CONFIG.CAM_MAX_VIDEOS + ")  写真から動画を作りました", "#80ff90");
-      else camSay(pid, "The video album is full: post it now, or it is gone.", "動画アルバムがいっぱいなので保存していません。このまま投稿はできます。", "#ffb060");
+      if (!vidFromPhotos(pid, L)) return false;
+      st.view = "play"; st.sel = []; st.wait = true;
       return true;
     }
     L = vidsOf(pid); i = this.index(L, st.id); v = st.draft || L[i];

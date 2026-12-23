@@ -41,6 +41,7 @@ function phoneCommand(pid, command) {
       if (PHONES[pid] && PHONES[pid].app === "map") phoneRenderApp(PHONES[pid]);
       return true;
     }
+    case "post": snsCommand(pid, parts.slice(1).join(" ")); return true;      // SNS without the chat
     case "lang": {
       var nl = (arg === "jp" || arg === "ja") ? "jp" : (arg === "en") ? "en" : (PHONE_HOOKS.getLang(pid) === "en" ? "jp" : "en");
       setPlayerLang(pid, nl);
@@ -326,7 +327,7 @@ PHONE_CB.onPlayerChat = function (playerId, message) {
   var w = PENDING_CHAT[playerId];
   if (w) {
     delete PENDING_CHAT[playerId];
-    if (w.sns) { psafe(function () { snsChat(playerId, w, message); }, null); return false; }
+    if (w.sns) { snsTyped(playerId, w, message); return false; }
     else if (w.mark) { psafe(function () { mapChat(playerId, w, message); }, null); return false; }
     else if (w.mailTo !== undefined) mailSend(playerId, w.mailTo, message);
     var ph = PHONES[playerId];

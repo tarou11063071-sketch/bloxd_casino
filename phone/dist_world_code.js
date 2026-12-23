@@ -125,7 +125,7 @@ var PHONE_CONFIG = {
   CAM_SHOT_MS: 180000,            // SCREENSHOT: longest time without HUD
   SAVE_SIZES: [[480, 320, 48000, 86], [240, 160, 16000, 84]],      // IMAGE FILE, SMALL FILE: width, height, most letters of the text, JPEG quality to start with
   SAVE_RANGE: 90,                 // farthest block
-  SAVE_MS_PER_TICK: 24,           // work per tick (of 50 ms) while an image is made
+  SAVE_MS_PER_TICK: 12,           // work per tick (of 50 ms) while an image is made
   SAVE_PIXELS_PER_TICK: 1600,
   // Calculated photo: on the phone and wherever the real one can not be shown
   CAM_COLS: 72,                   // CAM_COLS x CAM_ROWS pixels (3456), one ray each
@@ -138,7 +138,8 @@ var PHONE_CONFIG = {
   CAM_CLOUDS: true,               // clouds in the sky of a photo
   CAM_SHADOW: 22,                 // blocks a shadow can reach (0 = no shadows)
   CAM_READS_PER_TICK: 6000,       // brakes: a tick stops earlier after this many api.getBlock calls
-  CAM_MS_PER_TICK: 30,            // or this many ms (the photo then takes a few ticks more)
+  CAM_MS_PER_TICK: 10,            // or this many ms (the photo then takes a few ticks more). The game breaks off ticks that are too long
+  SLICE_MS: 6,                    // the same for saving photos and videos
   CAM_GRAIN: 0.05,                // blocks differ in brightness by this much (0 = flat areas)
   CAM_PHONE_SIZE: 1.2,            // the phone looks this much bigger while the camera is open (at DISTANCE 1.15): bigger finder, wider photo
   CAM_PALETTE: 64,                // colors per saved photo (at most 64)
@@ -3740,9 +3741,9 @@ function camJobStep(job, maxPixels, maxReads, maxMs) {
     try { s = camSample(job, job.at((col + 0.5) / w - 0.5, 0.5 - (row + 0.5) / h)); }
     catch (e) { s = { c: CAM_SKY_LOW, who: -1 }; }                   // one bad pixel must not cost the photo
     if (s.who >= 0) { job.seen[s.who] = true; if (job.quick) camSpot(job, s.who, col, row); }
-    job.out.push(s.c);
+    job.out[job.i] = s.c;
     job.i++;
-    if (job.i < all && (job.reads - r0 >= maxReads || Date.now() - t0 >= maxMs || (job.i % 16 === 0 && camNearLimit()))) return false;
+    if (job.i < all && (job.reads - r0 >= maxReads || Date.now() - t0 >= maxMs || (job.i % 8 === 0 && camNearLimit()))) return false;
   }
   if (job.i < all) return false;
   if (!camSmooth(job, t0, r0, maxPixels, maxReads, maxMs)) return false;
@@ -3768,11 +3769,13 @@ function camSpot(job, who, x, y) {
 }
 // Pixels that differ much from a neighbor get two rays more: smooth edges
 function camSmooth(job, t0, r0, maxPixels, maxReads, maxMs) {
-  var w = job.w, h = job.h, C = job.out, i, k, x, y;
+  var w = job.w, h = job.h, C = job.out, i, k, x, y, n;
   if (job.live || job.quick || !PHONE_CONFIG.CAM_SMOOTH) return true;
-  if (!job.edges) {
-    job.edges = []; job.e = 0; job.first = C.slice();
-    for (i = 0; i < w * h; i++) {
+  if (!job.first) { job.first = C.slice(); job.edges = []; job.e = job.look = 0; return false; }      // goes on with the next tick
+  if (job.look < w * h) {
+    for (n = 0; job.look < w * h; job.look++) {
+      if (++n % 64 === 0 && (Date.now() - t0 >= maxMs || camNearLimit())) return false;
+      i = job.look;
       x = i % w; y = Math.floor(i / w);
       var N = [x ? i - 1 : i, x < w - 1 ? i + 1 : i, y ? i - w : i, y < h - 1 ? i + w : i], big = 0;
       for (k = 0; k < 4; k++) { var q = C[N[k]]; big = Math.max(big, Math.abs(q[0] - C[i][0]) + Math.abs(q[1] - C[i][1]) * 2 + Math.abs(q[2] - C[i][2])); }
@@ -3781,13 +3784,13 @@ function camSmooth(job, t0, r0, maxPixels, maxReads, maxMs) {
     job.all += job.edges.length;
     return !job.edges.length;                                         // the rays start with the next tick
   }
-  for (var n = 0; job.e < job.edges.length && n < maxPixels; n += 2) {
+  for (n = 0; job.e < job.edges.length && n < maxPixels; n += 2) {
     i = job.edges[job.e++]; x = i % w; y = Math.floor(i / w);
     try {
       var a = camSample(job, job.at((x + 0.22) / w - 0.5, 0.5 - (y + 0.72) / h)).c, b = camSample(job, job.at((x + 0.74) / w - 0.5, 0.5 - (y + 0.26) / h)).c, c = C[i];
       C[i] = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
     } catch (e) {}
-    if (job.reads - r0 >= maxReads || Date.now() - t0 >= maxMs || (n % 16 === 0 && camNearLimit())) break;
+    if (job.reads - r0 >= maxReads || Date.now() - t0 >= maxMs || (n % 16 === 14 && camNearLimit())) break;
   }
   return job.e >= job.edges.length;
 }
@@ -3805,11 +3808,19 @@ function camDir(a, b) {
   var d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) || 1;
   return [d[0] / l, d[1] / l, d[2] / l];
 }
-// Finished colors -> the photo that is saved (filter applied here)
+// Finished colors -> palette and letters (filter applied here). true = ready
+function camPrep(job, filter, stop) {
+  var L = job.rgb || (job.rgb = []), n = 0, i;
+  while ((i = L.length) < job.out.length) {
+    L.push(camFilter(filter, camTone(job.out[i], (i % job.w + 0.5) / job.w - 0.5, (Math.floor(i / job.w) + 0.5) / job.h - 0.5)));
+    if (++n % 32 === 0 && stop && stop()) return false;
+  }
+  if (!job.pack) job.pack = camPackNew(L);
+  return camPackStep(job.pack, stop);
+}
 function camMakePhoto(job, o) {
-  var rgb = [], names = [], dist = [], i;
-  for (i = 0; i < job.out.length; i++) rgb.push(camFilter(o.filter, camTone(job.out[i], (i % job.w + 0.5) / job.w - 0.5, (Math.floor(i / job.w) + 0.5) / job.h - 0.5)));
-  var P = camPack(rgb);
+  var names = [], dist = [], i, P;
+  camPrep(job, o.filter, null); P = job.pack;
   var put = function (e) { if (names.length < 8 && names.indexOf(e.name) < 0) { names.push(e.name); dist.push(e.self ? 0 : Math.round(e.dist * 10) / 10); } };
   if (o.mode === "SELFIE") {                                       // yourself, then friends within 5 blocks
     for (i = 0; i < job.ents.length; i++) if (job.ents[i].self) put(job.ents[i]);
@@ -3828,51 +3839,64 @@ function camMakePhoto(job, o) {
 
 // ---- Palette: all colors -> at most CAM_PALETTE colors + one letter per pixel ----------------------
 var CAM_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-function camPack(rgb) {
-  var i, k, c, max = Math.max(2, Math.min(64, PHONE_CONFIG.CAM_PALETTE)), box = [[]], same = {};
-  rgb = rgb.map(function (q) { return [0, 1, 2].map(function (n) { return Math.max(0, Math.min(255, Math.round(q[n]))); }); });
-  // colors that are nearly the same are looked at once (many pixels, little time)
-  var keys = rgb.map(function (q) { return (q[0] >> 2) * 4096 + (q[1] >> 2) * 64 + (q[2] >> 2); }), found = {};
-  for (i = 0; i < rgb.length; i++) if (!same[keys[i]]) { same[keys[i]] = true; box[0].push(rgb[i]); }
-  // split the group with the widest range of colors until there are enough groups
-  var wide = function (b) {
-    var best = [-1, 0];
-    for (var a = 0; a < 3; a++) {
-      var lo = 255, hi = 0;
-      for (var n = 0; n < b.length; n++) { lo = Math.min(lo, b[n][a]); hi = Math.max(hi, b[n][a]); }
-      if (hi - lo > best[0]) best = [hi - lo, a];
+// The game stops a tick that takes too long, and what it was doing is gone without an error. So everything long goes on in small parts:
+// stop() = true: the time of this tick is used up, go on with the next one. stop = null: all at once
+function camSlice(ms) { var t0 = Date.now(); return function () { return Date.now() - t0 >= ms || camNearLimit(); }; }
+// q: colors nearer than this are looked at as one
+function camPackNew(rgb, q) { return { rgb: rgb, q: q || 4, step: 0, n: 0, at: {}, U: [], K: [], no: [], used: 0, pal: "", px: "" }; }
+function camPackStep(P, stop) {                                      // true = finished: P.pal, P.px
+  var U = P.U, w = 0, i, k, a, c, b, best, max = Math.max(2, Math.min(64, PHONE_CONFIG.CAM_PALETTE)), over = function (n) { return ++w % n === 0 && stop && stop(); };
+  if (P.step === 0) {                                                // U: the different colors [r, g, b, how many]
+    for (; P.n < P.rgb.length; P.n++) {
+      if (over(64)) return false;
+      c = P.rgb[P.n].map(function (v) { return Math.max(0, Math.min(255, v)); });
+      k = Math.floor(c[0] / P.q) * 4096 + Math.floor(c[1] / P.q) * 64 + Math.floor(c[2] / P.q); i = P.at[k];
+      if (i === undefined) { i = P.at[k] = U.length; U.push([0, 0, 0, 0]); }
+      a = U[i]; a[0] += c[0]; a[1] += c[1]; a[2] += c[2]; a[3]++; P.K[P.n] = i;
     }
-    return best;
-  };
-  var W = [wide(box[0])];
-  while (box.length < max) {
-    var at = 0;
-    for (i = 1; i < box.length; i++) if (W[i][0] > W[at][0]) at = i;
-    if (W[at][0] <= 3) break;
-    var ax = W[at][1], b = box[at].sort(function (p, q) { return p[ax] - q[ax]; }), mid = (b[0][ax] + b[b.length - 1][ax]) / 2, n1 = 1;
-    while (n1 < b.length - 1 && b[n1][ax] <= mid) n1++;
-    box[at] = b.slice(0, n1); box.push(b.slice(n1));
-    W[at] = wide(box[at]); W.push(wide(box[box.length - 1]));
+    P.box = [U.map(function (q) { return [q[0] / q[3], q[1] / q[3], q[2] / q[3], q[3]]; })]; P.all = P.box[0]; P.W = [camWide(P.all)]; P.step = 1;
   }
-  var P = box.map(function (g) { var s = [0, 0, 0]; g.forEach(function (q) { s = [s[0] + q[0], s[1] + q[1], s[2] + q[2]]; }); return [s[0] / g.length, s[1] / g.length, s[2] / g.length]; });
-  var pick = [], sum = [];
-  for (k = 0; k < P.length; k++) sum.push([0, 0, 0, 0]);
-  for (i = 0; i < rgb.length; i++) {
-    var best = found[keys[i]], bd = 1e9;
-    if (best === undefined) for (best = k = 0; k < P.length; k++) { var r = rgb[i][0] - P[k][0], g = rgb[i][1] - P[k][1], bl = rgb[i][2] - P[k][2], d = r * r * 0.7 + g * g + bl * bl * 0.5; if (d < bd) { bd = d; best = k; } }
-    found[keys[i]] = best; pick.push(best); c = sum[best]; c[0] += rgb[i][0]; c[1] += rgb[i][1]; c[2] += rgb[i][2]; c[3]++;
+  for (; P.step === 1; ) {                                           // the group with the widest range of colors is split, until there are enough groups
+    for (i = 1, k = 0; i < P.box.length; i++) if (P.W[i][0] > P.W[k][0]) k = i;
+    if (P.box.length >= max || P.W[k][0] <= 3) {
+      P.C = P.box.map(camMean); P.sum = P.C.map(function () { return [0, 0, 0, 0]; }); P.near = []; P.n = 0; P.step = 2; break;
+    }
+    a = P.W[k][1]; c = P.W[k][2]; b = P.box[k];
+    P.box[k] = b.filter(function (q) { return q[a] <= c; }); b = b.filter(function (q) { return q[a] > c; });
+    P.W[k] = camWide(P.box[k]); P.box.push(b); P.W.push(camWide(b));
+    if (stop && stop()) return false;
   }
-  var pal = "", px = "", no = [], used = 0;
-  for (i = 0; i < pick.length; i++) {
-    k = pick[i];
-    if (no[k] === undefined) { c = sum[k]; no[k] = used++; pal += camHex([c[0] / c[3], c[1] / c[3], c[2] / c[3]]).slice(1); }
-    px += CAM_LETTERS.charAt(no[k]);
+  if (P.step === 2) {                                                // every color goes to the nearest one of the palette
+    for (; P.near.length < P.all.length; P.near.push(best)) {
+      if (over(8)) return false;
+      c = P.all[P.near.length]; best = 0;
+      for (i = 0, b = 1e9; i < P.C.length; i++) { k = colorFar(c, P.C[i]); if (k < b) { b = k; best = i; } }
+      a = P.sum[best]; for (i = 0; i < 3; i++) a[i] += c[i] * c[3]; a[3] += c[3];
+    }
+    P.step = 3;
   }
-  return { pal: pal, px: px };
+  while (P.px.length < P.K.length) {
+    if (over(128)) return false;
+    k = P.near[P.K[P.px.length]];
+    if (P.no[k] === undefined) { c = P.sum[k]; P.pal += camHex([c[0] / c[3], c[1] / c[3], c[2] / c[3]]).slice(1); P.no[k] = P.used++; }
+    P.px += CAM_LETTERS.charAt(P.no[k]);
+  }
+  return true;
 }
+function camWide(b) {                                                // [widest range, which of r g b, its middle]
+  var best = [-1, 0, 0], a, n, lo, hi;
+  for (a = 0; a < 3; a++) {
+    for (n = 0, lo = 255, hi = 0; n < b.length; n++) { if (b[n][a] < lo) lo = b[n][a]; if (b[n][a] > hi) hi = b[n][a]; }
+    if (hi - lo > best[0]) best = [hi - lo, a, (lo + hi) / 2];
+  }
+  return best;
+}
+function camMean(b) { var s = [0, 0, 0, 0], i, q; for (i = 0; i < b.length; i++) { q = b[i]; s[0] += q[0] * q[3]; s[1] += q[1] * q[3]; s[2] += q[2] * q[3]; s[3] += q[3]; } return [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; }
+function camPack(rgb) { var P = camPackNew(rgb); camPackStep(P, null); return P; }
+function camLettersOk(s, colors) { return new RegExp("^[" + CAM_LETTERS.slice(0, Math.floor(colors)).replace("-", "\\-") + "]+$").test(s); }      // only letters that have a color
 function photoOk(p) {
   if (!p || !p.id || !(p.w > 0) || !(p.h > 0) || typeof p.pal !== "string" || typeof p.px !== "string" || p.px.length !== p.w * p.h) return false;
-  for (var i = 0; i < p.px.length; i++) if ((CAM_LETTERS.indexOf(p.px.charAt(i)) + 1) * 6 > p.pal.length || CAM_LETTERS.indexOf(p.px.charAt(i)) < 0) return false;
+  if (p.pal.length < 6 || !camLettersOk(p.px, p.pal.length / 6)) return false;
   p.subjects = p.subjects || []; p.pos = p.pos || [0, 0, 0];
   if (p.real && !camRealOk(p.real)) delete p.real;
   return true;
@@ -4603,6 +4627,11 @@ function camRealRestore(pid) {
 function camRealBack(pid, opt, photo) {
   if (!opt.back || !appOwned(pid, opt.back)) return;
   if (opt.feed && opt.sns && snsFeedReal(pid, snsGet(opt.sns.id), opt.sns)) return;      // it was opened from the big phone: back to it
+  var s = opt.sns;
+  if (opt.gal && galFeed(pid, opt.gal)) return;
+  if (s && s.gal && opt.back === "gallery") {                        // the page of what was on the big phone
+    if (vidsOf(pid).some(function (v) { return v.id === s.id; })) { opt.back = "video"; PD(pid).vidShow = { id: s.id }; } else photo = s;
+  }
   PD(pid).snsNow = true;                                             // SNS: the list at this post, not the real pictures again
   var ph = openPhone(pid, opt.back);
   PD(pid).snsNow = false;
@@ -4689,6 +4718,7 @@ function camJobsTick(now) {
   for (k in CAM_JOBS) {
     var Q = CAM_JOBS[k], J = Q.list[0];
     if (!J.ready) { J.ready = camJobStep(J.job, PHONE_CONFIG.CAM_PIXELS_PER_TICK, PHONE_CONFIG.CAM_READS_PER_TICK, Math.max(6, PHONE_CONFIG.CAM_MS_PER_TICK / n)); continue; }      // saved in the next tick
+    if (!camPrep(J.job, J.meta.filter, camSlice(PHONE_CONFIG.SLICE_MS))) continue;
     Q.list.shift();
     if (!Q.list.length) delete CAM_JOBS[k];
     psafe(function () { camJobShow(Q.pid, camFinish(Q.pid, J.job, J.meta), now); }, null);
@@ -4705,7 +4735,7 @@ function camJobShow(pid, photo, now) {
   }
   var ph = PHONES[pid];
   if (!photo) return;
-  if (ph && ph.app === "gallery") { var g = ph.appState.gallery; if (g && g.wait) { g.wait = false; g.id = photo.id; } phoneRenderApp(ph); return; }
+  if (ph && ph.app === "gallery") { var g = ph.appState.gallery; if (g && g.wait) { g.wait = false; g.id = photo.id; g.auto = snsRealFirst(pid); } phoneRenderApp(ph); return; }
   PD(pid).fresh = { photo: photo, until: now + 6000 };
   if (ph && ph.app === "camera" && ph.appState.camera.g) { var ui = makeUI(ph); camDrawThumb(pid, ui); if (!ui.state.job || ui.state.job.live) camDrawStrip(pid, ui); camHud(pid, ui); }
 }
@@ -5280,6 +5310,7 @@ registerApp({
     if (st.job) {
       if (!st.job.ready && !camJobStep(st.job, st.job.live ? 24 : PHONE_CONFIG.CAM_PIXELS_WAIT, PHONE_CONFIG.CAM_READS_PER_TICK, PHONE_CONFIG.CAM_MS_PER_TICK)) { if (!st.job.live) camProgress(ui, st.job); return; }
       if (!st.job.live && !st.job.ready) { st.job.ready = true; return; }      // saved in the next tick
+      if (!st.job.live && !camPrep(st.job, st.meta.filter, camSlice(PHONE_CONFIG.SLICE_MS))) return;
       if (st.job.live) {                                               // background of the selfie screen
         var F = camSet(pid).filter, P = camPack(st.job.out.map(function (c) { return camFilter(F, c); }));
         st.preview = { w: st.job.w, h: st.job.h, pal: P.pal, px: P.px };
@@ -5587,9 +5618,13 @@ function photoExif(pid, p) {
 registerApp({
   id: "gallery", name: "GALLERY", jp: "アルバム", iconColor: "#f4f5f8", icon: [0, 0.2, 0.2, 0.3, "#f5a623"], defaultInstalled: true, since: 1, price: 0, closer: true,
   description: "Your photos (up to 8) and videos (up to 4).", descJp: "撮った写真 (最大8枚) と動画 (最大4本) のアルバム。",
-  onEnter: function (ph) { if (ph.appState.gallery) ph.appState.gallery.view = null; },
+  onEnter: function (ph) {                                               // like SNS: the real pictures first
+    var st = ph.appState.gallery || (ph.appState.gallery = {}), pid = ph.pid;
+    st.view = null; st.auto = !PD(pid).snsNow && snsRealFirst(pid) && !camPending(pid) && galAll(pid).length > 0;
+  },
   index: function (pid, id) { var L = photosOf(pid); for (var i = 0; i < L.length; i++) if (L[i].id === id) return i; return -1; },
   render: function (pid, ui) {
+    if (ui.state.auto) { ui.part(0, 0, WALL_W - 0.02, 1.1, "#10141c", -0.004, 0.005, "#10141c"); snsLine(ui, 0, 0, 0.09, ui.t("ALBUM", "アルバム"), "#ffffff", "center"); return; }
     var st = ui.state, t = ui.t, L = photosOf(pid), i = Math.max(0, this.index(pid, st.id)), p = L[i], max = PHONE_CONFIG.CAM_MAX_PHOTOS, boxes = !textOn(pid);
     if (st.id === undefined) st.wait = camPending(pid) > 0;             // the newest one is still being calculated
     if (!p) {
@@ -5678,7 +5713,8 @@ registerApp({
     st.barText = s; st.barIds = ui.sign(0, 0.014, 0.046, s, "#ffffff", { bg: "#10141c", display: true });
   },
   onTick: function (pid, ui) {                                             // walked near the place, or away from it
-    var L = photosOf(pid), p = L[this.index(pid, ui.state.id)], F = PHOTO_FILES[pid];
+    var L = photosOf(pid), p = L[this.index(pid, ui.state.id)], F = PHOTO_FILES[pid], ph = PHONES[pid];
+    if (ui.state.auto) { ui.state.auto = false; if (!galFeed(pid, ui.state.id) && PHONES[pid] === ph) ui.refresh(); return; }
     if (p && ui.state.view === "save" && F && F.step !== "done") { this.saveBar(ui, F); return; }
     if (p && ui.state.near !== !realPhotoWhyNot(pid, p)) phoneRenderApp(PHONES[pid]);
   },
@@ -6485,22 +6521,36 @@ function shellShot(pid, p) {
 function shellFov(f) { return Math.min(120, Math.atan(Math.tan(f * Math.PI / 360) / PHONE_CONFIG.SNS_REAL_FILL) * 360 / Math.PI); }
 function snsFeedReal(pid, p, o) {
   if (!p || !shellCan(pid)) return false;
-  var q = shellShot(pid, p), tab;
-  if (!q) return false;
-  o = o || {}; tab = o.tab || "new";
+  o = o || {};
+  var tab = o.tab || "new";
   PD(pid).snsKeep = { view: "feed", tab: tab, idx: 0, cur: p.id, live: true };
-  return openRealPhoto(pid, q.shot, { back: "sns", hud: true, shot: true, free: true, live: !q.kind, shell: q.kind || "text", fov: shellFov(q.shot.real.f), ms: PHONE_CONFIG.SNS_REAL_MS,
-    sns: { id: p.id, tab: tab, order: o.order || snsList(tab).map(function (r) { return r.id; }), counted: false } });
+  return shellGo(pid, p, "sns", { id: p.id, tab: tab, order: o.order || snsList(tab).map(function (r) { return r.id; }), counted: false });
+}
+function shellGo(pid, p, back, s) {
+  var q = shellShot(pid, p);
+  return !!q && openRealPhoto(pid, q.shot, { back: back, hud: true, shot: true, free: true, live: !q.kind, shell: q.kind || "text", fov: shellFov(q.shot.real.f), ms: PHONE_CONFIG.SNS_REAL_MS, sns: s });
+}
+// The album opens the same way: photos and videos, newest first. Each one looks like a post for the functions here (s.gal = true)
+function shellPost(pid, s) { return s.gal ? galPost(pid, s.id) : snsGet(s.id); }
+function galAll(pid) { return photosOf(pid).concat(vidsOf(pid)).sort(function (a, b) { return b.time - a.time; }); }
+function galPost(pid, id) {
+  var L = galAll(pid), i;
+  for (i = 0; i < L.length; i++) if (L[i].id === id) return { id: id, photo: isVideo(L[i]) ? null : L[i], video: isVideo(L[i]) ? L[i] : null, vok: true };
+  return null;
+}
+function galFeed(pid, id) {                                  // true = it opened
+  var L = galAll(pid), p = galPost(pid, id) || L[0] && galPost(pid, L[0].id);
+  return !!p && snsRealFirst(pid) && shellGo(pid, p, "gallery", { id: p.id, gal: true, order: L.map(function (x) { return x.id; }), counted: true });
 }
 // One post further. A post without a real picture needs no other camera: only the screen changes
 function shellMove(V, dir) {
   var s = V.opt.sns, L = s.order, i = L.indexOf(s.id) + dir, p, x;
-  while (i >= 0 && i < L.length && !snsGet(L[i])) i += dir;   // deleted meanwhile
-  if (i < 0 || i >= L.length) { realNote(V, dir > 0 ? tl(V.pid, "This is the last post", "これが最後の投稿です") : tl(V.pid, "This is the first post", "これが最初の投稿です")); return; }
-  p = snsGet(L[i]); x = realMedia(p);
-  if (x && !realWhyNot(V.pid, x)) { snsFeedReal(V.pid, p, s); return; }
+  while (i >= 0 && i < L.length && !(s.gal ? galPost(V.pid, L[i]) : snsGet(L[i]))) i += dir;   // deleted meanwhile
+  if (i < 0 || i >= L.length) { realNote(V, dir > 0 ? tl(V.pid, "This is the last one", "これが最後です") : tl(V.pid, "This is the first one", "これが最初です")); return; }
+  p = s.gal ? galPost(V.pid, L[i]) : snsGet(L[i]); x = realMedia(p);
+  if (x && !realWhyNot(V.pid, x)) { if (s.gal) galFeed(V.pid, p.id); else snsFeedReal(V.pid, p, s); return; }
   s.id = p.id; s.counted = false; V.cut = Date.now(); V.heart = 0; V.note = null;
-  PD(V.pid).snsKeep = { view: "feed", tab: s.tab, idx: 0, cur: p.id, live: true };
+  if (!s.gal) PD(V.pid).snsKeep = { view: "feed", tab: s.tab, idx: 0, cur: p.id, live: true };
 }
 
 // ---- The phone in front of the camera ----------------------------------------------------------------
@@ -6569,17 +6619,18 @@ function shellPlate(V, ui, y, s, size, color) {              // words on the pic
 }
 // What is on it. Called with every tick, makes only the parts again that changed
 function shellDraw(V, now) {
-  var pid = V.pid, s = V.opt.sns, p = snsGet(s.id), T = function (en, jp) { return tl(pid, en, jp); }, x = realMedia(p), why = x ? realWhyNot(pid, x) : null, kind, L, liked, n = s.order.indexOf(s.id) + 1, X0 = -SHELL_W / 2 + 0.012, X1 = SHELL_W / 2 - 0.012, i;
+  var pid = V.pid, s = V.opt.sns, p = shellPost(pid, s), T = function (en, jp) { return tl(pid, en, jp); }, x = realMedia(p), why = x ? realWhyNot(pid, x) : null, kind, L, liked, n = s.order.indexOf(s.id) + 1, X0 = -SHELL_W / 2 + 0.012, X1 = SHELL_W / 2 - 0.012, i;
   if (!V.ph || !p) return;
   kind = !x ? "text" : why || V.photo.id !== x.id ? "far" : snsIsVideo(x) ? "video" : "photo"; V.kind = kind;
-  liked = p.likes.indexOf(snsWho(pid)) >= 0;
+  liked = s.gal ? !!x.fav : p.likes.indexOf(snsWho(pid)) >= 0;
   handIf(V, "time", phoneClock(pid), function (ui) { ui.line(X0 + 0.02, 0.436, 0.036, phoneClock(pid), "#ffffff", "left"); });
   handIf(V, "head", [s.tab, n, s.order.length].join(), function (ui) {
-    ui.line(X0, 0.367, 0.054, "SNS", "#ffffff", "left");
-    ui.line(X1, 0.367, 0.036, (s.tab === "hot" ? T("HOT", "人気") : s.tab === "views" ? T("VIEWS", "閲覧") : T("NEW", "新着")) + "  " + n + " / " + s.order.length, SHELL_DIM, "right");
+    ui.line(X0, 0.367, 0.054, s.gal ? T("ALBUM", "アルバム") : "SNS", "#ffffff", "left");
+    ui.line(X1, 0.367, 0.036, (s.gal ? "" : s.tab === "hot" ? T("HOT", "人気") : s.tab === "views" ? T("VIEWS", "閲覧") : T("NEW", "新着")) + "  " + n + " / " + s.order.length, SHELL_DIM, "right");
     ui.part(0, 0.329, SHELL_X * 2 - 0.02, 0.002, "#2a2f38", 0, 0.003, "#2a2f38");
   });
-  handIf(V, "name", String(p.id), function (ui) {
+  if (s.gal) galWords(V, x, liked, X0, X1, T);
+  else handIf(V, "name", String(p.id), function (ui) {
     var x = X0 + 0.04, y = 0.274, nm = snsCut(p.name, 9.5);
     ui.part(x, y, 0.08, 0.058, "#e0357c", 0, 0.004, "#e0357c"); ui.part(x, y, 0.058, 0.08, "#e0357c", 0, 0.004, "#e0357c");      // ring
     ui.part(x, y, 0.06, 0.06, authorColor(p.name), 0.006, 0.004, authorColor(p.name));
@@ -6606,7 +6657,7 @@ function shellDraw(V, now) {
     z = Math.min(z, 0.4 / (L.length * 1.32));
     for (i = 0; i < L.length; i++) ui.line(0, ((L.length - 1) / 2 - i) * z * 1.32, z, L[i], "#ffffff");
   });
-  handIf(V, "acts", [p.id, liked, snsLikes(p), p.replies.length, p.impressions, isJP(pid)].join(), function (ui) {
+  if (!s.gal) handIf(V, "acts", [p.id, liked, snsLikes(p), p.replies.length, p.impressions, isJP(pid)].join(), function (ui) {
     var y = -0.262, c = liked ? "#ff3b5c" : "#ffffff", a, s1 = T("LIKE ", "いいね ") + snsLikes(p), s2 = T("REPLY ", "返信 ") + p.replies.length, s3 = T("VIEWS ", "閲覧 ") + p.impressions, e1 = snsEm(s1), e2 = snsEm(s2), e3 = snsEm(s3), z = Math.min(0.039, 0.49 / (e1 + e2 + e3)), gap = (SHELL_W - 0.024 - 0.11 - (e1 + e2 + e3) * z) / 2;
     shellHeart(ui, X0 + 0.024, y, 0.046, c);
     ui.line(X0 + 0.054, y, z, s1, c, "left", e1);
@@ -6614,7 +6665,7 @@ function shellDraw(V, now) {
     ui.line(a + 0.032, y, z, s2, "#ffffff", "left", e2);
     ui.line(X1, y, z, s3, SHELL_DIM, "right", e3);
   });
-  handIf(V, "text", p.id + kind + isJP(pid), function (ui) {
+  if (!s.gal) handIf(V, "text", p.id + kind + isJP(pid), function (ui) {
     var tg = snsTags(p, pid).replace(snsDate(p.time, pid), "").trim(), y = -0.322, W = kind === "text" ? [] : snsFit(p.text, 2);
     for (i = 0; i < W.length; i++) if (W[i]) { ui.line(X0, y, Math.min(0.041, (SHELL_W - 0.024) / snsEm(W[i])), W[i], "#ffffff", "left"); y -= 0.05; }
     if (tg) ui.line(X0, y, Math.min(0.036, (SHELL_W - 0.024) / snsEm(tg)), tg, "#7db8ff", "left"); else y += 0.05;
@@ -6624,19 +6675,37 @@ function shellDraw(V, now) {
   handIf(V, "note", V.note && now < V.note.until ? V.note.text : "", function (ui) { if (V.note && now < V.note.until) shellPlate(V, ui, 0.17, V.note.text, 0.042, "#ffe070"); });
   refreshPhoneVisibility(V.ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
 }
+// Album: day, zoom and color, place, people
+function galWords(V, x, fav, X0, X1, T) {
+  handIf(V, "gal", [x.id, fav, isJP(V.pid)].join(), function (ui) {
+    var w = photoWho(V.pid, x), at = "X " + x.pos[0] + "  Y " + x.pos[1] + "  Z " + x.pos[2];
+    ui.line(X0, 0.274, 0.044, phoneDate(x.time, V.pid), "#ffffff", "left");
+    ui.line(X1, 0.274, 0.036, isVideo(x) ? T("VIDEO", "動画") : camZoomText(x.zoom) + "  " + camWord(V.pid, x.filter), SHELL_DIM, "right");
+    shellHeart(ui, X0 + 0.024, -0.262, 0.046, fav ? "#ff3b5c" : "#6a7280"); ui.line(X0 + 0.07, -0.262, 0.038, at, "#ffffff", "left");
+    if (w) { w = snsCut(T("With: ", "写っている人: ") + w, 17); ui.line(X0, -0.325, 0.036, w, "#7db8ff", "left"); }
+    ui.line(0, -0.446, 0.034, T("K: next   J: back   Click: menu", "K 次へ / J 前へ / クリック メニュー"), SHELL_DIM);
+  });
+}
 function shellButtons(V) {
-  var pid = V.pid, p = snsGet(V.opt.sns.id), L = [], add = function (id, icon, key, en, jp) { L.push({ id: REAL_BTN + id, icon: icon, keycode: "Key" + key, description: tl(pid, en, jp) }); };
-  add("next", "arrow-down", "K", "NEXT", "次の投稿"); add("prev", "arrow-up", "J", "BACK", "前の投稿");
-  if (p && p.likes.indexOf(snsWho(pid)) >= 0) add("like", "heart", "L", "UNLIKE", "いいねを取り消す"); else add("like", "heart", "L", "LIKE", "いいね");
-  add("reply", "comment", "U", "REPLY", "返信");
+  var pid = V.pid, gal = V.opt.sns.gal, p = shellPost(pid, V.opt.sns), L = [], add = function (id, icon, key, en, jp) { L.push({ id: REAL_BTN + id, icon: icon, keycode: "Key" + key, description: tl(pid, en, jp) }); };
+  add("next", "arrow-down", "K", "NEXT", gal ? "次の写真" : "次の投稿"); add("prev", "arrow-up", "J", "BACK", gal ? "前の写真" : "前の投稿");
+  if (gal) { if (p && p.photo) add("like", "heart", "L", "FAVORITE", "お気に入り"); add("reply", "camera", "U", "CAMERA", "カメラ"); }
+  else if (p && p.likes.indexOf(snsWho(pid)) >= 0) add("like", "heart", "L", "UNLIKE", "いいねを取り消す"); else add("like", "heart", "L", "LIKE", "いいね");
+  if (!gal) add("reply", "comment", "U", "REPLY", "返信");
   if (V.kind === "video") add("big", "play", "O", "PLAY", "再生"); else if (V.kind === "photo") add("big", "expand", "O", "BIGGER", "大きく見る");
-  add("new", "plus", "P", "+ POST", "投稿する"); add("exit", "xmark", "H", "CLOSE", "閉じる");
+  add("new", "plus", "P", "+ POST", gal ? "SNSに投稿する" : "投稿する"); add("exit", "xmark", "H", "CLOSE", "閉じる");
   return L;
 }
 function shellPress(V, b, now) {
-  var pid = V.pid, p = snsGet(V.opt.sns.id), s = V.opt.sns, d = PD(pid);
+  var pid = V.pid, s = V.opt.sns, p = shellPost(pid, s), d = PD(pid), x = realMedia(p);
   if (!p) return;
   if (b === "next" || b === "prev") { camSound(pid, PHONE_CONFIG.SOUND_CLICK, 0.35); shellMove(V, b === "next" ? 1 : -1); }
+  else if (s.gal && b !== "exit") {
+    if (b === "like") { if (p.photo) { x.fav = !x.fav; photosSave(pid, x); } }
+    else if (b === "big") { if (p.video) openRealVideo(pid, x, { back: "video", gal: s.id }); else openRealPhoto(pid, x, { back: "gallery", gal: s.id }); }
+    else if (b === "new") { d.snsKeep = null; d.snsDraft = x; V.opt.back = "sns"; camRealClose(pid); }
+    else if (b === "reply") { V.opt.back = "camera"; camRealClose(pid); }
+  }
   else if (b === "like") { if (snsLike(pid, p)) V.heart = now + 700; }
   else if (b === "big") { if (V.kind === "video" || V.kind === "photo") snsRealOpen(pid, p, { tab: s.tab, order: s.order, feed: true }); }
   else if (b === "reply") { d.snsKeep = { view: "thread", tab: s.tab, idx: 0, cur: p.id, post: p.id, rep: 0, real: true }; camRealClose(pid); }
@@ -6724,7 +6793,7 @@ function realSet(V, key, val, plain) {                               // only wha
   catch (e) { PHONE_ERRORS.push("real picture " + key + ": " + String(e && e.message || e)); if (plain !== undefined) pOpt(pid, key, plain); }
 }
 function realUiTick(V, now) {
-  var pid = V.pid, s = V.opt.sns, p = s ? snsGet(s.id) : null, T, R;
+  var pid = V.pid, s = V.opt.sns, p = s ? shellPost(pid, s) : null, T, R;
   if (s && !p) { camRealClose(pid); return; }                        // deleted meanwhile
   if (s && !s.counted && now - V.cut >= PHONE_CONFIG.SNS_VIEW_MS) { s.counted = true; snsSeen(pid, p); }
   if (!realUiOn(V)) { realUiEnd(V); return; }
@@ -7086,6 +7155,7 @@ function snsAsk(pid, w) {
   PENDING_CHAT[pid] = w;
   if (w.sns === "post") snsSay(pid, "Type your post in the chat (\"cancel\" = stop).", "チャットに投稿内容を入力してください（キャンセルは cancel）", "#ffd860");
   else snsSay(pid, "Type your reply in the chat (\"cancel\" = stop).", "チャットに返信内容を入力してください（キャンセルは cancel）", "#ffd860");
+  snsSay(pid, "No answer? Use the command  /post your text", "反応しないときは、コマンド  /post 文章  でも送れます");
   return true;
 }
 function snsStop(pid) {
@@ -7093,6 +7163,19 @@ function snsStop(pid) {
   if (!w || !w.sns) return;
   delete PENDING_CHAT[pid];
   snsSay(pid, "Cancelled. The chat is normal again.", "入力をやめました。チャットは普通に使えます。", "#b0bec5");
+}
+// From the chat, or "/post text" when the chat does not answer. Nothing typed gets lost without a word
+function snsTyped(pid, w, message) {
+  if (psafe(function () { snsChat(pid, w, message); return true; }, false)) return;
+  PENDING_CHAT[pid] = w;
+  snsSay(pid, "That did not work. Please send it again.", "うまくいきませんでした。もう一度送ってください。", "#ff8080");
+}
+function snsCommand(pid, text) {
+  var w = PENDING_CHAT[pid], wait = w && w.sns;
+  if (!text) { snsSay(pid, "/post your text", "/post 文章   と入力すると投稿できます"); return; }
+  delete PENDING_CHAT[pid];
+  snsTyped(pid, wait ? w : { sns: "post", photo: null }, text);
+  if (!wait) delete PENDING_CHAT[pid];
 }
 function snsChat(pid, w, message) {                          // the chat line that somebody was waiting for
   var ph = PHONES[pid], st = ph && ph.app === "sns" ? ph.appState.sns : null, word = String(message).trim().toLowerCase(), done = null;
@@ -7556,8 +7639,11 @@ function vidCopy(v) {
 function vidCode(v) {
   var o = vidCopy(v);
   o.frames = v.frames.map(function (s, k) {
-    var was = k ? v.frames[k - 1] : null, t = "";
-    for (var i = 0; i < s.length; i++) t += was && s.charAt(i) === was.charAt(i) ? "." : s.charAt(i);
+    var was = k ? v.frames[k - 1] : null, t = was ? "" : s, i, a;
+    for (i = 0; was && i < s.length; ) {                             // in rows: much quicker than letter by letter
+      if (s.substr(i, 8) === was.substr(i, 8)) { a = Math.min(8, s.length - i); t += "........".slice(0, a); i += a; continue; }
+      t += s.charAt(i) === was.charAt(i) ? "." : s.charAt(i); i++;
+    }
     return t.replace(/([\w.-])\1{3,63}/g, function (m, c) { return c + "*" + CAM_LETTERS.charAt(m.length - 1); });
   });
   o.z = 1;
@@ -7566,15 +7652,14 @@ function vidCode(v) {
 // Saved or new -> ready to be shown. false: something is wrong with it
 function vidOk(v) {
   if (!isVideo(v) || !v.id || !(v.w > 0) || !(v.h > 0) || typeof v.pal !== "string" || !v.frames || !(v.frames.length > 0) || v.frames.length > 120) return false;
-  var F = [], colors = v.pal.length / 6, k, i;
+  var F = [], colors = v.pal.length / 6, k;
   for (k = 0; k < v.frames.length; k++) {
-    var s = String(v.frames[k]), was = F[k - 1], t = "";
+    var s = String(v.frames[k]), was = F[k - 1];
     if (v.z) {
       s = s.replace(/([\w.-])\*([\w-])/g, function (m, c, n) { var r = ""; for (var q = CAM_NO[n]; q >= 0; q--) r += c; return r; });
-      if (was) { for (i = 0; i < s.length; i++) t += s.charAt(i) === "." ? was.charAt(i) : s.charAt(i); s = t; }
+      if (was) s = s.replace(/\.+/g, function (m, at) { return was.substr(at, m.length); });
     }
-    if (s.length !== v.w * v.h) return false;
-    for (i = 0; i < s.length; i++) if (!(CAM_NO[s.charAt(i)] < colors)) return false;
+    if (s.length !== v.w * v.h || !camLettersOk(s, colors)) return false;
     F.push(s);
   }
   v.frames = F; delete v.z;
@@ -7586,24 +7671,26 @@ function vidOk(v) {
 }
 var VID_NEAR = 400;                // colors this near are the same in a video (20 of 255 steps in one color)
 // Frames as lists of [r, g, b] -> a video. o: { fps, slide, filter, mode, zoom, subjects, dist, pos, time }
-function vidMake(list, w, h, o) {
-  var all = [], k;
-  for (k = 0; k < list.length; k++) all = all.concat(list[k]);
-  var P = camPack(all), F = [], C = [], i, was = null;
-  for (i = 0; i * 6 < P.pal.length; i++) C.push(camRgb("#" + P.pal.substr(i * 6, 6)));
-  for (k = 0; k < list.length; k++) {                                // nearly the color of the frame before, or of the pixel on the left: that one is used. Nobody sees it, and it saves a lot of room
-    var s = P.px.substr(k * w * h, w * h), t = "", l = null, c;
-    for (i = 0; i < s.length; i++) {
-      c = C[CAM_NO[s.charAt(i)]];
-      if (was && colorFar(c, C[CAM_NO[was.charAt(i)]]) < VID_NEAR) l = was.charAt(i);
-      else if (!(i % w && colorFar(c, C[CAM_NO[l]]) < VID_NEAR)) l = s.charAt(i);
+function vidMakeNew(list, w, h, o) { return { P: camPackNew([].concat.apply([], list), 8), n: list.length, w: w, h: h, o: o, F: [] }; }
+function vidMakeStep(M, stop) {                                      // true = finished: M.v
+  var P = M.P, size = M.w * M.h, i;
+  if (!camPackStep(P, stop)) return false;
+  if (!M.C) for (M.C = [], i = 0; i * 6 < P.pal.length; i++) M.C.push(camRgb("#" + P.pal.substr(i * 6, 6)));
+  while (M.F.length < M.n) {                                         // nearly the color of the frame before, or of the pixel on the left: that one is used. Nobody sees it, and it saves a lot of room
+    var s = P.px.substr(M.F.length * size, size), was = M.F[M.F.length - 1], t = "", l = null, c, b;
+    for (i = 0; i < size; i++) {
+      c = s.charAt(i); b = was && was.charAt(i);
+      if (c === b || was && colorFar(M.C[CAM_NO[c]], M.C[CAM_NO[b]]) < VID_NEAR) l = b;
+      else if (!(i % M.w && (c === l || colorFar(M.C[CAM_NO[c]], M.C[CAM_NO[l]]) < VID_NEAR))) l = c;
       t += l;
     }
-    F.push(was = t);
+    M.F.push(t);
+    if (stop && stop()) return false;
   }
-  o.id = "v_" + o.time; o.w = w; o.h = h; o.pal = P.pal; o.frames = F;
-  return vidCopy(o);
+  if (!M.v) { var o = M.o; o.id = "v_" + o.time; o.w = M.w; o.h = M.h; o.pal = P.pal; o.frames = M.F; M.v = vidCopy(o); if (stop) return false; }
+  return true;
 }
+function vidMake(list, w, h, o) { var M = vidMakeNew(list, w, h, o); vidMakeStep(M, null); return M.v; }
 // One frame as a photo (right HUD, small pictures)
 function vidStill(v, k) { return { id: v.id, w: v.w, h: v.h, pal: v.pal, px: v.frames[k || 0], filter: v.filter, mode: v.mode, zoom: v.zoom, subjects: v.subjects, dist: v.dist, pos: v.pos, time: v.time }; }
 // The colors of a photo with w x h pixels
@@ -7636,16 +7723,14 @@ function vidSmaller(v, w) {                                          // less det
   if (o.spots) o.spots = o.spots.map(function (q) { return (q || []).map(function (n, i) { return i % 2 ? Math.round(n * h / v.h) : Math.round(n * w / v.w); }); });
   return vidMake(v.frames.map(function (px) { return vidShrink(photoColors({ px: px, pal: v.pal }).map(camRgb), v.w, v.h, w, h); }), w, h, o);
 }
-// 2 to 6 photos -> one video, every photo is one frame
+// 2 to 6 photos -> one video, every photo is one frame. Made like a recorded one: a little with every tick (recStep)
 function vidFromPhotos(pid, photos) {
-  var C = PHONE_CONFIG, w = C.CAM_VIDEO_COLS, h = C.CAM_VIDEO_ROWS, who = [], dist = [], i, k, F = [];
-  for (i = 0; i < photos.length && i < C.CAM_SLIDE_MAX; i++) {
-    var p = photos[i];
-    F.push(vidShrink(photoColors(p).map(camRgb), p.w, p.h, w, h));
-    for (k = 0; k < p.subjects.length; k++) if (who.length < 8 && who.indexOf(p.subjects[k]) < 0) { who.push(p.subjects[k]); dist.push((p.dist || [])[k] || 0); }
-  }
-  if (F.length < 2) return null;
-  return vidMake(F, w, h, { fps: 1000 / C.CAM_SLIDE_MS, slide: 1, filter: photos[0].filter, mode: "SLIDESHOW", zoom: 1, subjects: who, dist: dist, pos: photos[0].pos, time: Date.now() });
+  var L = photos.slice(0, PHONE_CONFIG.CAM_SLIDE_MAX), who = [], dist = [], i, k, p;
+  if (L.length < 2 || CAM_REC[pid]) return false;
+  for (i = 0; i < L.length; i++) for (p = L[i], k = 0; k < p.subjects.length; k++) if (who.length < 8 && who.indexOf(p.subjects[k]) < 0) { who.push(p.subjects[k]); dist.push((p.dist || [])[k] || 0); }
+  CAM_REC[pid] = { pid: pid, todo: L, list: [], out: [], names: who, dist: dist, n: L.length, w: PHONE_CONFIG.CAM_VIDEO_COLS, h: PHONE_CONFIG.CAM_VIDEO_ROWS, trk: [], swing: {}, stop: true, over: true, slide: 1,
+                   meta: { filter: L[0].filter, mode: "SLIDESHOW", zoom: 1, pos: L[0].pos, time: Date.now() } };
+  return true;
 }
 
 // ---- Album: a few videos per player, each one in its own place -------------------------------------
@@ -7722,6 +7807,7 @@ function recTick(now) {
 }
 function recStep(R, now, players) {
   var C = PHONE_CONFIG, J, S;
+  if (R.todo && (J = R.todo.shift())) { R.out.push(vidShrink(photoColors(J).map(camRgb), J.w, J.h, R.w, R.h)); return; }
   if (!R.stop && !R.over && now < R.end && (now >= R.next || now >= R.look)) {
     S = R.sees();
     if (!S) { R.stop = true; R.watch = false; }
@@ -7746,7 +7832,7 @@ function recStep(R, now, players) {
     recFrame(R, J); R.list.shift();
     return;
   }
-  if (R.over) { delete CAM_REC[R.pid]; recDone(R, now); }
+  if (R.over && (!R.mk && !(R.mk = recMake(R)) || vidMakeStep(R.mk, camSlice(PHONE_CONFIG.SLICE_MS)))) { delete CAM_REC[R.pid]; recDone(R, now); }
 }
 function recPreview(R) { var m = R.meta; return { id: "v_" + m.time, type: "video", real: R.real, filter: m.filter, mode: m.mode }; }      // enough for the full screen
 function recWatch(R) {                                               // true = the real video plays
@@ -7768,11 +7854,11 @@ function recFrame(R, J) {
 function recMake(R) {
   if (R.out.length < 2) return null;
   var m = R.meta, p = m.pos;
-  return vidMake(R.out, R.w, R.h, { spots: R.spots, real: R.real, fps: 1000 / PHONE_CONFIG.CAM_VIDEO_INTERVAL_MS, filter: m.filter, mode: m.mode, zoom: m.zoom, subjects: R.names, dist: R.dist, pos: [Math.round(p[0]), Math.round(p[1]), Math.round(p[2])], time: m.time });
+  return vidMakeNew(R.out, R.w, R.h, { spots: R.spots, real: R.real, fps: 1000 / (R.slide ? PHONE_CONFIG.CAM_SLIDE_MS : PHONE_CONFIG.CAM_VIDEO_INTERVAL_MS), slide: R.slide, filter: m.filter, mode: m.mode, zoom: m.zoom, subjects: R.names, dist: R.dist, pos: [Math.round(p[0]), Math.round(p[1]), Math.round(p[2])], time: m.time });
 }
 // All frames are there: save, tell, show it on the phone when the camera or the full screen is still open
 function recDone(R, now) {
-  var pid = R.pid, v = recMake(R), V = CAM_VIEW[pid], F = CAM_REAL[pid], ph = PHONES[pid], full = !!F && !!F.opt.rec, wait = !!ph && ph.app === "video" && ph.appState.video.wait, here = !!V || full || wait || !!ph && ph.app === "camera", max = PHONE_CONFIG.CAM_MAX_VIDEOS;
+  var pid = R.pid, v = R.mk && R.mk.v, V = CAM_VIEW[pid], F = CAM_REAL[pid], ph = PHONES[pid], full = !!F && !!F.opt.rec, wait = !!ph && ph.app === "video" && ph.appState.video.wait, here = !!V || full || wait || !!ph && ph.app === "camera", max = PHONE_CONFIG.CAM_MAX_VIDEOS;
   if (!v) {
     camSay(pid, "The video was too short.", "動画が短すぎたので保存しませんでした。", "#ffb060");
     if (V) camViewSay(V, "Too short", "短すぎました", "#ffb060");
@@ -7801,8 +7887,8 @@ function recEnd(pid) {
       if (i % step === 0 || !R.out.length) { camRush(R.list[i]); recFrame(R, R.list[i]); }
       else { R.out.push(R.out[R.out.length - 1]); R.spots.push(R.spots[R.spots.length - 1]); }
     }
-    var v = recMake(R);
-    if (v) vidAdd(pid, v);
+    var M = R.mk || recMake(R);
+    if (M) { while (!vidMakeStep(M, null)); vidAdd(pid, M.v); }
   }, null);
 }
 
@@ -8129,11 +8215,8 @@ APP_REGISTRY.video = {
       if (btn !== "create") return false;
       L = st.sel.map(function (id) { for (var q = 0; q < P.length; q++) if (P[q].id === id) return P[q]; return null; }).filter(function (p) { return !!p; });
       if (L.length < 2) { camSay(pid, "Choose 2 photos or more.", "写真を2枚以上選んでください。", "#ffb060"); return false; }
-      v = vidFromPhotos(pid, L);
-      k = vidAdd(pid, v);
-      st.view = "play"; st.sel = []; st.id = v.id; st.draft = k ? null : v;
-      if (k) camSay(pid, "VIDEO SAVED (" + vidsOf(pid).length + "/" + PHONE_CONFIG.CAM_MAX_VIDEOS + ")", "VIDEO SAVED (" + vidsOf(pid).length + "/" + PHONE_CONFIG.CAM_MAX_VIDEOS + ")  写真から動画を作りました", "#80ff90");
-      else camSay(pid, "The video album is full: post it now, or it is gone.", "動画アルバムがいっぱいなので保存していません。このまま投稿はできます。", "#ffb060");
+      if (!vidFromPhotos(pid, L)) return false;
+      st.view = "play"; st.sel = []; st.wait = true;
       return true;
     }
     L = vidsOf(pid); i = this.index(L, st.id); v = st.draft || L[i];
@@ -11528,6 +11611,7 @@ function phoneCommand(pid, command) {
       if (PHONES[pid] && PHONES[pid].app === "map") phoneRenderApp(PHONES[pid]);
       return true;
     }
+    case "post": snsCommand(pid, parts.slice(1).join(" ")); return true;      // SNS without the chat
     case "lang": {
       var nl = (arg === "jp" || arg === "ja") ? "jp" : (arg === "en") ? "en" : (PHONE_HOOKS.getLang(pid) === "en" ? "jp" : "en");
       setPlayerLang(pid, nl);
@@ -11813,7 +11897,7 @@ PHONE_CB.onPlayerChat = function (playerId, message) {
   var w = PENDING_CHAT[playerId];
   if (w) {
     delete PENDING_CHAT[playerId];
-    if (w.sns) { psafe(function () { snsChat(playerId, w, message); }, null); return false; }
+    if (w.sns) { snsTyped(playerId, w, message); return false; }
     else if (w.mark) { psafe(function () { mapChat(playerId, w, message); }, null); return false; }
     else if (w.mailTo !== undefined) mailSend(playerId, w.mailTo, message);
     var ph = PHONES[playerId];

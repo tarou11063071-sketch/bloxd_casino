@@ -48,6 +48,7 @@ function camJobsTick(now) {
   for (k in CAM_JOBS) {
     var Q = CAM_JOBS[k], J = Q.list[0];
     if (!J.ready) { J.ready = camJobStep(J.job, PHONE_CONFIG.CAM_PIXELS_PER_TICK, PHONE_CONFIG.CAM_READS_PER_TICK, Math.max(6, PHONE_CONFIG.CAM_MS_PER_TICK / n)); continue; }      // saved in the next tick
+    if (!camPrep(J.job, J.meta.filter, camSlice(PHONE_CONFIG.SLICE_MS))) continue;
     Q.list.shift();
     if (!Q.list.length) delete CAM_JOBS[k];
     psafe(function () { camJobShow(Q.pid, camFinish(Q.pid, J.job, J.meta), now); }, null);
@@ -64,7 +65,7 @@ function camJobShow(pid, photo, now) {
   }
   var ph = PHONES[pid];
   if (!photo) return;
-  if (ph && ph.app === "gallery") { var g = ph.appState.gallery; if (g && g.wait) { g.wait = false; g.id = photo.id; } phoneRenderApp(ph); return; }
+  if (ph && ph.app === "gallery") { var g = ph.appState.gallery; if (g && g.wait) { g.wait = false; g.id = photo.id; g.auto = snsRealFirst(pid); } phoneRenderApp(ph); return; }
   PD(pid).fresh = { photo: photo, until: now + 6000 };
   if (ph && ph.app === "camera" && ph.appState.camera.g) { var ui = makeUI(ph); camDrawThumb(pid, ui); if (!ui.state.job || ui.state.job.live) camDrawStrip(pid, ui); camHud(pid, ui); }
 }
@@ -639,6 +640,7 @@ registerApp({
     if (st.job) {
       if (!st.job.ready && !camJobStep(st.job, st.job.live ? 24 : PHONE_CONFIG.CAM_PIXELS_WAIT, PHONE_CONFIG.CAM_READS_PER_TICK, PHONE_CONFIG.CAM_MS_PER_TICK)) { if (!st.job.live) camProgress(ui, st.job); return; }
       if (!st.job.live && !st.job.ready) { st.job.ready = true; return; }      // saved in the next tick
+      if (!st.job.live && !camPrep(st.job, st.meta.filter, camSlice(PHONE_CONFIG.SLICE_MS))) return;
       if (st.job.live) {                                               // background of the selfie screen
         var F = camSet(pid).filter, P = camPack(st.job.out.map(function (c) { return camFilter(F, c); }));
         st.preview = { w: st.job.w, h: st.job.h, pal: P.pal, px: P.px };

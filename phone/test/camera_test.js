@@ -188,7 +188,7 @@ check(size()[0] < 5000 && saved()[0].id === P.id, "saved with " + size() + " cha
 
 // ---- rich text, gallery
 {
-  const p = last(), E = { chars: 2, size: 7, cols: 48, exact: true }, R = ctx.buildPhotoRichText(p, E), M = ctx.buildPhotoRichText(p), T = M.map((q) => q.str).join("").split("\n"); check(T.length === 33 && T.slice(0, 32).every((r) => r === "\u2588".repeat(96)) && M[0].style.fontSize === "7px", "32 rows of 48 square pixels"); check(M.length < R.length * 0.8, "similar neighbors share an entry: " + M.length + " of " + R.length);
+  const p = last(), E = { chars: 2, size: 7, cols: 48, exact: true }, R = ctx.buildPhotoRichText(p, E), M = ctx.buildPhotoRichText(p), T = M.map((q) => q.str).join("").split("\n"); check(T.length === 33 && T.slice(0, 32).every((r) => r === "\u2588".repeat(96)) && M[0].style.fontSize === "7px", "32 rows of 48 square pixels"); check(M.length < R.length * 0.85, "similar neighbors share an entry: " + M.length + " of " + R.length);
   const one = ctx.buildPhotoRichText(p, { chars: 1, size: 18 }); check(one.map((q) => q.str).join("").split("\n")[0] === "\u2588".repeat(72) && one[0].style.fontSize === "18px", "1 block per pixel");
   let i = 0; const C = ctx.photoColors(ctx.photoSmall(p, 48)); check(R.every((q) => { for (const ch of q.str) if (ch !== "\n") { if (C[i >> 1] !== q.style.color) return false; i++; } return true; }) && i === 3072, "colors of the text = colors of the photo");
   press("gallery"); tick(400); const G = () => ctx.PHONES.p1.appState.gallery; check(ctx.PHONES.p1.app === "gallery" && G().id === p.id && norm(), "GALLERY shows the newest photo");

@@ -18,9 +18,13 @@ function photoExif(pid, p) {
 registerApp({
   id: "gallery", name: "GALLERY", jp: "アルバム", iconColor: "#f4f5f8", icon: [0, 0.2, 0.2, 0.3, "#f5a623"], defaultInstalled: true, since: 1, price: 0, closer: true,
   description: "Your photos (up to 8) and videos (up to 4).", descJp: "撮った写真 (最大8枚) と動画 (最大4本) のアルバム。",
-  onEnter: function (ph) { if (ph.appState.gallery) ph.appState.gallery.view = null; },
+  onEnter: function (ph) {                                               // like SNS: the real pictures first
+    var st = ph.appState.gallery || (ph.appState.gallery = {}), pid = ph.pid;
+    st.view = null; st.auto = !PD(pid).snsNow && snsRealFirst(pid) && !camPending(pid) && galAll(pid).length > 0;
+  },
   index: function (pid, id) { var L = photosOf(pid); for (var i = 0; i < L.length; i++) if (L[i].id === id) return i; return -1; },
   render: function (pid, ui) {
+    if (ui.state.auto) { ui.part(0, 0, WALL_W - 0.02, 1.1, "#10141c", -0.004, 0.005, "#10141c"); snsLine(ui, 0, 0, 0.09, ui.t("ALBUM", "アルバム"), "#ffffff", "center"); return; }
     var st = ui.state, t = ui.t, L = photosOf(pid), i = Math.max(0, this.index(pid, st.id)), p = L[i], max = PHONE_CONFIG.CAM_MAX_PHOTOS, boxes = !textOn(pid);
     if (st.id === undefined) st.wait = camPending(pid) > 0;             // the newest one is still being calculated
     if (!p) {
@@ -109,7 +113,8 @@ registerApp({
     st.barText = s; st.barIds = ui.sign(0, 0.014, 0.046, s, "#ffffff", { bg: "#10141c", display: true });
   },
   onTick: function (pid, ui) {                                             // walked near the place, or away from it
-    var L = photosOf(pid), p = L[this.index(pid, ui.state.id)], F = PHOTO_FILES[pid];
+    var L = photosOf(pid), p = L[this.index(pid, ui.state.id)], F = PHOTO_FILES[pid], ph = PHONES[pid];
+    if (ui.state.auto) { ui.state.auto = false; if (!galFeed(pid, ui.state.id) && PHONES[pid] === ph) ui.refresh(); return; }
     if (p && ui.state.view === "save" && F && F.step !== "done") { this.saveBar(ui, F); return; }
     if (p && ui.state.near !== !realPhotoWhyNot(pid, p)) phoneRenderApp(PHONES[pid]);
   },

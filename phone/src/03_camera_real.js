@@ -244,6 +244,11 @@ function camRealRestore(pid) {
 function camRealBack(pid, opt, photo) {
   if (!opt.back || !appOwned(pid, opt.back)) return;
   if (opt.feed && opt.sns && snsFeedReal(pid, snsGet(opt.sns.id), opt.sns)) return;      // it was opened from the big phone: back to it
+  var s = opt.sns;
+  if (opt.gal && galFeed(pid, opt.gal)) return;
+  if (s && s.gal && opt.back === "gallery") {                        // the page of what was on the big phone
+    if (vidsOf(pid).some(function (v) { return v.id === s.id; })) { opt.back = "video"; PD(pid).vidShow = { id: s.id }; } else photo = s;
+  }
   PD(pid).snsNow = true;                                             // SNS: the list at this post, not the real pictures again
   var ph = openPhone(pid, opt.back);
   PD(pid).snsNow = false;
