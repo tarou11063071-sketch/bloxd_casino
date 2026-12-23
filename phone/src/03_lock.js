@@ -21,9 +21,11 @@ function pGrey(hex) { var c = camRgb(hex), a = Math.max(c[0], c[1], c[2]), b = M
 function phoneTint(ph, color, w, h, btnId) {
   var id = String(btnId || ""), cas = ph.app === "casino" && ph.appState.casino && casinoGame(ph.appState.casino);
   if (ph.pc || !PHONE_CONFIG.CALM || !labelsOn(ph.pid) || cas || /^(games|calc|home)$/.test(ph.app) || /^(theme|frame|lang):/.test(id)) return null;
-  if (pGrey(color)) return ["#2c2c31", "#ffffff"];
+  if (pGrey(color)) return ["#36363e", "#ffffff"];             // lighter than the cards (#1f1f24): what can be pressed stands out
+  var c = camRgb(color);
+  if (c[0] > c[1] && c[1] > c[2] * 1.3 && c[1] > c[0] * 0.58) color = camHex([c[0], c[0] * 0.56, c[2] * 0.4]);      // dark yellow looks like mud: amber
   if (w >= 0.5 && h >= 0.094) return [pDeep(pVivid(color, 0)), "#ffffff"];      // the main thing to do on this screen
-  return [pMix("#17171b", pDeep(pVivid(color, 0)), 0.72), "#ffffff"];          // white words on a clear color: light blue on dark blue was hard to read
+  return [pMix("#17171b", pDeep(pVivid(color, 0)), 0.86), "#ffffff"];          // white words on a clear color: light blue on dark blue was hard to read
 }
 
 // ---- News while the phone is away ---------------------------------------------------------------------

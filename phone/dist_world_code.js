@@ -64,7 +64,7 @@ var PHONE_CONFIG = {
   MAX_MESHES: 90,                 // per phone, frame + screen together (/phone_max)
   MIN_MESHES: 35,                 // enough for every button; decoration and signs are left out first
   HARD_MESHES: 98,                // with labels: a player sees only the nearest 100 Box meshes
-  MAX_LABELS: 26,                 // name tag labels per screen
+  MAX_LABELS: 27,                 // name tag labels per screen
   LABELS: false,                  // name tag labels for new players (each player: Settings > Text)
   LABEL_K: 0.005,                 // blocks per font px (guess: fit it with /phone_text)
   LABEL_UP: 0.455,                // blocks from the mesh up to its name tag (measured in game screenshots)
@@ -264,7 +264,11 @@ var PHONE_CONFIG = {
   SNS_REAL_MS: 180000,            // longest look at real pictures of posts without a button (the phone opens again)
   PC_NAMES: ["Laptop"],           // held item that opens the laptop; its name
   PC_TYPES: ["Paper", "Stick", "Book"],
-  DB_PC: "phone_pc_v1", DB_TUBE: "pc_tube_v1_", DB_TUBE_PIC: "pc_tube_m1_",      // computers and upgrades of a player; videos of BloxTube
+  DB_PC: "phone_pc_v1", DB_ART: "phone_art_v1", DB_NET: "pc_rank_v1",      // computers and upgrades of a player; pictures of BloxPaint; best lists for BloxNet
+  NET_NEWS: [                     // bloxnet://news on the computer: write the news of your server here, [English, Japanese], up to 7 lines
+    ["New: BloxPaint Pro, draw your own wallpaper", "新登場: BloxPaint Pro で壁紙を自作"], ["New: BloxNet Browser", "新登場: BloxNetブラウザ"],
+    ["New: Blokemon PC Box, compare and swap", "新登場: ブロモンボックスで比較と入れ替え"], ["New: BloxSweeper, win Coins", "新登場: マインスイーパーでコイン獲得"],
+    ["Others now see that you use a phone or PC", "スマホやPCの使用中が周りから見えます"], ["Computers: BLOZON > PC SHOP", "パソコンは BLOZON の「PCショップ」で"]],
   LOCK: true,                     // lock screen when the phone is taken out (each player: Settings, /phone_lock on | off)
   LOCK_MS: 1800,                  // it opens by itself after this long, 3 times as long with news on it (0 = never a lock screen)
   LOCK_NEWS: 3,                   // most notifications on it
@@ -741,7 +745,7 @@ function phoneRoom(ph) { var n = phoneBoxes(ph); return Math.min(ph.max - (n - p
 function phoneRoomFor(ph, labels) { var n = phoneBoxes(ph); return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n - labels); }      // boxes left when so many name tags are still to come
 function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isLabel) {
   if (!isLabel && phoneRoom(ph) <= 0) { ph.overBudget = (ph.overBudget || 0) + 1; return null; }
-  if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT && !letterGive()) return null;
+  if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT && !letterGive() && !outGive()) return null;
   var S = ph.S;
   lx *= S; ly *= S; lz *= S; w *= S; h *= S; d *= S;
   var fr = ph.frame, side = phoneSide(ph);
@@ -761,7 +765,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
   var p = phoneToWorld(fr, lx, ly, lz);
   PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, lw: w, h: h, ld: d, prompt: prompt || null, color: color, glow: glow,
                 wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd };
-  privateMesh(pid, id, prompt);
+  if (ph.pub) publicMesh(pid, id); else privateMesh(pid, id, prompt);
   pPlace(PMESH[id], ph);
   if (prompt && btnId && !ph.inChrome) noteScreenText(ph, prompt);
   return id;
@@ -852,7 +856,7 @@ function attachMode(pid) { var d = PD(pid), v; if (d.att === undefined) { v = db
 function attachModeSet(pid, v) { PD(pid).att = v === "auto" ? null : v; dbSetP(pid, PHONE_CONFIG.DB_ATTACH, v); if (v !== "off") PHONE_ATT = null; }
 function phoneAttached(ph) {
   var own = APP_REGISTRY[ph.app], v;
-  if (!PHONE_CONFIG.FOLLOW || !ph.base || PHONES[ph.pid] !== ph || ph.frame.up || own && own.aim) return false;
+  if (!PHONE_CONFIG.FOLLOW || !ph.base || PHONES[ph.pid] !== ph && !ph.pub || ph.frame.up || own && own.aim) return false;
   v = attachMode(ph.pid);
   return v === "on" || v !== "off" && PHONE_ATT > 0;
 }
@@ -953,7 +957,7 @@ function phoneReopen(pid) {
   if (ph && app === "settings") { ph.appState.settings = st; phoneRenderApp(ph); }
 }
 // closer apps (camera, gallery) look equally big at every distance
-function phoneBig(pid, appId) { return isPcApp(appId) ? PC_BIG : APP_REGISTRY[appId] && APP_REGISTRY[appId].closer ? Math.max(1, Math.min(1.8, PHONE_CONFIG.CAM_PHONE_SIZE * phoneDist(pid) / 1.15)) : 1; }
+function phoneBig(pid, appId) { return isPcApp(appId) ? PC_BIG * (PCD(pid).big ? 1.22 : 1) : APP_REGISTRY[appId] && APP_REGISTRY[appId].closer ? Math.max(1, Math.min(1.8, PHONE_CONFIG.CAM_PHONE_SIZE * phoneDist(pid) / 1.15)) : 1; }
 // Every edge of the phone can be looked at before it moves
 function phoneDeadAngle(ph) { return Math.min(1.2, Math.atan(Math.tan(PHONE_CONFIG.FOLLOW_DEAD_DEG * Math.PI / 180) * ph.big * (ph.pc ? 1.5 : 1) * PHONE_CONFIG.SCALE * Math.max(1, 1.7 / phoneDist(ph.pid)))); }
 
@@ -1121,13 +1125,14 @@ function makeUI(ph) {
     button: function (x, y, w, h, color, prompt, btnId, label) {
       var tint = phoneTint(ph, color, w, h, btnId);
       color = tint ? tint[0] : labelsOn(ph.pid) ? pDeep(color) : pFace(color);
+      var tw = w; if (tint && w < 0.4) w -= 0.008;           // a little air between the buttons of a row; the text keeps its room
       var c = lettersOn(ph.pid) && !phoneFast(ph) && phoneBoxes(ph) < 62 && phoneAlone(ph) ? Math.min(0.009, h * 0.15) : 0;      // rounded corners while there is room
       var cl = ph.caps && !c && !lettersOn(ph.pid) && !phoneFast(ph) && !phoneRealText(ph) && phoneAlone(ph) ? Math.min(0.01, h * 0.15) : 0;      // later, when the rest is there
       var id = privateBox(ph, x, y, Z_UI, w, h - (c || cl) * 2, 0.025, color, prompt, btnId);
       if (id !== null) ph.content.push(id);
       if (c && id !== null) PMESH[id].cap = this.part(x, y, w - c * 2, h, color, 0, 0.025, null, prompt, btnId);
       if (cl && id !== null) ph.caps.push([id, x, y, w - cl * 2, h, color, prompt, btnId]);
-      if (label !== null) this.label(x, y, w, h, label || prompt, color, tint ? tint[1] : null);
+      if (label !== null) this.label(x, y, tw, h, label || prompt, color, tint ? tint[1] : null);
       if (btnId === "back" || btnId === "tx:back") ph.backAt = [x, y];
       return id;
     },
@@ -1218,7 +1223,7 @@ function openPhone(pid, appId, pc) {                        // pc: "d" or "l" = 
   var ph = {
     pid: pid, frame: phoneFrame(cx, cy, cz, -f[0], -f[1]), free: free, yaw: free ? Math.atan2(-f[0], -f[1]) : 0, origin: [pos[0], pos[1], pos[2]],
     base: [pos[0], pos[1], pos[2]], vec: [f[0] * D, PHONE_CONFIG.Y_OFFSET, f[1] * D],   // phone center - eyes
-    axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, fit: 1, S: PHONE_CONFIG.SCALE, pc: pc || null, big: pc ? PC_BIG : 1, lens: 1, zones: [],
+    axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, fit: 1, S: PHONE_CONFIG.SCALE, pc: pc || null, big: pc ? phoneBig(pid, "pc:") : 1, lens: 1, zones: [],
     nLabels: 0, nBlocks: 0, nTiles: 0, names: {}, words: [], tiles: [], labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
     chrome: [], content: [], lit: null, litBtn: null, litAt: 0, app: "home", appState: pc ? pcStates(pid) : {}, timers: [], hud: [], screenText: []
   };
@@ -1276,6 +1281,7 @@ function phoneNavSigns(ph, ui) {                             // no block letters
   if (textOn(ph.pid) || navLines(ph)) return;
   ui.sign(0.14, NAV_Y, 0.042, "CLOSE", NAV_RED); if (!ph.langThen) ui.sign(-0.14, NAV_Y, 0.042, "HOME", "#ffffff");
 }
+function phoneBattery(ph, add) { add(privateBox(ph, 0.235, STATUS_Y, Z_UI, 0.07, 0.03, 0.012, "#40e070", tl(ph.pid, "Battery 100%", "バッテリー 100%"), null, "#30c060")); }      // no signs of the game: made of boxes
 function buildChrome(ph) {
   var d = PD(ph.pid), theme = d.theme, fr = frameDef(d.frame), pid = ph.pid;
   var add = function (id) { if (id !== null) ph.chrome.push(id); return id; };
@@ -1291,7 +1297,7 @@ function buildChrome(ph) {
   roundBox3(ph, add, PH_D / 2 - bd / 2, PH_W, PH_H, bd, 0.085, fr.metal, pShade(fr.metal, fr.glow), few);                   // metal frame
   roundBox3(ph, add, PH_D / 2 + 0.002, PH_W - 0.022, PH_H - 0.022, 0.008, 0.08, "#07080a", "#020203", few);                // glass front
   add(privateBox(ph, 0, STATUS_Y, Z_UI, 0.17, 0.045, 0.016, PCOL.NOTCH, tl(pid, "Camera", "カメラ"), null, "#000000"));      // dynamic island
-  add(privateBox(ph, 0.235, STATUS_Y, Z_UI, 0.07, 0.03, 0.012, "#40e070", tl(pid, "Battery 100%", "バッテリー 100%"), null, "#30c060"));
+  if (!glyphsOn(pid)) phoneBattery(ph, add);
   add(privateBox(ph, PH_W / 2 + 0.01, 0.22, 0, 0.022, 0.16, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));           // side button
   buildNav(ph, add);
   ph.wall = null;
@@ -1304,7 +1310,7 @@ function buildChrome(ph) {
 function phoneWall(ph, on) {
   if (ph.hollow || ph.pc || !!ph.wall === !!on) return;
   if (!on) { ph.chrome = ph.chrome.filter(function (id) { return ph.wall.indexOf(id) < 0; }); pDeleteList(ph.wall); ph.wall = null; return; }
-  var theme = PD(ph.pid).theme, was = ph.inChrome; ph.wall = []; ph.inChrome = true;
+  var art = artWall(ph.pid, "ph"), theme = art ? artDim(artBack(art)) : PD(ph.pid).theme, was = ph.inChrome; ph.wall = []; ph.inChrome = true;
   roundBox(ph, function (id) { if (id !== null) { ph.chrome.push(id); ph.wall.push(id); } }, 0, 0, Z_SCREEN, WALL_W, WALL_H, 0.012, WALL_R / 1.1, theme, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT), ph.max < 60 || !phoneAlone(ph));      // almost up to the edge
   ph.inChrome = was;
 }
@@ -1313,8 +1319,8 @@ function buildFine(ph) {
   var fr = frameDef(PD(ph.pid).frame), was = ph.inChrome, add = function (id) { if (id !== null) { ph.chrome.push(id); ph.fine.push(id); } return id; }, sb;
   ph.fine = []; ph.inChrome = true;
   if (ph.max >= 60) {
-    if (!glyphsOn(ph.pid)) for (sb = 0; sb < 3; sb++) add(privateBox(ph, 0.125 + sb * 0.019, STATUS_Y - 0.012 + sb * 0.005, Z_UI, 0.012, 0.012 + sb * 0.01, 0.012, "#f0f0f4", null, null, "#e0e0e4"));   // signal
-    add(privateBox(ph, 0.235, STATUS_Y, Z_UI - 0.004, 0.084, 0.042, 0.012, "#e8e8ec", null, null, "#c8c8cc"));                    // battery case
+    for (sb = 0; sb < 3 && !glyphsOn(ph.pid); sb++) add(privateBox(ph, 0.125 + sb * 0.019, STATUS_Y - 0.012 + sb * 0.005, Z_UI, 0.012, 0.012 + sb * 0.01, 0.012, "#f0f0f4", null, null, "#e0e0e4"));   // signal
+    if (!glyphsOn(ph.pid)) add(privateBox(ph, 0.235, STATUS_Y, Z_UI - 0.004, 0.084, 0.042, 0.012, "#e8e8ec", null, null, "#c8c8cc"));                    // battery case
     add(privateBox(ph, -PH_W / 2 - 0.01, 0.2, 0, 0.022, 0.24, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));             // volume button
   }
   ph.inChrome = was;
@@ -1344,7 +1350,7 @@ function buildHollowBody(ph, add, fr, bd) {
   buildNav(ph, add);
   if (ph.max < 60) return;
   add(privateBox(ph, 0.05, STATUS_Y, Z_UI + 0.008, 0.02, 0.02, 0.006, "#30e070", tl(pid, "Camera is on", "カメラ使用中"), null, "#30e070"));   // green dot
-  add(privateBox(ph, 0.235, STATUS_Y, Z_UI, 0.07, 0.03, 0.012, "#40e070", tl(pid, "Battery 100%", "バッテリー 100%"), null, "#30c060"));
+  if (!glyphsOn(pid)) phoneBattery(ph, add);
   add(privateBox(ph, PH_W / 2 + 0.01, 0.22, 0, 0.022, 0.16, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));
   add(privateBox(ph, -PH_W / 2 - 0.01, 0.2, 0, 0.022, 0.24, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));
 }
@@ -1358,6 +1364,7 @@ function closePhone(pid, silent) {
   var ph = PHONES[pid];
   if (!ph) return;
   if (ph.pc) pcClosed(ph);
+  outEnd(pid);
   if (ATT_TRY && ATT_TRY.pid === pid) attachTryEnd();
   phoneLeaveApp(ph);
   if (typeof finishPendingDownload === "function") finishPendingDownload(ph);
@@ -1425,7 +1432,7 @@ function phoneRenderApp(ph) {
   phoneWall(ph, ph.app === "home");
   phoneNavText(ph, ui);             // first in line: these two always have their words
   phoneStatus(ph);
-  if (ph.app !== "rpg" && ph.max >= 60 && !ph.hollow) ui.glyph(0.152, STATUS_Y, 0.044, "wifi");
+  if (ph.max >= 60 && glyphsOn(ph.pid)) drawLabel(ph, 0.203, STATUS_Y, 0.17, 0.042, glyphInk(ph.pid, "signal") + glyphInk(ph.pid, "wifi") + tagIcon("fa-solid fa-battery-full"), null, "#ffffff", true);      // signal, Wi-Fi, battery: one name tag, in line with the clock
   if (phoneRoom(ph) > 30 && !ph.langThen) ui.part(0, -0.6475, 0.22, 0.007, "#e8e8ec", 0.004, 0.004, "#e8e8ec");      // the white bar at the bottom edge
   ph.caps = [];
   if (ph.app !== "home" && !ph.hollow && !(PHONE_CONFIG.CALM && labelsOn(ph.pid))) { var bk = phoneBack(ph.pid), bg = pShade(bk, PHONE_CONFIG.SCREEN_LIGHT), cr = phoneRoom(ph) > 30 && !ph.langThen; ui.part(0, 0, WALL_W, WALL_H - WALL_R, bk, -0.0095, 0.005, bg); if (cr) ui.part(0, 0, WALL_W - WALL_R, WALL_H, bk, -0.0095, 0.005, bg); }      // an app fills the screen up to its round corners; dark: buttons and words stand out
@@ -1498,7 +1505,9 @@ function renderHome(ph, ui) {
   st.page = Math.min(st.page || 0, pages - 1);
   var size = 0.155, gapX = 0.205, gapY = 0.24, top = 0.215, dockY = -0.414, dockC = pShade(theme, 0.88), page = list.slice(st.page * HOME_PER_PAGE, (st.page + 1) * HOME_PER_PAGE);
   var newest = st.highlight, names = [], shown = [];
-  if (ui.meshesLeft() >= 60 && phoneAlone(ph) && (textOn(pid) || page.length + dock.length < 7)) {      // wallpaper: from light to dark. A full page needs the boxes for its icons and names
+  var art = artWall(pid, "ph");                              // a picture of BloxPaint Pro instead of the light and dark
+  if (art) { if (ui.meshesLeft() >= 60) drawPhoto(ui, art, 0, 0.13, WALL_W, { max: 16, dz: -0.009 }); }
+  else if (ui.meshesLeft() >= 60 && phoneAlone(ph) && (textOn(pid) || page.length + dock.length < 7)) {      // wallpaper: from light to dark. A full page needs the boxes for its icons and names
     var gn = labelsOn(pid) ? 3 : 5, gh = 1.184 / gn;                // the top one is the wallpaper itself
     for (var g = 1; g < gn; g++) { var gc = pShade(theme, 1 - g * 0.6 / (gn - 1)); var gx = g === gn - 1 ? 0.016 : 0; ui.part(0, 0.592 - gh * (g + 0.5) - gx / 2, WALL_W, gh + gx + 0.0001, gc, -0.009, 0.005, pShade(gc, PHONE_CONFIG.SCREEN_LIGHT)); }
     var gl = pShade(theme, 0.4), gw = pShade(gl, PHONE_CONFIG.SCREEN_LIGHT);      // the rounded end at the bottom
@@ -4314,13 +4323,14 @@ function drawPhoto(ui, photo, x, y, w, opt) {
   opt = opt || {};
   var s = w / photo.w, h = s * photo.h, max = Math.max(1, Math.min(opt.max || 99, ui.meshesLeft())), ids = [], ph = opt.tiles, more = 0;
   if (ph && photoTilesOn(ph.pid)) more = Math.max(0, Math.min(PHONE_CONFIG.PHOTO_TILES, opt.pieces || 999, PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT - max - (opt.keep || 0) - 6, letterShare(Object.keys(PHONES).length) - (opt.keep || 0)));
-  var R = photoRects(photo, max), F = more > 0 ? photoFine(photo, max, more, opt.near) : [];
+  var A = photo.mode === "ART" && artOk(photo.px) ? artRects(photo.px) : null; if (A && A.length > max) A = null;      // a picture of BloxPaint: exact, when there is room
+  var R = A || photoRects(photo, max), F = more > 0 && !A ? photoFine(photo, max, more, opt.near) : [];
   for (var k = 0; k < F.length; k++) {
     var q = F[k];
     ph.tiles.push({ name: q.name, x: x - w / 2 + (q.x + q.w / 2) * s, y: y + h / 2 - (q.y + q.h / 2) * s, z: Z_UI + (opt.dz || 0) + 0.005, w: q.w * s, h: q.h * s, btnId: opt.btn || null, prompt: opt.prompt || null });
   }
   for (var i = 0; i < R.length; i++) {
-    var r = R[i], id = ui.part(x - w / 2 + (r.x + r.w / 2) * s, y + h / 2 - (r.y + r.h / 2) * s, r.w * s, r.h * s, r.c, opt.dz || 0, 0.006, r.c, opt.prompt, opt.btn);
+    var r = R[i], id = ui.part(x - w / 2 + (r.x + r.w / 2) * s, y + h / 2 - (r.y + r.h / 2) * s, r.w * s, r.h * s, r.c, (opt.dz || 0) + (r.k || 0) * 0.0003, 0.006, r.c, opt.prompt, opt.btn);
     if (id !== null) ids.push(id);
   }
   return ids;
@@ -6002,9 +6012,11 @@ function pGrey(hex) { var c = camRgb(hex), a = Math.max(c[0], c[1], c[2]), b = M
 function phoneTint(ph, color, w, h, btnId) {
   var id = String(btnId || ""), cas = ph.app === "casino" && ph.appState.casino && casinoGame(ph.appState.casino);
   if (ph.pc || !PHONE_CONFIG.CALM || !labelsOn(ph.pid) || cas || /^(games|calc|home)$/.test(ph.app) || /^(theme|frame|lang):/.test(id)) return null;
-  if (pGrey(color)) return ["#2c2c31", "#ffffff"];
+  if (pGrey(color)) return ["#36363e", "#ffffff"];             // lighter than the cards (#1f1f24): what can be pressed stands out
+  var c = camRgb(color);
+  if (c[0] > c[1] && c[1] > c[2] * 1.3 && c[1] > c[0] * 0.58) color = camHex([c[0], c[0] * 0.56, c[2] * 0.4]);      // dark yellow looks like mud: amber
   if (w >= 0.5 && h >= 0.094) return [pDeep(pVivid(color, 0)), "#ffffff"];      // the main thing to do on this screen
-  return [pMix("#17171b", pDeep(pVivid(color, 0)), 0.72), "#ffffff"];          // white words on a clear color: light blue on dark blue was hard to read
+  return [pMix("#17171b", pDeep(pVivid(color, 0)), 0.86), "#ffffff"];          // white words on a clear color: light blue on dark blue was hard to read
 }
 
 // ---- News while the phone is away ---------------------------------------------------------------------
@@ -6442,6 +6454,75 @@ function movieFlowSwitch(V, now) {
   if (V.pause === null) movieGo(V, movieTime(V, now), now);
 }
 
+// ---------------------------------------------------------------- 03_outside.js
+// ============================================================================
+// 03_outside.js  -  What the others see: this player holds a phone, or a laptop
+// ----------------------------------------------------------------------------
+// Two layers. 1. The screen (02_phone_os.js, 04_epc.js): private, only its owner sees it (canSee false for everybody, true for the owner).
+//             2. The outside (here): canSee true for everybody, false for the owner (it would stand in front of the screen). No picture, no
+//                text: only the body in the color of the frame, the back with 3 lenses (laptop: lid with a light sign, keys) and a dim light where the screen is.
+// Phone 5 boxes (3 when many meshes are in use), laptop 5. Only there while somebody else is near enough to see it. OUTS[pid] works like a
+// small phone for privateBox and pReposition. A desktop is a model in the world: pcLamp in 04_epc.js makes its monitor shine.
+// ============================================================================
+var OUTS = {}, OUT_AT = 0, OUT_NO = 0;
+var OUT_FAR = 40, OUT_SIZE = 0.34;                           // seen from that far; size of the phone in the hand (the real one: 1)
+
+function outKind(pid) { var ph = PHONES[pid]; return ph ? ph.pc === "d" ? null : ph.pc || "p" : CAM_VIEW[pid] || CAM_REAL[pid] ? "p" : null; }      // "p" phone, "l" laptop
+function outEnd(pid) { if (OUTS[pid]) pDeleteList(OUTS[pid].chrome); delete OUTS[pid]; }
+function outGive() { for (var k in OUTS) { outEnd(k); OUT_NO = Date.now() + 10000; return true; } return false; }      // no mesh left for a screen: that is more important
+function outNear(pid) {
+  var p = camPos(pid), L = onlineIds(), i, q;
+  for (i = 0; p && i < L.length; i++) if (String(L[i]) !== String(pid) && (q = camPos(L[i])) && camFar(p, q) < OUT_FAR) return true;
+  return false;
+}
+function publicMesh(pid, id) {
+  psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", true, true); api.setTargetedPlayerSettingForEveryone(id, "canAttack", false, true); }, null);
+  pEnt(pid, id, "canSee", false);
+}
+function outBuild(O, k, few) {
+  var d = PD(O.pid), fr = frameDef(d.frame), pc = PCD(O.pid), c = "#9aa0ac", light = pMix(d.theme, "#cfe0ff", 0.55), i;
+  var box = function (x, y, z, w, h, dp, color, glow) { var id = privateBox(O, x, y, z, w, h, dp, color, null, null, glow || pShade(color, 0.45)); if (id !== null) O.chrome.push(id); };
+  O.inChrome = true; O.metal = fr.metal; O.edge = fr.edge;
+  if (k === "p") {
+    box(0, 0, 0, PH_W, PH_H, 0.1, fr.metal, pShade(fr.metal, fr.glow * 0.8));                // frame and back
+    box(0, 0, 0.052, PH_W - 0.06, PH_H - 0.06, 0.012, light, light);                         // the screen: only light
+    if (few) box(0.17, 0.4, -0.055, 0.2, 0.42, 0.04, "#2c3444", "#39445a");
+    else for (i = 0; i < 3; i++) box(i === 1 ? 0 : 0.2, 0.52 - i * 0.13, -0.06, 0.155, 0.155, 0.05, "#2c3444", "#39445a");      // 3 lenses, like a triangle
+    return;
+  }
+  box(0, -0.2, 0, 0.66, 0.03, 0.44, c); box(0, -0.182, 0.02, 0.58, 0.01, 0.24, "#22242b", pc.ul[3] ? pShade(PC_RGB[pc.ul[3]], 0.45) : "#101116");      // body, keys
+  box(0, 0.02, -0.215, 0.66, 0.42, 0.02, c); box(0, 0.025, -0.203, 0.61, 0.36, 0.006, PC_START, PC_START); box(0, 0.03, -0.227, 0.09, 0.09, 0.006, "#eef4ff", "#dfeaff");      // lid, screen: only light, sign
+}
+function outSync(pid, now) {
+  var O = OUTS[pid], k = outKind(pid), few, key, pos, g, l, fx, fz, att, turn, d;
+  if (!k) { if (O) outEnd(pid); return; }
+  few = PMESH_COUNT > PHONE_CONFIG.TOTAL_MESH_LIMIT * 0.6; d = PD(pid); key = k + d.frame + d.theme + (k === "l" ? PCD(pid).ul[3] : "");
+  if (O && O.key !== key) { outEnd(pid); O = null; }
+  if (!O || now - O.at > 1000) {                             // once a second: is there somebody to see it?
+    if (!outNear(pid) || PHONE_TURN_REFUSED) { outEnd(pid); return; }
+    if (O) { O.at = now; if (O.n++ < 5) O.chrome.forEach(function (id) { pEnt(pid, id, "canSee", false); }); }      // a setting can get lost when many meshes are made at once
+  }
+  pos = camPos(pid); g = phoneGaze(pid);
+  if (!pos || !g) return;
+  if (!O) {
+    if (now < OUT_NO || PMESH_COUNT > PHONE_CONFIG.TOTAL_MESH_LIMIT - 50) return;
+    O = { pid: pid, key: key, at: now, n: 0, pub: true, frame: phoneFrame(0, 0, 0, 0, -1), free: phoneTurn(pid) === "360b" ? -1 : 1, yaw: 0, S: k === "p" ? OUT_SIZE : 1, max: 9, chrome: [], content: [], nBlocks: 0, nLabels: 0, hideDist: OUT_FAR };
+  }
+  l = Math.sqrt(g.dir[0] * g.dir[0] + g.dir[2] * g.dir[2]); fx = l > 0.05 ? g.dir[0] / l : -O.frame.Fx; fz = l > 0.05 ? g.dir[2] / l : -O.frame.Fz;
+  turn = !O.base || Math.abs(Math.sin((Math.atan2(-fx, -fz) - O.yaw) / 2)) > 0.05;
+  att = !!O.base && phoneAttached(O);
+  if (O.base && !turn && O.att === att && (att || camFar(pos, O.base) < 0.02)) return;      // the game carries it
+  if (turn) phoneTurnTo(O, -fx, -fz);
+  O.base = pos.slice(); O.att = phoneAttached(O); l = k === "p" ? 0.46 : 0.62;
+  O.frame.ox = pos[0] - O.frame.Fx * l; O.frame.oy = pos[1] + (k === "p" ? 1.3 : 1.12); O.frame.oz = pos[2] - O.frame.Fz * l;
+  if (OUTS[pid]) pReposition(O); else { OUTS[pid] = O; outBuild(O, k, few); }
+}
+function outTick(now) {
+  if (now - OUT_AT < 100) return;
+  OUT_AT = now;
+  for (var k in PPD) if (PPD[k].pid) outSync(PPD[k].pid, now);
+}
+
 // ---------------------------------------------------------------- 03_photo_file.js
 // ============================================================================
 // 03_photo_file.js  -  SAVE: a photo as a real picture on the player's own device
@@ -6860,7 +6941,8 @@ function shellDraw(V, now) {
       shellPlate(V, ui, -0.17, T("Press O: PLAY", "O で再生"), 0.042); return;
     }
     if (kind === "far") {
-      drawPhoto(ui, snsStill(x), 0, 0, SHELL_W, { max: Math.max(12, Math.min(44, phoneRoomFor(V.ph, 14) - 12)), dz: -0.004 });
+      c = snsStill(x); if (c.mode === "ART") ui.part(0, 0, SHELL_W, SHELL_H, "#101216", -0.007, 0.004, "#101216");      // a square picture of BloxPaint
+      drawPhoto(ui, c, 0, 0, Math.min(SHELL_W, SHELL_H * c.w / c.h), { max: Math.max(12, Math.min(44, phoneRoomFor(V.ph, 14) - 12)), dz: -0.004 });
       var o = snsIsVideo(x) ? (vidTrack(x) || { cam: [null] }).cam[0] : camRealOk(x.real) ? x.real.o : null, me = camPos(pid);
       if (o && me) shellPlate(V, ui, -0.18, T("Real picture: " + Math.round(camFar(me, o)) + "m away", "本物は " + Math.round(camFar(me, o)) + "m 先で見られます"), 0.036, "#ffe070"); return;
     }
@@ -7387,6 +7469,7 @@ function snsChat(pid, w, message) {                          // the chat line th
   if (w.sns === "post") {
     done = snsPost(pid, message, w.photo);
     if (done && st) { st.view = "feed"; st.tab = "new"; st.cur = done.id; st.photo = null; if (snsRealAfter(pid, done)) return; }
+    if (done && ph && ph.app === "pc:web") { ph.appState["pc:web"].tab = "new"; ph.appState["pc:web"].cur = done.id; }      // the computer shows the new post too
   } else {
     var p = snsGet(w.post);
     if (!p) { snsSay(pid, "That post was deleted.", "その投稿は削除されました。", "#ff8080"); if (st) { st.view = "feed"; phoneRenderApp(ph); } return; }
@@ -7613,7 +7696,7 @@ registerApp({
     this.threadDraw(pid, ui);
   },
   threadDraw: function (pid, ui) {
-    var st = ui.state, t = ui.t, p = snsGet(st.post), R = p.replies, n = R.length, i = st.rep = Math.max(0, Math.min(st.rep || 0, n - 1)), who = snsWho(pid), left = PHONE_CONFIG.MAX_LABELS - 12;
+    var st = ui.state, t = ui.t, p = snsGet(st.post), R = p.replies, n = R.length, i = st.rep = Math.max(0, Math.min(st.rep || 0, n - 1)), who = snsWho(pid), left = PHONE_CONFIG.MAX_LABELS - 13;
     camPart(ui, "list", null);
     camPart(ui, "top", function () {
       snsLine(ui, 0.298, 0.508, 0.046, ui.t("REPLY ", "返信 ") + (n ? i + 1 : 0) + " / " + n, SNSC.dim, "right");
@@ -8942,7 +9025,7 @@ registerApp({
     if (btn.indexOf("theme:") === 0) {
       var th = THEMES[Number(btn.slice(6))];
       if (!th) return false;
-      d.theme = th.color; markDirty(pid);
+      d.theme = th.color; artOff(pid, "ph"); markDirty(pid);
       ui.toast(t("Wallpaper: ", "壁紙: ") + (isJP(pid) ? th.jp : th.name), "#80ff90");
       rebuildPhone(pid);
       return false;
@@ -12948,16 +13031,17 @@ function bmTeam(G, str) {                                     // "13.10,48.12" o
 //   Its apps are in APP_REGISTRY as "pc:..." (pcApp), not in APP_ORDER: phone and App Store do not show them.
 //   Coins, bank, stocks, SNS, photos and videos are those of the phone.
 //   Bought in BLOZON > PC SHOP.  /pc   /pc place | remove | item
-//   Saved per player in DB_PC (PCD): what is owned, place of the desktop, upgrades, wallpaper, bar, battery, mining, income of 7 days
-//   The model of the desktop is there for everybody while its owner is online. Whoever clicks it gets the own screen with the own account.
+//   Saved per player in DB_PC (PCD): what is owned, place of the desktop, upgrades, wallpaper, bar, battery, income of 7 days
+//   The model of the desktop is there for everybody while its owner is online. Whoever clicks it gets the own screen with the own account,
+//   and the monitor of the model shines for the others (pcLamp). What others see of a laptop: 03_outside.js
 // ============================================================================
-var PC_BIG = 0.82, PC_LABELS = 42, PC_MESHES = 84;           // size compared with a phone, most name tags, most boxes
-var PC_BAR_Y = -0.475, PC_BLACK = "#0b0c10";
+var PC_BIG = 0.82, PC_LABELS = 48, PC_MESHES = 84;           // size compared with a phone, most name tags, most boxes
+var PC_BAR_Y = -0.475, PC_START = "#4aa8ff";                  // color of a monitor that is on, for the others
 var PC_APPS = [];                                            // in the order of the icons
 var PC_WALLS = [["DARK BLUE", "ダークブルー", "#0f3a80", "#0b2a60", "#081b40"], ["CYBER", "サイバー", "#30085a", "#12305a", "#005a66"], ["MINIMAL", "ミニマル", "#4a515e", "#434a56", "#3c424d"], ["GAMING RGB", "ゲーミングRGB", "#8a1440", "#186a34", "#1640a0"]];
-var PC_BARS = [["BLACK", "ブラック", "#17181e"], ["BLUE", "ブルー", "#12305c"], ["WINE", "ワイン", "#4a1230"], ["GREEN", "グリーン", "#0f4230"]];
+var PC_BARS = [["BLACK", "ブラック", "#11161f"], ["BLUE", "ブルー", "#0f2444"], ["WINE", "ワイン", "#351024"], ["GREEN", "グリーン", "#0c3024"]];
 var PC_RGB = ["#3a4050", "#30e070", "#30a0ff", "#a050ff", "#ff40c0", "#ffd030"];      // light of the case at level 0 - 5
-var PC_PARTS = [["CPU", "bolt", 400, "Work pay +10%, mining +3", "仕事の報酬 +10%、採掘 +3"], ["GPU", "gauge-high", 500, "Mining +6, ads +10%", "採掘 +6、広告 +10%"], ["SSD", "layer-group", 300, "Mining store +100, ads +5%", "採掘の保管 +100、広告 +5%"], ["RGB CASE", "rainbow", 250, "Light of the case, work +3%", "ケースの光、仕事 +3%"]];
+var PC_PARTS = [["CPU", "bolt", 400, "Work pay +10%", "仕事の報酬 +10%"], ["GPU", "gauge-high", 500, "BloxSweeper reward +10%", "マインスイーパーの報酬 +10%"], ["SSD", "layer-group", 300, "Room for 1 more BloxPaint picture", "ペイントの保存枠 +1"], ["RGB CASE", "rainbow", 250, "Light of the case, work +3%", "ケースの光、仕事 +3%"]];
 var PC_COST = [1, 2, 4, 7, 12];
 
 function isPcApp(id) { return String(id).indexOf("pc:") === 0; }
@@ -12967,9 +13051,12 @@ function pcApp(id, name, jp, icon, color, def) { def.id = "pc:" + id; def.name =
 function PCD(pid) {
   var d = PD(pid), v, k, def;
   if (d.pc) return d.pc;
-  v = dbGetJSON(pid, PHONE_CONFIG.DB_PC, null) || {}; def = { d: 0, l: 0, at: null, ud: [0, 0, 0, 0], ul: [0, 0, 0, 0], wall: 0, bar: 0, on: 0, pool: 0, mined: 0, bat: 100, bt: 0, inc: {}, day: 0, ads: 0 };
+  v = dbGetJSON(pid, PHONE_CONFIG.DB_PC, null) || {}; def = { d: 0, l: 0, at: null, ud: [0, 0, 0, 0], ul: [0, 0, 0, 0], wall: 0, bar: 0, big: 0, bat: 100, bt: 0, inc: {}, sw: [0, 0, 0] };
   for (k in def) if (v[k] === undefined || v[k] === null) v[k] = def[k];
-  return (d.pc = v);
+  k = Math.floor(v.pool || 0); d.pc = v;
+  delete v.pool; delete v.mined; delete v.on;
+  if (k) { d.bank += k; pcSave(pid); }                       // Crypto Miner is gone: what was still in its store
+  return v;
 }
 function pcSave(pid) { var p = PCD(pid); dbSetP(pid, PHONE_CONFIG.DB_PC, JSON.stringify(p)); }
 function pcStates(pid) { var d = PD(pid); return d.pcSt || (d.pcSt = { tabs: [] }); }      // the open windows are still there the next time
@@ -12977,9 +13064,6 @@ function pcHas(pid, kind) { return !!PCD(pid)[kind]; }
 function pcKind(pid) { var ph = PHONES[pid]; return ph && ph.pc && pcHas(pid, ph.pc) ? ph.pc : pcHas(pid, "d") ? "d" : "l"; }      // whose parts count
 function pcParts(pid, kind) { return PCD(pid)["u" + (kind || pcKind(pid))]; }
 function pcMax(kind) { return kind === "d" ? 5 : 3; }
-function pcHash(pid) { var k = pcKind(pid), u = pcParts(pid, k); return pcHas(pid, k) ? (k === "d" ? 12 : 8) + u[0] * 3 + u[1] * 6 : 0; }      // a tenth of it = Coins per minute
-function pcRoom(pid) { return 100 + pcParts(pid)[2] * 100; }
-function pcAds(pid) { var u = pcParts(pid); return (pcKind(pid) === "d" ? 1.2 : 1) + u[1] * 0.1 + u[2] * 0.05; }
 function pcPay(pid) { var u = pcParts(pid); return (pcKind(pid) === "d" ? 1.1 : 1) + u[0] * 0.1 + u[3] * 0.03; }
 function pcSay(pid, en, jp, color) { pmsg(pid, "[PC] " + tl(pid, en, jp), color); }
 function pcDay() { return Math.floor(Date.now() / 86400000); }
@@ -13018,8 +13102,8 @@ function pcOpen(pid, kind, app) {
   if (kind === "l" && pcBat(pid) < 3) { pcSay(pid, "The battery is empty. It charges while the laptop is closed.", "バッテリー切れです。閉じている間に充電されます。", "#ffb060"); return null; }
   return openPhone(pid, app || "pc:home", kind);
 }
-function pcStarted(ph) { var p = PCD(ph.pid), b, h = ph.appState["pc:home"]; if (h) h.start = false; if (ph.pc === "l") { delete PHONES[ph.pid]; b = pcBat(ph.pid); PHONES[ph.pid] = ph; p.bat = b; p.bt = Date.now(); } pcSee(ph.pid, false); }
-function pcClosed(ph) { var p = PCD(ph.pid); if (ph.pc === "l") { p.bat = pcBat(ph.pid); p.bt = Date.now(); } if (PENDING_CHAT[ph.pid] && PENDING_CHAT[ph.pid].pc) delete PENDING_CHAT[ph.pid]; pcSee(ph.pid, true); pcSave(ph.pid); }
+function pcStarted(ph) { var p = PCD(ph.pid), b, h = ph.appState["pc:home"]; if (h) h.start = false; if (ph.pc === "l") { delete PHONES[ph.pid]; b = pcBat(ph.pid); PHONES[ph.pid] = ph; p.bat = b; p.bt = Date.now(); } else pcLamp(ph.desk = pcNear(ph.pid, 9)); pcSee(ph.pid, false); }
+function pcClosed(ph) { var p = PCD(ph.pid); if (ph.pc === "l") { p.bat = pcBat(ph.pid); p.bt = Date.now(); } if (PENDING_CHAT[ph.pid] && PENDING_CHAT[ph.pid].pc) delete PENDING_CHAT[ph.pid]; pcSee(ph.pid, true); pcLamp(ph.desk, ph); pcSave(ph.pid); }
 function pcCommand(pid, arg) {
   var ph = PHONES[pid];
   if (arg === "place") { if (!pcHas(pid, "d")) pcBuyFirst(pid); else if (!pcPlace(pid)) pcSay(pid, "No room there. Look at a desk or a free floor.", "そこには置けません。机や空いた床を見てください。", "#ffb060"); }
@@ -13055,32 +13139,48 @@ var PC_MODELS = {}, PC_IDS = {};                             // pid -> { ids, c:
 function pcModelIds(pid) { return PC_MODELS[pid] ? PC_MODELS[pid].ids : []; }
 function pcModelEnd(pid) {
   var L = pcModelIds(pid), i;
-  for (i = 0; i < L.length; i++) (function (id) { delete PC_IDS[id]; PMESH_COUNT = Math.max(0, PMESH_COUNT - 1); psafe(function () { api.deleteMeshEntity(id); }, null); })(L[i]);
+  for (i = 0; i < L.length; i++) pcModelDrop(L[i]);
   delete PC_MODELS[pid];
 }
+function pcModelDrop(id) { delete PC_IDS[id]; PMESH_COUNT = Math.max(0, PMESH_COUNT - 1); psafe(function () { api.deleteMeshEntity(id); }, null); }
 function pcModel(pid) {
-  var p = PCD(pid), a = p.at, lv = p.ud[3], glow = PC_RGB[lv], W = PC_WALLS[p.wall], M, i, fr, side, B, k;
+  var p = PCD(pid), a = p.at, lv = p.ud[3], glow = PC_RGB[lv], M, B, k;
   pcModelEnd(pid);
   if (!p.d || !a || PMESH_COUNT > PHONE_CONFIG.TOTAL_MESH_LIMIT - 60) return;
-  M = PC_MODELS[pid] = { ids: [], c: a }; fr = phoneFrame(a[0], a[1], a[2], a[3], a[4]); side = Math.abs(a[3]) > 0.5;
+  M = PC_MODELS[pid] = { ids: [], c: a, fr: phoneFrame(a[0], a[1], a[2], a[3], a[4]), pid: pid };
   // right, up (bottom of the box), front, width, height, depth, color, shines
-  B = [[-0.12, 0.13, -0.12, 0.86, 0.5, 0.05, "#1c1d22"], [-0.12, 0.155, -0.09, 0.81, 0.45, 0.02, W[2], 1], [-0.12, 0.02, -0.14, 0.09, 0.14, 0.05, "#33353d"], [-0.12, 0, -0.1, 0.34, 0.025, 0.2, "#33353d"], [-0.18, 0, 0.22, 0.52, 0.03, 0.17, "#2a2c33"], [0.2, 0, 0.23, 0.07, 0.035, 0.11, "#2a2c33"], [0.5, 0, -0.06, 0.2, 0.52, 0.44, "#17181c"], [0.5, 0.05, 0.165, 0.03, 0.42, 0.01, glow, 1]];
+  B = [[-0.12, 0.13, -0.12, 0.86, 0.5, 0.05, "#1c1d22"], [-0.12, 0.155, -0.09, 0.81, 0.45, 0.02, "#0a0c11"], [-0.12, 0.02, -0.14, 0.09, 0.14, 0.05, "#33353d"], [-0.12, 0, -0.1, 0.34, 0.025, 0.2, "#33353d"], [-0.18, 0, 0.22, 0.52, 0.03, 0.17, "#2a2c33"], [0.2, 0, 0.23, 0.07, 0.035, 0.11, "#2a2c33"], [0.5, 0, -0.06, 0.2, 0.52, 0.44, "#17181c"], [0.5, 0.05, 0.165, 0.03, 0.42, 0.01, glow, 1]];
   if (lv > 1) B.push([-0.18, 0.03, 0.22, 0.47, 0.008, 0.12, glow, 1]);
   if (lv > 3) B.push([0.5, 0.52, -0.06, 0.16, 0.012, 0.36, lv > 4 ? "#ff40c0" : glow, 1]);
-  for (i = 0; i < B.length; i++) {
-    k = B[i];
-    (function (q, w) {
-      var o = { width: side ? q[5] : q[3], height: q[4], depth: side ? q[3] : q[5], diffuseColor: pColor(q[6]), emissiveColor: pColor(q[7] ? q[6] : pShade(q[6], 0.4)), hideDist: 40, interactable: true, interactionPrompt: "PC" };
-      var id = psafe(function () { return api.attemptCreateMeshEntity("Box", o, ""); }, null);
-      if (id === null || id === undefined) return;
-      PMESH_COUNT++; M.ids.push(id); PC_IDS[id] = pid;
-      psafe(function () { api.setPosition(id, w[0], w[1] + (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? 0 : q[4] / 2), w[2]); api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
-    })(k, phoneToWorld(fr, k[0], k[1], k[2]));
-  }
+  B.forEach(function (q) { pcModelBox(M, q); });
+  pcLamp(pid);
   for (k in PHONES) if (PHONES[k].pc) pcSee(PHONES[k].pid, false);
 }
+function pcModelBox(M, q) {
+  var side = Math.abs(M.fr.Fx) > 0.5, w = phoneToWorld(M.fr, q[0], q[1], q[2]);
+  var o = { width: side ? q[5] : q[3], height: q[4], depth: side ? q[3] : q[5], diffuseColor: pColor(q[6]), emissiveColor: pColor(q[7] ? q[6] : pShade(q[6], 0.4)), hideDist: 40, interactable: true, interactionPrompt: "PC" };
+  var id = psafe(function () { return api.attemptCreateMeshEntity("Box", o, ""); }, null);
+  if (id === null || id === undefined) return null;
+  PMESH_COUNT++; M.ids.push(id); PC_IDS[id] = M.pid;
+  psafe(function () { api.setPosition(id, w[0], w[1] + (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? 0 : q[4] / 2), w[2]); api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
+  return id;
+}
+// Somebody works at this desktop: its monitor shines (no picture: what is on the screen stays private). gone: this one is just closing
+function pcLamp(k, gone) {
+  var M = PC_MODELS[k], on = false, x, id;
+  if (!M) return;
+  for (x in PHONES) if (PHONES[x] !== gone && PHONES[x].desk === k) on = true;
+  if (on === !!M.lamp) return;
+  id = M.lamp; M.lamp = on ? pcModelBox(M, [-0.12, 0.16, -0.078, 0.8, 0.44, 0.006, PC_START, 1]) : null;
+  if (on) { if (M.lamp) for (x in PHONES) if (PHONES[x].pc) pEnt(PHONES[x].pid, M.lamp, "canSee", false); return; }
+  M.ids = M.ids.filter(function (q) { return q !== id; }); pcModelDrop(id);
+}
 function pcSee(pid, on) { for (var k in PC_MODELS) PC_MODELS[k].ids.forEach(function (id) { pEnt(pid, id, "canSee", on); }); }      // while the big screen is open, nothing stands in it
-function pcNear(pid, far) { var p = camPos(pid), k, c; for (k in PC_MODELS) { c = PC_MODELS[k].c; if (p && Math.abs(c[0] - p[0]) + Math.abs(c[1] - p[1]) + Math.abs(c[2] - p[2]) < far) return true; } return false; }
+function pcNear(pid, far) {                                   // the nearest desktop: its owner, or null
+  var p = camPos(pid), k, c, f, best = null;
+  for (k in PC_MODELS) { c = PC_MODELS[k].c; f = p ? Math.abs(c[0] - p[0]) + Math.abs(c[1] - p[1]) + Math.abs(c[2] - p[2]) : far; if (f < far) { far = f; best = k; } }
+  return best;
+}
 function pcPlace(pid) {                                      // on the block the player looks at
   var g = phoneGaze(pid), f, t, x, y, z, was = null, n, p = PCD(pid), free = function (y) { return /^(air)?$/i.test(blockAt(x, y, z)); };
   for (t = 0.4; g && t < 6; t += 0.1) {
@@ -13096,7 +13196,7 @@ function pcPlace(pid) {                                      // on the block the
 }
 function pcRemove(pid) { var p = PCD(pid); if (!p.at) return; p.at = null; pcSave(pid); pcModelEnd(pid); pcSay(pid, "The desktop PC is put away. /pc place sets it up again.", "デスクトップPCを撤去しました。/pc place で再設置できます。"); }
 function pcJoin(pid) { if (PCD(pid).at) pcModel(pid); if (PCD(pid).l && hasPhoneItem(pid, PHONE_CONFIG.PC_NAMES) === false) pcGive(pid, "l"); }
-function pcLeave(pid) { pcModelEnd(pid); if (PPD[pid] && PPD[pid].pc) pcSave(pid); }
+function pcLeave(pid) { outEnd(pid); pcModelEnd(pid); if (PPD[pid] && PPD[pid].pc) pcSave(pid); }
 
 // ---- Body and screen ----------------------------------------------------------------------------
 function pcChrome(ph, add) {
@@ -13126,7 +13226,7 @@ function pcPicture(ui, x, y, s, kind) {                      // small picture fo
 }
 function pcStatus(pid) {
   var ph = PHONES[pid], d = PD(pid);
-  return glyphInk(pid, "wifi") + "NET   " + (ph.pc === "l" ? "BAT " + pcBat(pid) + "%   " : "") + phoneClock(pid) + "   " + (d.coins < 1e6 ? pfmt(d.coins) : shortNum(d.coins)) + coinWord(pid);
+  return glyphInk(pid, "coins") + (d.coins < 1e6 ? pfmt(d.coins) : shortNum(d.coins)) + "   " + glyphInk(pid, "wifi") + "Wi-Fi   " + (ph.pc === "l" ? "BAT " + pcBat(pid) + "%" : "AC") + "   " + phoneClock(pid);
 }
 function pcStatusDraw(ph) { var s = pcStatus(ph.pid), em = snsEm(s), z = Math.min(0.04, 0.63 / em); ph.statText = s; ph.statId = drawLabel(ph, 0.905 - em * z / 2, PC_BAR_Y, em * z, z, s, null, ph.pc === "l" && pcBat(ph.pid) < 15 ? "#ff9a9a" : "#ffffff", true); }
 function pcTick(ph) {                                        // twice per second
@@ -13138,58 +13238,66 @@ function pcTick(ph) {                                        // twice per second
   pcStatusDraw(ph);
 }
 function pcDraw(ph, ui, app) {
-  var pid = ph.pid, t = ui.t, p = PCD(pid), T = ph.appState.tabs, W = PC_WALLS[p.wall], bar = PC_BARS[p.bar][2], show, i, a, on, home = ph.app === "pc:home", c;
+  var pid = ph.pid, t = ui.t, p = PCD(pid), T = ph.appState.tabs, W = PC_WALLS[p.wall], bar = PC_BARS[p.bar][2], show, i, a, on, home = ph.app === "pc:home", few = app.few, c, x;
   ui.state.g = {};
   if (!home && ((i = T.indexOf(ph.app)) < 0 || i < T.length - 4)) { if (i >= 0) T.splice(i, 1); T.push(ph.app); }      // the open one is always seen
   pcStatusDraw(ph);
-  // task bar: START, open windows (then the apps that are always there), status
-  pcPart(ui, 0, PC_BAR_Y, 1.85, 0.085, bar, -0.006);
-  pcBtn(ui, -0.808, PC_BAR_Y, 0.2, 0.07, "#1f5fd0", glyphInk(pid, "list-squares") + "START", "start");
-  show = T.slice(-4);
-  for (i = 0; i < PC_APPS.length && show.length < 4; i++) if (show.indexOf(PC_APPS[i].id) < 0) show.push(PC_APPS[i].id);
-  for (i = 0; i < 4; i++) {
-    a = APP_REGISTRY[show[i]]; on = ph.app === a.id; c = on ? "#4a5468" : T.indexOf(a.id) >= 0 ? "#2f3542" : pShade(bar, 1.25);
-    pcBtn(ui, -0.582 + i * 0.233, PC_BAR_Y, 0.225, 0.07, c, pcInk(pid, a) + appWord(pid, a), "go:" + a.id);
-    if (T.indexOf(a.id) >= 0) pcPart(ui, -0.582 + i * 0.233, PC_BAR_Y - 0.037, on ? 0.2 : 0.08, 0.006, "#5ab0ff", 0.018);      // it runs
+  // task bar: dark glass with a light line on top. START, open windows (then the apps that are always there), status
+  pcPart(ui, 0, PC_BAR_Y, 1.86, 0.085, bar, -0.006); pcPart(ui, 0, PC_BAR_Y + 0.0415, 1.86, 0.004, "#5b6983", -0.004);
+  pcBtn(ui, -0.808, PC_BAR_Y, 0.2, 0.066, "#1f5fd0", glyphInk(pid, "list-squares") + "START", "start");
+  show = few ? [ph.app] : T.slice(-4);                       // few: an app that needs the boxes for itself
+  for (i = 0; !few && i < PC_APPS.length && show.length < 4; i++) if (show.indexOf(PC_APPS[i].id) < 0) show.push(PC_APPS[i].id);
+  for (i = 0; i < show.length; i++) {
+    a = APP_REGISTRY[show[i]]; on = ph.app === a.id; x = -0.582 + i * 0.233;
+    pcBtn(ui, x, PC_BAR_Y, 0.225, 0.066, on ? "#3a4560" : pShade(bar, 1.5), pcInk(pid, a) + appWord(pid, a), "tb:" + a.id);      // not "go:": the icon on the desktop would get the bright edge too
+    if (T.indexOf(a.id) >= 0) pcPart(ui, x, PC_BAR_Y - 0.036, on ? 0.19 : 0.06, 0.007, on ? "#5ab0ff" : "#8fa0bc", 0.018);      // it runs
   }
-  if (home) for (i = 0; i < 3; i++) pcPart(ui, 0, 0.36 - i * 0.3167, 1.845, 0.3168, W[2 + i], -0.0095);
-  else {                                                     // a window: title bar with [_] and [X]
-    pcPart(ui, 0, 0.0425, 1.84, 0.945, PC_BLACK, -0.0095); pcPart(ui, 0, 0.4775, 1.84, 0.075, "#2a2e38", -0.006);
-    pcT(ui, -0.9, 0.4775, 0.046, pcInk(pid, app) + appName(pid, app), "#ffffff", "left", 1.2);
-    pcBtn(ui, 0.752, 0.4775, 0.1, 0.062, "#3c4250", "_", "min", null, t("[_] Minimize", "[_] 最小化")); pcBtn(ui, 0.86, 0.4775, 0.1, 0.062, "#c42b2b", "X", "shut", null, t("[X] Close the window", "[X] ウィンドウを閉じる"));
+  if (home) {
+    if ((a = artWall(pid, "pc"))) { pcPart(ui, 0, 0.0425, 1.86, 0.951, artBack(a), -0.0105); drawPhoto(ui, a, 0.39, 0.0425, 0.945, { max: 40, dz: -0.0095 }); pcPart(ui, -0.53, 0.0425, 0.8, 0.945, "#141a26", -0.0085); }
+    else for (i = 0; i < 3; i++) pcPart(ui, 0, 0.36 - i * 0.3167, 1.86, 0.3168, W[2 + i], -0.0095);
+  } else {                                                   // a window: shadow, light edge, panel, title bar with [_] [口] [X]
+    if (!few) { pcPart(ui, 0, 0.0425, 1.86, 0.951, W[3], -0.0105); pcPart(ui, 0.004, 0.038, 1.846, 0.936, "#04050a", -0.0095); }
+    pcPart(ui, 0, 0.0445, 1.838, 0.934, "#5b6983", -0.0085); pcPart(ui, 0, 0.0065, 1.828, 0.848, "#10141c", -0.0075); pcPart(ui, 0, 0.47, 1.828, 0.074, "#222a3a", -0.0065);
+    pcPart(ui, -0.88, 0.47, 0.054, 0.054, app.iconColor, 0);
+    pcT(ui, -0.88, 0.47, 0.034, pcInk(pid, app) || appWord(pid, app).charAt(0), "#ffffff", "center"); pcT(ui, -0.84, 0.47, 0.046, appName(pid, app), "#ffffff", "left", 1.2);
+    [["_", "min", "#303a4e", "[_] Minimize", "[_] 最小化"], ["口", "big", "#303a4e", "[口] Bigger / smaller", "[口] 大きく / 元に戻す"], ["X", "shut", "#c42b2b", "[X] Close the window", "[X] ウィンドウを閉じる"]].forEach(function (q, k) {
+      pcBtn(ui, 0.655 + k * 0.102, 0.47, 0.096, 0.056, q[2], q[0], q[1], null, t(q[3], q[4]));
+    });
   }
   app.render(pid, ui);
 }
 function pcPress(ph, b) {                                    // buttons of the system
   var pid = ph.pid, T = ph.appState.tabs, i, h = ph.appState["pc:home"] || (ph.appState["pc:home"] = {});
   if (b === "start") h.start = ph.app !== "pc:home" || !h.start; else if (b === "min") h.start = false;
+  else if (b === "big") { PCD(pid).big = PCD(pid).big ? 0 : 1; pcSave(pid); ph.big = phoneBig(pid, ph.app); setPhoneNear(ph, ph.fit); phoneOpenApp(pid, ph.app); return true; }
   else if (b === "shut") { if ((i = T.indexOf(ph.app)) >= 0) T.splice(i, 1); h.start = false; }
   else if (b === "cfg") { (ph.appState["pc:files"] = ph.appState["pc:files"] || {}).tab = "set"; h.start = false; phoneOpenApp(pid, "pc:files"); return true; }
-  else if (b.indexOf("go:") === 0) { h.start = false; phoneOpenApp(pid, b.slice(3)); return true; }
+  else if (/^(go|tb):/.test(b)) { h.start = false; phoneOpenApp(pid, b.slice(3)); return true; }
   else return false;
   phoneOpenApp(pid, "pc:home");
   return true;
 }
 pcApp("home", "Desktop", "デスクトップ", "house", "#1f5fd0", {
   render: function (pid, ui) {
-    var st = ui.state, t = ui.t, i, a, x, y, p = PCD(pid), d = PD(pid);
+    var st = ui.state, t = ui.t, i, a, x, y, d = PD(pid);
     if (st.start) {
-      pcPart(ui, -0.61, -0.06, 0.6, 0.745, "#17191f");
-      for (i = 0; i < PC_APPS.length; i++) { a = PC_APPS[i]; pcBtn(ui, -0.61, 0.272 - i * 0.08, 0.56, 0.072, "#2b303c", pcInk(pid, a) + appName(pid, a), "go:" + a.id); }
-      pcBtn(ui, -0.61, -0.302, 0.56, 0.07, "#2b303c", glyphInk(pid, "gear") + t("PC SETTINGS", "PC設定"), "cfg");
-      pcBtn(ui, -0.61, -0.385, 0.56, 0.075, "#a02828", glyphInk(pid, "power-off") + t("POWER OFF", "電源を切る"), "__close");
+      pcPart(ui, -0.455, -0.115, 0.93, 0.624, "#5b6983", -0.005); pcPart(ui, -0.455, -0.115, 0.92, 0.614, "#171c27", -0.003);
+      for (i = 0; i < PC_APPS.length; i++) { a = PC_APPS[i]; pcBtn(ui, -0.683 + i % 2 * 0.456, 0.133 - Math.floor(i / 2) * 0.1, 0.444, 0.088, "#28303f", pcInk(pid, a) + appName(pid, a), "go:" + a.id); }
+      pcBtn(ui, -0.683, -0.37, 0.444, 0.08, "#3a4560", glyphInk(pid, "gear") + t("PC SETTINGS", "PC設定"), "cfg");
+      pcBtn(ui, -0.227, -0.37, 0.444, 0.08, "#a02828", glyphInk(pid, "power-off") + t("POWER OFF", "電源を切る"), "__close");
     } else for (i = 0; i < PC_APPS.length; i++) {
       a = PC_APPS[i]; x = -0.79 + Math.floor(i / 4) * 0.25; y = 0.42 - i % 4 * 0.228;
       ui.icon(x, y, 0.12, 0, a.iconColor, "[" + appName(pid, a) + "]", "go:" + a.id);
-      ui.glyph(x, y, 0.075, a.sign);
+      if (ui.glyph(x, y, 0.075, a.sign) === null) pcT(ui, x, y, 0.075, appWord(pid, a).charAt(0), "#ffffff", "center");
       pcT(ui, x, y - 0.088, 0.044, appWord(pid, a), "#ffffff", "center", 0.24);
     }
-    pcT(ui, 0.42, 0.3, 0.2, phoneClock(pid), "#ffffff", "center"); st.clock = phoneClock(pid);
-    pcT(ui, 0.42, 0.15, 0.06, homeDate(pid), "#ffffff", "center", 0.9);
-    pcPart(ui, 0.42, -0.13, 0.86, 0.31, "#12151c");
-    pcT(ui, 0.02, -0.03, 0.05, glyphInk(pid, "coins") + t("Wallet  ", "財布  ") + pfmt(d.coins) + coinWord(pid), "#ffd860", "left", 0.8);
-    pcT(ui, 0.02, -0.13, 0.05, glyphInk(pid, "store") + t("Bank  ", "銀行  ") + pfmt(d.bank) + coinWord(pid), "#ffffff", "left", 0.8);
-    pcT(ui, 0.02, -0.23, 0.05, glyphInk(pid, "gem") + t("Mining  ", "採掘  ") + (p.on ? pcHash(pid) + " MH/s   " + Math.floor(p.pool) + coinWord(pid) : t("stopped", "停止中")), "#8fe0ff", "left", 0.8);
+    st.clock = phoneClock(pid); if (artWall(pid, "pc")) return;                      // an own picture as wallpaper: nothing in front of it
+    pcT(ui, 0.47, 0.3, 0.2, phoneClock(pid), "#ffffff", "center");
+    pcT(ui, 0.47, 0.15, 0.06, homeDate(pid), "#ffffff", "center", 0.9);
+    pcPart(ui, 0.47, -0.13, 0.87, 0.32, "#5b6983", -0.005); pcPart(ui, 0.47, -0.13, 0.86, 0.31, "#141a26");
+    pcT(ui, 0.08, -0.03, 0.05, glyphInk(pid, "coins") + t("Wallet  ", "財布  ") + pfmt(d.coins) + coinWord(pid), "#ffd860", "left", 0.8);
+    pcT(ui, 0.08, -0.13, 0.05, glyphInk(pid, "store") + t("Bank  ", "銀行  ") + pfmt(d.bank) + coinWord(pid), "#ffffff", "left", 0.8);
+    pcT(ui, 0.08, -0.23, 0.05, glyphInk(pid, "gauge-high") + t("Stocks  ", "株  ") + pfmt(Math.round(stockValue(pid))) + coinWord(pid), "#8fe0ff", "left", 0.8);
   },
   onTick: function (pid, ui) { if (ui.state.clock !== phoneClock(pid)) ui.refresh(); }
 });
@@ -13197,147 +13305,24 @@ pcApp("home", "Desktop", "デスクトップ", "house", "#1f5fd0", {
 // ---- What goes on without a screen: every 5 seconds ---------------------------------------------
 var PC_WORLD_AT = 0;
 function pcWorld(now) {
-  var k, p, pid, gap = Math.min(20000, now - PC_WORLD_AT);
-  if (gap < 5000) return;
-  PC_WORLD_AT = now;
+  var k, p, pid;
+  if (now - PC_WORLD_AT < 5000) return;
+  PC_WORLD_AT = now; netFlush(now);
   for (k in PPD) {
     if (!(pid = PPD[k].pid)) continue;
     p = PCD(pid);
     if (p.at && !PC_MODELS[pid]) pcModel(pid);               // there was no room for it before
-    if (p.on && p.pool < pcRoom(pid)) p.pool = Math.min(pcRoom(pid), p.pool + pcHash(pid) / 10 * gap / 60000 * (PHONES[k] && PHONES[k].pc ? 1 : 0.5));
-    if (now - (PPD[k].pcAt || 0) > 60000) { PPD[k].pcAt = now; tubePay(pid); if (p.on) pcSave(pid); }
+    if (now - (PPD[k].pcAt || 0) > 30000) { PPD[k].pcAt = now; netRanks(pid); }
   }
 }
 
-// ---------------------------------------------------------------- 04_epc_a_tube.js
+// ---------------------------------------------------------------- 04_epc_a_web.js
 // ============================================================================
-// 04_epc_a_tube.js  -  Apps of the computer: BloxTube Studio (videos that earn Coins) and BLOXGRAM Web (the SNS on the big screen)
+// 04_epc_a_web.js  -  BLOXGRAM Web: the SNS of the phone on the big screen of the computer
 // ----------------------------------------------------------------------------
-// BloxTube: TUBE_MAX videos in the world, TUBE_OWN per player (the oldest one makes room). Saved in the world: DB_TUBE + place (what it is)
-// and DB_TUBE_PIC + place (picture or video, a copy). Views are calculated: they grow with the age of the video up to v.cap, and every
-// player who watches adds TUBE_FAN. TUBE_PAY Coins per view (x pcAds) go to the bank of the author, at most TUBE_DAY per day.
+// The same posts as in the app SNS (snsStore in 03_sns.js): what is posted, liked or answered here is there at once, and the other way round.
 // ============================================================================
-var TUBE = null, TUBE_MAX = 12, TUBE_OWN = 3, TUBE_FAN = 10, TUBE_PAY = 0.5, TUBE_DAY = 2000, TUBE_WAIT = 120000;
-var TUBE_CATS = [["GAME", "ゲーム"], ["BUILDING", "建築"], ["PVP", "PVP"], ["VLOG", "日常"], ["COMEDY", "おもしろ"], ["HOW TO", "解説"]];
-function tubeAll() {                                         // newest first
-  var i, v, m, C = PHONE_CONFIG;
-  if (TUBE) return TUBE;
-  TUBE = [];
-  for (i = 0; i < TUBE_MAX; i++) {
-    v = snsRead(C.DB_TUBE + i); m = v && v.id ? snsRead(C.DB_TUBE_PIC + i) : null;
-    if (!m || m.post !== v.id || !(snsIsVideo(m) ? psafe(function () { return vidOk(m); }, false) : snsPhotoGood(m))) continue;
-    v.m = m; v.slot = i; v.seen = snsViewers(v.seen); TUBE.push(v);
-  }
-  TUBE.sort(function (a, b) { return b.id - a.id; });
-  return TUBE;
-}
-function tubeSave(v) { snsSave(PHONE_CONFIG.DB_TUBE + v.slot, { id: v.id, by: v.by, name: v.name, title: v.title, cat: v.cat, time: v.time, cap: v.cap, paid: v.paid, seen: Object.keys(v.seen).slice(-150).join(","), more: v.more }); }
-function tubeViews(v) { return Math.floor(v.cap * (1 - Math.exp(-(Date.now() - v.time) / 5400000))) + (v.more || 0) * TUBE_FAN; }
-function tubeDrop(v) { var i = tubeAll().indexOf(v); if (i < 0) return; TUBE.splice(i, 1); snsSave(PHONE_CONFIG.DB_TUBE + v.slot, null); snsSave(PHONE_CONFIG.DB_TUBE_PIC + v.slot, null); }
-function tubeMine(pid) { var who = snsWho(pid); return tubeAll().filter(function (v) { return v.by === who; }); }
-function tubePost(pid, m, title, cat) {                      // -> the video, or null
-  var L = tubeMine(pid), used = {}, i, v, d = PD(pid), w = Math.ceil(((d.tubeAt || 0) - Date.now()) / 1000), vid = snsIsVideo(m);
-  if (w > 0) { pcSay(pid, "Please wait " + w + " s before the next upload.", "次の投稿まであと " + w + " 秒待ってください。", "#ffb060"); return null; }
-  if (!m || vid && !vidOk(m)) return null;
-  tubePay(pid);
-  while (L.length >= TUBE_OWN) tubeDrop(L.pop());
-  while (TUBE.length >= TUBE_MAX) tubeDrop(TUBE[TUBE.length - 1]);
-  for (i = 0; i < TUBE.length; i++) used[TUBE[i].slot] = true;
-  for (i = 0; used[i];) i++;
-  v = { id: Math.max(Date.now(), TUBE.length ? TUBE[0].id + 1 : 0), by: snsWho(pid), name: snsClean(pname(pid), 20) || "Player", title: snsClean(title, 30), cat: cat, time: Date.now(), cap: Math.round((80 + Math.random() * 220) * (vid ? 1.5 : 1)), paid: 0, seen: {}, more: 0, slot: i, m: vid ? vidCopy(m) : snsPhotoCopy(m) };
-  v.m.post = v.id;
-  if (vid) snsSave(PHONE_CONFIG.DB_TUBE_PIC + i, snsVideoCode(v, v.m)); else snsSave(PHONE_CONFIG.DB_TUBE_PIC + i, v.m);
-  TUBE.unshift(v); tubeSave(v); d.tubeAt = Date.now() + TUBE_WAIT;
-  pcSay(pid, "Uploaded to BloxTube: ", "BloxTube に投稿しました: ", "#80ff90"); pSound(pid, "big");
-  return v;
-}
-function tubeSeen(pid, v) {                                  // somebody watches it: once per player, not the author
-  var c = snsCode(snsWho(pid)), a;
-  if (v.by === snsWho(pid) || v.seen[c]) return;
-  v.seen[c] = 1; v.more = (v.more || 0) + 1; tubeSave(v);
-  if ((a = snsOnline(v.by))) pcSay(a, pname(pid) + " watched your video: " + v.title, pname(pid) + " さんがあなたの動画を見ました: " + v.title, "#ff9ab0");
-}
-function tubePay(pid) {                                      // every minute, and when the author comes back
-  var L = tubeMine(pid), p = PCD(pid), day = pcDay(), sum = 0, i, n, now = [];
-  if (p.day !== day) { p.day = day; p.ads = 0; }
-  for (i = 0; i < L.length; i++) { n = Math.min(TUBE_DAY - p.ads - sum, Math.floor(tubeViews(L[i]) * TUBE_PAY * pcAds(pid)) - L[i].paid); if (n > 0) { sum += n; now.push([L[i], n]); } }
-  if (sum < 20) return;                                      // not for every single Coin
-  now.forEach(function (q) { q[0].paid += q[1]; tubeSave(q[0]); });
-  p.ads += sum; pcEarn(pid, sum, "BloxTube ads:", "BloxTube の広告収入:");
-}
-// A line of the chat for the PC. w.pc: "title" (BloxTube)
-function pcTyped(pid, w, message) {
-  var ph = PHONES[pid], st = ph && ph.pc ? ph.appState["pc:tube"] : null, s = snsClean(message, 30);
-  if (st && s && !/^(cancel|キャンセル)$/i.test(s)) st.title = s;
-  if (st && ph.app === "pc:tube") phoneRenderApp(ph);
-}
 function pcEmpty(ui) { pcT(ui, 0, 0, 0.06, ui.t("No photos or videos yet. Take some with the phone.", "写真も動画もまだありません。スマホで撮影してください。"), "#c3ccd8", "center", 1.7); }
-
-pcApp("tube", "BloxTube Studio", "BloxTubeスタジオ", "video", "#b81c1c", {
-  word: "TUBE", wordJp: "動画",
-  onEnter: function (ph) { var L = pcMedia(ph.pid), st = ph.appState[ph.app] || (ph.appState[ph.app] = {}); if (!st.tab) st.tab = "watch"; if (!L.length && st.tab === "up") st.tab = "watch"; },
-  list: function (pid, st) { return st.tab === "mine" ? tubeMine(pid) : tubeAll(); },
-  render: function (pid, ui) {
-    var st = ui.state, t = ui.t, L, M, m, v, i, y, n, on, sum = 0;
-    st.tab = st.tab || "watch";
-    pcTabs(ui, [["watch", glyphInk(pid, "play") + t("WATCH", "見る")], ["mine", glyphInk(pid, "user") + t("MY VIDEOS", "自分の動画")], ["up", glyphInk(pid, "upload") + t("UPLOAD", "投稿する")]], st.tab);
-    st.at = Date.now();
-    if (st.tab === "up") {
-      M = pcMedia(pid); n = M.length; st.k = Math.max(0, Math.min(st.k || 0, n - 1)); m = M[st.k];
-      if (!m) { pcEmpty(ui); return; }
-      pcT(ui, 0.12, 0.28, 0.044, t("Title", "タイトル"), "#c3ccd8");
-      pcBtn(ui, 0.5, 0.19, 0.78, 0.11, "#24508c", glyphInk(pid, "pen") + (st.title || this.auto(pid, m)), "title");
-      pcT(ui, 0.12, 0.09, 0.044, t("Category", "カテゴリ"), "#c3ccd8");
-      pcBtn(ui, 0.5, 0, 0.78, 0.1, "#3a4150", t(TUBE_CATS[st.cat || 0][0], TUBE_CATS[st.cat || 0][1]) + "   >", "cat");
-      pcBtn(ui, 0.5, -0.16, 0.78, 0.14, "#c42b2b", glyphInk(pid, "upload") + t("PUBLISH", "公開する"), "publish");
-      pcT(ui, 0.5, -0.28, 0.04, t("More views = more Coins from ads", "再生数が増えると広告収入が入ります"), "#ffd860", "center", 0.78);
-      pcBtn(ui, -0.66, -0.355, 0.36, 0.09, "#3a4150", t("PREV", "前へ"), "k:-1"); pcBtn(ui, -0.14, -0.355, 0.36, 0.09, "#3a4150", t("NEXT", "次へ"), "k:1"); pcT(ui, -0.4, -0.355, 0.04, (st.k + 1) + " / " + n, "#c3ccd8", "center");
-      pcShow(ui, m, -0.4, 0.07, 0.49, 0);
-      return;
-    }
-    L = this.list(pid, st); n = L.length;
-    if (!n) { pcT(ui, 0, 0.05, 0.06, t("No videos yet. Press UPLOAD and be the first!", "まだ動画がありません。「投稿する」で最初の1本を!"), "#c3ccd8", "center", 1.7); return; }
-    st.i = Math.max(0, Math.min(st.i || 0, n - 1)); v = L[st.i];
-    for (i = Math.floor(st.i / 4) * 4; i < n && i < Math.floor(st.i / 4) * 4 + 4; i++) {
-      y = 0.255 - i % 4 * 0.15; on = i === st.i;
-      ui.button(-0.51, y, 0.76, 0.138, on ? "#5c2024" : "#1c2029", "[" + L[i].title + "]", "i:" + i, null);
-      pcT(ui, -0.87, y + 0.032, 0.05, L[i].title, "#ffffff", "left", 0.72);
-      pcT(ui, -0.87, y - 0.032, 0.038, L[i].name + "   " + pfmt(tubeViews(L[i])) + t(" views", "回再生"), "#c3ccd8", "left", 0.72);
-    }
-    if (n > 4) { pcBtn(ui, -0.705, -0.36, 0.37, 0.085, "#3a4150", t("UP", "上へ"), "p:-4"); pcBtn(ui, -0.315, -0.36, 0.37, 0.085, "#3a4150", t("DOWN", "下へ"), "p:4"); }
-    pcT(ui, -0.07, -0.29, 0.05, v.title, "#ffffff", "left", 0.94);
-    this.stats(ui, v);
-    if (v.by === snsWho(pid)) pcBtn(ui, 0.745, -0.37, 0.28, 0.075, st.sure === v.id ? "#e02828" : "#5a2020", st.sure === v.id ? t("SURE?", "本当に?") : t("DELETE", "削除"), "del");
-    pcShow(ui, v.m, 0.4, 0.075, 0.49, 0);
-  },
-  auto: function (pid, m) { return (snsIsVideo(m) ? tl(pid, "My video ", "わたしの動画 ") : tl(pid, "My photo ", "わたしの写真 ")) + phoneDate(m.time || Date.now(), pid).slice(5, 10); },
-  stats: function (ui, v) {
-    camPart(ui, "stats", function () {
-      var t = ui.t, own = v.by === snsWho(ui.pid);
-      pcT(ui, -0.07, -0.36, 0.042, glyphInk(ui.pid, "eye") + pfmt(tubeViews(v)) + t(" views", "回再生") + "   " + t(TUBE_CATS[v.cat][0], TUBE_CATS[v.cat][1]) + (own ? tagInk("#ffd860") + "   " + t("Earned ", "収入 ") + pfmt(v.paid) + coinWord(ui.pid) : ""), "#c3ccd8", "left", own ? 0.65 : 0.94);
-    });
-  },
-  onTick: function (pid, ui, now) {
-    var st = ui.state, v = st.tab === "up" ? null : this.list(pid, st)[st.i];
-    if (!v) return;
-    if (st.at && now - st.at > 3000) { st.at = 0; tubeSeen(pid, v); }      // watched for 3 seconds
-    if (now - (st.upAt || 0) > 5000) { st.upAt = now; this.stats(ui, v); }
-  },
-  onClick: function (pid, b, ui) {
-    var st = ui.state, k = Number(b.slice(2)), M = pcMedia(pid), m = M[st.k], v = st.tab === "up" ? null : this.list(pid, st)[st.i], sure = st.sure;
-    st.sure = null;
-    if (b.indexOf("tab:") === 0) { st.tab = b.slice(4); st.i = 0; }
-    else if (b.indexOf("k:") === 0) { st.k = (st.k + k + M.length) % M.length; st.title = null; }
-    else if (b.indexOf("i:") === 0) st.i = k;
-    else if (b.indexOf("p:") === 0) st.i = Math.floor((st.i + k) / 4) * 4;
-    else if (b === "cat") st.cat = ((st.cat || 0) + 1) % TUBE_CATS.length;
-    else if (b === "title") { PENDING_CHAT[pid] = { pc: "title" }; pcSay(pid, "Type the title in the chat (\"cancel\" = stop).", "チャットにタイトルを入力してください（キャンセルは cancel）", "#ffd860"); return false; }
-    else if (b === "publish") { if (!tubePost(pid, m, st.title || this.auto(pid, m), st.cat || 0)) return false; st.title = null; st.tab = "mine"; st.i = 0; }
-    else if (b === "del") { if (!v || v.by !== snsWho(pid)) return false; if (sure !== v.id) st.sure = v.id; else tubeDrop(v); }
-    else { if (st.tab === "up" ? m : v) pcShowClick(pid, b, ui, st.tab === "up" ? m : v.m); return false; }
-    return true;
-  }
-});
 
 // ---- BLOXGRAM Web: the posts of the SNS app (03_sns.js), a list and the post side by side --------------------------
 pcApp("web", "BLOXGRAM Web", "BLOXGRAM Web", "heart", "#d6336c", {
@@ -13386,7 +13371,7 @@ pcApp("web", "BLOXGRAM Web", "BLOXGRAM Web", "heart", "#d6336c", {
     for (i = 0; i < 7; i++) { max = Math.max(max, I[day - i] || 0); sum += I[day - i] || 0; }
     C = [[t("Posts", "投稿数"), L.length], [t("Impressions", "総インプレッション"), S[0]], [t("Likes", "総いいね"), S[1]], [t("Replies", "総返信"), S[2]]];
     for (i = 0; i < 4; i++) { pcPart(ui, -0.6675 + i * 0.445, 0.235, 0.43, 0.17, "#1b1f29"); pcT(ui, -0.6675 + i * 0.445, 0.28, 0.04, C[i][0], "#c3ccd8", "center", 0.4); pcT(ui, -0.6675 + i * 0.445, 0.205, 0.075, pfmt(C[i][1]), "#ffffff", "center", 0.4); }
-    pcT(ui, -0.87, 0.095, 0.046, t("Income of 7 days (SNS, BloxTube, jobs, mining): ", "7日間の収益 (SNS・動画・仕事・採掘): ") + tagInk("#ffd860") + pfmt(sum) + coinWord(pid), "#ffffff", "left", 1.7);
+    pcT(ui, -0.87, 0.095, 0.046, t("Income of 7 days (SNS, jobs, games): ", "7日間の収益 (SNS・仕事・ゲーム): ") + tagInk("#ffd860") + pfmt(sum) + coinWord(pid), "#ffffff", "left", 1.7);
     for (i = 6; i >= 0; i--) {
       w = I[day - i] || 0; h = Math.max(0.008, 0.3 * w / max);
       pcPart(ui, 0.72 - i * 0.24, -0.33 + h / 2, 0.15, h, i ? "#d6336c" : "#ffb030", 0);
@@ -13420,8 +13405,8 @@ pcApp("web", "BLOXGRAM Web", "BLOXGRAM Web", "heart", "#d6336c", {
 
 // ---------------------------------------------------------------- 04_epc_b_apps.js
 // ============================================================================
-// 04_epc_b_apps.js  -  Apps of the computer: Trade Pro, Work Terminal, Crypto Miner, PC Upgrade, Files & Settings
-//                    (BloxTube Studio and BLOXGRAM Web: 04_epc_a_tube.js)
+// 04_epc_b_apps.js  -  Apps of the computer: Trade Pro, Work Terminal, PC Upgrade, Files & Settings
+//                    (BLOXGRAM Web: 04_epc_a_web.js, BloxSweeper and BloxPaint Pro: _c_, Blokemon PC Box: _d_, BloxNet Browser: _e_)
 // Room for an app: x -0.9 .. 0.9, y -0.415 .. 0.43. ui.state.g = its parts for camPart
 // ============================================================================
 
@@ -13558,37 +13543,6 @@ pcApp("work", "Work Terminal", "ワークターミナル", "terminal", "#0c3018"
   }
 });
 
-// ---- Crypto Miner: fills a store while the player is in the world, faster with the PC open ------------------
-pcApp("mine", "Crypto Miner", "マイニング", "gem", "#4a2a80", {
-  word: "MINER", wordJp: "採掘",
-  render: function (pid, ui) {
-    var p = PCD(pid), t = ui.t, h = pcHash(pid), i, C;
-    C = [[t("Hash rate", "ハッシュレート"), h + " MH/s"], [t("Usage", "稼働率"), p.on ? "100%" : "0%"], [t("Per minute", "1分の収益"), (h / 10).toFixed(1) + coinWord(pid)], [t("Total mined", "累計収益"), pfmt(Math.floor(p.mined + p.pool)) + coinWord(pid)]];
-    for (i = 0; i < 4; i++) { pcPart(ui, -0.675 + i * 0.45, 0.31, 0.43, 0.2, "#1b1f29"); pcT(ui, -0.675 + i * 0.45, 0.36, 0.042, C[i][0], "#c3ccd8", "center", 0.4); pcT(ui, -0.675 + i * 0.45, 0.275, 0.066, C[i][1], i > 1 ? "#ffd860" : "#8fe0ff", "center", 0.4); }
-    pcT(ui, -0.88, 0.13, 0.048, t("Mining store", "採掘コインの保管"));
-    pcPart(ui, 0, 0.04, 1.76, 0.07, "#1b1f29"); this.bar(ui);
-    pcBtn(ui, -0.45, -0.14, 0.84, 0.13, p.on ? "#8a2a2a" : "#1f8a48", glyphInk(pid, p.on ? "pause" : "play") + (p.on ? t("STOP MINING", "採掘を止める") : t("START MINING", "採掘を始める")), "on");
-    pcBtn(ui, 0.45, -0.14, 0.84, 0.13, "#8a6a10", glyphInk(pid, "coins") + t("COLLECT TO THE BANK", "銀行へ受け取る"), "take");
-    pcT(ui, 0, -0.27, 0.042, t("It goes on while the PC is closed, half as fast. Better parts: more Coins.", "PCを閉じても半分の速さで続きます。パーツ強化で収益が増えます。"), "#c3ccd8", "center", 1.75);
-    if (!h) pcT(ui, 0, -0.345, 0.046, t("You need your own PC for this.", "自分のPCを買うと採掘できます。"), "#ffb060", "center", 1.7);
-  },
-  bar: function (ui) {
-    var p = PCD(ui.pid), m = pcRoom(ui.pid), k = p.pool / m, st = ui.state, s = p.pool.toFixed(1) + " / " + m;
-    if (st.shown === s && st.g.bar) return;
-    st.shown = s;
-    camPart(ui, "bar", function () { if (k > 0.01) pcPart(ui, -0.87 + 0.87 * k, 0.04, 1.74 * k, 0.054, k < 1 ? "#7a50e0" : "#e08a20", 0.004); pcT(ui, 0.88, 0.13, 0.048, s + (k < 1 ? "" : ui.t("  FULL", "  満タン")), "#ffd860", "right"); });
-  },
-  onTick: function (pid, ui) { this.bar(ui); },
-  onClick: function (pid, b) {
-    var p = PCD(pid), n = Math.floor(p.pool);
-    if (b === "on") { if (pcHash(pid)) p.on = p.on ? 0 : 1; }
-    else if (n < 1) { pcSay(pid, "Nothing to collect yet.", "まだ受け取れるコインがありません。"); return false; }
-    else { p.pool -= n; p.mined += n; pcEarn(pid, n, "Mining:", "マイニング:"); }
-    pcSave(pid);
-    return true;
-  }
-});
-
 // ---- PC Upgrade ----------------------------------------------------------------------------------------
 pcApp("parts", "PC Upgrade", "パーツ強化", "wrench", "#8a4a10", {
   word: "PARTS", wordJp: "パーツ",
@@ -13623,7 +13577,7 @@ pcApp("parts", "PC Upgrade", "パーツ強化", "wrench", "#8a4a10", {
 function pcMedia(pid) { return snsVideos(pid).concat(snsPhotos(pid)).sort(function (a, b) { return (b.time || 0) - (a.time || 0); }); }      // the camera of the phone, newest first
 function pcShow(ui, m, x, y, h, keep) {                      // a photo or a playing video. keep: name tags that are still to come. The buttons of a video are under it
   var pid = ui.pid, ph = PHONES[pid], z = y - h / 2 - 0.055;
-  if (!snsIsVideo(m)) { snsPhoto(pid, ui, m, x, y, h, keep + 4, realPhotoWhyNot(pid, m) || ui.t("[REAL PHOTO] Full screen", "[REAL PHOTO] 本物の画面を全画面で見る"), "photo"); return; }
+  if (!snsIsVideo(m)) { snsPhoto(pid, ui, m, x, y, h, ph.labelReq.length + keep + 2, realPhotoWhyNot(pid, m) || ui.t("[REAL PHOTO] Full screen", "[REAL PHOTO] 本物の画面を全画面で見る"), "photo"); return; }
   vpStart(ui, m, x, y, h, { max: phoneRoomFor(ph, ph.labelReq.length + keep + 6) - 3, prog: [x - 0.36, z, 0.04], prompt: vpPrompt(ui, m), full: true });
   vpButtons(ui, x - 0.03, z, 0.075, 0.17, 0.21);
 }
@@ -13652,7 +13606,7 @@ pcApp("files", "Files & Settings", "ファイルと設定", "folder-open", "#8a6
     pcT(ui, -0.88, 0.285, 0.048, t("Wallpaper", "壁紙"));
     for (i = 0; i < 4; i++) pcBtn(ui, -0.66 + i * 0.44, 0.195, 0.42, 0.1, PC_WALLS[i][2], (i === p.wall ? glyphInk(pid, "check") : "") + t(PC_WALLS[i][0], PC_WALLS[i][1]), "wall:" + i);
     pcT(ui, -0.88, 0.085, 0.048, t("Task bar", "タスクバーの色"));
-    for (i = 0; i < 4; i++) pcBtn(ui, -0.66 + i * 0.44, -0.005, 0.42, 0.1, PC_BARS[i][2], (i === p.bar ? glyphInk(pid, "check") : "") + t(PC_BARS[i][0], PC_BARS[i][1]), "bar:" + i);
+    for (i = 0; i < 4; i++) pcBtn(ui, -0.66 + i * 0.44, -0.005, 0.42, 0.1, pMix(PC_BARS[i][2], "#8090b0", 0.22), (i === p.bar ? glyphInk(pid, "check") : "") + t(PC_BARS[i][0], PC_BARS[i][1]), "bar:" + i);
     pcT(ui, -0.88, -0.115, 0.048, t("Desktop PC: ", "デスクトップPC: ") + (!p.d ? t("not bought", "未購入") : p.at ? t("stands at ", "設置場所 ") + p.at.slice(0, 3).map(Math.floor).join(", ") : t("put away", "撤去中")), "#ffffff", "left", 1.7);
     if (p.d) { pcBtn(ui, -0.44, -0.225, 0.86, 0.12, "#1f8a48", t("SET UP AGAIN", "置き直す"), "place"); if (p.at) pcBtn(ui, 0.44, -0.225, 0.86, 0.12, "#8a2a2a", t("PUT AWAY", "撤去する"), "gone"); }
     s = pcSpecs(pid, PHONES[pid].pc); pcT(ui, 0, -0.345, 0.042, s, "#c3ccd8", "center", 1.7);
@@ -13661,7 +13615,7 @@ pcApp("files", "Files & Settings", "ファイルと設定", "folder-open", "#8a6
     var st = ui.state, p = PCD(pid), k = Number(b.split(":")[1]), n = pcMedia(pid).length;
     if (b.indexOf("tab:") === 0) st.tab = b.slice(4);
     else if (b.indexOf("f:") === 0) st.k = (k + n) % n;
-    else if (b.indexOf("wall:") === 0) { p.wall = k; pcSave(pid); if (p.at) pcModel(pid); }
+    else if (b.indexOf("wall:") === 0) { p.wall = k; artOff(pid, "pc"); pcSave(pid); if (p.at) pcModel(pid); }
     else if (b.indexOf("bar:") === 0) { p.bar = k; pcSave(pid); }
     else if (b === "place") { closePhone(pid, true); pcSay(pid, "Look at a desk or a free floor and type /pc place", "置きたい机や床を見て /pc place と入力してください", "#ffd860"); return false; }
     else if (b === "gone") { pcRemove(pid); if (PHONES[pid] && PHONES[pid].pc === "d" && !pcNear(pid, 9)) { closePhone(pid, true); return false; } }
@@ -13670,6 +13624,509 @@ pcApp("files", "Files & Settings", "ファイルと設定", "folder-open", "#8a6
   }
 });
 function pcSpecs(pid, kind) { var u = pcParts(pid, kind); return (kind === "d" ? tl(pid, "Desktop PC", "デスクトップPC") : tl(pid, "Laptop", "ノートPC")) + "   CPU Lv" + u[0] + "   GPU Lv" + u[1] + "   SSD Lv" + u[2] + "   RGB Lv" + u[3]; }
+
+// ---------------------------------------------------------------- 04_epc_c_play.js
+// ============================================================================
+// 04_epc_c_play.js  -  Computer: BloxSweeper (mine sweeper) and BloxPaint Pro (pictures of 16 x 16 dots)
+// ----------------------------------------------------------------------------
+// Both are drawn with gq / gt / gb of 04_dgames.js: after a click only what is different is sent. few = the window leaves out what is
+// only decoration, an app may use about 70 boxes and name tags then.
+// ============================================================================
+function pcHead(ui) { ui.state.N = {}; }                     // the screen was cleared: everything is new
+function pcCell(ui, B) {                                     // the cell the player looks at. B = [left, top, size of a cell, columns, rows]
+  var h = gLook(ui.pid), x = h ? Math.floor((h[0] - B[0]) / B[2]) : -1, y = h ? Math.floor((B[1] - h[1]) / B[2]) : -1;
+  return x >= 0 && y >= 0 && x < B[3] && y < B[4] ? y * B[3] + x : -1;
+}
+
+// ---- BloxSweeper --------------------------------------------------------------------------------------
+var SW_SIZES = [["EASY", "初級", 8, 8, 10, 20], ["NORMAL", "中級", 10, 8, 16, 50], ["HARD", "上級", 12, 8, 24, 120]];      // columns, rows, mines, Coins
+function swNew(k) { var S = SW_SIZES[k], G = { k: k, w: S[2], h: S[3], mine: null, num: [], open: [], flag: [], left: S[2] * S[3] - S[4], t0: 0, end: 0, won: false, boom: -1, pay: 0, rec: false }, i; for (i = 0; i < G.w * G.h; i++) { G.num.push(0); G.open.push(false); G.flag.push(false); } return G; }
+function swNear(G, i) { var L = [], x = i % G.w, y = Math.floor(i / G.w), a, b; for (b = Math.max(0, y - 1); b <= y + 1 && b < G.h; b++) for (a = Math.max(0, x - 1); a <= x + 1 && a < G.w; a++) if (a !== x || b !== y) L.push(b * G.w + a); return L; }
+function swPlant(G, first) {                                 // the first click is never a mine, nor is one beside it
+  var safe = swNear(G, first).concat(first), L = [], i;
+  for (i = 0; i < G.w * G.h; i++) if (safe.indexOf(i) < 0) L.push(i);
+  G.mine = pcMix(L).slice(0, SW_SIZES[G.k][4]);
+  for (i = 0; i < G.mine.length; i++) swNear(G, G.mine[i]).forEach(function (n) { G.num[n]++; });
+  G.t0 = Date.now();
+}
+function swOpen(G, i) {                                      // a 0 opens everything around it
+  var Q = [i], c;
+  if (!G.mine) swPlant(G, i);
+  while (Q.length) {
+    c = Q.pop();
+    if (G.open[c] || G.flag[c]) continue;
+    if (G.mine.indexOf(c) >= 0) { G.boom = c; G.end = Date.now(); return; }
+    G.open[c] = true; G.left--;
+    if (!G.num[c]) Q = Q.concat(swNear(G, c));
+  }
+  if (!G.left) { G.won = true; G.end = Date.now(); }
+}
+// Cells of one kind -> few big boxes [column, row, width, height]
+function swRects(w, h, is) {
+  var done = [], L = [], x, y, a, b, i, ok;
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+    if (done[y * w + x] || !is(y * w + x)) continue;
+    for (a = 1; x + a < w && !done[y * w + x + a] && is(y * w + x + a);) a++;
+    for (b = 1, ok = true; ok && y + b < h; b += ok ? 1 : 0) for (i = 0; ok && i < a; i++) ok = !done[(y + b) * w + x + i] && is((y + b) * w + x + i);
+    for (i = 0; i < a * b; i++) done[(y + Math.floor(i / a)) * w + x + i % a] = true;
+    L.push([x, y, a, b]);
+  }
+  return L;
+}
+function swBest(R, S) { return R.length < S.length ? R : S; }
+pcApp("mine", "BloxSweeper", "マインスイーパー", "flag", "#3a5f9a", {
+  word: "SWEEPER", wordJp: "マイン", few: true,
+  render: function (pid, ui) { var st = ui.state; if (!st.G || st.G.w === undefined) st.G = swNew(0); pcHead(ui); this.draw(ui); },
+  B: function (G) { return [-0.3 - G.w * 0.05, 0.4065, 0.1, G.w, G.h]; },
+  time: function (G) { return !G.t0 ? 0 : Math.floor(((G.end || Date.now()) - G.t0) / 100) / 10; },
+  draw: function (ui) {
+    var pid = ui.pid, st = ui.state, t = ui.t, G = st.G, B = this.B(G), W = G.w, S = SW_SIZES[G.k], n = W * G.h, i, x, y, a, b, s, ink, c, R, more = G.left + S[4] > n / 2, best = PCD(pid).sw[G.k], T = netTops("sw" + G.k)[0], flags = 0, over = !!G.end;
+    var hidden = function (i) { return !G.open[i]; }, open = function (i) { return G.open[i]; }, turn = function (f) { return function (i) { return f(i % G.h * W + Math.floor(i / G.h)); }; }, f = more ? open : hidden;
+    var bx = -0.3, by = 0.0065, line = "#0c111b", cover = "#4a70ae", floor = "#1c2434";
+    gBegin(st); st.at = Math.floor(this.time(G));
+    // the board: one box in the color most cells have, few boxes for the others, lines between the cells
+    gq(ui, "bd", bx, by, W * 0.1 + 0.016, 0.816, line, -0.005); gq(ui, "pl", bx, by, W * 0.1, 0.8, more ? cover : floor, -0.001);
+    R = swBest(swRects(W, G.h, f), swRects(G.h, W, turn(f)).map(function (q) { return [q[1], q[0], q[3], q[2]]; }));
+    for (i = 0; i < R.length; i++) gq(ui, "r" + R[i].join("."), B[0] + (R[i][0] + R[i][2] / 2) * 0.1, B[1] - (R[i][1] + R[i][3] / 2) * 0.1, R[i][2] * 0.1, R[i][3] * 0.1, more ? floor : cover, 0.003);
+    if (G.boom >= 0) gq(ui, "bm", B[0] + (G.boom % W + 0.5) * 0.1, B[1] - (Math.floor(G.boom / W) + 0.5) * 0.1, 0.1, 0.1, "#c02020", 0.006);
+    if (!over && st.on >= 0 && !G.open[st.on]) gq(ui, "ho", B[0] + (st.on % W + 0.5) * 0.1, B[1] - (Math.floor(st.on / W) + 0.5) * 0.1, 0.1, 0.1, st.mark ? "#b0903a" : "#86aee8", 0.006);
+    for (i = 1; i < W; i++) gq(ui, "v" + i, B[0] + i * 0.1, by, 0.005, 0.8, line, 0.01);
+    for (i = 1; i < G.h; i++) gq(ui, "h" + i, bx, B[1] - i * 0.1, W * 0.1, 0.005, line, 0.01);
+    for (y = 0; y < G.h; y++) {                              // a row is one name tag: these letters are all as wide as a cell
+      s = ""; ink = ""; a = -1; b = 0;
+      for (x = 0; x < W; x++) {
+        i = y * W + x; if (G.flag[i]) flags++;
+        c = over && !G.won && G.mine.indexOf(i) >= 0 && !G.flag[i] ? ["＊", "#ff8a80"] : G.flag[i] ? [over && G.mine.indexOf(i) < 0 ? "Ｘ" : t("Ｆ", "旗"), "#ffe25a"] : G.open[i] && G.num[i] ? [String.fromCharCode(0xff10 + G.num[i]), MN_COLORS[G.num[i]]] : null;
+        if (!c) { if (a >= 0) s += "\u3000"; continue; }
+        if (a < 0) a = x;
+        if (ink !== c[1]) s += tagInk(ink = c[1]);
+        s += c[0]; b = s.length;
+      }
+      if (a >= 0) gt(ui, "n" + y, B[0] + a * 0.1, B[1] - (y + 0.5) * 0.1, 0.1, s.slice(0, b), "#ffffff", "left");
+    }
+    // the right side
+    for (i = 0; i < 3; i++) gb(ui, "k" + i, 0.445 + i * 0.178, 0.375, 0.17, 0.08, i === G.k ? "#1f5fd0" : "#2b303c", t(SW_SIZES[i][0], SW_SIZES[i][1]), "k:" + i, 0.044);
+    s = S[2] + " x " + S[3] + "   " + t("mines ", "地雷 ") + S[4] + "   " + t("pay ", "報酬 ") + this.pay(pid, G.k) + coinWord(pid); gt(ui, "si", 0.36, 0.29, gFit(s, 0.53, 0.042), s, "#c3ccd8", "left");
+    gt(ui, "fl", 0.36, 0.215, 0.054, glyphInk(pid, "flag") + t("Mines left  ", "残りの地雷  ") + (S[4] - flags), "#ffe25a", "left");
+    gt(ui, "tm", 0.36, 0.14, 0.054, glyphInk(pid, "stopwatch") + t("Time  ", "タイム  ") + (over ? this.time(G) : st.at) + t(" s", "秒"), "#ffffff", "left");
+    s = t("Best ", "自己ベスト ") + (best ? best + t(" s", "秒") : "-") + (T ? "   " + t("1st ", "1位 ") + snsCut(T[1], 5) + " " + T[2] : ""); gt(ui, "be", 0.36, 0.07, gFit(s, 0.53, 0.042), s, "#8fe0ff", "left");
+    gb(ui, "op", 0.488, -0.035, 0.256, 0.11, st.mark ? "#2b303c" : "#1f8a48", "[" + t("OPEN", "開く") + "]", "open", 0.056); gb(ui, "fg", 0.756, -0.035, 0.256, 0.11, st.mark ? "#a07818" : "#2b303c", "[" + t("FLAG", "旗") + "]", "flag", 0.056);
+    gb(ui, "nw", 0.622, -0.165, 0.524, 0.1, "#3a4560", t("NEW GAME", "新しいゲーム"), "new", 0.052);
+    s = !over ? [t("Look at a cell and click.", "マスを見てクリック"), t("Numbers: mines around it", "数字 = まわりの地雷の数")] : G.won ? [t("CLEARED!  ", "クリア!  ") + this.time(G) + t(" s", "秒") + (G.rec ? t("  NEW RECORD", "  新記録") : ""), G.pay ? "+" + G.pay + coinWord(pid) : t("No more Coins today", "今日のコインは上限です")] : [t("BOOM! That was a mine.", "ドカン! 地雷でした"), t("Press NEW GAME", "「新しいゲーム」で再挑戦")];
+    gt(ui, "m1", 0.622, -0.275, gFit(s[0], 0.54, 0.05), s[0], over ? G.won ? "#7be495" : "#ff9a9a" : "#e8eef6"); gt(ui, "m2", 0.622, -0.345, gFit(s[1], 0.54, 0.044), s[1], G.won ? "#ffd860" : "#c3ccd8");
+    gz(ui, bx, by, W * 0.1, 0.8, "cell"); gFlush(ui);
+  },
+  pay: function (pid, k) { return Math.round(SW_SIZES[k][5] * (1 + pcParts(pid)[1] * 0.1)); },
+  onFrame: function (pid, ui) {
+    var st = ui.state, G = st.G, on;
+    if (!st.N || !G || G.end) return;
+    on = pcCell(ui, this.B(G));
+    if (on !== st.on || G.t0 && Math.floor(this.time(G)) !== st.at) { st.on = on; this.draw(ui); }
+  },
+  onClick: function (pid, b, ui) {
+    var st = ui.state, G = st.G, i, p = PCD(pid), L;
+    if (b === "new") st.G = swNew(G.k);
+    else if (b.indexOf("k:") === 0) st.G = swNew(Number(b.slice(2)));
+    else if (b === "open" || b === "flag") st.mark = b === "flag";
+    else if (b === "cell" && !G.end && (i = pcCell(ui, this.B(G))) >= 0) {
+      if (st.mark) { if (!G.open[i]) { G.flag[i] = !G.flag[i]; gSound(ui, "uiClick", 0.3); } }
+      else if (!G.open[i]) swOpen(G, i);
+      else {                                                 // on a number with all of its flags: opens the others around it
+        L = swNear(G, i);
+        if (G.num[i] && L.filter(function (n) { return G.flag[n]; }).length === G.num[i]) L.forEach(function (n) { if (!G.end && !G.open[n]) swOpen(G, n); });
+      }
+      if (G.won) {
+        i = this.time(G); G.rec = !p.sw[G.k] || i < p.sw[G.k];
+        if (G.rec) { p.sw[G.k] = i; netPut(pid, "sw" + G.k, i, true); }
+        if ((G.pay = gamesReward(pid, this.pay(pid, G.k)))) pcIncome(pid, G.pay);
+        pcSave(pid); savePhoneData(pid); pSound(pid, "big");
+      } else if (G.end) gSound(ui, "bass", 0.5); else if (!st.mark) gSound(ui, "uiClick", 0.3);
+    }
+    if (PHONES[pid]) this.draw(ui);
+    return false;
+  }
+});
+
+// ---- BloxPaint Pro -------------------------------------------------------------------------------------
+// A picture = 256 letters, A - P = the 16 colors. As a photo (artPhoto) it goes to the SNS and on the wallpapers.
+var ART = 16, ART_PAL = ["#ffffff", "#b8c0cc", "#6a7280", "#14161c", "#e03030", "#ff8a1f", "#ffd83a", "#7ad63a", "#1f8a48", "#3ad0e0", "#2f7ae8", "#1f2f80", "#8a4ae0", "#ff7ac0", "#7a4a28", "#ffd0a8"];
+var ART_COLORS = [["White", "白"], ["Light gray", "うす灰"], ["Gray", "灰"], ["Black", "黒"], ["Red", "赤"], ["Orange", "オレンジ"], ["Yellow", "黄"], ["Lime", "黄緑"], ["Green", "緑"], ["Aqua", "水色"], ["Blue", "青"], ["Navy", "紺"], ["Purple", "紫"], ["Pink", "ピンク"], ["Brown", "茶"], ["Skin", "はだ色"]];
+var ART_NEW = "AAAAAAAA", ART_MEMO = {}, ART_MEMO_N = 0; while (ART_NEW.length < ART * ART) ART_NEW += ART_NEW;
+function artOk(px) { return typeof px === "string" && px.length === ART * ART && !/[^A-P]/.test(px); }
+function artData(pid) {                                      // L: saved pictures, pc / ph: the wallpapers
+  var d = PD(pid), A = d.art;
+  if (!A) { A = d.art = dbGetJSON(pid, PHONE_CONFIG.DB_ART, null) || {}; A.L = (Array.isArray(A.L) ? A.L : []).filter(artOk); }
+  return A;
+}
+function artSave(pid) { dbSetP(pid, PHONE_CONFIG.DB_ART, JSON.stringify(PD(pid).art)); }
+function artOff(pid, k) { if (artData(pid)[k]) { PD(pid).art[k] = ""; artSave(pid); } }      // another wallpaper was chosen in the settings
+function artMost(pid) { return Math.min(8, 3 + pcParts(pid)[2]); }
+function artPhoto(px) { return artOk(px) ? { id: "art" + Date.now(), w: ART, h: ART, pal: ART_PAL.join("").replace(/#/g, ""), px: px, filter: "NORMAL", mode: "ART", zoom: 1, subjects: [], pos: [0, 0, 0], time: Date.now() } : null; }
+function artDim(c) { return pMix(c, "#000000", 0.42); }              // on the phone the words stand on the picture: darker, so that white is easy to read
+function artWall(pid, k) { var a = artPhoto(artData(pid)[k]); if (a && k === "ph") a.pal = ART_PAL.map(artDim).join("").replace(/#/g, ""); return a; }
+function artBack(a) { return artRects(a.px)[0].c; }
+// The exact picture in few boxes: the color used most is one box behind everything, a color used often may go on under one used less.
+// [{ x, y, w, h, c: color, k: layer }]
+function artRects(px) {
+  var N = {}, O, R, i, k;
+  if (ART_MEMO[px]) return ART_MEMO[px];
+  if (ART_MEMO_N++ > 40) { ART_MEMO = {}; ART_MEMO_N = 0; }
+  for (i = 0; i < px.length; i++) N[px.charAt(i)] = (N[px.charAt(i)] || 0) + 1;
+  O = Object.keys(N).sort(function (a, b) { return N[b] - N[a]; });
+  R = [{ x: 0, y: 0, w: ART, h: ART, c: ART_PAL[O[0].charCodeAt(0) - 65], k: 0 }];
+  for (k = 1; k < O.length; k++) (function (k) {
+    var rank = function (i) { return O.indexOf(px.charAt(i)); }, turn = function (i) { return i % ART * ART + Math.floor(i / ART); }, A = artCover(rank, k), B = artCover(function (i) { return rank(turn(i)); }, k), flip = B.length < A.length;
+    (flip ? B : A).forEach(function (q) { R.push({ x: q[flip ? 1 : 0], y: q[flip ? 0 : 1], w: q[flip ? 3 : 2], h: q[flip ? 2 : 3], c: ART_PAL[O[k].charCodeAt(0) - 65], k: k }); });
+  })(k);
+  return (ART_MEMO[px] = R);
+}
+function artCover(rank, k) {
+  var done = [], L = [], x, y, a, b, e, i, ok, any;
+  for (y = 0; y < ART; y++) for (x = 0; x < ART; x++) {
+    if (done[y * ART + x] || rank(y * ART + x) !== k) continue;
+    for (a = e = 1; x + e < ART && rank(y * ART + x + e) >= k; e++) if (rank(y * ART + x + e) === k && !done[y * ART + x + e]) a = e + 1;
+    for (b = e = 1, ok = true; ok && y + e < ART; e++) {
+      for (any = false, i = 0; ok && i < a; i++) { ok = rank((y + e) * ART + x + i) >= k; any = any || ok && rank((y + e) * ART + x + i) === k && !done[(y + e) * ART + x + i]; }
+      if (ok && any) b = e + 1;
+    }
+    for (i = 0; i < a * b; i++) done[(y + Math.floor(i / a)) * ART + x + i % a] = true;
+    L.push([x, y, a, b]);
+  }
+  return L;
+}
+var ART_B = [-0.88, 0.4165, 0.05125, ART, ART], ART_ROOM = 40;      // place of the canvas; most boxes of the picture on it
+pcApp("paint", "BloxPaint Pro", "BloxPaint Pro", "palette", "#a8326a", {
+  word: "PAINT", wordJp: "ペイント", few: true,
+  render: function (pid, ui) { var st = ui.state; if (!artOk(st.px)) { st.px = ART_NEW; st.ink = 3; st.tool = "pen"; st.back = []; st.cur = -1; } st.down = false; pcHead(ui); this.draw(ui); },
+  draw: function (ui) {
+    var pid = ui.pid, st = ui.state, t = ui.t, R = artRects(st.px), A = artData(pid), s = ART_B[2], i, r, c, most = artMost(pid), room = ART_ROOM, x, y, tool = function (key, x, y, w, on, text, btn) { gb(ui, key, x, y, w, 0.1, on ? "#1f5fd0" : "#2b303c", text, btn, 0.048); };
+    gBegin(st); gq(ui, "bd", -0.47, 0.0065, 0.836, 0.836, "#5b6983", -0.004);
+    st.many = R.length > room; if (st.many) R = photoRects(artPhoto(st.px), room);      // more than the screen can show: neighbors get one color, but it is saved exactly
+    for (i = 0; i < R.length; i++) { r = R[i]; gq(ui, "p" + [r.x, r.y, r.w, r.h].join("."), ART_B[0] + (r.x + r.w / 2) * s, ART_B[1] - (r.y + r.h / 2) * s, r.w * s, r.h * s, r.c, Math.round((r.k || 0) * 12) / 10000); }
+    if (st.on >= 0) { x = ART_B[0] + (st.on % ART + 0.5) * s; y = ART_B[1] - (Math.floor(st.on / ART) + 0.5) * s; c = ART_PAL[st.tool === "eraser" ? 0 : st.ink]; gq(ui, "ho", x, y, s * 1.16, s * 1.16, pGrey(c) && camRgb(c)[0] > 150 ? "#14161c" : "#ffffff", 0.02); gq(ui, "hi", x, y, s * 0.74, s * 0.74, c, 0.023); }
+    if (!st.share) {
+      gq(ui, "ps", 0.067 + st.ink % 8 * 0.109, 0.362 - Math.floor(st.ink / 8) * 0.109, 0.107, 0.107, "#ffe040", -0.002);
+      for (i = 0; i < 16; i++) gq(ui, "c" + i, 0.067 + i % 8 * 0.109, 0.362 - Math.floor(i / 8) * 0.109, 0.089, 0.089, ART_PAL[i], 0, "ink:" + i, "[" + bmW(t, ART_COLORS[i]) + "]");
+      gt(ui, "cn", 0.02, 0.168, 0.044, t("Color: ", "色: ") + bmW(t, ART_COLORS[st.ink]), "#ffffff", "left");
+      tool("t0", 0.158, 0.075, 0.28, st.tool === "pen", "[" + t("PEN", "ペン") + "]", "tool:pen"); tool("t1", 0.449, 0.075, 0.28, st.tool === "eraser", "[" + t("ERASER", "消しゴム") + "]", "tool:eraser"); tool("t2", 0.74, 0.075, 0.28, st.tool === "fill", "[" + t("FILL", "塗る") + "]", "tool:fill");
+      tool("t3", 0.158, -0.04, 0.28, false, "[" + t("UNDO", "戻す") + "] " + st.back.length, "undo"); tool("t4", 0.449, -0.04, 0.28, false, "[" + t("CLEAR", "全消し") + "]", "clear"); tool("t5", 0.74, -0.04, 0.28, st.line, st.line ? t("LINE: ON", "なぞり描き ON") : t("LINE: OFF", "なぞり描き OFF"), "line");
+      gb(ui, "sh", 0.449, -0.175, 0.862, 0.12, "#1f8a48", t("SAVE / WALLPAPER / POST TO SNS", "保存・壁紙・SNSに投稿"), "share", 0.052);
+      r = st.many ? t("Very fine picture: shown a little simpler here", "細かい絵なので少し簡単に表示しています") : st.line ? t("Click: pen down / pen up. Move your eyes to draw", "クリックでペンを下ろす・上げる。視線で線を描く") : t("Look at a dot and click", "マスを見てクリックすると塗れます");
+    } else {
+      for (i = 0; i < most; i++) gb(ui, "n" + i, 0.1225 + i % 4 * 0.2177, 0.37 - Math.floor(i / 4) * 0.11, 0.2077, 0.1, i === st.cur ? "#1f5fd0" : A.L[i] ? "#3a4560" : "#1c2029", A.L[i] ? t("No.", "作品 ") + (i + 1) : t("empty", "空き"), "n:" + i, 0.044);
+      tool("s0", 0.23, 0.15, 0.424, false, st.cur < 0 ? t("SAVE (new)", "新しく保存") : t("SAVE No.", "上書き保存 ") + (st.cur + 1), "save"); tool("s1", 0.668, 0.15, 0.424, false, t("NEW PICTURE", "新しい絵"), "new");
+      gt(ui, "sw", 0.02, 0.04, 0.04, "[" + t("SET WALLPAPER", "壁紙に設定") + "]", "#ffe25a", "left");
+      tool("s2", 0.5, 0.04, 0.12, A.pc === st.px, "PC", "wall:pc"); tool("s3", 0.655, 0.04, 0.17, A.ph === st.px, t("PHONE", "スマホ"), "wall:ph"); tool("s4", 0.813, 0.04, 0.134, false, t("OFF", "解除"), "wall:");
+      gb(ui, "s5", 0.23, -0.07, 0.424, 0.1, st.sure ? "#e02828" : "#5a2020", st.sure ? t("SURE?", "本当に?") : t("DELETE THIS", "この作品を削除"), "del", 0.048); gb(ui, "s7", 0.668, -0.07, 0.424, 0.1, "#1f5fd0", t("BACK TO DRAWING", "お絵かきに戻る"), "share", 0.048);
+      gb(ui, "s6", 0.449, -0.2, 0.862, 0.13, "#b32860", "[" + t("POST TO SNS", "SNSに投稿") + "]", "post", 0.06);
+      r = t("The post is on the phone and the PC at once", "投稿はスマホとPCのBLOXGRAMに同時に載ります");
+    }
+    r = st.note || r; gt(ui, "nt", 0.449, st.share ? -0.32 : -0.29, gFit(r, 0.88, 0.04), r, st.note ? "#7be495" : "#c3ccd8");
+    if (!st.share) gt(ui, "nn", 0.449, -0.36, 0.04, t("Saved: ", "保存した作品: ") + A.L.length + " / " + most, "#c3ccd8");
+    gz(ui, -0.47, 0.0065, 0.82, 0.82, "dot"); gFlush(ui);
+  },
+  dot: function (st, i) { if (i < 0) return; var c = String.fromCharCode(65 + (st.tool === "eraser" ? 0 : st.ink)); st.px = st.px.slice(0, i) + c + st.px.slice(i + 1); },
+  keep: function (st) { st.back.push(st.px); if (st.back.length > 20) st.back.shift(); },      // for UNDO
+  onFrame: function (pid, ui) {
+    var st = ui.state, on, n, i, a, b;
+    if (!st.N) return;
+    on = pcCell(ui, ART_B);
+    if (on === st.on) return;
+    if (st.down && !st.share && on >= 0) {                   // a line from where the eyes were
+      a = st.last >= 0 ? st.last : on; b = [on % ART - a % ART, Math.floor(on / ART) - Math.floor(a / ART)]; n = Math.max(1, Math.abs(b[0]), Math.abs(b[1]));
+      for (i = 0; i <= n; i++) this.dot(st, Math.round(a % ART + b[0] * i / n) + ART * Math.round(Math.floor(a / ART) + b[1] * i / n));
+    }
+    if (on >= 0 || !st.down) st.last = on;
+    st.on = on; this.draw(ui);
+  },
+  onClick: function (pid, b, ui) {
+    var st = ui.state, A = artData(pid), p = b.split(":"), k = p[0], n = Number(p[1]), i, Q, c, to, sure = st.sure, t = ui.t;
+    st.sure = false; st.note = "";
+    if (k === "dot") {
+      if (st.share || (i = pcCell(ui, ART_B)) < 0) { this.draw(ui); return false; }
+      if (st.down) { st.down = false; return false; }
+      this.keep(st);
+      if (st.tool === "fill") {
+        c = st.px.charAt(i); to = String.fromCharCode(65 + st.ink); Q = [i];
+        while (c !== to && Q.length) { i = Q.pop(); if (st.px.charAt(i) !== c) continue; st.px = st.px.slice(0, i) + to + st.px.slice(i + 1); if (i % ART) Q.push(i - 1); if (i % ART < ART - 1) Q.push(i + 1); if (i >= ART) Q.push(i - ART); if (i < ART * (ART - 1)) Q.push(i + ART); }
+      } else { this.dot(st, i); st.last = i; st.down = !!st.line; }
+      gSound(ui, "uiClick", 0.2);
+    }
+    else if (k === "z") return false;
+    else if (k === "ink") { st.ink = n; if (st.tool === "eraser") st.tool = "pen"; }
+    else if (k === "tool") st.tool = p[1];
+    else if (k === "undo") { if (st.back.length) st.px = st.back.pop(); }
+    else if (k === "clear") { this.keep(st); st.px = ART_NEW; }
+    else if (k === "line") { st.line = !st.line; st.down = false; }
+    else if (k === "share") { st.share = !st.share; st.down = false; }
+    else if (k === "n") { if (A.L[n]) { this.keep(st); st.px = A.L[n]; st.cur = n; } }
+    else if (k === "new") { this.keep(st); st.px = ART_NEW; st.cur = -1; st.share = false; }
+    else if (k === "save") {
+      if (st.cur < 0 && A.L.length >= artMost(pid)) st.note = t("No room. Delete one, or upgrade the SSD.", "空きがありません。削除するか、SSDを強化してください。");
+      else { if (st.cur < 0) st.cur = A.L.length; A.L[st.cur] = st.px; artSave(pid); st.note = t("Saved!", "保存しました!"); pSound(pid, "coin"); }
+    }
+    else if (k === "del") { if (A.L[st.cur]) { if (!sure) st.sure = true; else { A.L.splice(st.cur, 1); st.cur = -1; artSave(pid); st.note = t("Deleted.", "削除しました。"); } } }
+    else if (k === "wall") { if (p[1]) A[p[1]] = st.px; else A.pc = A.ph = ""; artSave(pid); st.note = p[1] === "pc" ? t("This is the wallpaper of the PC now.", "PCの壁紙に設定しました。") : p[1] ? t("This is the wallpaper of the phone now.", "スマホの壁紙に設定しました。") : t("The normal wallpapers are back.", "元の壁紙に戻しました。"); }
+    else if (k === "post" && snsPost(pid, tl(pid, "I made this! #BloxPaint", "ドット絵を描きました! #BloxPaint"), artPhoto(st.px))) st.note = t("Posted on BLOXGRAM!", "BLOXGRAMに投稿しました!");
+    if (PHONES[pid]) this.draw(ui);
+    return false;
+  }
+});
+
+// ---------------------------------------------------------------- 04_epc_d_box.js
+// ============================================================================
+// 04_epc_d_box.js  -  Computer: Blokemon PC Box, the team and the box of the phone game side by side
+// ----------------------------------------------------------------------------
+// It works on the saved game itself (bmG / bmSave): what is moved or changed here is there at once on the phone, and the other way round.
+// st.a = chosen one of the team, st.b = of the box (-1 none), st.V = the same for bmOneClick of 04_dmon_ui.js, which does the changes.
+// ============================================================================
+var BOX_WORDS = [["HP", "HP"], ["ATK", "攻"], ["DEF", "防"], ["SpA", "特攻"], ["SpD", "特防"], ["Spe", "速"]];      // short: three of them in one line beside the list
+pcApp("box", "Blokemon PC Box", "ブロモンボックス", "paw", "#b5402a", {
+  word: "PC BOX", wordJp: "ブロモン", few: true,
+  render: function (pid, ui) { var st = ui.state; if (!st.V) { st.V = { page: 0 }; st.v = "list"; st.a = 0; st.b = -1; } pcHead(ui); this.draw(ui); },
+  busy: function (pid) { return bmV(pid).B ? tl(pid, "A battle is going on: finish it on the phone first", "対戦中です。先にスマホで決着をつけてください") : bmG(pid).le ? tl(pid, "Not during the league", "リーグの間は変更できません") : ""; },
+  draw: function (ui) {
+    var pid = ui.pid, st = ui.state, G = bmG(pid), t = ui.t;
+    gBegin(st);
+    if (!G) { gt(ui, "a", 0, 0.08, 0.06, t("You have no Blokemon yet.", "ブロモンのデータがまだありません。"), "#ffffff"); gt(ui, "b", 0, -0.02, 0.05, t("Start BLOKEMON on the phone first (free in the Store).", "先にスマホの「ブロモン」(ストアで無料) を始めてください。"), "#c3ccd8"); gFlush(ui); return; }
+    if (st.a >= G.P.length) st.a = -1;
+    if (st.b >= G.X.length) st.b = -1;
+    if (st.a < 0 && st.b < 0) st.a = 0;
+    if (st.last === undefined || (st.last ? st.b : st.a) < 0) st.last = st.b >= 0 && st.a < 0;      // true: the one in the box was chosen last
+    st.V.box = !!st.last; st.V.who = st.last ? st.b : st.a;
+    this[st.v](ui, G, st, st.last ? G.X[st.b] : G.P[st.a], t); gFlush(ui);
+  },
+  btns: function (ui, L, y) { var w = 1.8 / L.length, i; for (i = 0; i < L.length; i++) if (L[i]) gb(ui, "b" + i, -0.9 + w * (i + 0.5), y, w - 0.014, 0.092, L[i][2] || "#2b303c", L[i][0], L[i][1], 0.046); },
+  list: function (ui, G, st, u, t) {
+    var i, y, q, n, per = 8, pages = Math.max(1, Math.ceil(G.X.length / per)), S, k;
+    st.page = Math.max(0, Math.min(st.page || 0, pages - 1)); S = bmStats(u);
+    gt(ui, "ha", -0.9, 0.395, 0.046, t("TEAM  ", "手持ち  ") + G.P.length + " / 6", "#ffe25a", "left"); gt(ui, "hb", -0.02, 0.395, 0.046, t("BOX  ", "ボックス  ") + G.X.length + " / " + BM_BOX, "#ffe25a", "left");
+    gq(ui, "pa", -0.215, 0.055, 1.39, 0.62, "#1b212e", -0.003); gq(ui, "pc", 0.7, 0.055, 0.41, 0.62, pMix(BM_TYPES[BM_DEX[u.s].ty[0]][2], "#141a26", 0.45), -0.003);
+    if (st.a >= 0) gq(ui, "sa", -0.48, 0.31 - st.a * 0.102, 0.85, 0.099, st.last ? "#2c4468" : "#2a62b8", 0); if (st.b >= 0 && Math.floor(st.b / per) === st.page) gq(ui, "sb", 0.225, 0.3265 - st.b % per * 0.0775, 0.5, 0.075, st.last ? "#2a62b8" : "#2c4468", 0);
+    for (i = 0; i < G.P.length; i++) {
+      q = G.P[i]; y = 0.31 - i * 0.102; k = q.h / bmMax(q);
+      n = tagInk("#8fa0bc") + (i + 1) + " " + tagInk("#ffffff") + bmMon(ui, q.s) + tagInk("#ffe25a") + "  Lv" + q.l + "  " + bmTypes(ui, q.s); gt(ui, "n" + i, -0.76, y + 0.023, gFit(n, 0.69, 0.043), n, "#ffffff", "left");
+      gt(ui, "p" + i, -0.76, y - 0.023, 0.038, "HP " + q.h + "/" + bmMax(q) + (q.t ? " " + bmW(t, BM_STATUS[q.t]) : "") + tagInk("#dbe5ec") + "   " + t("Nature ", "性格 ") + bmW(t, BM_NATURES[q.n]), k > 0.5 ? "#6df0a0" : k > 0.2 ? "#ffd860" : "#ff9a9a", "left");
+      gz(ui, -0.48, y, 0.86, 0.102, "a:" + i);
+    }
+    if (!G.X.length) { gt(ui, "e1", 0.225, 0.1, 0.04, t("The box is empty.", "ボックスは空です。"), "#c3ccd8"); gt(ui, "e2", 0.225, 0.04, 0.034, t("New ones come here when the team is full", "手持ちが6体のとき、ここに入ります"), "#c3ccd8"); }
+    for (i = 0; i < per && (q = G.X[n = st.page * per + i]); i++) {
+      y = 0.3265 - i * 0.0775; q = BM_DEX[q.s].ty.map(function (k) { return tagInk(BM_TYPES[k][3]) + "●"; }).join("") + tagInk("#ffffff") + " " + bmMon(ui, q.s) + tagInk("#ffe25a") + "  Lv" + q.l;
+      gt(ui, "x" + i, -0.01, y, gFit(q, 0.48, 0.041), q, "#ffffff", "left"); gz(ui, 0.225, y, 0.51, 0.0775, "b:" + n);
+    }
+    q = bmMon(ui, u.s); gt(ui, "u1", 0.7, 0.325, gFit(q, 0.38, 0.05), q, "#ffffff"); q = "Lv" + u.l + "  " + bmTypes(ui, u.s); gt(ui, "u2", 0.7, 0.272, gFit(q, 0.38, 0.042), q, "#ffe25a"); q = t("Nature ", "性格 ") + bmW(t, BM_NATURES[u.n]); gt(ui, "u3", 0.7, 0.222, gFit(q, 0.38, 0.04), q, "#ffffff");
+    for (i = 0; i < 2; i++) { q = [0, 1, 2].map(function (k) { k += i * 3; return tagInk("#c3ccd8") + bmW(t, BOX_WORDS[k]) + tagInk("#ffffff") + t(" ", "") + S[k]; }).join(t("  ", " ")); gt(ui, "s" + i, 0.7, -0.155 - i * 0.052, gFit(q, 0.38, 0.042), q, "#ffffff"); }
+    if (pages > 1) gb(ui, "pg", 0.7, 0.397, 0.41, 0.066, "#3a4560", t("NEXT PAGE ", "次のページ ") + (st.page + 1) + "/" + pages, "page", 0.044);
+    q = st.note || this.busy(ui.pid) || t("Choose one on the left and one on the right to swap them", "左と右から1体ずつ選ぶと入れ替えできます"); gt(ui, "nt", 0, -0.285, gFit(q, 1.76, 0.04), q, st.note ? "#ffd860" : "#c3ccd8");
+    this.btns(ui, [[t("SWAP", "入れ替え"), "swap", st.a >= 0 && st.b >= 0 ? "#1f8a48" : ""], [st.last ? t("TO THE TEAM", "手持ちに入れる") : t("TO THE BOX", "ボックスへ"), st.last ? "take" : "put", "#1f5fd0"], [t("GO FIRST", "先頭にする"), "first", st.last ? "" : "#1f5fd0"], [t("DETAILS", "詳細・比較"), "v:info"], [t("NATURE", "性格を変更"), "v:nature", "#a83a6a"], [t("MOVES", "技を変更"), "v:moves", "#a83a6a"]], -0.36);
+    drawBlokemonSprite(ui, u.s, 0.7, -0.095, 0.27, false, { key: "u", max: 9 });
+    for (i = 0; i < G.P.length; i++) drawBlokemonSprite(ui, G.P[i].s, -0.845, 0.268 - i * 0.102, 0.084, false, { key: "i" + i, most: 3 });
+  },
+  info: function (ui, G, st, u, t) {                         // one, or two side by side: what is higher is green
+    var L = [], k, i, x, q, S, O, col;
+    if (st.a >= 0) L.push(G.P[st.a]); if (st.b >= 0) L.push(G.X[st.b]);
+    for (k = 0; k < L.length; k++) {
+      u = L[k]; x = L.length > 1 ? k * 0.905 - 0.4525 : 0; S = bmStats(u); O = L.length > 1 ? bmStats(L[1 - k]) : S;
+      gq(ui, "p" + k, x, 0.055, 0.89, 0.72, pMix(BM_TYPES[BM_DEX[u.s].ty[0]][2], "#141a26", 0.6), -0.003);
+      drawBlokemonSprite(ui, u.s, x - 0.27, 0.165, 0.24, false, { key: "u" + k, max: 11 });
+      [bmMon(ui, u.s) + tagInk("#ffe25a") + "  Lv" + u.l, bmTypes(ui, u.s) + tagInk("#c3ccd8") + "   HP " + u.h + "/" + S[0], t("Nature: ", "性格: ") + bmW(t, BM_NATURES[u.n]) + "  " + bmNatInk(ui, u.n), t("Ability: ", "特性: ") + bmW(t, bmAbi(u).n), t("Holds: ", "持ち物: ") + (u.o ? bmW(t, BM_HELD[u.o].n) : t("nothing", "なし"))].forEach(function (s, i) { gt(ui, "l" + k + i, x - 0.1, 0.37 - i * 0.056, gFit(s, 0.53, i ? 0.04 : 0.052), s, "#ffffff", "left"); });
+      for (i = 0; i < 6; i++) { col = S[i] > O[i] ? "#7be495" : S[i] < O[i] ? "#ff9a9a" : "#ffffff"; gt(ui, "s" + k + i, x - 0.42 + i % 3 * 0.29, 0.06 - Math.floor(i / 3) * 0.066, 0.046, tagInk("#c3ccd8") + bmW(t, BM_SHORT[i]) + " " + tagInk(col) + S[i], "#ffffff", "left"); }
+      for (i = 0; i < 4; i++) { q = BM_MOVES[u.m[i]]; q = q ? tagInk(BM_TYPES[q.ty][3]) + bmW(t, q.n) + tagInk("#dbe5ec") + "  " + bmMoveInfo(ui, q) + "  PP " + u.p[i] + "/" + q.pp : t("(empty)", "(あき)"); gt(ui, "m" + k + i, x - 0.42, -0.085 - i * 0.056, gFit(q, 0.84, 0.042), q, "#ffffff", "left"); }
+    }
+    this.btns(ui, [[t("BACK TO THE LIST", "一覧に戻る"), "v:list", "#1f5fd0"], [L.length > 1 ? t("Green = the higher value", "緑 = 高いほう") : t("Choose two in the list to compare", "一覧で2体選ぶと比較できます"), "v:info", "#1c2029"]], -0.36);
+  },
+  nature: function (ui, G, st, u, t) {
+    var i, x, y, N, S = bmStats(u);
+    gt(ui, "h", -0.9, 0.39, 0.048, bmMon(ui, u.s) + tagInk("#ffe25a") + "  Lv" + u.l + tagInk("#ffffff") + "   " + t("Nature now: ", "いまの性格: ") + tagInk("#ffd860") + bmW(t, BM_NATURES[u.n]) + "  " + bmNatInk(ui, u.n), "#ffffff", "left");
+    gt(ui, "s", -0.9, 0.325, 0.042, BM_SHORT.map(function (q, i) { return tagInk("#c3ccd8") + bmW(t, q) + " " + tagInk(i && BM_NATURES[u.n][2] === i ? "#ff9a80" : i && BM_NATURES[u.n][3] === i ? "#80b8ff" : "#ffffff") + S[i]; }).join("   "), "#ffffff", "left");
+    for (i = 0; i < BM_NATURES.length; i++) {
+      N = BM_NATURES[i]; x = -0.6 + i % 3 * 0.6; y = 0.23 - Math.floor(i / 3) * 0.115;
+      gq(ui, "c" + i, x, y, 0.585, 0.103, u.n === i ? "#1f5a3a" : "#28303f", 0, "nat:" + i, "[" + bmW(t, N) + "]");
+      gt(ui, "n" + i, x - 0.275, y, 0.046, bmW(t, N), "#ffffff", "left"); gt(ui, "e" + i, x + 0.28, y, 0.038, N[2] ? tagInk("#ff9a80") + bmW(t, BM_SHORT[N[2]]) + "+ " + tagInk("#80b8ff") + bmW(t, BM_SHORT[N[3]]) + "-" : t("no change", "補正なし"), "#ffffff", "right");
+    }
+    this.btns(ui, [[t("BACK TO THE LIST", "一覧に戻る"), "v:list", "#1f5fd0"], [st.note || t("Free, any time: +10% / -10%. Click one", "無料で何度でも変更OK (+10% / -10%)"), "z", "#1c2029"]], -0.36);
+  },
+  moves: function (ui, G, st, u, t) {                        // left: the four it has, right: all it can use
+    var V = st.V, P = bmPool(u).filter(function (q) { q = BM_MOVES[q[0]]; return (!V.kind || q.k === V.kind) && (V.ty === undefined || q.ty === V.ty); }), per = 10, pages = Math.max(1, Math.ceil(P.length / per)), i, m, x, y, s, on;
+    st.mp = Math.max(0, Math.min(V.page ? st.mp || 0 : 0, pages - 1)); V.page = 1;
+    gt(ui, "h", -0.9, 0.39, 0.046, bmMon(ui, u.s) + tagInk("#ffe25a") + "  Lv" + u.l + "  " + bmTypes(ui, u.s), "#ffffff", "left");
+    for (i = 0; i < 4; i++) {
+      m = BM_MOVES[u.m[i]]; y = 0.3 - i * 0.105; if (V.slot === i) gq(ui, "sl", -0.655, y, 0.506, 0.104, "#ffe040", -0.002);
+      gq(ui, "s" + i, -0.655, y, 0.49, 0.09, m ? BM_TYPES[m.ty][2] : "#3a3a42", 0, "slot:" + i, "[" + (m ? bmW(t, m.n) : "-") + "]"); s = m ? bmW(t, m.n) : t("(empty)", "(あき)"); gt(ui, "s" + i, -0.655, y, gFit(s, 0.46, 0.05), s, "#ffffff");
+    }
+    gb(ui, "fk", -0.655, -0.13, 0.49, 0.085, V.kind ? "#1f8a48" : "#2b303c", t("KIND: ", "種類: ") + (V.kind === "p" ? t("PHYSICAL", "物理") : V.kind === "s" ? t("SPECIAL", "特殊") : V.kind ? t("STATUS", "変化") : t("ALL", "全部")), "kind", 0.046);
+    gb(ui, "ft", -0.655, -0.23, 0.49, 0.085, V.ty === undefined ? "#2b303c" : BM_TYPES[V.ty][2], t("TYPE: ", "タイプ: ") + (V.ty === undefined ? t("ALL", "全部") : bmW(t, BM_TYPES[V.ty])), "kty", 0.046);
+    s = V.note || t("1. Choose a place on the left  2. Click a move", "1. 左で場所を選ぶ  2. 技をクリックで決定"); gt(ui, "nt", 0.88, 0.39, gFit(s, 1.72 - snsEm(bmMon(ui, u.s) + "  Lv" + u.l + "  " + bmTypes(ui, u.s)) * 0.046, 0.042), s, V.note ? "#7be495" : "#c3ccd8", "right");
+    for (i = 0; i < per && P[st.mp * per + i]; i++) {
+      m = BM_MOVES[P[st.mp * per + i][0]]; x = -0.073 + i % 2 * 0.65; y = 0.3 - Math.floor(i / 2) * 0.1225; on = u.m.indexOf(m.id) >= 0;
+      gq(ui, "c" + i, x, y, 0.638, 0.113, on ? "#1f5a3a" : "#28303f", 0, "learn:" + m.id, "[" + bmW(t, m.n) + "]");
+      s = bmW(t, m.n) + "  " + tagInk(BM_TYPES[m.ty][3]) + bmW(t, BM_TYPES[m.ty]) + tagInk("#dbe5ec") + "  " + bmMoveInfo(ui, m) + " PP" + m.pp + (m.acc && m.acc < 100 ? t(" acc", " 命中") + m.acc : ""); gt(ui, "n" + i, x - 0.31, y + 0.024, gFit(s, 0.62, 0.042), s, "#ffffff", "left");
+      s = (on ? tagInk("#9cf0b4") + t("in use  ", "使用中  ") : "") + tagInk("#ffe08a") + bmMoveHint(ui, m); gt(ui, "e" + i, x - 0.31, y - 0.026, gFit(s, 0.62, 0.037), s, "#ffffff", "left");
+    }
+    this.btns(ui, [[t("BACK TO THE LIST", "一覧に戻る"), "v:list", "#1f5fd0"], [t("PAGE BEFORE", "前のページ"), "mp:-1:" + pages], [t("NEXT PAGE ", "次のページ ") + (st.mp + 1) + "/" + pages, "mp:1:" + pages]], -0.36);
+  },
+  onClick: function (pid, b, ui) {
+    var st = ui.state, G = bmG(pid), p = b.split(":"), k = p[0], n = Number(p[1]), V = st.V, t = ui.t, u, busy;
+    if (!G || k === "z") return false;
+    st.note = V.note = ""; busy = this.busy(pid); u = st.last ? G.X[st.b] : G.P[st.a];
+    if (k === "a") { if (st.a === n && !st.last && st.b >= 0) { st.a = -1; st.last = true; } else { st.a = n; st.last = false; } }
+    else if (k === "b") { if (st.b === n && st.last) { st.b = -1; st.last = false; } else { st.b = n; st.last = true; } }
+    else if (k === "page") st.page++, st.page *= st.page * 8 < G.X.length ? 1 : 0;
+    else if (k === "mp") st.mp = (st.mp + n + Number(p[2])) % Number(p[2]);
+    else if (k === "v") { if (busy && p[1] !== "list" && p[1] !== "info") st.note = busy; else { st.v = p[1]; V.page = 0; V.kind = ""; V.ty = undefined; V.slot = 0; } }
+    else if (busy) st.note = busy;
+    else if (k === "swap") {
+      if (st.a < 0 || st.b < 0) st.note = t("Choose one on the left and one on the right", "左 (手持ち) と右 (ボックス) から1体ずつ選んでください");
+      else if (!(G.X[st.b].h > 0) && !G.P.some(function (q, i) { return i !== st.a && q.h > 0; })) st.note = t("Somebody healthy has to stay in the team", "元気なブロモンが手持ちにいなくなります");
+      else { u = G.P[st.a]; G.P[st.a] = G.X[st.b]; G.X[st.b] = u; bmSave(pid); gSound(ui, "exp_collect", 0.35); st.note = bmMon(ui, G.P[st.a].s) + t(" is in the team now", " が手持ちに入りました"); }
+    }
+    else if (k === "first" && st.last) st.note = t("Only one of the team can go first", "先頭にできるのは手持ちのブロモンだけです");
+    else {                                                   // the same as on the phone
+      if (k === "kind" || k === "kty") st.mp = 0;
+      bmOneClick(ui, G, V, k, n, false); st.note = V.note;
+      if (k === "first") st.a = 0;
+      if (k === "put" && !V.note) { st.note = bmMon(ui, u.s) + t(" is in the box now", " をボックスに預けました"); st.b = G.X.length - 1; st.last = true; st.a = -1; st.page = Math.floor(st.b / 8); }
+      if (k === "take" && !V.note) { st.note = bmMon(ui, u.s) + t(" is in the team now", " が手持ちに入りました"); st.a = G.P.length - 1; st.last = false; st.b = -1; }
+      if (k === "nat") st.note = t("The nature is now ", "性格が変わりました: ") + bmW(t, BM_NATURES[u.n]);
+    }
+    if (PHONES[pid]) this.draw(ui);
+    return false;
+  }
+});
+
+// ---------------------------------------------------------------- 04_epc_e_net.js
+// ============================================================================
+// 04_epc_e_net.js  -  Computer: BloxNet Browser, the web pages of this world, and the best lists behind bloxnet://ranking
+// ----------------------------------------------------------------------------
+// Pages: NET_PAGES (address, name, words that lead there when they are typed). News of the server owner: PHONE_CONFIG.NET_NEWS.
+// Best lists (DB_NET, for the whole world): { coins, likes, bm, sw0, sw1, sw2: [[who, name, value] ... 5] }
+// ============================================================================
+var NET = null, NET_NEW = false, NET_AT = 0;
+function netTops(k) { if (!NET) NET = snsRead(PHONE_CONFIG.DB_NET) || {}; return Array.isArray(NET[k]) ? NET[k] : (NET[k] = []); }
+function netPut(pid, k, v, low) {                            // low: the smallest number is the best
+  var L = netTops(k), who = snsWho(pid), was = JSON.stringify(L);
+  L = L.filter(function (q) { return q[0] !== who; });
+  if (v > 0) L.push([who, pname(pid), v]);
+  L.sort(function (a, b) { return low ? a[2] - b[2] : b[2] - a[2]; }); NET[k] = L.slice(0, 5);
+  if (JSON.stringify(NET[k]) !== was) NET_NEW = true;
+}
+function netLikes(who) { return snsStore().posts.reduce(function (n, p) { return n + (p.by === who ? snsLikes(p) : 0); }, 0); }
+function netRanks(pid) { var d = PD(pid), G = bmG(pid); netPut(pid, "coins", d.coins + d.bank); netPut(pid, "likes", netLikes(snsWho(pid))); netPut(pid, "bm", G && G.w || 0); }      // every 30 seconds, and when the page is opened
+function netFlush(now) { if (NET_NEW && now - NET_AT > 60000) { NET_NEW = false; NET_AT = now; snsSave(PHONE_CONFIG.DB_NET, NET); } }
+
+var NET_PAGES = [["home", "Home", "ホーム", "house", /^(home|top|ホーム|トップ)$/i], ["news", "News", "ニュース", "file-lines", /news|event|update|ニュース|速報|イベント/i], ["ranking", "Ranking", "ランキング", "ranking-star", /rank|top ?5|ランキング|順位|最速/i],
+  ["wiki", "Wiki", "攻略Wiki", "bookmark", /wiki|guide|help|攻略|ガイド|操作|使い方/i], ["market", "Market", "市況", "gauge-high", /market|stock|price|株|相場|市況|値段/i], ["secret", "Secret", "裏情報", "user-secret", /secret|hidden|gold|ひみつ|秘密|裏|隠し/i]];
+// [name, words, lines] in both languages; | = next line
+var NET_WIKI = [
+  ["Phone", "スマホ", "Right click with the Smartphone, or type /phone.|Look at a button and click. HOME, CLOSE: at the bottom.|New apps: STORE. Money: BANK, CASH and the games.|Photos: CAMERA. They are in the ALBUM and on the SNS.|Language and time zone: SETTINGS.", "スマホを持って右クリック、または /phone で開きます。|ボタンを見てクリック。下のバーがホームと閉じるです。|アプリは「ストア」で追加。お金は銀行・換金・ゲームで。|写真は「カメラ」で撮影、アルバムとSNSで見られます。|言語とタイムゾーンは「設定」で変えられます。"],
+  ["Computer", "パソコン", "Desktop: look at a desk, type /pc place, right click it.|Laptop: hold it and right click. Battery: 30 minutes.|[_] minimize   [口] bigger screen   [X] close the window|CPU = work pay, GPU = Sweeper pay, SSD = pictures.|Some pages have no bookmark. Players keep s _ c _ _ t s.", "デスクトップ: 机を見て /pc place で設置し、右クリックで起動。|ノートPC: 持って右クリック。バッテリーは30分です。|[_] 最小化   [口] 画面を大きく   [X] 閉じる|強化: CPU=仕事の報酬、GPU=マインの報酬、SSD=絵の保存枠。|ブックマークに出ないページもあります。合言葉は「ひ?つ」。"],
+  ["Blokemon", "ブロモン", "Meet them in high grass. Weaken them, throw a ball.|Water beats fire, fire beats grass, grass beats water.|Nature: one value +10%, another -10%. Free to change.|PC BOX: swap the team, choose 4 moves, compare two.|3 or more in the team: battles against other players.", "草むらを歩くと野生のブロモンが出ます。弱らせてボールを投げよう。|水は炎に、炎は草に、草は水に強いです。|性格で1つの能力が+10%、別の1つが-10%。無料で変更できます。|PCのブロモンボックスで入れ替え・技の編成・比較ができます。|手持ち3体以上で、ほかの人と対戦やランク戦ができます。"],
+  ["BloxSweeper", "マイン", "Open all cells without a mine. The first click is safe.|A number = how many mines are in the 8 cells around it.|[FLAG] marks a mine. Then [OPEN] on a number that has|all of its flags opens the other cells around it.|Pay: 20 / 50 / 120 Coins (all games: 300 a day at most).", "地雷のないマスを全部開けばクリア。最初の1マスは必ず安全。|数字は、まわり8マスにある地雷の数です。|[旗] で地雷に目印。旗がそろった数字を [開く] で押すと、|まわりのマスをまとめて開けます。|報酬: 初級20・中級50・上級120コイン (ゲーム全体で1日300まで)。"],
+  ["BloxPaint", "ペイント", "Choose a color, look at a dot, click. FILL paints an area.|LINE: click once, draw with your eyes, click again.|UNDO takes back up to 20 steps.|SAVE: 3 pictures, every level of the SSD gives one more (up to 8).|Then: wallpaper of PC and phone, or a post on BLOXGRAM.", "色を選び、マスを見てクリック。「塗る」は範囲をまとめて塗ります。|「なぞり描き」: クリックで開始、視線で描いて、もう一度で終了。|「戻す」で20手まで戻せます。|保存は3枚、SSDを強化するごとに+1枚 (最大8枚)。|作品はPCとスマホの壁紙や、BLOXGRAMの投稿に使えます。"]];
+var NET_TIPS = ["Stock prices tend to come back to: BLOXD 100, Diamond 500, Casino 200, Moon 50.|Buy far below these numbers, sell above them.|A desktop PC pays 10% more for work than a laptop, before any upgrade.|CASH: 9 Raw Gold are worth more than 5 Gold Bars.|BloxSweeper: 1-2-1 in a line: mines beside both 1, none beside the 2.|Blokemon: a resting move and a good defense beat most trainers.", "株価はこの値に戻りやすい: BLOXD 100・ダイヤ 500・カジノ 200・ムーン 50。|この数字よりずっと安いときに買い、高いときに売ろう。|デスクトップPCは強化前でも、ノートPCより仕事の報酬が10%多い。|換金: 金の原石9個は、金インゴット5個より高く売れます。|マイン: 一列に並んだ 1-2-1 は、1の前が地雷、2の前は安全。|ブロモン: 回復技と高い防御で、たいていのトレーナーに勝てます。"];
+
+function netFind(s) {                                        // what was typed -> page, or "wiki:n", or null
+  var i, q = String(s).toLowerCase().replace(/^\s+|\s+$/g, "").replace(/^\w+:\/\//, "").replace(/\/+$/, "");
+  for (i = 0; i < NET_PAGES.length; i++) if (q === NET_PAGES[i][0]) return q;
+  for (i = 0; i < NET_WIKI.length; i++) if (q && (NET_WIKI[i][0].toLowerCase() === q || NET_WIKI[i][1] === q)) return "wiki:" + i;
+  for (i = NET_PAGES.length - 1; i >= 0; i--) if (NET_PAGES[i][4].test(q)) return NET_PAGES[i][0];
+  for (i = 0; q.length > 1 && i < NET_WIKI.length; i++) if (NET_WIKI[i].join("|").toLowerCase().indexOf(q) >= 0) return "wiki:" + i;
+  return null;
+}
+function netGo(pid, st, to, typed) {
+  st.h = (st.h || ["home"]).slice(0, (st.i || 0) + 1); st.bad = to ? "" : snsCut(snsClean(typed || "", 40), 20);
+  to = to || "404"; if (st.h[st.h.length - 1] !== to) st.h.push(to);
+  if (st.h.length > 20) st.h.shift(); st.i = st.h.length - 1;
+  if (to === "secret" && !PCD(pid).sec) { PCD(pid).sec = 1; pcSave(pid); pcSay(pid, "You found a hidden page! It is in the bookmarks now.", "隠しページを発見! ブックマークに追加しました。", "#ffd860"); pSound(pid, "big"); }
+}
+function pcTyped(pid, w, text) {                             // PENDING_CHAT { pc: "url" }: an address or a word for the browser
+  var ph = PHONES[pid], word = String(text).toLowerCase().trim();
+  if (!ph || ph.app !== "pc:net" || word === "cancel" || word === "キャンセル") return;
+  netGo(pid, ph.appState["pc:net"], netFind(text), text); phoneRenderApp(ph);
+}
+function netMood(s) { var k = stockPrice(s.id) / s.base; return k < 0.75 ? ["cheap: buy", "割安・買い時", "#6df0a0"] : k > 1.3 ? ["high: sell", "割高・売り時", "#ff9a9a"] : ["normal", "ふつう", "#ffffff"]; }
+pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
+  word: "BROWSER", wordJp: "ブラウザ", few: true,
+  render: function (pid, ui) {
+    var st = ui.state, t = ui.t, at, k, L = NET_PAGES.filter(function (q) { return q[0] !== "home" && (q[0] !== "secret" || PCD(pid).sec); }), i, w = 1.79 / L.length, url;
+    if (!st.h) { st.h = ["home"]; st.i = 0; }
+    at = st.h[st.i]; k = at.split(":")[0]; url = "bloxnet://" + (at === "404" ? st.bad : k === "wiki" && at !== "wiki" ? "wiki/" + NET_WIKI[at.slice(5)][0].toLowerCase() : k);
+    pcBtn(ui, -0.845, 0.382, 0.1, 0.075, st.i ? "#3a4560" : "#1c2029", "<", "back", st.i ? "#ffffff" : "#7a8290", t("[<] Back", "[<] 戻る")); pcBtn(ui, -0.735, 0.382, 0.1, 0.075, st.i < st.h.length - 1 ? "#3a4560" : "#1c2029", ">", "next", st.i < st.h.length - 1 ? "#ffffff" : "#7a8290", t("[>] Forward", "[>] 進む"));
+    pcBtn(ui, -0.565, 0.382, 0.22, 0.075, "#3a4560", glyphInk(pid, "house") + t("HOME", "ホーム"), "to:home");
+    st.wait = !!(PENDING_CHAT[pid] && PENDING_CHAT[pid].pc);
+    ui.button(0.225, 0.382, 1.34, 0.075, "#0a0d14", t("[Address] Type an address or a word", "[アドレス] アドレスや言葉を入力"), "url", null);
+    pcT(ui, -0.42, 0.382, 0.044, glyphInk(pid, st.wait ? "pen" : "lock") + (st.wait ? t("Type in the chat now...  (cancel = stop)", "チャットに入力してください...  (cancel で中止)") : url), st.wait ? "#ffe25a" : "#ffffff", "left", 0.9); pcT(ui, 0.875, 0.382, 0.036, t("click to type", "クリックで入力"), "#8fa0bc", "right");
+    for (i = 0; i < L.length; i++) pcBtn(ui, -0.895 + w * (i + 0.5), 0.3, w - 0.014, 0.066, k === L[i][0] ? "#1f5fd0" : "#28303f", glyphInk(pid, L[i][3]) + t(L[i][1], L[i][2]), "to:" + L[i][0]);
+    pcPart(ui, 0, -0.078, 1.79, 0.665, "#171d29"); st.ver = this.ver(k);
+    (this["p_" + k] || this.p_404)(pid, ui, t, st, at);
+  },
+  ver: function (k) { return k === "market" || k === "news" ? STOCK_STATE.version : k === "ranking" ? JSON.stringify(NET) : 0; },
+  p_home: function (pid, ui, t) {
+    var i, q, x, y, D = [["Server news, events, updates", "サーバーの最新情報"], ["Coins, likes, Sweeper, Blokemon", "所持金・いいね・最速・勝数"], ["How everything works", "スマホ・PC・ゲームの使い方"], ["Stocks and prices today", "株と資源の相場"]];
+    pcT(ui, 0, 0.175, 0.12, tagInk("#5ab0ff") + "Blox" + tagInk("#ffffff") + "Net", "#ffffff", "center"); pcT(ui, 0, 0.085, 0.042, t("The web of this world. Players online: ", "このワールドだけのWeb。いまオンライン: ") + onlineIds().length + t("", "人"), "#c3ccd8", "center");
+    for (i = 0; i < 4; i++) { q = NET_PAGES[i + 1]; x = i % 2 ? 0.445 : -0.445; y = -0.045 - Math.floor(i / 2) * 0.165; ui.button(x, y, 0.86, 0.15, "#24304a", "[" + t(q[1], q[2]) + "]", "to:" + q[0], null); pcT(ui, x - 0.4, y + 0.03, 0.054, glyphInk(pid, q[3]) + t(q[1], q[2]), "#ffffff", "left", 0.8); pcT(ui, x - 0.4, y - 0.036, 0.042, t(D[i][0], D[i][1]), "#c3ccd8", "left", 0.8); }
+    pcT(ui, 0, -0.345, 0.04, t("Not everything is in the bookmarks. Try a word in the address bar...", "ブックマークにないページもあるらしい... アドレスバーに言葉を入れてみよう"), "#ffd860", "center", 1.7);
+  },
+  p_news: function (pid, ui, t) {
+    var i, N = PHONE_CONFIG.NET_NEWS, L = [], S = STOCKS.slice().sort(function (a, b) { return Math.abs(stockChange(b.id)) - Math.abs(stockChange(a.id)); })[0], c = stockChange(S.id), p = snsStore().posts[0], T = netTops("coins")[0], W = netTops("sw2")[0] || netTops("sw1")[0] || netTops("sw0")[0];
+    L.push(["#5ab0ff", t("Players online now: ", "いまオンライン: ") + onlineIds().length + t("", "人")]);
+    L.push([c < 0 ? "#ff9a9a" : "#6df0a0", stockName(pid, S) + (c < 0 ? t(" falls ", " が下落 ") : c ? t(" rises ", " が上昇 ") : t(" steady ", " は横ばい ")) + c + "%  (" + pfmt(stockPrice(S.id)) + ")"]);
+    L.push(["#ffd860", t("Games of the day: ", "今日のお題: ") + gMissions(pid).slice(0, 2).map(function (q) { return gName(pid, q.g); }).join(", ")]);
+    if (p) L.push(["#ff9ab8", t("New post by ", "新しい投稿 ") + snsCut(p.name, 9) + ": " + snsCut(snsTextOf(p, t), 12)]);
+    if (T) L.push(["#ffe25a", t("Richest player: ", "いちばんのお金持ち: ") + snsCut(T[1], 10) + "  " + pfmt(T[2]) + coinWord(pid)]);
+    if (W) L.push(["#8fe0ff", t("BloxSweeper champion: ", "マイン最速: ") + snsCut(W[1], 10) + "  " + W[2] + t(" s", "秒")]);
+    pcT(ui, -0.86, 0.205, 0.054, glyphInk(pid, "bolt") + t("LIVE", "速報"), "#ffffff");
+    for (i = 0; i < L.length; i++) pcT(ui, -0.86, 0.125 - i * 0.082, 0.044, tagInk(L[i][0]) + "● " + tagInk("#ffffff") + L[i][1], "#ffffff", "left", 0.9);
+    pcPart(ui, 0.485, -0.078, 0.8, 0.635, "#222b3d", 0); pcT(ui, 0.115, 0.205, 0.054, glyphInk(pid, "file-lines") + t("UPDATES", "お知らせ"), "#ffffff");
+    for (i = 0; i < N.length && i < 7; i++) pcT(ui, 0.115, 0.125 - i * 0.076, 0.042, t(N[i][0], N[i][1]), "#dbe5ec", "left", 0.75);
+  },
+  p_ranking: function (pid, ui, t, st) {
+    var who = snsWho(pid), d = st.k || 0, S = SW_SIZES[d], C = [["coins", "coins", t("Coins (wallet + bank)", "所持金 (財布+銀行)")], ["likes", "heart", t("Likes on the SNS", "SNSのいいね数")], ["sw" + d, "stopwatch", t("Sweeper ", "マイン最速 ") + t(S[0], S[1])], ["bm", "paw", t("Blokemon wins", "ブロモン対戦勝数")]], i, k, L, x, q;
+    netRanks(pid); st.ver = JSON.stringify(NET);
+    for (k = 0; k < 4; k++) {
+      x = -0.6675 + k * 0.445; L = netTops(C[k][0]); pcPart(ui, x, -0.035, 0.43, 0.56, "#222b3d", 0); pcT(ui, x, 0.205, 0.044, glyphInk(pid, C[k][1]) + C[k][2], "#ffe25a", "center", 0.41);
+      if (!L.length) pcT(ui, x, 0.02, 0.044, t("Nobody yet", "まだ記録なし"), "#c3ccd8", "center");
+      for (i = 0; i < L.length; i++) { q = L[i]; pcT(ui, x - 0.2, 0.125 - i * 0.084, 0.042, tagInk(["#ffcf3a", "#c9d2dc", "#e09060"][i] || "#8fa0bc") + (i + 1) + " " + tagInk(q[0] === who ? "#7be495" : "#ffffff") + snsCut(q[1], 5) + tagInk("#8fe0ff") + " " + (q[2] < 1e6 ? pfmt(q[2]) : shortNum(q[2])) + (k === 2 ? t(" s", "秒") : ""), "#ffffff", "left", 0.41); }
+    }
+    pcBtn(ui, 0.2225, -0.365, 0.43, 0.075, "#3a4560", t("NEXT LEVEL", "難易度を切替"), "lv"); pcT(ui, -0.88, -0.365, 0.04, t("Green = you. New every 30 seconds.", "緑 = あなた。30秒ごとに更新。"), "#c3ccd8", "left", 0.85);
+  },
+  p_wiki: function (pid, ui, t, st, at) {
+    var n = Number(at.slice(5)) || 0, i, L = t(NET_WIKI[n][2], NET_WIKI[n][3]).split("|");
+    for (i = 0; i < NET_WIKI.length; i++) pcBtn(ui, -0.68, 0.185 - i * 0.115, 0.4, 0.1, i === n ? "#1f5fd0" : "#28303f", t(NET_WIKI[i][0], NET_WIKI[i][1]), "to:wiki:" + i);
+    pcT(ui, -0.44, 0.195, 0.064, t(NET_WIKI[n][0], NET_WIKI[n][1]), "#ffe25a", "left", 1.2);
+    for (i = 0; i < L.length; i++) pcT(ui, -0.44, 0.1 - i * 0.092, 0.048, L[i], "#ffffff", "left", 1.3);
+  },
+  p_market: function (pid, ui, t) {
+    var i, s, c, h, m, C = PHONE_CONFIG.CASH_ITEMS, y;
+    pcT(ui, -0.86, 0.205, 0.05, glyphInk(pid, "gauge-high") + t("STOCKS", "株式市場"), "#ffe25a"); pcPart(ui, 0.555, -0.078, 0.65, 0.635, "#222b3d", 0); pcT(ui, 0.26, 0.205, 0.05, glyphInk(pid, "gem") + t("RESOURCES (app CASH)", "資源の買取 (換金アプリ)"), "#ffe25a", "left", 0.6);
+    for (i = 0; i < STOCKS.length; i++) {
+      s = STOCKS[i]; c = stockChange(s.id); h = stockLong(s); m = netMood(s); y = 0.12 - i * 0.12;
+      pcT(ui, -0.86, y, 0.048, stockName(pid, s) + "  " + tagInk("#ffd860") + pfmt(stockPrice(s.id)) + "  " + tagInk(c < 0 ? "#ff8a8a" : "#6df0a0") + (c < 0 ? "" : "+") + c + "%", "#ffffff", "left", 1.03);
+      pcT(ui, -0.86, y - 0.05, 0.038, t("low ", "安値 ") + pfmt(Math.min.apply(null, h)) + t("  high ", "  高値 ") + pfmt(Math.max.apply(null, h)) + "   " + tagInk(m[2]) + t(m[0], m[1]), "#c3ccd8", "left", 1.03);
+    }
+    pcBtn(ui, -0.33, -0.36, 1.06, 0.08, "#123a6a", t("OPEN TRADE PRO", "トレードProを開く"), "go:pc:trade");
+    for (i = 0; i < C.length && i < 8; i++) pcT(ui, 0.26, 0.12 - i * 0.065, 0.042, t(C[i][0], C[i][2]) + "  " + tagInk("#ffd860") + pfmt(C[i][1]) + coinWord(pid), "#ffffff", "left", 0.6);
+  },
+  p_secret: function (pid, ui, t) {
+    var L = t(NET_TIPS[0], NET_TIPS[1]).split("|"), i;
+    pcT(ui, -0.86, 0.195, 0.06, glyphInk(pid, "user-secret") + t("TOP SECRET: do not tell anybody", "極秘: だれにも教えないこと"), "#ff9a9a", "left", 1.7);
+    for (i = 0; i < L.length; i++) pcT(ui, -0.86, 0.105 - i * 0.08, 0.046, tagInk("#6df0a0") + "> " + tagInk("#ffffff") + L[i], "#ffffff", "left", 1.7);
+  },
+  p_404: function (pid, ui, t, st) {
+    pcT(ui, 0, 0.1, 0.13, "404", "#ff9a9a", "center"); pcT(ui, 0, -0.03, 0.054, t("Nothing found for: ", "見つかりません: ") + st.bad, "#ffffff", "center", 1.7); pcT(ui, 0, -0.12, 0.044, t("Try news, ranking, wiki, market, or a word like sweeper", "ニュース・ランキング・wiki・株 や「マイン」などの言葉で試してください"), "#c3ccd8", "center", 1.7);
+  },
+  onTick: function (pid, ui) { var st = ui.state; if (st.h && (st.ver !== this.ver(st.h[st.i].split(":")[0]) || st.wait !== !!(PENDING_CHAT[pid] && PENDING_CHAT[pid].pc))) ui.refresh(); },
+  onClick: function (pid, b, ui) {
+    var st = ui.state;
+    if (b === "back") { if (!st.i) return false; st.i--; }
+    else if (b === "next") { if (st.i >= st.h.length - 1) return false; st.i++; }
+    else if (b === "lv") st.k = ((st.k || 0) + 1) % 3;
+    else if (b === "url") { PENDING_CHAT[pid] = { pc: "url" }; pcSay(pid, "Type an address (bloxnet://news) or a word in the chat. \"cancel\" = stop", "アドレス (bloxnet://news) や調べたい言葉をチャットに入力してください。cancel で中止", "#ffd860"); }
+    else if (b.indexOf("to:") === 0) netGo(pid, st, b.slice(3));
+    else return false;
+    return true;
+  }
+});
 
 // ---------------------------------------------------------------- 04_estock.js
 // ============================================================================
@@ -14251,7 +14708,7 @@ function cleanOldPhoneMeshes(pid) {
 }
 function savePhoneMeshIds(pid) {
   var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []) : CAM_REAL[pid] ? CAM_REAL[pid].ids.concat(CAM_REAL[pid].old ? CAM_REAL[pid].old.ids : [], shellIds(CAM_REAL[pid]), shellIds(CAM_REAL[pid].old)) : CAM_VIEW[pid] && CAM_VIEW[pid].ph ? CAM_VIEW[pid].ph.chrome.concat(CAM_VIEW[pid].ph.content) : [];
-  var txt = JSON.stringify(ids.concat(pcModelIds(pid)));
+  var txt = JSON.stringify(ids.concat(pcModelIds(pid), OUTS[pid] ? OUTS[pid].chrome : []));
   if (PD(pid).savedMeshIds === txt) return;
   PD(pid).savedMeshIds = txt;
   dbSetP(pid, "phone_mesh_ids", txt);
@@ -14397,6 +14854,7 @@ PHONE_CB.tick = function (ms) {
         if (PHONES[k] !== ph) break;
       }
     }
+    outTick(now);
     // re-open after warp
     for (var r in PENDING_REOPEN) {
       var pr = PENDING_REOPEN[r];
@@ -14456,7 +14914,7 @@ PHONE_CB.onClose = function () {
   for (var j in CAM_JOBS) camJobsEnd(CAM_JOBS[j].pid);
   for (var q in CAM_REC) recEnd(CAM_REC[q].pid);
   for (var p in PPD) { savePhoneData(PPD[p].pid); pcLeave(PPD[p].pid); }
-  psafe(function () { snsFlush(0); }, null);
+  psafe(function () { snsFlush(0); netFlush(Infinity); }, null);
   psafe(dbEnd, null);
 };
 

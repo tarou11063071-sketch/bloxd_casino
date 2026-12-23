@@ -297,7 +297,7 @@ function cleanOldPhoneMeshes(pid) {
 }
 function savePhoneMeshIds(pid) {
   var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []) : CAM_REAL[pid] ? CAM_REAL[pid].ids.concat(CAM_REAL[pid].old ? CAM_REAL[pid].old.ids : [], shellIds(CAM_REAL[pid]), shellIds(CAM_REAL[pid].old)) : CAM_VIEW[pid] && CAM_VIEW[pid].ph ? CAM_VIEW[pid].ph.chrome.concat(CAM_VIEW[pid].ph.content) : [];
-  var txt = JSON.stringify(ids.concat(pcModelIds(pid)));
+  var txt = JSON.stringify(ids.concat(pcModelIds(pid), OUTS[pid] ? OUTS[pid].chrome : []));
   if (PD(pid).savedMeshIds === txt) return;
   PD(pid).savedMeshIds = txt;
   dbSetP(pid, "phone_mesh_ids", txt);
@@ -443,6 +443,7 @@ PHONE_CB.tick = function (ms) {
         if (PHONES[k] !== ph) break;
       }
     }
+    outTick(now);
     // re-open after warp
     for (var r in PENDING_REOPEN) {
       var pr = PENDING_REOPEN[r];
@@ -502,6 +503,6 @@ PHONE_CB.onClose = function () {
   for (var j in CAM_JOBS) camJobsEnd(CAM_JOBS[j].pid);
   for (var q in CAM_REC) recEnd(CAM_REC[q].pid);
   for (var p in PPD) { savePhoneData(PPD[p].pid); pcLeave(PPD[p].pid); }
-  psafe(function () { snsFlush(0); }, null);
+  psafe(function () { snsFlush(0); netFlush(Infinity); }, null);
   psafe(dbEnd, null);
 };

@@ -164,7 +164,8 @@ function shellDraw(V, now) {
       shellPlate(V, ui, -0.17, T("Press O: PLAY", "O で再生"), 0.042); return;
     }
     if (kind === "far") {
-      drawPhoto(ui, snsStill(x), 0, 0, SHELL_W, { max: Math.max(12, Math.min(44, phoneRoomFor(V.ph, 14) - 12)), dz: -0.004 });
+      c = snsStill(x); if (c.mode === "ART") ui.part(0, 0, SHELL_W, SHELL_H, "#101216", -0.007, 0.004, "#101216");      // a square picture of BloxPaint
+      drawPhoto(ui, c, 0, 0, Math.min(SHELL_W, SHELL_H * c.w / c.h), { max: Math.max(12, Math.min(44, phoneRoomFor(V.ph, 14) - 12)), dz: -0.004 });
       var o = snsIsVideo(x) ? (vidTrack(x) || { cam: [null] }).cam[0] : camRealOk(x.real) ? x.real.o : null, me = camPos(pid);
       if (o && me) shellPlate(V, ui, -0.18, T("Real picture: " + Math.round(camFar(me, o)) + "m away", "本物は " + Math.round(camFar(me, o)) + "m 先で見られます"), 0.036, "#ffe070"); return;
     }

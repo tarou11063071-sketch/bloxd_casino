@@ -80,7 +80,7 @@ function phoneRoom(ph) { var n = phoneBoxes(ph); return Math.min(ph.max - (n - p
 function phoneRoomFor(ph, labels) { var n = phoneBoxes(ph); return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n - labels); }      // boxes left when so many name tags are still to come
 function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isLabel) {
   if (!isLabel && phoneRoom(ph) <= 0) { ph.overBudget = (ph.overBudget || 0) + 1; return null; }
-  if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT && !letterGive()) return null;
+  if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT && !letterGive() && !outGive()) return null;
   var S = ph.S;
   lx *= S; ly *= S; lz *= S; w *= S; h *= S; d *= S;
   var fr = ph.frame, side = phoneSide(ph);
@@ -100,7 +100,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
   var p = phoneToWorld(fr, lx, ly, lz);
   PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, lw: w, h: h, ld: d, prompt: prompt || null, color: color, glow: glow,
                 wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd };
-  privateMesh(pid, id, prompt);
+  if (ph.pub) publicMesh(pid, id); else privateMesh(pid, id, prompt);
   pPlace(PMESH[id], ph);
   if (prompt && btnId && !ph.inChrome) noteScreenText(ph, prompt);
   return id;
@@ -191,7 +191,7 @@ function attachMode(pid) { var d = PD(pid), v; if (d.att === undefined) { v = db
 function attachModeSet(pid, v) { PD(pid).att = v === "auto" ? null : v; dbSetP(pid, PHONE_CONFIG.DB_ATTACH, v); if (v !== "off") PHONE_ATT = null; }
 function phoneAttached(ph) {
   var own = APP_REGISTRY[ph.app], v;
-  if (!PHONE_CONFIG.FOLLOW || !ph.base || PHONES[ph.pid] !== ph || ph.frame.up || own && own.aim) return false;
+  if (!PHONE_CONFIG.FOLLOW || !ph.base || PHONES[ph.pid] !== ph && !ph.pub || ph.frame.up || own && own.aim) return false;
   v = attachMode(ph.pid);
   return v === "on" || v !== "off" && PHONE_ATT > 0;
 }
@@ -292,7 +292,7 @@ function phoneReopen(pid) {
   if (ph && app === "settings") { ph.appState.settings = st; phoneRenderApp(ph); }
 }
 // closer apps (camera, gallery) look equally big at every distance
-function phoneBig(pid, appId) { return isPcApp(appId) ? PC_BIG : APP_REGISTRY[appId] && APP_REGISTRY[appId].closer ? Math.max(1, Math.min(1.8, PHONE_CONFIG.CAM_PHONE_SIZE * phoneDist(pid) / 1.15)) : 1; }
+function phoneBig(pid, appId) { return isPcApp(appId) ? PC_BIG * (PCD(pid).big ? 1.22 : 1) : APP_REGISTRY[appId] && APP_REGISTRY[appId].closer ? Math.max(1, Math.min(1.8, PHONE_CONFIG.CAM_PHONE_SIZE * phoneDist(pid) / 1.15)) : 1; }
 // Every edge of the phone can be looked at before it moves
 function phoneDeadAngle(ph) { return Math.min(1.2, Math.atan(Math.tan(PHONE_CONFIG.FOLLOW_DEAD_DEG * Math.PI / 180) * ph.big * (ph.pc ? 1.5 : 1) * PHONE_CONFIG.SCALE * Math.max(1, 1.7 / phoneDist(ph.pid)))); }
 
@@ -460,13 +460,14 @@ function makeUI(ph) {
     button: function (x, y, w, h, color, prompt, btnId, label) {
       var tint = phoneTint(ph, color, w, h, btnId);
       color = tint ? tint[0] : labelsOn(ph.pid) ? pDeep(color) : pFace(color);
+      var tw = w; if (tint && w < 0.4) w -= 0.008;           // a little air between the buttons of a row; the text keeps its room
       var c = lettersOn(ph.pid) && !phoneFast(ph) && phoneBoxes(ph) < 62 && phoneAlone(ph) ? Math.min(0.009, h * 0.15) : 0;      // rounded corners while there is room
       var cl = ph.caps && !c && !lettersOn(ph.pid) && !phoneFast(ph) && !phoneRealText(ph) && phoneAlone(ph) ? Math.min(0.01, h * 0.15) : 0;      // later, when the rest is there
       var id = privateBox(ph, x, y, Z_UI, w, h - (c || cl) * 2, 0.025, color, prompt, btnId);
       if (id !== null) ph.content.push(id);
       if (c && id !== null) PMESH[id].cap = this.part(x, y, w - c * 2, h, color, 0, 0.025, null, prompt, btnId);
       if (cl && id !== null) ph.caps.push([id, x, y, w - cl * 2, h, color, prompt, btnId]);
-      if (label !== null) this.label(x, y, w, h, label || prompt, color, tint ? tint[1] : null);
+      if (label !== null) this.label(x, y, tw, h, label || prompt, color, tint ? tint[1] : null);
       if (btnId === "back" || btnId === "tx:back") ph.backAt = [x, y];
       return id;
     },
@@ -557,7 +558,7 @@ function openPhone(pid, appId, pc) {                        // pc: "d" or "l" = 
   var ph = {
     pid: pid, frame: phoneFrame(cx, cy, cz, -f[0], -f[1]), free: free, yaw: free ? Math.atan2(-f[0], -f[1]) : 0, origin: [pos[0], pos[1], pos[2]],
     base: [pos[0], pos[1], pos[2]], vec: [f[0] * D, PHONE_CONFIG.Y_OFFSET, f[1] * D],   // phone center - eyes
-    axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, fit: 1, S: PHONE_CONFIG.SCALE, pc: pc || null, big: pc ? PC_BIG : 1, lens: 1, zones: [],
+    axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, fit: 1, S: PHONE_CONFIG.SCALE, pc: pc || null, big: pc ? phoneBig(pid, "pc:") : 1, lens: 1, zones: [],
     nLabels: 0, nBlocks: 0, nTiles: 0, names: {}, words: [], tiles: [], labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
     chrome: [], content: [], lit: null, litBtn: null, litAt: 0, app: "home", appState: pc ? pcStates(pid) : {}, timers: [], hud: [], screenText: []
   };
@@ -615,6 +616,7 @@ function phoneNavSigns(ph, ui) {                             // no block letters
   if (textOn(ph.pid) || navLines(ph)) return;
   ui.sign(0.14, NAV_Y, 0.042, "CLOSE", NAV_RED); if (!ph.langThen) ui.sign(-0.14, NAV_Y, 0.042, "HOME", "#ffffff");
 }
+function phoneBattery(ph, add) { add(privateBox(ph, 0.235, STATUS_Y, Z_UI, 0.07, 0.03, 0.012, "#40e070", tl(ph.pid, "Battery 100%", "バッテリー 100%"), null, "#30c060")); }      // no signs of the game: made of boxes
 function buildChrome(ph) {
   var d = PD(ph.pid), theme = d.theme, fr = frameDef(d.frame), pid = ph.pid;
   var add = function (id) { if (id !== null) ph.chrome.push(id); return id; };
@@ -630,7 +632,7 @@ function buildChrome(ph) {
   roundBox3(ph, add, PH_D / 2 - bd / 2, PH_W, PH_H, bd, 0.085, fr.metal, pShade(fr.metal, fr.glow), few);                   // metal frame
   roundBox3(ph, add, PH_D / 2 + 0.002, PH_W - 0.022, PH_H - 0.022, 0.008, 0.08, "#07080a", "#020203", few);                // glass front
   add(privateBox(ph, 0, STATUS_Y, Z_UI, 0.17, 0.045, 0.016, PCOL.NOTCH, tl(pid, "Camera", "カメラ"), null, "#000000"));      // dynamic island
-  add(privateBox(ph, 0.235, STATUS_Y, Z_UI, 0.07, 0.03, 0.012, "#40e070", tl(pid, "Battery 100%", "バッテリー 100%"), null, "#30c060"));
+  if (!glyphsOn(pid)) phoneBattery(ph, add);
   add(privateBox(ph, PH_W / 2 + 0.01, 0.22, 0, 0.022, 0.16, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));           // side button
   buildNav(ph, add);
   ph.wall = null;
@@ -643,7 +645,7 @@ function buildChrome(ph) {
 function phoneWall(ph, on) {
   if (ph.hollow || ph.pc || !!ph.wall === !!on) return;
   if (!on) { ph.chrome = ph.chrome.filter(function (id) { return ph.wall.indexOf(id) < 0; }); pDeleteList(ph.wall); ph.wall = null; return; }
-  var theme = PD(ph.pid).theme, was = ph.inChrome; ph.wall = []; ph.inChrome = true;
+  var art = artWall(ph.pid, "ph"), theme = art ? artDim(artBack(art)) : PD(ph.pid).theme, was = ph.inChrome; ph.wall = []; ph.inChrome = true;
   roundBox(ph, function (id) { if (id !== null) { ph.chrome.push(id); ph.wall.push(id); } }, 0, 0, Z_SCREEN, WALL_W, WALL_H, 0.012, WALL_R / 1.1, theme, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT), ph.max < 60 || !phoneAlone(ph));      // almost up to the edge
   ph.inChrome = was;
 }
@@ -652,8 +654,8 @@ function buildFine(ph) {
   var fr = frameDef(PD(ph.pid).frame), was = ph.inChrome, add = function (id) { if (id !== null) { ph.chrome.push(id); ph.fine.push(id); } return id; }, sb;
   ph.fine = []; ph.inChrome = true;
   if (ph.max >= 60) {
-    if (!glyphsOn(ph.pid)) for (sb = 0; sb < 3; sb++) add(privateBox(ph, 0.125 + sb * 0.019, STATUS_Y - 0.012 + sb * 0.005, Z_UI, 0.012, 0.012 + sb * 0.01, 0.012, "#f0f0f4", null, null, "#e0e0e4"));   // signal
-    add(privateBox(ph, 0.235, STATUS_Y, Z_UI - 0.004, 0.084, 0.042, 0.012, "#e8e8ec", null, null, "#c8c8cc"));                    // battery case
+    for (sb = 0; sb < 3 && !glyphsOn(ph.pid); sb++) add(privateBox(ph, 0.125 + sb * 0.019, STATUS_Y - 0.012 + sb * 0.005, Z_UI, 0.012, 0.012 + sb * 0.01, 0.012, "#f0f0f4", null, null, "#e0e0e4"));   // signal
+    if (!glyphsOn(ph.pid)) add(privateBox(ph, 0.235, STATUS_Y, Z_UI - 0.004, 0.084, 0.042, 0.012, "#e8e8ec", null, null, "#c8c8cc"));                    // battery case
     add(privateBox(ph, -PH_W / 2 - 0.01, 0.2, 0, 0.022, 0.24, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));             // volume button
   }
   ph.inChrome = was;
@@ -683,7 +685,7 @@ function buildHollowBody(ph, add, fr, bd) {
   buildNav(ph, add);
   if (ph.max < 60) return;
   add(privateBox(ph, 0.05, STATUS_Y, Z_UI + 0.008, 0.02, 0.02, 0.006, "#30e070", tl(pid, "Camera is on", "カメラ使用中"), null, "#30e070"));   // green dot
-  add(privateBox(ph, 0.235, STATUS_Y, Z_UI, 0.07, 0.03, 0.012, "#40e070", tl(pid, "Battery 100%", "バッテリー 100%"), null, "#30c060"));
+  if (!glyphsOn(pid)) phoneBattery(ph, add);
   add(privateBox(ph, PH_W / 2 + 0.01, 0.22, 0, 0.022, 0.16, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));
   add(privateBox(ph, -PH_W / 2 - 0.01, 0.2, 0, 0.022, 0.24, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));
 }
@@ -697,6 +699,7 @@ function closePhone(pid, silent) {
   var ph = PHONES[pid];
   if (!ph) return;
   if (ph.pc) pcClosed(ph);
+  outEnd(pid);
   if (ATT_TRY && ATT_TRY.pid === pid) attachTryEnd();
   phoneLeaveApp(ph);
   if (typeof finishPendingDownload === "function") finishPendingDownload(ph);
@@ -764,7 +767,7 @@ function phoneRenderApp(ph) {
   phoneWall(ph, ph.app === "home");
   phoneNavText(ph, ui);             // first in line: these two always have their words
   phoneStatus(ph);
-  if (ph.app !== "rpg" && ph.max >= 60 && !ph.hollow) ui.glyph(0.152, STATUS_Y, 0.044, "wifi");
+  if (ph.max >= 60 && glyphsOn(ph.pid)) drawLabel(ph, 0.203, STATUS_Y, 0.17, 0.042, glyphInk(ph.pid, "signal") + glyphInk(ph.pid, "wifi") + tagIcon("fa-solid fa-battery-full"), null, "#ffffff", true);      // signal, Wi-Fi, battery: one name tag, in line with the clock
   if (phoneRoom(ph) > 30 && !ph.langThen) ui.part(0, -0.6475, 0.22, 0.007, "#e8e8ec", 0.004, 0.004, "#e8e8ec");      // the white bar at the bottom edge
   ph.caps = [];
   if (ph.app !== "home" && !ph.hollow && !(PHONE_CONFIG.CALM && labelsOn(ph.pid))) { var bk = phoneBack(ph.pid), bg = pShade(bk, PHONE_CONFIG.SCREEN_LIGHT), cr = phoneRoom(ph) > 30 && !ph.langThen; ui.part(0, 0, WALL_W, WALL_H - WALL_R, bk, -0.0095, 0.005, bg); if (cr) ui.part(0, 0, WALL_W - WALL_R, WALL_H, bk, -0.0095, 0.005, bg); }      // an app fills the screen up to its round corners; dark: buttons and words stand out
@@ -837,7 +840,9 @@ function renderHome(ph, ui) {
   st.page = Math.min(st.page || 0, pages - 1);
   var size = 0.155, gapX = 0.205, gapY = 0.24, top = 0.215, dockY = -0.414, dockC = pShade(theme, 0.88), page = list.slice(st.page * HOME_PER_PAGE, (st.page + 1) * HOME_PER_PAGE);
   var newest = st.highlight, names = [], shown = [];
-  if (ui.meshesLeft() >= 60 && phoneAlone(ph) && (textOn(pid) || page.length + dock.length < 7)) {      // wallpaper: from light to dark. A full page needs the boxes for its icons and names
+  var art = artWall(pid, "ph");                              // a picture of BloxPaint Pro instead of the light and dark
+  if (art) { if (ui.meshesLeft() >= 60) drawPhoto(ui, art, 0, 0.13, WALL_W, { max: 16, dz: -0.009 }); }
+  else if (ui.meshesLeft() >= 60 && phoneAlone(ph) && (textOn(pid) || page.length + dock.length < 7)) {      // wallpaper: from light to dark. A full page needs the boxes for its icons and names
     var gn = labelsOn(pid) ? 3 : 5, gh = 1.184 / gn;                // the top one is the wallpaper itself
     for (var g = 1; g < gn; g++) { var gc = pShade(theme, 1 - g * 0.6 / (gn - 1)); var gx = g === gn - 1 ? 0.016 : 0; ui.part(0, 0.592 - gh * (g + 0.5) - gx / 2, WALL_W, gh + gx + 0.0001, gc, -0.009, 0.005, pShade(gc, PHONE_CONFIG.SCREEN_LIGHT)); }
     var gl = pShade(theme, 0.4), gw = pShade(gl, PHONE_CONFIG.SCREEN_LIGHT);      // the rounded end at the bottom

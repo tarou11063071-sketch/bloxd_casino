@@ -39,6 +39,8 @@ const api = {
   }
 };
 process.on("uncaughtException", (e) => { console.log("STOPPED: " + e.stack.split("\n").slice(0, 3).join("\n") + "\n" + [...new Set(errors)].slice(0, 30).join("\n")); process.exit(1); });
+const outer = () => [].concat(...Object.values(ctx.OUTS).map((o) => o.chrome));                       // what the others see of a phone in use (03_outside.js)
+const inner = () => [...meshes].filter(([id]) => !outer().includes(id)).map((q) => q[1]);              // everything else: only for its owner
 let ctx; const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.SNS_REAL_FEED = false; ctx.PHONE_CONFIG.SNS_REAL_AFTER_POST = false; ctx.PHONE_CONFIG.CAM_MOVIE_FLOW = "smooth"; };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); }, tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } }, click = (alt, p) => ctx.onPlayerClick(p || "p1", !!alt, 0, 0, 0, null, null);
 const cam = () => cams[cams.length - 1] || { mode: "none" }, real = () => ctx.CAM_REAL.p1, ph = () => ctx.PHONES.p1, press = (b) => { tick(350); ctx.phonePressBtn("p1", b); }, people = () => [...meshes.values()].filter((m) => m.type === "Person"), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), says = (r, n) => chat.slice(n || 0).some((c) => r.test(c));
@@ -62,7 +64,7 @@ const truth = [];
 // ---- 2) it looks like the moment: camera and people at the right place at the right time ---------------------------------------------
 {
   const V = real(), c = cam(); tick(300); const P = people(), body = P.find((m) => m.o.textures && m.o.textures.body === "body_1_2"), pig = [...meshes.values()].filter((m) => m.type === "Box");
-  check(P.length === 1 && body, "one person: who was never in the picture is not there " + P.length); check(pig.length >= 3 && pig.length < 12, "and the pig " + pig.length); check([...meshes.values()].every((m) => m.everyone === false), "only the viewer sees them"); check(api.getOtherEntitySetting("p1", "p2", "canSee") === false && api.getOtherEntitySetting("p1", "p3", "canSee") === false && api.getOtherEntitySetting("p1", "m1", "canSee") === false && api.getOtherEntitySetting("p1", "p1", "opacity") === 0, "nobody of now is in the picture");
+  check(P.length === 1 && body, "one person: who was never in the picture is not there " + P.length); check(pig.length >= 3 && pig.length < 12, "and the pig " + pig.length); check(inner().every((m) => m.everyone === false), "only the viewer sees them"); check(api.getOtherEntitySetting("p1", "p2", "canSee") === false && api.getOtherEntitySetting("p1", "p3", "canSee") === false && api.getOtherEntitySetting("p1", "m1", "canSee") === false && api.getOtherEntitySetting("p1", "p1", "opacity") === 0, "nobody of now is in the picture");
   check(body.node === "Oak Planks", "the block in the hand"); let worst = 0, worstDir = 0, off = 0, moves = 0, last = null, jump = 0, swing = false, walk = false, stone = 0, still = 0, lastY = null, up = 0, low = false, air = false; const s0 = steps.length, calls0 = body.calls || 0;
   while (clock < V.t0) tick(50);
   for (let i = 0; i < 150; i++) {

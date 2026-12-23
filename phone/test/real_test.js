@@ -45,6 +45,8 @@ const api = {
 };
 const boot = () => { const c = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(c); vm.runInContext(code, c); c.PHONE_CONFIG.HUD_TEXT = true; c.PHONE_CONFIG.CAM_STYLE = "phone"; return c; };
 db.p1phone_sns_real = "off";      // the album page on the phone (feed_test.js: the album with real pictures)
+const outer = () => [].concat(...Object.values(ctx.OUTS).map((o) => o.chrome));                       // what the others see of a phone in use (03_outside.js)
+const inner = () => [...meshes].filter(([id]) => !outer().includes(id)).map((q) => q[1]);              // everything else: only for its owner
 let ctx = boot();
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); }, near = (a, b, e) => Math.abs(a - b) <= e;
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
@@ -85,7 +87,7 @@ const open = () => { if (!ctx.PHONES.p1 || ctx.PHONES.p1.app !== "gallery") ctx.
   check(ctx.CAM_REAL.p1 && cam().mode === "fixed" && !ctx.PHONES.p1, "click on the photo"); check(sees("p3"), "nothing changes before the screen is dark"); tick(300);
   check(!sees("p2") && !sees("p3") && !sees("p4") && !sees("m1") && !sees("m2") && !solid(), "whoever is there now is hidden"); check(opt.p1cameraTint && opt.p1cameraTint[0] > opt.p1cameraTint[2], "SEPIA tint");
   const K = people()[0], id = [...meshes.keys()].find((i) => meshes.get(i) === K); check(people().length === 1 && K.o.textures.body === "body_5_5" && K.o.textures.skin === "skin_0_7" && K.pos.join() === "1.5,5,8.5", "Ken stands where he stood, with his skin " + JSON.stringify(K));
-  check(near(K.rot[1], Math.atan2(0.6, -0.8), 0.02) && set[key("p1", id, "lockHeadToBody")] === true, "and looks the same way " + K.rot); check([...meshes.values()].filter((m) => m.type === "Box").length === 3, "the pig is there"); check([...meshes.values()].every((m) => !m.everyone), "only the viewer sees them");
+  check(near(K.rot[1], Math.atan2(0.6, -0.8), 0.02) && set[key("p1", id, "lockHeadToBody")] === true, "and looks the same way " + K.rot); check([...meshes.values()].filter((m) => m.type === "Box").length === 3, "the pig is there"); check(inner().every((m) => !m.everyone), "only the viewer sees them");
   ctx.phoneHandleClick("p1", null, false); check(ctx.CAM_REAL.p1.step === 1, "too early"); tick(600); ctx.onPlayerClick("p1", false); check(cam().mode === "default" && people().length === 1, "click: fades out first"); tick(300); normal("click"); check(sees("p3") && sees("m2") && !sees("p4"), "who was hidden before stays hidden");
   check(ctx.PHONES.p1 && ctx.PHONES.p1.app === "gallery" && ctx.PHONES.p1.appState.gallery.id === P.id, "back at the same photo");
 }
@@ -95,7 +97,7 @@ const open = () => { if (!ctx.PHONES.p1 || ctx.PHONES.p1.app !== "gallery") ctx.
   tick(300); if (ctx.PHONES.p1) ctx.closePhone("p1", true); ctx.openRealPhoto("p1", S); tick(900); check(warm(), "SUNSET light"); ctx.camRealEnd("p1"); normal("SUNSET closed");
   opt.p1fogColourOverride = "#123456"; ctx.openRealPhoto("p1", S); tick(900); check(warm(), "SUNSET again"); ctx.camRealEnd("p1"); check(opt.p1fogColourOverride === "#123456", "a fog of the world comes back"); opt.p1fogColourOverride = null; normal("SUNSET with fog");
   ctx.openRealPhoto("p1", S); tick(900); check(warm(), "SUNSET, then the code is run again"); ctx = boot(); ctx.onPlayerJoin("p1"); tick(400); ctx.phoneTextCfg("p1").seen = true;
-  check(!opt.p1skyLightColourOverride && !opt.p1fogColourOverride && opt.p1skyBox === "default" && !opt.p1cameraTint && cam().mode === "default", "normal light after new code"); for (const id of [...meshes.keys()]) meshes.delete(id);
+  check(!opt.p1skyLightColourOverride && !opt.p1fogColourOverride && opt.p1skyBox === "default" && !opt.p1cameraTint && cam().mode === "default", "normal light after new code"); for (const id of [...meshes.keys()]) if (!ctx.PMESH[id]) meshes.delete(id);
   for (const p of ["p2", "p3", "m1", "m2"]) delete set[key("p1", p, "canSee")]; delete set[key("p1", "p1", "opacity")];
 }
 // ---- what somebody holds, album full, quick shots, leaving at once
@@ -155,12 +157,12 @@ for (const k in outs) { open(); tick(900); check(cam().mode === "fixed" && peopl
   check((opt.p1customButtons || []).map((b) => b.id).join() === "phone_real_in,phone_real_out" && opt.p1customButtons.every((b) => b.description), "buttons");
   const home = tags().find((q) => q.s === "Home"), far = tags().find((q) => /^Far cave +\d+m/.test(q.s)), up = ctx.phoneTextCfg("p1").up, at = (q) => eye([q.m.pos[0], q.m.pos[1] + up, q.m.pos[2]]), real = eye([12, 5, 9]);
   check(home && far && tags().length === 3 && home.back !== "transparent", "names " + tags().map((q) => q.s)); check(near(at(home)[0], real[0], 0.02) && near(at(home)[1], real[1] + 0.075, 0.03) && real[0] > 0 && real[1] > 0, "name over the place " + at(home) + " / " + real);
-  check(at(far)[0] > 1.2 && at(far)[0] < 1.45 && at(far)[1] < 0, "far away: at the edge, in its direction " + at(far)); check([...meshes.values()].every((m) => m.everyone === false), "only for me"); check(meshes.size < 60, "few meshes " + meshes.size);
+  check(at(far)[0] > 1.2 && at(far)[0] < 1.45 && at(far)[1] < 0, "far away: at the edge, in its direction " + at(far)); check(inner().every((m) => m.everyone === false), "only for me"); check(meshes.size < 60, "few meshes " + meshes.size);
   const n = cams.length; pos.p1[0] += 5; tick(400); check(ctx.CAM_REAL.p1 && cams.length === n && near(at(tags().find((q) => q.px && !/Home|Far/.test(q.s)))[0], eye(pos.p1)[0], 0.02), "walking: my name moves, the camera stays"); pos.p1[0] += 40; tick(800); check(cams.length === n + 1 && Math.abs(cam().position[0] - 45.5) < 0.1 && cam().blendInMs > 0, "at the edge the camera follows");
   ctx.onPlayerPressedButton("p1", "phone_real_out"); tick(300); check(near(2 * (cam().position[1] - 5) * Math.tan(cam().fov * Math.PI / 360), 128, 1), "zoom out"); for (let i = 0; i < 6; i++) { ctx.onPlayerPressedButton("p1", "phone_real_in"); tick(200); } check(near(2 * (cam().position[1] - 5) * Math.tan(cam().fov * Math.PI / 360), 32, 1), "closest");
   ctx.camRealClick("p1", false); tick(1500); normal("after the sky photo"); check(ctx.PHONES.p1 && ctx.PHONES.p1.app === "map" && !opt.p1fogChunkDistanceOverride && opt.p1minChunkAddDist.join() === "2,2", "back on the map"); ctx.closePhone("p1", true); check(!meshes.size, "no meshes left " + meshes.size);
   ctx.openSky("p1", null); tick(1800); check(ctx.PD("p1").skyZoom === 0 && ctx.CAM_REAL.p1, "open again"); hp.p1 = 50; tick(200); check(!ctx.CAM_REAL.p1, "hurt: hands free at once"); hp.p1 = 100; ctx.closePhone("p1", true); normal("after being hurt");
-  ctx.openSky("p1", null); tick(1800); const box = ctx; ctx = boot(); ctx.onPlayerJoin("p1"); tick(300); check(cam().mode === "default" && !opt.p1fogChunkDistanceOverride, "new code while it is open: normal camera"); check(!meshes.size, "and its names are gone " + meshes.size); ctx = box; delete ctx.CAM_REAL.p1;
+  ctx.openSky("p1", null); tick(1800); const box = ctx; ctx = boot(); ctx.onPlayerJoin("p1"); tick(300); check(cam().mode === "default" && !opt.p1fogChunkDistanceOverride, "new code while it is open: normal camera"); check(!meshes.size, "and its names are gone " + meshes.size); ctx = box; delete ctx.CAM_REAL.p1; ctx.OUTS = {};
   refuse = "fixed"; ctx.openSky("p1", null); tick(300); check(!ctx.CAM_REAL.p1 && chat.length, "camera refused: says so"); refuse = null; drop(/bad camera/); ctx.CAM_REAL_REFUSED = false; ctx.closePhone("p1", true); pos.p1 = [0.5, 5, 0.5]; ctx.PD("p1").pins = [];
 }
 check(saved().length === ctx.photosOf("p1").length && saved().every((p) => JSON.stringify(p).length < 5000), "size per photo " + saved().map((p) => JSON.stringify(p).length)); check(!ctx.PHONE_ERRORS.length, "errors " + ctx.PHONE_ERRORS.join(" | ")); check(![...chat, ...Object.values(hud)].some((l) => /\p{Extended_Pictographic}/u.test(l)), "no emoji");

@@ -319,6 +319,7 @@ function snsChat(pid, w, message) {                          // the chat line th
   if (w.sns === "post") {
     done = snsPost(pid, message, w.photo);
     if (done && st) { st.view = "feed"; st.tab = "new"; st.cur = done.id; st.photo = null; if (snsRealAfter(pid, done)) return; }
+    if (done && ph && ph.app === "pc:web") { ph.appState["pc:web"].tab = "new"; ph.appState["pc:web"].cur = done.id; }      // the computer shows the new post too
   } else {
     var p = snsGet(w.post);
     if (!p) { snsSay(pid, "That post was deleted.", "その投稿は削除されました。", "#ff8080"); if (st) { st.view = "feed"; phoneRenderApp(ph); } return; }
@@ -545,7 +546,7 @@ registerApp({
     this.threadDraw(pid, ui);
   },
   threadDraw: function (pid, ui) {
-    var st = ui.state, t = ui.t, p = snsGet(st.post), R = p.replies, n = R.length, i = st.rep = Math.max(0, Math.min(st.rep || 0, n - 1)), who = snsWho(pid), left = PHONE_CONFIG.MAX_LABELS - 12;
+    var st = ui.state, t = ui.t, p = snsGet(st.post), R = p.replies, n = R.length, i = st.rep = Math.max(0, Math.min(st.rep || 0, n - 1)), who = snsWho(pid), left = PHONE_CONFIG.MAX_LABELS - 13;
     camPart(ui, "list", null);
     camPart(ui, "top", function () {
       snsLine(ui, 0.298, 0.508, 0.046, ui.t("REPLY ", "返信 ") + (n ? i + 1 : 0) + " / " + n, SNSC.dim, "right");

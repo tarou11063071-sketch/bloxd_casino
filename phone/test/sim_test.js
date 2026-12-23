@@ -99,7 +99,9 @@ function screenCheck(pid, label) {
 const hasPrompt = (pid, text) => { const ph = ctx.PHONES[pid]; return ph.content.concat(ph.chrome).some((id) => (meshes.get(id).o.interactionPrompt || "").indexOf(text) >= 0); };
 function phoneMeshes(pid) { const ph = ctx.PHONES[pid]; return ph ? ph.chrome.length + ph.content.length : 0; }
 function privacyOk() {
+  const outer = [].concat(...Object.values(ctx.OUTS).map((o) => o.chrome));                       // what the others see of a phone in use (03_outside.js)
   for (const [id, m] of meshes) {
+    if (outer.includes(id)) { if (m.everyone !== true || m.seenBy.size || m.set.canSee !== false) return false; continue; }
     const owner = ctx.PMESH[id] && ctx.PMESH[id].pid;
     if (m.everyone !== false || m.seenBy.size !== 1 || !m.seenBy.has(owner)) return false;
   }
@@ -157,7 +159,7 @@ db.p1phone_letters = "off"; ctx.PPD.p1.letters = undefined; ctx.phoneTextCfg("p1
   const items = shop.items.slice(), keep = { pos: pos.p1, W: new Map(WORLD) }; pos.p1 = [0, 5, 0]; facing.p1 = [0, 0, 1]; WORLD.set("0,5,3", "Oak Log");
   ctx.playerCommand("p1", "/bslot_place"); tick(100); const n0 = WORLD.size; ctx.openPhone("p1", "bank"); tick(3500); const nm = meshes.size;
   const c2 = { api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push("reload: " + (e.stack || e)) }; vm.createContext(c2); vm.runInContext(code, c2); c2.PHONE_CONFIG.HUD_TEXT = true;
-  const old = ctx.PMESH; ctx.PMESH = c2.PMESH;
+  const old = ctx.PMESH; ctx.PMESH = c2.PMESH; ctx.OUTS = {};
   for (let i = 0; i < 10; i++) { clock += 50; c2.tick(50); }
   check(nm > 20 && meshes.size === 0, "old phone meshes are gone " + nm + " -> " + meshes.size);
   check(c2.BSLOTS.length === 1, "block slot is back"); const sl = c2.BSLOTS[0], spin = Object.keys(sl.cells).find((k) => sl.cells[k] === "spin").split(",").map(Number);
@@ -483,7 +485,7 @@ ctx.playerCommand("p1", "/phone");
     ctx.phoneOpenApp("p1", a); tick(300);
     const ph = ctx.PHONES.p1, L = txt();
     most = Math.max(most, ph.chrome.length + ph.content.length);
-    check(L.length > 0 && L.length === ph.nLabels - 1 && ph.nLabels <= 26 && !ph.overBudget, "labels in " + a + " (" + L.length + ")");
+    check(L.length > 0 && L.length === ph.nLabels - 1 && ph.nLabels <= 27 && !ph.overBudget, "labels in " + a + " (" + L.length + ")");
     check(L.every((s) => s.str && !/undefined|NaN|\[/.test(s.str)), "label texts in " + a + ": " + L.map((s) => s.str).join(" | "));
     if (process.env.SHOW) console.log(a, ph.chrome.length + ph.content.length, L.map((s) => s.str).join(" | "));
   }

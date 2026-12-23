@@ -38,6 +38,8 @@ const api = {
   }
 };
 process.on("uncaughtException", (e) => { console.log("STOPPED: " + e.stack.split("\n").slice(0, 3).join("\n") + "\n" + [...new Set(errors)].slice(0, 30).join("\n")); process.exit(1); });
+const outer = () => [].concat(...Object.values(ctx.OUTS).map((o) => o.chrome));                       // what the others see of a phone in use (03_outside.js)
+const inner = () => [...meshes].filter(([id]) => !outer().includes(id)).map((q) => q[1]);              // everything else: only for its owner
 let ctx; const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.CAM_MOVIE_FLOW = "frames"; };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); }, tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } }, click = (alt, p) => ctx.onPlayerClick(p || "p1", !!alt, 0, 0, 0, null, null);
 const cam = () => cams[cams.length - 1] || { mode: "none" }, real = () => ctx.CAM_REAL.p1, ph = () => ctx.PHONES.p1, press = (b) => { tick(350); ctx.phonePressBtn("p1", b); }, people = () => [...meshes.values()].filter((m) => m.type === "Person"), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), says = (r, n) => chat.slice(n || 0).some((c) => r.test(c));
@@ -51,7 +53,7 @@ boot(); opt.p1RightInfoText = "[04:21] old text"; join("p1", [0.5, 5, 0.5]); joi
 
 
 const seen = (re) => re.test(labels().join("|")), btn = (b) => Object.values(ctx.PMESH).filter((m) => m.btnId === b), item = () => { tick(400); ctx.togglePhone("p1"); }, st = () => ph().appState.home, words = () => labels().join("|");
-const calm = (what) => { for (const b of [...new Set(Object.values(ctx.PMESH).map((m) => m.btnId).filter(Boolean))]) check(b.length > 0, what + b); check(!ph().overBudget, what + ": nothing left out " + ph().overBudget); check(meshes.size <= 98, what + ": meshes " + meshes.size); check(!/undefined|NaN/.test(words()), what + ": " + words()); };
+const calm = (what) => { for (const b of [...new Set(Object.values(ctx.PMESH).map((m) => m.btnId).filter(Boolean))]) check(b.length > 0, what + b); check(!ph().overBudget, what + ": nothing left out " + ph().overBudget); check(inner().length <= 98, what + ": meshes " + meshes.size); check(!/undefined|NaN/.test(words()), what + ": " + words()); };
 for (const mode of ["label", "off"]) {
   ctx.phoneTextCfg("p1").on = mode === "label"; if (ph()) ctx.closePhone("p1"); ctx.PPD.p1.news = []; ctx.PPD.p1.badge = {}; ctx.PPD.p1.mail = [];
   // ---- 1) lock screen -------------------------------------------------------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 // ============================================================================
-// 04_epc_b_apps.js  -  Apps of the computer: Trade Pro, Work Terminal, Crypto Miner, PC Upgrade, Files & Settings
-//                    (BloxTube Studio and BLOXGRAM Web: 04_epc_a_tube.js)
+// 04_epc_b_apps.js  -  Apps of the computer: Trade Pro, Work Terminal, PC Upgrade, Files & Settings
+//                    (BLOXGRAM Web: 04_epc_a_web.js, BloxSweeper and BloxPaint Pro: _c_, Blokemon PC Box: _d_, BloxNet Browser: _e_)
 // Room for an app: x -0.9 .. 0.9, y -0.415 .. 0.43. ui.state.g = its parts for camPart
 // ============================================================================
 
@@ -137,37 +137,6 @@ pcApp("work", "Work Terminal", "ワークターミナル", "terminal", "#0c3018"
   }
 });
 
-// ---- Crypto Miner: fills a store while the player is in the world, faster with the PC open ------------------
-pcApp("mine", "Crypto Miner", "マイニング", "gem", "#4a2a80", {
-  word: "MINER", wordJp: "採掘",
-  render: function (pid, ui) {
-    var p = PCD(pid), t = ui.t, h = pcHash(pid), i, C;
-    C = [[t("Hash rate", "ハッシュレート"), h + " MH/s"], [t("Usage", "稼働率"), p.on ? "100%" : "0%"], [t("Per minute", "1分の収益"), (h / 10).toFixed(1) + coinWord(pid)], [t("Total mined", "累計収益"), pfmt(Math.floor(p.mined + p.pool)) + coinWord(pid)]];
-    for (i = 0; i < 4; i++) { pcPart(ui, -0.675 + i * 0.45, 0.31, 0.43, 0.2, "#1b1f29"); pcT(ui, -0.675 + i * 0.45, 0.36, 0.042, C[i][0], "#c3ccd8", "center", 0.4); pcT(ui, -0.675 + i * 0.45, 0.275, 0.066, C[i][1], i > 1 ? "#ffd860" : "#8fe0ff", "center", 0.4); }
-    pcT(ui, -0.88, 0.13, 0.048, t("Mining store", "採掘コインの保管"));
-    pcPart(ui, 0, 0.04, 1.76, 0.07, "#1b1f29"); this.bar(ui);
-    pcBtn(ui, -0.45, -0.14, 0.84, 0.13, p.on ? "#8a2a2a" : "#1f8a48", glyphInk(pid, p.on ? "pause" : "play") + (p.on ? t("STOP MINING", "採掘を止める") : t("START MINING", "採掘を始める")), "on");
-    pcBtn(ui, 0.45, -0.14, 0.84, 0.13, "#8a6a10", glyphInk(pid, "coins") + t("COLLECT TO THE BANK", "銀行へ受け取る"), "take");
-    pcT(ui, 0, -0.27, 0.042, t("It goes on while the PC is closed, half as fast. Better parts: more Coins.", "PCを閉じても半分の速さで続きます。パーツ強化で収益が増えます。"), "#c3ccd8", "center", 1.75);
-    if (!h) pcT(ui, 0, -0.345, 0.046, t("You need your own PC for this.", "自分のPCを買うと採掘できます。"), "#ffb060", "center", 1.7);
-  },
-  bar: function (ui) {
-    var p = PCD(ui.pid), m = pcRoom(ui.pid), k = p.pool / m, st = ui.state, s = p.pool.toFixed(1) + " / " + m;
-    if (st.shown === s && st.g.bar) return;
-    st.shown = s;
-    camPart(ui, "bar", function () { if (k > 0.01) pcPart(ui, -0.87 + 0.87 * k, 0.04, 1.74 * k, 0.054, k < 1 ? "#7a50e0" : "#e08a20", 0.004); pcT(ui, 0.88, 0.13, 0.048, s + (k < 1 ? "" : ui.t("  FULL", "  満タン")), "#ffd860", "right"); });
-  },
-  onTick: function (pid, ui) { this.bar(ui); },
-  onClick: function (pid, b) {
-    var p = PCD(pid), n = Math.floor(p.pool);
-    if (b === "on") { if (pcHash(pid)) p.on = p.on ? 0 : 1; }
-    else if (n < 1) { pcSay(pid, "Nothing to collect yet.", "まだ受け取れるコインがありません。"); return false; }
-    else { p.pool -= n; p.mined += n; pcEarn(pid, n, "Mining:", "マイニング:"); }
-    pcSave(pid);
-    return true;
-  }
-});
-
 // ---- PC Upgrade ----------------------------------------------------------------------------------------
 pcApp("parts", "PC Upgrade", "パーツ強化", "wrench", "#8a4a10", {
   word: "PARTS", wordJp: "パーツ",
@@ -202,7 +171,7 @@ pcApp("parts", "PC Upgrade", "パーツ強化", "wrench", "#8a4a10", {
 function pcMedia(pid) { return snsVideos(pid).concat(snsPhotos(pid)).sort(function (a, b) { return (b.time || 0) - (a.time || 0); }); }      // the camera of the phone, newest first
 function pcShow(ui, m, x, y, h, keep) {                      // a photo or a playing video. keep: name tags that are still to come. The buttons of a video are under it
   var pid = ui.pid, ph = PHONES[pid], z = y - h / 2 - 0.055;
-  if (!snsIsVideo(m)) { snsPhoto(pid, ui, m, x, y, h, keep + 4, realPhotoWhyNot(pid, m) || ui.t("[REAL PHOTO] Full screen", "[REAL PHOTO] 本物の画面を全画面で見る"), "photo"); return; }
+  if (!snsIsVideo(m)) { snsPhoto(pid, ui, m, x, y, h, ph.labelReq.length + keep + 2, realPhotoWhyNot(pid, m) || ui.t("[REAL PHOTO] Full screen", "[REAL PHOTO] 本物の画面を全画面で見る"), "photo"); return; }
   vpStart(ui, m, x, y, h, { max: phoneRoomFor(ph, ph.labelReq.length + keep + 6) - 3, prog: [x - 0.36, z, 0.04], prompt: vpPrompt(ui, m), full: true });
   vpButtons(ui, x - 0.03, z, 0.075, 0.17, 0.21);
 }
@@ -231,7 +200,7 @@ pcApp("files", "Files & Settings", "ファイルと設定", "folder-open", "#8a6
     pcT(ui, -0.88, 0.285, 0.048, t("Wallpaper", "壁紙"));
     for (i = 0; i < 4; i++) pcBtn(ui, -0.66 + i * 0.44, 0.195, 0.42, 0.1, PC_WALLS[i][2], (i === p.wall ? glyphInk(pid, "check") : "") + t(PC_WALLS[i][0], PC_WALLS[i][1]), "wall:" + i);
     pcT(ui, -0.88, 0.085, 0.048, t("Task bar", "タスクバーの色"));
-    for (i = 0; i < 4; i++) pcBtn(ui, -0.66 + i * 0.44, -0.005, 0.42, 0.1, PC_BARS[i][2], (i === p.bar ? glyphInk(pid, "check") : "") + t(PC_BARS[i][0], PC_BARS[i][1]), "bar:" + i);
+    for (i = 0; i < 4; i++) pcBtn(ui, -0.66 + i * 0.44, -0.005, 0.42, 0.1, pMix(PC_BARS[i][2], "#8090b0", 0.22), (i === p.bar ? glyphInk(pid, "check") : "") + t(PC_BARS[i][0], PC_BARS[i][1]), "bar:" + i);
     pcT(ui, -0.88, -0.115, 0.048, t("Desktop PC: ", "デスクトップPC: ") + (!p.d ? t("not bought", "未購入") : p.at ? t("stands at ", "設置場所 ") + p.at.slice(0, 3).map(Math.floor).join(", ") : t("put away", "撤去中")), "#ffffff", "left", 1.7);
     if (p.d) { pcBtn(ui, -0.44, -0.225, 0.86, 0.12, "#1f8a48", t("SET UP AGAIN", "置き直す"), "place"); if (p.at) pcBtn(ui, 0.44, -0.225, 0.86, 0.12, "#8a2a2a", t("PUT AWAY", "撤去する"), "gone"); }
     s = pcSpecs(pid, PHONES[pid].pc); pcT(ui, 0, -0.345, 0.042, s, "#c3ccd8", "center", 1.7);
@@ -240,7 +209,7 @@ pcApp("files", "Files & Settings", "ファイルと設定", "folder-open", "#8a6
     var st = ui.state, p = PCD(pid), k = Number(b.split(":")[1]), n = pcMedia(pid).length;
     if (b.indexOf("tab:") === 0) st.tab = b.slice(4);
     else if (b.indexOf("f:") === 0) st.k = (k + n) % n;
-    else if (b.indexOf("wall:") === 0) { p.wall = k; pcSave(pid); if (p.at) pcModel(pid); }
+    else if (b.indexOf("wall:") === 0) { p.wall = k; artOff(pid, "pc"); pcSave(pid); if (p.at) pcModel(pid); }
     else if (b.indexOf("bar:") === 0) { p.bar = k; pcSave(pid); }
     else if (b === "place") { closePhone(pid, true); pcSay(pid, "Look at a desk or a free floor and type /pc place", "置きたい机や床を見て /pc place と入力してください", "#ffd860"); return false; }
     else if (b === "gone") { pcRemove(pid); if (PHONES[pid] && PHONES[pid].pc === "d" && !pcNear(pid, 9)) { closePhone(pid, true); return false; } }

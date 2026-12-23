@@ -34,14 +34,17 @@ const press = (b, p) => { tick(350); check(ph(p || "p1") && has(b, p), "button "
 const tags = (p) => ph(p).content.filter((id) => ctx.PMESH[id].isLabel && meshes.get(id).set.nameTagInfo).map((id) => { const c = meshes.get(id).set.nameTagInfo.content[0], m = ctx.PMESH[id]; return { s: c.str || "", color: c.style.color, size: parseFloat(c.style.fontSize) * 0.005 / ph(p).S / m.F, x: m.lx / ph(p).S, y: m.ly / ph(p).S }; });
 const text = (p) => tags(p).map((t) => t.s), sees = (s, p) => text(p).some((t) => t.indexOf(s) >= 0), says = (r, from) => chat.slice(from || 0).some((c) => r.test(c));
 const hudText = (p) => (typeof hud[p || "p1"] === "string" ? hud[p || "p1"] : (hud[p || "p1"] || []).map((s) => s.str).join(""));
+const outer = () => [].concat(...Object.values(ctx.OUTS).map((o) => o.chrome));                       // what the others see of a phone in use (03_outside.js)
+const inner = () => [...meshes].filter(([id]) => !outer().includes(id)).map((q) => q[1]);              // everything else: only for its owner
 // after every click: nothing over the budget, only the owner sees it, every mesh belongs to an open phone, texts stay on the screen
 function healthy(p, what) {
   const h = ph(p); if (!h) return;
-  const boxes = ctx.phoneBoxes(h); check(boxes <= 99 && !h.overBudget && h.nLabels <= 26, what + ": boxes " + boxes + " over " + h.overBudget + " labels " + h.nLabels);
+  const boxes = ctx.phoneBoxes(h); check(boxes <= 99 && !h.overBudget && h.nLabels <= 27, what + ": boxes " + boxes + " over " + h.overBudget + " labels " + h.nLabels);
   check(h.nLabels === h.content.filter((id) => ctx.PMESH[id].isLabel && !ctx.PMESH[id].isIcon).length && h.nBlocks === h.content.filter((id) => ctx.PMESH[id].name).length, what + ": counters");
   let n = 0; for (const k in ctx.PHONES) { const q = ctx.PHONES[k]; n += q.content.length + q.chrome.length + (q.lit ? 1 : 0); }
+  const pub = outer(); n += pub.length; for (const id of pub) check(meshes.get(id).everyone === true && meshes.get(id).set.canSee !== true && !meshes.get(id).seenBy.size && !ctx.PMESH[id].prompt, what + ": the outside is for the others, without words");
   check(meshes.size === n && ctx.PMESH_COUNT === n && Object.keys(ctx.PMESH).length === n, what + ": meshes " + meshes.size + " of " + n + " count " + ctx.PMESH_COUNT);
-  for (const [id, m] of meshes) if (m.everyone !== false || m.seenBy.size !== 1 || !m.seenBy.has(ctx.PMESH[id].pid)) { check(false, what + ": somebody else can see a mesh"); break; }
+  for (const [id, m] of meshes) if (!pub.includes(id) && (m.everyone !== false || m.seenBy.size !== 1 || !m.seenBy.has(ctx.PMESH[id].pid))) { check(false, what + ": somebody else can see a mesh"); break; }
   if (h.app !== "sns") return;
   for (const t of tags(p)) { const w = ctx.snsEm(t.s) * t.size / 2; check(Math.abs(t.x) + w < 0.325, what + ": text leaves the screen: " + t.s + " " + (Math.abs(t.x) + w).toFixed(3)); check(t.size > 0.0255, what + ": small text " + t.s + " " + t.size); check(ctx.pLum(t.color) > 110, what + ": dark text " + t.s); check(!/undefined|NaN|null/.test(t.s), what + ": " + t.s); }
   const T = tags(p); for (let i = 0; i < T.length; i++) for (let j = 0; j < i; j++) { const a = T[i], b = T[j]; if (Math.abs(a.y - b.y) < (a.size + b.size) * 0.45 && Math.abs(a.x - b.x) < (ctx.snsEm(a.s) * a.size + ctx.snsEm(b.s) * b.size) * 0.47) check(false, what + ": texts overlap: " + a.s + " / " + b.s); }

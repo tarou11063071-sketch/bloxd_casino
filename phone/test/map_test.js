@@ -46,7 +46,7 @@ check(ph() && ph().app === "map" && !st().scan.length && st().known === 1, "the 
 check((text().includes("目印1") || text().includes("目印2")) && text().includes("北") && text().includes("20m"), "names, north, scale " + text().join("|"));
 check(all().length <= 98 && !ph().overBudget, "meshes " + all().length); check(most <= 1500 + 150 + 200, "at most so many reads in a tick " + most);
 { tick(9000); const r = reads; tick(5000); check(reads - r < 400, "nothing to do: no work " + (reads - r)); const p0 = st().picAt; pos.p1[0] += 5; tick(600); check(st().picAt === p0, "small step: same picture"); pos.p1[0] += 40; tick(1500); check(st().ctr[0] > 40, "far: the map comes along"); pos.p1[0] = 0.5; tick(1500); }
-check([...meshes.values()].every((m) => m.all === false && m.seen.size === 1), "only the owner sees it");
+check([...meshes].every(([id, m]) => [].concat(...Object.values(ctx.OUTS).map((o) => o.chrome)).includes(id) ? m.all === true && !m.seen.size : m.all === false && m.seen.size === 1), "only the owner sees it");
 
 { const s = st(), a = ctx.mapScreen(s, 0, 0), n = ctx.mapScreen(s, 0, 30), e = ctx.mapScreen(s, 30, 0); check(n.y > a.y && Math.abs(n.x - a.x) < 1e-9 && e.x > a.x, "+Z is up, +X at the right: as in the world, not mirrored");
   facing.p1 = [0, 0, 1]; const f = ph().frame; check(f.Rx === 1 && f.Rz === 0, "looking along +Z the right hand is +X " + f.Rx); check(["北", "東", "南", "西"].join() === [[0, 1], [1, 0], [0, -1], [-1, 0]].map((q) => ctx.COMPASS_JP[ctx.compassIdx(q[0], q[1])]).join(), "compass fits");

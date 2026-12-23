@@ -16,7 +16,7 @@ const skip = () => { const v = V(); for (let i = 0; i < 400 && v.B && (busy() ||
 let mostBox = 0, mostAll = 0, mostLab = 0;
 const okay = (what, p) => {
   const f = ctx.PHONES[p || "p1"], W = all(p), L = said(p); mostAll = Math.max(mostAll, meshes.size); mostLab = Math.max(mostLab, L.length);
-  check(f && !f.overBudget, what + ": nothing left out " + (f && f.overBudget)); if (f) f.overBudget = 0; if (!p && Object.keys(ctx.PHONES).length === 1) check(meshes.size <= 98, what + ": meshes " + meshes.size); check(L.length <= 26, what + ": labels " + L.length);
+  check(f && !f.overBudget, what + ": nothing left out " + (f && f.overBudget)); if (f) f.overBudget = 0; if (!p && Object.keys(ctx.PHONES).length === 1) check(meshes.size <= 98, what + ": meshes " + meshes.size); check(L.length <= 27, what + ": labels " + L.length);
   check(!/undefined|NaN|null|Infinity|\[object|\{\d\}/.test(W), what + ": " + W); if (ctx.PPD[p || "p1"].lang === "en") check(!/[\u3040-\u30ff\u4e00-\u9fff]/.test(W), what + ": Japanese in English: " + W);
   check(!/[\u2600-\u27bf\u{1f000}-\u{1faff}]/u.test(W), what + ": emoji " + W); if (p) return;
   const at = shown.filter((q) => q[0] === "t"), box = shown.filter((q) => q[0] === "q");
@@ -211,7 +211,7 @@ g.P = [mk(4, 50)]; home(); tap("team"); tap("u:0"); tap("moves:0"); step(3); con
   // the phone put away in a battle: the battle waits; HOME; a second phone; many phones; the phone turns
   tap("ok"); calm(); B = V().B; ctx.closePhone("p1"); check(!meshes.size, "all gone " + meshes.size); step(200); open(); check(V().B === B && V().view === "fight", "the battle waits"); okay("back in the battle"); tap("__home"); step(5); check(ph().app === null || ph().app !== "rpg", "home"); open(); okay("again"); facing.p1 = [1, 0, 0]; step(60); okay("turned"); facing.p1 = [0, 0, 1]; pos.p1 = [9, 5, 9]; step(40); okay("walked"); const count = ctx.PMESH_COUNT; ctx.closePhone("p1"); ctx.PMESH_COUNT = 363; open(); check(/多すぎ/.test(all()) && !ph().overBudget, "too many phones " + all()); ctx.closePhone("p1"); ctx.PMESH_COUNT = count - meshes.size > 0 ? 0 : 0; step(5);
   // nobody else sees it
-  open(); step(5); check([...meshes.values()].every((m) => m.everyone === false), "nobody sees them by default"); for (const id of meshes.keys()) check(set[key("p2", id, "canSee")] !== true, "p2 does not see " + id); ctx.onPlayerLeave("p1"); delete pos.p1; check(!meshes.size, "gone after leaving " + meshes.size); step(10);
+  open(); step(5); check([...meshes].every(([id, m]) => m.everyone === [].concat(...Object.values(ctx.OUTS).map((o) => o.chrome)).includes(id)), "nobody sees them by default"); for (const id of meshes.keys()) check(set[key("p2", id, "canSee")] !== true, "p2 does not see " + id); ctx.onPlayerLeave("p1"); delete pos.p1; check(!meshes.size, "gone after leaving " + meshes.size); step(10);
 }
 // ---- two players ---------------------------------------------------------------------------------------------------------------------------------
 const both = (f) => ["p1", "p2"].map(f), quiet = () => wait(() => !busy("p1") && !(pos.p2 && busy("p2")), 1500), two = (la, lb, n) => { fresh(la, "p1"); fresh(lb, "p2"); ctx.bmNew("p1", 0); ctx.bmNew("p2", 1); G("p1").P = [mk(3, 60), mk(12, 20), mk(45, 33)]; G("p2").P = [mk(6, 71), mk(9, 12), mk(61, 40), mk(77, 30)].slice(0, n || 2); both((p) => { ctx.PPD[p].bmv = null; }); pos.p1 = [0.5, 5, 0.5]; pos.p2 = [2.5, 5, 0.5]; facing.p1 = facing.p2 = undefined; open("p1"); open("p2"); tap("cont", "p1"); tap("cont", "p2"); tap("vs", "p1"); };

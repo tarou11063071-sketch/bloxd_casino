@@ -61,7 +61,7 @@ var PHONE_CONFIG = {
   MAX_MESHES: 90,                 // per phone, frame + screen together (/phone_max)
   MIN_MESHES: 35,                 // enough for every button; decoration and signs are left out first
   HARD_MESHES: 98,                // with labels: a player sees only the nearest 100 Box meshes
-  MAX_LABELS: 26,                 // name tag labels per screen
+  MAX_LABELS: 27,                 // name tag labels per screen
   LABELS: false,                  // name tag labels for new players (each player: Settings > Text)
   LABEL_K: 0.005,                 // blocks per font px (guess: fit it with /phone_text)
   LABEL_UP: 0.455,                // blocks from the mesh up to its name tag (measured in game screenshots)
@@ -261,7 +261,11 @@ var PHONE_CONFIG = {
   SNS_REAL_MS: 180000,            // longest look at real pictures of posts without a button (the phone opens again)
   PC_NAMES: ["Laptop"],           // held item that opens the laptop; its name
   PC_TYPES: ["Paper", "Stick", "Book"],
-  DB_PC: "phone_pc_v1", DB_TUBE: "pc_tube_v1_", DB_TUBE_PIC: "pc_tube_m1_",      // computers and upgrades of a player; videos of BloxTube
+  DB_PC: "phone_pc_v1", DB_ART: "phone_art_v1", DB_NET: "pc_rank_v1",      // computers and upgrades of a player; pictures of BloxPaint; best lists for BloxNet
+  NET_NEWS: [                     // bloxnet://news on the computer: write the news of your server here, [English, Japanese], up to 7 lines
+    ["New: BloxPaint Pro, draw your own wallpaper", "新登場: BloxPaint Pro で壁紙を自作"], ["New: BloxNet Browser", "新登場: BloxNetブラウザ"],
+    ["New: Blokemon PC Box, compare and swap", "新登場: ブロモンボックスで比較と入れ替え"], ["New: BloxSweeper, win Coins", "新登場: マインスイーパーでコイン獲得"],
+    ["Others now see that you use a phone or PC", "スマホやPCの使用中が周りから見えます"], ["Computers: BLOZON > PC SHOP", "パソコンは BLOZON の「PCショップ」で"]],
   LOCK: true,                     // lock screen when the phone is taken out (each player: Settings, /phone_lock on | off)
   LOCK_MS: 1800,                  // it opens by itself after this long, 3 times as long with news on it (0 = never a lock screen)
   LOCK_NEWS: 3,                   // most notifications on it

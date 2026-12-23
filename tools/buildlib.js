@@ -71,6 +71,8 @@ function pack(code, keep) {
       }
     }
     if (n.type === "ArrayExpression" && n.elements.length > 1 && n.elements.every(lit)) { later.push([n.start, n.end, n.elements.map((q) => q.value), "LIST_"]); return; }
+    // x === "word" is x == "word" here: nothing but that word can be equal to it (not for "", "0", "12": numbers could)
+    if (n.type === "BinaryExpression" && /^[!=]==$/.test(n.operator) && [n.left, n.right].some((q) => lit(q) && /^[a-z_]/i.test(q.value))) { const p = code.indexOf(n.operator, n.left.end); spots.push([p, p + 3, n.operator.slice(0, 2)]); }
     if (lit(n)) {
       const isKey = up.type === "Property" && key === "key" && !up.computed, isType = up.type === "BinaryExpression" && [up.left, up.right].some((q) => q.type === "UnaryExpression" && q.operator === "typeof");
       if (!isKey && !isType && up.type !== "ExpressionStatement") (uses["$" + n.value] = uses["$" + n.value] || []).push([n.start, n.end]);
@@ -80,9 +82,10 @@ function pack(code, keep) {
       if (up.type === "AssignmentExpression" && key === "left") throw new Error("pack: " + n.object.name + "." + n.property.name + " is changed");
       const w = n.object.name + "." + n.property.name; (uses[w] = uses[w] || []).push([n.start, n.end]); return;
     }
-    // long names of properties: x.defaultInstalled becomes x[name]. Only long ones: they are looked up a little slower, and what runs often has short names
+    if (n.type === "CallExpression" && n.callee.type === "Identifier" && /^(String|Number)$/.test(n.callee.name)) (uses[n.callee.name] = uses[n.callee.name] || []).push([n.callee.start, n.callee.end]);
+    // long names of properties: x.defaultInstalled becomes x[name]. Not the short ones: x[name] takes 0.04 microseconds longer (measured in QuickJS)
     const prop = n.type === "MemberExpression" && !n.computed ? n.property : n.type === "Property" && !n.computed && !n.shorthand && n.key.type === "Identifier" ? n.key : null;
-    if (prop && prop.name.length > 6) (uses["$" + prop.name] = uses["$" + prop.name] || []).push([n.type === "Property" ? prop.start : prop.start - 1, prop.end, n.type === "Property" ? "key" : "dot"]);
+    if (prop && prop.name.length > 4 && prop.name !== "length") (uses["$" + prop.name] = uses["$" + prop.name] || []).push([n.type === "Property" ? prop.start : prop.start - 1, prop.end, n.type === "Property" ? "key" : "dot"]);
     for (const k in n) if (k !== "type" && k !== "start" && k !== "end") walk(n[k], n, k);
   };
   walk(require("acorn").parse(code, { ecmaVersion: 2020 }), {}, "");
@@ -96,7 +99,7 @@ function pack(code, keep) {
     i++;
   }
   // in the order of the code: texts of one screen stand together
-  const rest = later.map((q) => [q[0], q[1], () => (q[3] ? "LIST_(" + place(q[2]) + (q[2].length > 2 ? "," + q[2].length : "") + ")" : String(place(q[2])))]).concat(one.map((q) => [q[0], q[1], () => " TEXTS_[" + place([q[2]]) + "] "]));
+  const rest = later.map((q) => [q[0], q[1], () => (q[3] ? " LIST_(" + place(q[2]) + (q[2].length > 2 ? "," + q[2].length : "") + ")" : String(place(q[2])))]).concat(one.map((q) => [q[0], q[1], () => " TEXTS_[" + place([q[2]]) + "] "]));
   rest.sort((a, b) => a[0] - b[0]); for (const q of rest) spots.push([q[0], q[1], q[2]()]);
   const p = TR[0].params.map((q) => q.name); spots.push([TR[0].body.start + 1, TR[0].body.start + 1, "if(" + p[2] + "===undefined&&+" + p[1] + "===" + p[1] + "){" + p[2] + "=TEXTS_[" + p[1] + "+1];" + p[1] + "=TEXTS_[" + p[1] + "]}"]);
   spots.sort((a, b) => b[0] - a[0]);
@@ -181,12 +184,13 @@ async function buildOne(title, files, outFile, opt) {
     }
     let texts = null;
     if (opt.pack) { const q = pack((await terser.minify(code, { ecma: 2015, compress: { passes: 3, unsafe_arrows: true, unsafe_methods: true }, mangle: false })).code, (opt.keep || [])[0]); code = q.code; texts = packTexts(q.texts); }
-    if (opt.short) {                                          // _a, _b ... : a code block of the world that uses a name like t or i does not break anything
+    if (opt.short) {                                          // _a, Ab ... : a code block of the world that uses a name like t, i or id does not break anything
       await run(code, names);
       const uses = {}, list = Object.keys(names.vars.props).map((k) => k.slice(1)).filter((k) => !(opt.keep || []).includes(k));
       for (const w of code.match(/[A-Za-z_$][\w$]*/g)) uses[w] = (uses[w] || 0) + 1;
       const abc = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", name = (i) => (i < 62 ? "" : name(Math.floor(i / 62) - 1)) + abc[i % 62];
-      list.sort((x, y) => uses[y] - uses[x]).forEach((k, i) => (names.vars.props["$" + k] = i < 62 || i > 123 ? "_" + name(i < 62 ? i : i - 62) : "$" + name(i - 62)));      // _a ... _9, $a ... $9, _aa ...
+      const low = abc.slice(0, 26).split(""), high = abc.slice(26, 52).split(""), two = ["_", "$", ...high].flatMap((a) => abc.split("").map((b) => a + b)).concat(low.flatMap((a) => high.map((b) => a + b))).filter((k) => !(opt.keep || []).includes(k) && !list.includes(k));
+      list.sort((x, y) => uses[y] - uses[x]).forEach((k, i) => (names.vars.props["$" + k] = i < two.length ? two[i] : "_" + name(i - two.length + 62)));      // _a ... _9, $a ... $9, Aa ... Z9, aA ... zZ, _aa ...
     }
     const r = await run(code, names);
     if (opt.top) {                                            // once more over everything: what is used once goes to its place. opt.top: names (long ones) that have to stay

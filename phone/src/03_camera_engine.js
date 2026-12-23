@@ -777,13 +777,14 @@ function drawPhoto(ui, photo, x, y, w, opt) {
   opt = opt || {};
   var s = w / photo.w, h = s * photo.h, max = Math.max(1, Math.min(opt.max || 99, ui.meshesLeft())), ids = [], ph = opt.tiles, more = 0;
   if (ph && photoTilesOn(ph.pid)) more = Math.max(0, Math.min(PHONE_CONFIG.PHOTO_TILES, opt.pieces || 999, PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT - max - (opt.keep || 0) - 6, letterShare(Object.keys(PHONES).length) - (opt.keep || 0)));
-  var R = photoRects(photo, max), F = more > 0 ? photoFine(photo, max, more, opt.near) : [];
+  var A = photo.mode === "ART" && artOk(photo.px) ? artRects(photo.px) : null; if (A && A.length > max) A = null;      // a picture of BloxPaint: exact, when there is room
+  var R = A || photoRects(photo, max), F = more > 0 && !A ? photoFine(photo, max, more, opt.near) : [];
   for (var k = 0; k < F.length; k++) {
     var q = F[k];
     ph.tiles.push({ name: q.name, x: x - w / 2 + (q.x + q.w / 2) * s, y: y + h / 2 - (q.y + q.h / 2) * s, z: Z_UI + (opt.dz || 0) + 0.005, w: q.w * s, h: q.h * s, btnId: opt.btn || null, prompt: opt.prompt || null });
   }
   for (var i = 0; i < R.length; i++) {
-    var r = R[i], id = ui.part(x - w / 2 + (r.x + r.w / 2) * s, y + h / 2 - (r.y + r.h / 2) * s, r.w * s, r.h * s, r.c, opt.dz || 0, 0.006, r.c, opt.prompt, opt.btn);
+    var r = R[i], id = ui.part(x - w / 2 + (r.x + r.w / 2) * s, y + h / 2 - (r.y + r.h / 2) * s, r.w * s, r.h * s, r.c, (opt.dz || 0) + (r.k || 0) * 0.0003, 0.006, r.c, opt.prompt, opt.btn);
     if (id !== null) ids.push(id);
   }
   return ids;

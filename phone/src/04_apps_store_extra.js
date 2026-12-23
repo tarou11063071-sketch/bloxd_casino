@@ -517,7 +517,7 @@ registerApp({
     if (btn.indexOf("theme:") === 0) {
       var th = THEMES[Number(btn.slice(6))];
       if (!th) return false;
-      d.theme = th.color; markDirty(pid);
+      d.theme = th.color; artOff(pid, "ph"); markDirty(pid);
       ui.toast(t("Wallpaper: ", "壁紙: ") + (isJP(pid) ? th.jp : th.name), "#80ff90");
       rebuildPhone(pid);
       return false;
