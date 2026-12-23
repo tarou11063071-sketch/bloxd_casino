@@ -88,12 +88,12 @@ function giveChips(pid, amt) {
 }
 
 // ---- i18n / messages -------------------------------------------------------
-function T(pid, key) {
+function T(pid, key, ...rest) {
   var d = PDATA[pid];
   var lang = (d && d.lang) || "en";
   var s = (STR[lang] && STR[lang][key]) || STR.en[key] || key;
-  for (var i = 2; i < arguments.length; i++) {
-    s = s.split("{" + (i - 2) + "}").join(String(arguments[i]));
+  for (var i = 0; i < rest.length; i++) {
+    s = s.split("{" + i + "}").join(String(rest[i]));
   }
   return s;
 }
@@ -101,10 +101,8 @@ function T(pid, key) {
 function msg(pid, text, color) {
   safeCall(function () { api.sendMessage(pid, text, { color: color || "#ffe080" }); }, null);
 }
-function msgT(pid, color, key) {
-  var args = [pid, key];
-  for (var i = 3; i < arguments.length; i++) args.push(arguments[i]);
-  msg(pid, T.apply(null, args), color);
+function msgT(pid, color, key, ...rest) {
+  msg(pid, T(pid, key, ...rest), color);
 }
 function broadcast(text, color) {
   safeCall(function () { api.broadcastMessage(text, { color: color || "#ffd040" }); }, null);

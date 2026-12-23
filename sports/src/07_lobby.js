@@ -52,9 +52,9 @@ function spLobbyIn(t, pid) { return spLobby(t).players.indexOf(pid) >= 0; }
 function spLobbyTurnPid(t) { var L = spLobby(t); return L.players[L.turn % L.players.length]; }
 function spSportName(pid, t) { return spT(pid, "lbSport_" + t.type); }
 // Message to every player of the table (and the owner)
-function spLobbyTell(t, color, key) {
-  var L = spLobby(t), rest = Array.prototype.slice.call(arguments, 3);
-  for (var i = 0; i < L.players.length; i++) spMsgT.apply(null, [L.players[i], color, key].concat(rest));
+function spLobbyTell(t, color, key, ...rest) {
+  var L = spLobby(t);
+  for (var i = 0; i < L.players.length; i++) spMsgT(L.players[i], color, key, ...rest);
 }
 // May pid play now? Solo: anyone (as before). Group: only a member, and in turn games only on their turn.
 // Tells the waiting member whose turn it is. Returns true / false.

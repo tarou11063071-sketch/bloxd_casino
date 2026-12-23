@@ -73,7 +73,7 @@ var PHONE_CONFIG = {
   DB_HUD_TEXT: "phone_hud_text",
   HUD_COLORS: true,               // colored right HUD
   VIS_REFRESH_PER_TICK: 4,        // meshes per tick that get 'visible for the owner' sent again, until all of them had it twice
-  VIS_REFRESH_IDLE: 5,            // afterwards one mesh every ... ticks
+  VIS_REFRESH_IDLE: 20,           // afterwards one mesh every ... ticks
   BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
   MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
@@ -342,7 +342,22 @@ function themeDef(color) { for (var i = 0; i < THEMES.length; i++) if (THEMES[i]
 
 // ---- Safe call (errors are kept for /phone_errors) ---------------------------
 var PHONE_ERRORS = [];
-function pEnt(pid, id, key, v) { psafe(function () { api.setOtherEntitySetting(pid, id, key, v); }, null); }
+// While a screen is drawn (entBatch) the settings of a mesh are collected and go to the game in one call instead of up to six
+var ENT_Q = null;
+function pEnt(pid, id, key, v) {
+  if (ENT_Q) { var k = id + "|" + pid; (ENT_Q[k] || (ENT_Q[k] = [pid, id, {}]))[2][key] = v; return; }
+  psafe(function () { api.setOtherEntitySetting(pid, id, key, v); }, null);
+}
+function entBatch(fn) {
+  if (ENT_Q) return fn();
+  ENT_Q = {};
+  try { return fn(); } finally { var Q = ENT_Q, k; ENT_Q = null; for (k in Q) entSend(Q[k][0], Q[k][1], Q[k][2]); }
+}
+function entSend(pid, id, o) {
+  var L = Object.keys(o);
+  if (L.length > 1) try { api.setOtherEntitySettings(pid, id, o); return; } catch (e) {}      // refused: one by one, so only the bad one is missing
+  L.forEach(function (k) { if (k === "nameTagInfo") tagApply(pid, id, o[k]); else pEnt(pid, id, k, o[k]); });
+}
 function pOpt(pid, key, v) { psafe(function () { api.setClientOption(pid, key, v); }, null); }
 function phoneError(e) {
   PHONE_ERRORS.push(String(e && e.message || e));

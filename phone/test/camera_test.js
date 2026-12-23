@@ -13,7 +13,7 @@ const api = {
   setEntityRotation(id, x, y, z) { if (![x, y, z].every(Number.isFinite) || x || z) throw new Error("bad rotation"); meshes.get(id).rot = y; }, getEntityRotation: (id) => [0, meshes.get(id).rot || 0, 0],
   deleteMeshEntity(id) { if (!meshes.delete(id)) throw new Error("delete missing " + id); },
   setTargetedPlayerSettingForEveryone(id, k, v) { if (k === "canSee") meshes.get(id).everyone = v; },
-  setOtherEntitySetting(p, id, k, v) { const m = meshes.get(id); if (k === "canSee" && v) m.seenBy.add(p); else m.set[k] = v; },
+  setOtherEntitySettings(p, id, o) { for (const k in o) this.setOtherEntitySetting(p, id, k, o[k]); }, setOtherEntitySetting(p, id, k, v) { const m = meshes.get(id); if (k === "canSee" && v) m.seenBy.add(p); else m.set[k] = v; },
   getPlayerDbValue: (p, k) => (db[p + k] === undefined ? null : db[p + k]), setPlayerDbValue(p, k, v) { if (typeof v !== "string" && typeof v !== "number" && typeof v !== "boolean") throw new Error("bad db value"); db[p + k] = v; },
   sendMessage(p, t) { chat.push(p + ": " + (typeof t === "string" ? t : JSON.stringify(t))); }, getEntityName: (p) => names[p] || p,
   getPlayerIds: () => Object.keys(pos), getPosition(p) { return (pos[p] || mobs[p][1]).slice(); },
@@ -82,7 +82,7 @@ check(/\[ZOOM: 1\.0x\] \[FILTER: NORMAL\] \[TIMER: OFF\]/.test(hud.p1) && /\[FLA
   tick(300); sounds.length = chat.length = 0; ctx.phoneHandleClick("p1", null, false);           // click through the finder
   const white = () => ids().some((id) => { const o = meshes.get(id).o; return o.width > 0.6 && o.height > 1.2 && o.emissiveColor.join() === "255,255,255"; });
   check(st().job && sounds.filter((s) => s === "cameraShutter").length === 1 && !chat.length && white(), "sound and flash at once, the message comes with the photo"); let n = 0; while (white() && n++ < 9) tick(50); check(n <= 4, "flash is over " + n);
-  tick(50); n++; check(ids().some((id) => (meshes.get(id).o.interactionPrompt || "").includes("CAPTURING...")) && /CAPTURING\.\.\./.test(ctx.PHONES.p1.hud.join("\n")), "CAPTURING... is shown");
+  tick(50); n++; check(ids().some((id) => (ctx.PMESH[id].prompt || "").includes("CAPTURING...")) && /CAPTURING\.\.\./.test(ctx.PHONES.p1.hud.join("\n")), "CAPTURING... is shown");
   const px = [st().job.i]; let r = reads, worst = 0;
   while (st().job && n < 60) { r = reads; tick(50); worst = Math.max(worst, reads - r); n++; if (st().job) px.push(st().job.i); }
   check(n >= 14 && n <= 30, "3456 pixels in " + n + " ticks"); check(px.every((v, i) => v - (i ? px[i - 1] : 0) <= 300 * (i ? 1 : 5)), "at most 300 pixels per tick " + px);

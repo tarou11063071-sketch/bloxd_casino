@@ -15,7 +15,7 @@ function bmBattle(k, T0, T1, more) {
 }
 function bmMe(S) { return S.T[S.i]; }
 function bmEv(B, e) { B.E.push(e); }
-function bmSay(B, en, jp) { bmEv(B, { k: "m", x: [en, jp], a: Array.prototype.slice.call(arguments, 3) }); }
+function bmSay(B, en, jp, ...a) { bmEv(B, { k: "m", x: [en, jp], a: a }); }      // never "arguments": the game refuses such code
 function bmRef(B, s) { return { side: s, s: bmMe(B.S[s]).s }; }
 function bmSnap(u) { return { s: u.s, h: u.h, H: bmMax(u), t: u.t, l: u.l, x: u.x }; }
 function bmHp(B, s, hit) { var u = bmMe(B.S[s]); if (u.h <= 0 && B.first === null) B.first = s; bmEv(B, { k: "h", s: s, v: u.h, H: bmMax(u), hit: hit }); }

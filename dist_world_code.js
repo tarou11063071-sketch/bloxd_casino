@@ -105,19 +105,18 @@ function bLang(pid) {
   if (BLANG[pid] === undefined) BLANG[pid] = bSafe(function () { return api.getPlayerDbValue(pid, "casino_lang"); }, null) || "en";
   return BLANG[pid];
 }
-function bT(pid, key) {
+function bT(pid, key, ...rest) {
   var L = BSTR[bLang(pid)] || BSTR.en, s = L[key] || BSTR.en[key] || key;
-  for (var i = 2; i < arguments.length; i++) s = s.split("{" + (i - 2) + "}").join(String(arguments[i]));
+  for (var i = 0; i < rest.length; i++) s = s.split("{" + i + "}").join(String(rest[i]));
   return s;
 }
-function bMsg(pid, color, key) {
-  var t = bT.apply(null, [pid, key].concat(Array.prototype.slice.call(arguments, 3)));
+function bMsg(pid, color, key, ...rest) {
+  var t = bT(pid, key, ...rest);
   bSafe(function () { api.sendMessage(pid, t, { color: color }); }, null);
 }
-function bcastT(color, key) {
-  var args = Array.prototype.slice.call(arguments, 2);
+function bcastT(color, key, ...rest) {
   var ids = bSafe(function () { return api.getPlayerIds(); }, []) || [];
-  for (var i = 0; i < ids.length; i++) bMsg.apply(null, [ids[i], color, key].concat(args));
+  for (var i = 0; i < ids.length; i++) bMsg(ids[i], color, key, ...rest);
 }
 function bIsAdmin(pid) {
   if (BUILD_HOOKS.isAdmin) return BUILD_HOOKS.isAdmin(pid);
@@ -978,12 +977,12 @@ function giveChips(pid, amt) {
 }
 
 // ---- i18n / messages -------------------------------------------------------
-function T(pid, key) {
+function T(pid, key, ...rest) {
   var d = PDATA[pid];
   var lang = (d && d.lang) || "en";
   var s = (STR[lang] && STR[lang][key]) || STR.en[key] || key;
-  for (var i = 2; i < arguments.length; i++) {
-    s = s.split("{" + (i - 2) + "}").join(String(arguments[i]));
+  for (var i = 0; i < rest.length; i++) {
+    s = s.split("{" + i + "}").join(String(rest[i]));
   }
   return s;
 }
@@ -991,10 +990,8 @@ function T(pid, key) {
 function msg(pid, text, color) {
   safeCall(function () { api.sendMessage(pid, text, { color: color || "#ffe080" }); }, null);
 }
-function msgT(pid, color, key) {
-  var args = [pid, key];
-  for (var i = 3; i < arguments.length; i++) args.push(arguments[i]);
-  msg(pid, T.apply(null, args), color);
+function msgT(pid, color, key, ...rest) {
+  msg(pid, T(pid, key, ...rest), color);
 }
 function broadcast(text, color) {
   safeCall(function () { api.broadcastMessage(text, { color: color || "#ffd040" }); }, null);
@@ -4801,21 +4798,19 @@ function spLang(pid) {
   var l = SP_HOOKS.getLang ? spSafe(function () { return SP_HOOKS.getLang(pid); }, null) : null;
   return (l === "jp" || l === "en") ? l : spP(pid).lang;
 }
-function spT(pid, key) {
+function spT(pid, key, ...rest) {
   var s = SP_STR[spLang(pid)][key];
   if (s === undefined) s = SP_STR.en[key];
   if (s === undefined) s = key;
-  for (var i = 2; i < arguments.length; i++) s = s.split("{" + (i - 2) + "}").join(String(arguments[i]));
+  for (var i = 0; i < rest.length; i++) s = s.split("{" + i + "}").join(String(rest[i]));
   return s;
 }
 var SPC_SYS = "#a0d8ff", SPC_WIN = "#80ff90", SPC_LOSE = "#ff8080", SPC_INFO = "#ffe080";
 function spMsg(pid, text, color) {
   spSafe(function () { api.sendMessage(pid, text, { color: color || SPC_INFO }); }, null);
 }
-function spMsgT(pid, color, key) {
-  var args = [pid, key];
-  for (var i = 3; i < arguments.length; i++) args.push(arguments[i]);
-  spMsg(pid, spT.apply(null, args), color);
+function spMsgT(pid, color, key, ...rest) {
+  spMsg(pid, spT(pid, key, ...rest), color);
 }
 
 // ---- Local frame --------------------------------------------------------------
@@ -6653,9 +6648,9 @@ function spLobbyIn(t, pid) { return spLobby(t).players.indexOf(pid) >= 0; }
 function spLobbyTurnPid(t) { var L = spLobby(t); return L.players[L.turn % L.players.length]; }
 function spSportName(pid, t) { return spT(pid, "lbSport_" + t.type); }
 // Message to every player of the table (and the owner)
-function spLobbyTell(t, color, key) {
-  var L = spLobby(t), rest = Array.prototype.slice.call(arguments, 3);
-  for (var i = 0; i < L.players.length; i++) spMsgT.apply(null, [L.players[i], color, key].concat(rest));
+function spLobbyTell(t, color, key, ...rest) {
+  var L = spLobby(t);
+  for (var i = 0; i < L.players.length; i++) spMsgT(L.players[i], color, key, ...rest);
 }
 // May pid play now? Solo: anyone (as before). Group: only a member, and in turn games only on their turn.
 // Tells the waiting member whose turn it is. Returns true / false.

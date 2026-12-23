@@ -8,7 +8,7 @@ const pos = { p1: [0.5, 5, 0.5], p2: [0.5, 5, 7.5] }, facing = { p1: [0, 0, 1], 
 const api = {
   attemptCreateMeshEntity(kind, o) { if (kind === "Box" && !(o.width > 0 && o.height > 0 && o.depth > 0)) throw new Error("bad mesh"); const id = nextId++; meshes.set(id, { kind, o }); return id; },
   setPosition(id) { if (!meshes.has(id)) throw new Error("gone"); }, setEntityRotation() {}, getEntityRotation: () => [0, 0, 0], deleteMeshEntity(id) { if (!meshes.delete(id)) throw new Error("delete missing " + id); },
-  setTargetedPlayerSettingForEveryone() {}, setOtherEntitySetting() {}, getOtherEntitySetting: () => null, getPlayerCosmetic: (p, k) => k + "_0_1", updateEntityNodeMeshAttachment() {}, getHealth: () => 100,
+  setTargetedPlayerSettingForEveryone() {}, setOtherEntitySettings(p, id, o) { for (const k in o) this.setOtherEntitySetting(p, id, k, o[k]); }, setOtherEntitySetting() {}, getOtherEntitySetting: () => null, getPlayerCosmetic: (p, k) => k + "_0_1", updateEntityNodeMeshAttachment() {}, getHealth: () => 100,
   getPlayerDbValue: (p, k) => (db[p + k] === undefined ? null : db[p + k]), setPlayerDbValue(p, k, v) { db[p + k] = v; }, getLobbyDbValue: () => null, setLobbyDbValue() {},
   sendMessage(p, t) { chat.push(p + ": " + t); }, getEntityName: (p) => ({ p1: "Taro", p2: "Ken" }[p] || p), getPlayerIds: () => Object.keys(pos), getPosition: (p) => pos[p].slice(), getMobIds: () => [], getEntityType: () => "Player",
   getPlayerFacingInfo: (p) => ({ camPos: [pos[p][0], pos[p][1] + 1.6, pos[p][2]], dir: facing[p] }), getHeldItem: () => null, getItemSlot: () => ({ name: "Smartphone" }), giveItem() {}, setBlock() {}, playSound() {}, setCameraZoom() {}, setCameraDirection() {},

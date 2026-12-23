@@ -6,7 +6,7 @@ let clock = Date.UTC(2026, 6, 1, 3, 30), nextId = 1, errors = [], chat = [], db 
 const pos = { p1: [0.5, 5, 0.5] }, facing = { p1: [0, 0, 1] };
 const api = new Proxy({
   attemptCreateMeshEntity(kind, o) { const id = nextId++; meshes.set(id, { kind, o, set: {} }); return id; }, deleteMeshEntity(id) { if (!meshes.delete(id)) throw new Error("delete missing"); },
-  setPosition(id, x, y, z) { const m = meshes.get(id); m.pos = [x, y, z]; if (log && m.set.nameTagInfo) log.push([id, look(m)]); }, setOtherEntitySetting(p, id, k, v) { const m = meshes.get(id); m.set[k] = v; if (log && k === "nameTagInfo" && m.pos) log.push([id, look(m)]); },
+  setPosition(id, x, y, z) { const m = meshes.get(id); m.pos = [x, y, z]; if (log && m.set.nameTagInfo) log.push([id, look(m)]); }, setOtherEntitySettings(p, id, o) { for (const k in o) this.setOtherEntitySetting(p, id, k, o[k]); }, setOtherEntitySetting(p, id, k, v) { const m = meshes.get(id); m.set[k] = v; if (log && k === "nameTagInfo" && m.pos) log.push([id, look(m)]); },
   getPlayerDbValue: (p, k) => (db[p + k] === undefined ? null : db[p + k]), setPlayerDbValue(p, k, v) { db[p + k] = v; }, sendMessage(p, t) { chat.push(String(t)); }, getEntityName: () => "Taro", getPlayerIds: () => ["p1"], getPosition: (p) => pos[p].slice(),
   getPlayerFacingInfo: (p) => ({ camPos: [pos[p][0], pos[p][1] + 1.6, pos[p][2]], dir: facing[p] }), getItemSlot: () => ({ name: "Smartphone" }), getEntityType: () => "Player", getMobIds: () => [], getHealth: () => 100, getEntityRotation: () => [0, 0, 0], isNearInterrupt: () => false,
   getBlock: (x, y, z) => (wall && wall(x, y, z) ? "Stone" : y >= 5 ? "Air" : "Grass Block")

@@ -105,19 +105,18 @@ function bLang(pid) {
   if (BLANG[pid] === undefined) BLANG[pid] = bSafe(function () { return api.getPlayerDbValue(pid, "casino_lang"); }, null) || "en";
   return BLANG[pid];
 }
-function bT(pid, key) {
+function bT(pid, key, ...rest) {
   var L = BSTR[bLang(pid)] || BSTR.en, s = L[key] || BSTR.en[key] || key;
-  for (var i = 2; i < arguments.length; i++) s = s.split("{" + (i - 2) + "}").join(String(arguments[i]));
+  for (var i = 0; i < rest.length; i++) s = s.split("{" + i + "}").join(String(rest[i]));
   return s;
 }
-function bMsg(pid, color, key) {
-  var t = bT.apply(null, [pid, key].concat(Array.prototype.slice.call(arguments, 3)));
+function bMsg(pid, color, key, ...rest) {
+  var t = bT(pid, key, ...rest);
   bSafe(function () { api.sendMessage(pid, t, { color: color }); }, null);
 }
-function bcastT(color, key) {
-  var args = Array.prototype.slice.call(arguments, 2);
+function bcastT(color, key, ...rest) {
   var ids = bSafe(function () { return api.getPlayerIds(); }, []) || [];
-  for (var i = 0; i < ids.length; i++) bMsg.apply(null, [ids[i], color, key].concat(args));
+  for (var i = 0; i < ids.length; i++) bMsg(ids[i], color, key, ...rest);
 }
 function bIsAdmin(pid) {
   if (BUILD_HOOKS.isAdmin) return BUILD_HOOKS.isAdmin(pid);

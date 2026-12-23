@@ -75,21 +75,19 @@ function spLang(pid) {
   var l = SP_HOOKS.getLang ? spSafe(function () { return SP_HOOKS.getLang(pid); }, null) : null;
   return (l === "jp" || l === "en") ? l : spP(pid).lang;
 }
-function spT(pid, key) {
+function spT(pid, key, ...rest) {
   var s = SP_STR[spLang(pid)][key];
   if (s === undefined) s = SP_STR.en[key];
   if (s === undefined) s = key;
-  for (var i = 2; i < arguments.length; i++) s = s.split("{" + (i - 2) + "}").join(String(arguments[i]));
+  for (var i = 0; i < rest.length; i++) s = s.split("{" + i + "}").join(String(rest[i]));
   return s;
 }
 var SPC_SYS = "#a0d8ff", SPC_WIN = "#80ff90", SPC_LOSE = "#ff8080", SPC_INFO = "#ffe080";
 function spMsg(pid, text, color) {
   spSafe(function () { api.sendMessage(pid, text, { color: color || SPC_INFO }); }, null);
 }
-function spMsgT(pid, color, key) {
-  var args = [pid, key];
-  for (var i = 3; i < arguments.length; i++) args.push(arguments[i]);
-  spMsg(pid, spT.apply(null, args), color);
+function spMsgT(pid, color, key, ...rest) {
+  spMsg(pid, spT(pid, key, ...rest), color);
 }
 
 // ---- Local frame --------------------------------------------------------------
@@ -1927,9 +1925,9 @@ function spLobbyIn(t, pid) { return spLobby(t).players.indexOf(pid) >= 0; }
 function spLobbyTurnPid(t) { var L = spLobby(t); return L.players[L.turn % L.players.length]; }
 function spSportName(pid, t) { return spT(pid, "lbSport_" + t.type); }
 // Message to every player of the table (and the owner)
-function spLobbyTell(t, color, key) {
-  var L = spLobby(t), rest = Array.prototype.slice.call(arguments, 3);
-  for (var i = 0; i < L.players.length; i++) spMsgT.apply(null, [L.players[i], color, key].concat(rest));
+function spLobbyTell(t, color, key, ...rest) {
+  var L = spLobby(t);
+  for (var i = 0; i < L.players.length; i++) spMsgT(L.players[i], color, key, ...rest);
 }
 // May pid play now? Solo: anyone (as before). Group: only a member, and in turn games only on their turn.
 // Tells the waiting member whose turn it is. Returns true / false.

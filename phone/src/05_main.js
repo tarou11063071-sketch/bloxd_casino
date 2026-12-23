@@ -303,6 +303,28 @@ function savePhoneMeshIds(pid) {
   dbSetP(pid, "phone_mesh_ids", txt);
 }
 
+function phoneTickOne(k, now) { entBatch(function () {
+  var ph = PHONES[k];
+  var guard = 0;
+  phoneFollow(ph, now);
+  if (PHONES[k] !== ph) return;
+  var fApp = APP_REGISTRY[ph.app];
+  if (fApp && fApp.onFrame) { psafe(function () { fApp.onFrame(ph.pid, makeUI(ph), now); }, null); if (PHONES[k] !== ph) return; }
+  vpTick(ph, now);
+  letterTick(ph);
+  phoneLight(ph, now);
+  bannerTick(ph, now);
+  refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
+  while (ph.timers.length && guard++ < 10) {
+    var idx = -1, at = 1e15;
+    for (var t = 0; t < ph.timers.length; t++) if (ph.timers[t].at < at) { at = ph.timers[t].at; idx = t; }
+    if (at > now) break;
+    var job = ph.timers.splice(idx, 1)[0];
+    psafe(job.fn, null);
+    if (PHONES[k] !== ph) break;
+  }
+}); }
+
 PHONE_CB.onPlayerJoin = function (playerId) {
   loadPhoneData(playerId);
   cleanOldPhoneMeshes(playerId);
@@ -422,27 +444,7 @@ PHONE_CB.tick = function (ms) {
     bmVsTick(now);
     // timed actions of open phones (download animation etc.)
     PHONE_SHARE = Math.max(1, Math.ceil(Object.keys(PHONES).length / 2));
-    for (var k in PHONES) {
-      var ph = PHONES[k];
-      var guard = 0;
-      phoneFollow(ph, now);
-      if (PHONES[k] !== ph) continue;
-      var fApp = APP_REGISTRY[ph.app];
-      if (fApp && fApp.onFrame) { psafe(function () { fApp.onFrame(ph.pid, makeUI(ph), now); }, null); if (PHONES[k] !== ph) continue; }
-      vpTick(ph, now);
-      letterTick(ph);
-      phoneLight(ph, now);
-      bannerTick(ph, now);
-      refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
-      while (ph.timers.length && guard++ < 10) {
-        var idx = -1, at = 1e15;
-        for (var t = 0; t < ph.timers.length; t++) if (ph.timers[t].at < at) { at = ph.timers[t].at; idx = t; }
-        if (at > now) break;
-        var job = ph.timers.splice(idx, 1)[0];
-        psafe(job.fn, null);
-        if (PHONES[k] !== ph) break;
-      }
-    }
+    for (var k in PHONES) phoneTickOne(k, now);
     outTick(now);
     // re-open after warp
     for (var r in PENDING_REOPEN) {

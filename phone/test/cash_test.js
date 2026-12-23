@@ -9,7 +9,7 @@ const api = {
   attemptCreateMeshEntity(kind, o) { const id = nextId++; meshes.set(id, { kind, o, pos: null, set: {} }); return id; },
   setPosition(id, x, y, z) { if (![x, y, z].every(Number.isFinite)) throw new Error("NaN"); meshes.get(id).pos = [x, y, z]; },
   setEntityRotation() {}, getEntityRotation: () => [0, 0, 0], deleteMeshEntity(id) { if (!meshes.delete(id)) throw new Error("delete missing " + id); },
-  setTargetedPlayerSettingForEveryone() {}, setOtherEntitySetting(p, id, k, v) { if (meshes.has(id)) meshes.get(id).set[k] = v; }, getOtherEntitySetting: () => null,
+  setTargetedPlayerSettingForEveryone() {}, setOtherEntitySettings(p, id, o) { for (const k in o) this.setOtherEntitySetting(p, id, k, o[k]); }, setOtherEntitySetting(p, id, k, v) { if (meshes.has(id)) meshes.get(id).set[k] = v; }, getOtherEntitySetting: () => null,
   getPlayerDbValue: (p, k) => (db[p + k] === undefined ? null : db[p + k]), setPlayerDbValue(p, k, v) { db[p + k] = v; }, getLobbyDbValue: () => null, setLobbyDbValue() {},
   sendMessage(p, t) { chat.push(typeof t === "string" ? t : JSON.stringify(t)); }, broadcastMessage() {}, getEntityName: () => "Taro", getPlayerIds: () => Object.keys(pos), getPosition: (p) => pos[p].slice(),
   getPlayerFacingInfo: (p) => ({ camPos: [pos[p][0], pos[p][1] + 1.6, pos[p][2]], dir: facing[p] }), getHeldItem: () => null, setBlock() {}, configureShopCategory() {}, createShopItem() {},

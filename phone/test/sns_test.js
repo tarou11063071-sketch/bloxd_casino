@@ -11,7 +11,7 @@ const api = {
   setPosition(id, x, y, z) { if (![x, y, z].every(Number.isFinite)) throw new Error("NaN"); meshes.get(id).pos = [x, y, z]; },
   setEntityRotation() {}, getEntityRotation: () => [0, 0, 0], deleteMeshEntity(id) { if (!meshes.delete(id)) throw new Error("delete missing " + id); },
   setTargetedPlayerSettingForEveryone(id, k, v) { if (k === "canSee") meshes.get(id).everyone = v; },
-  setOtherEntitySetting(p, id, k, v) { const m = meshes.get(id); if (!m) return; if (k === "canSee") { if (v) m.seenBy.add(p); } else m.set[k] = v; }, getOtherEntitySetting: () => null,
+  setOtherEntitySettings(p, id, o) { for (const k in o) this.setOtherEntitySetting(p, id, k, o[k]); }, setOtherEntitySetting(p, id, k, v) { const m = meshes.get(id); if (!m) return; if (k === "canSee") { if (v) m.seenBy.add(p); } else m.set[k] = v; }, getOtherEntitySetting: () => null,
   getPlayerDbValue: (p, k) => (db[acc(p) + k] === undefined ? null : db[acc(p) + k]), setPlayerDbValue(p, k, v) { db[acc(p) + k] = v; },
   getLobbyDbValue: (k) => (lobby[k] === undefined ? null : lobby[k]),
   setLobbyDbValue(k, v) { if (lobbyRefuse || String(v).length > lobbyMax) throw new Error("lobby value refused"); if (typeof v !== "string" && typeof v !== "number") throw new Error("bad lobby value"); lobby[k] = v; },

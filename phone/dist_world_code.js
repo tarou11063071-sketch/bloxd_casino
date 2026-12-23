@@ -76,7 +76,7 @@ var PHONE_CONFIG = {
   DB_HUD_TEXT: "phone_hud_text",
   HUD_COLORS: true,               // colored right HUD
   VIS_REFRESH_PER_TICK: 4,        // meshes per tick that get 'visible for the owner' sent again, until all of them had it twice
-  VIS_REFRESH_IDLE: 5,            // afterwards one mesh every ... ticks
+  VIS_REFRESH_IDLE: 20,           // afterwards one mesh every ... ticks
   BODY_DEPTH: 1,                  // body thickness x this (/phone_depth)
   MESH_HIDE_DIST: 32,
   MESH_ANCHOR: "bottom",          // confirmed in game: setPosition = bottom center
@@ -345,7 +345,22 @@ function themeDef(color) { for (var i = 0; i < THEMES.length; i++) if (THEMES[i]
 
 // ---- Safe call (errors are kept for /phone_errors) ---------------------------
 var PHONE_ERRORS = [];
-function pEnt(pid, id, key, v) { psafe(function () { api.setOtherEntitySetting(pid, id, key, v); }, null); }
+// While a screen is drawn (entBatch) the settings of a mesh are collected and go to the game in one call instead of up to six
+var ENT_Q = null;
+function pEnt(pid, id, key, v) {
+  if (ENT_Q) { var k = id + "|" + pid; (ENT_Q[k] || (ENT_Q[k] = [pid, id, {}]))[2][key] = v; return; }
+  psafe(function () { api.setOtherEntitySetting(pid, id, key, v); }, null);
+}
+function entBatch(fn) {
+  if (ENT_Q) return fn();
+  ENT_Q = {};
+  try { return fn(); } finally { var Q = ENT_Q, k; ENT_Q = null; for (k in Q) entSend(Q[k][0], Q[k][1], Q[k][2]); }
+}
+function entSend(pid, id, o) {
+  var L = Object.keys(o);
+  if (L.length > 1) try { api.setOtherEntitySettings(pid, id, o); return; } catch (e) {}      // refused: one by one, so only the bad one is missing
+  L.forEach(function (k) { if (k === "nameTagInfo") tagApply(pid, id, o[k]); else pEnt(pid, id, k, o[k]); });
+}
 function pOpt(pid, key, v) { psafe(function () { api.setClientOption(pid, key, v); }, null); }
 function phoneError(e) {
   PHONE_ERRORS.push(String(e && e.message || e));
@@ -774,7 +789,6 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
     emissiveColor: pColor(glow),
     hideDist: ph.hideDist || PHONE_CONFIG.MESH_HIDE_DIST      // a phone in front of the camera may be far from the player
   };
-  if (prompt) { opts.interactable = true; opts.interactionPrompt = prompt; }
   var id = psafe(function () { return api.attemptCreateMeshEntity("Box", opts, ""); }, null);
   if (id === null || id === undefined) { PMESH_FAILED++; return null; }     // the game refused this mesh
   PMESH_COUNT++;
@@ -782,7 +796,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
   var p = phoneToWorld(fr, lx, ly, lz);
   PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, lw: w, h: h, ld: d, prompt: prompt || null, color: color, glow: glow,
                 wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd, look: look };
-  if (ph.pub) publicMesh(pid, id); else privateMesh(pid, id, prompt);
+  if (ph.pub) publicMesh(pid, id); else { privateMesh(pid, id, prompt); visNote(ph, id); }
   if (!isLabel || emissive) pPlace(PMESH[id], ph);                       // words: labelHost knows their place
   if (prompt && btnId && !ph.inChrome) noteScreenText(ph, prompt);
   return id;
@@ -794,7 +808,6 @@ function privateMesh(pid, id, prompt) {
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
     pEnt(pid, id, "canSee", true);
   }
-  psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
   if (textTop(pid)) meshTop(pid, id);
   if (!prompt) return;
   pEnt(pid, id, "interactable", true);
@@ -805,12 +818,12 @@ function meshTop(pid, id) { pEnt(pid, id, "zIndex", 1); }      // drawn over the
 function promptShort(ph, m) {
   var s = PHONE_CONFIG.SHORT_PROMPT;
   if (!s || !m || !m.btnId || !m.prompt || m.isShort) return;
-  ph.chrome.concat(ph.content).forEach(function (id) {      // every part of an icon
+  [ph.chrome, ph.content].forEach(function (L) { L.forEach(function (id) {      // every part of an icon
     var q = PMESH[id];
     if (!q || q.btnId !== m.btnId || !q.prompt || q.isShort) return;
     q.isShort = true;
     pEnt(ph.pid, id, "interactionPrompt", s);
-  });
+  }); });
 }
 
 // Button text for the HUD (RightInfoText): "> [OPEN] Bank". Same text twice is kept once.
@@ -820,21 +833,19 @@ function noteScreenText(ph, text) {
   if (L.length < PHONE_CONFIG.HUD_SCREEN_LINES && L.indexOf(line) < 0) L.push(line);
 }
 
-// Per-player settings can get lost when many meshes are made in one tick.
-// While a phone is open, its meshes get "visible for the owner" sent again, a few per tick.
+// Per-player settings can get lost when many meshes are made in one tick: every new mesh gets "visible for the owner" sent twice more, a few per tick
+function visNote(ph, id) { (ph.vis || (ph.vis = [])).push([id, 2]); }
 function refreshPhoneVisibility(ph, n) {
   if (!PHONE_CONFIG.PRIVATE) return;
-  var c = ph.content, all, last = ph.lit || c[c.length - 1] || ph.chrome[ph.chrome.length - 1];
-  if (last === undefined) return;
-  if (last !== ph.visLast) { ph.visLast = last; ph.visLeft = (ph.chrome.length + c.length) * 2; }      // something new
-  if ((ph.visLeft -= n) < 0) { if (ph.visLeft > -PHONE_CONFIG.VIS_REFRESH_IDLE * n) return; ph.visLeft = 0; n = 1; }
-  all = ph.chrome.concat(c, ph.lit ? [ph.lit] : []);
-  for (var i = 0; i < n; i++) {
-    ph.visIdx = ((ph.visIdx || 0) + 1) % all.length;
-    var id = all[ph.visIdx], pid = ph.pid;
-    if (PMESH[id] && PMESH[id].hid) continue;                // under a banner
-    pEnt(pid, id, "canSee", true);
+  var Q = ph.vis || [], q, m, c = ph.chrome, i;
+  while (n > 0 && (q = Q.shift())) {
+    if (!(m = PMESH[q[0]])) continue;                        // gone already
+    if (!m.hid) { pEnt(ph.pid, q[0], "canSee", true); n--; }      // hid: under a banner
+    if (--q[1]) Q.push(q);
   }
+  if (Q.length || (ph.visAt = (ph.visAt || 0) + 1) % PHONE_CONFIG.VIS_REFRESH_IDLE || !(i = c.length + ph.content.length)) return;
+  i = ph.visIdx = ((ph.visIdx || 0) + 1) % i; q = i < c.length ? c[i] : ph.content[i - c.length];
+  if (PMESH[q] && !PMESH[q].hid) pEnt(ph.pid, q, "canSee", true);
 }
 
 function pMove(ph, id, lx, ly, lz) {
@@ -1076,6 +1087,7 @@ function phoneFollow(ph, now) {
 
 function pDelete(id) {
   if (id === null || id === undefined || !PMESH[id]) return;      // gone already
+  if (ENT_Q) delete ENT_Q[id + "|" + PMESH[id].pid];
   delete PMESH[id];
   psafe(function () { api.deleteMeshEntity(id); }, null);
   PMESH_COUNT = Math.max(0, PMESH_COUNT - 1);
@@ -1224,7 +1236,8 @@ function phoneFacing(pid) {
   return { f: f, free: l > 0.01 ? [d[0] / l, d[2] / l] : f, cam: info && info.camPos };      // f: nearest of 4 directions
 }
 
-function openPhone(pid, appId, pc) {                        // pc: "d" or "l" = the big screen of a computer (04_epc.js), it takes the place of the phone
+function openPhone(pid, appId, pc) { return entBatch(function () { return phoneOpen(pid, appId, pc); }); }
+function phoneOpen(pid, appId, pc) {                        // pc: "d" or "l" = the big screen of a computer (04_epc.js), it takes the place of the phone
   if (isPcApp(appId)) pc = PD(pid).pcKind = pc || PD(pid).pcKind || "l";
   if (CAM_REAL[pid]) camRealEnd(pid);
   if (CAM_VIEW[pid]) camViewClose(pid);
@@ -1436,7 +1449,7 @@ function phoneOpenApp(pid, appId) {
   phoneRenderApp(ph);
 }
 
-function phoneRenderApp(ph) { phoneKeep(ph); try { phoneRender(ph); } finally { phoneKeepEnd(ph); } }
+function phoneRenderApp(ph) { entBatch(function () { phoneKeep(ph); try { phoneRender(ph); } finally { phoneKeepEnd(ph); } }); }
 function phoneRender(ph) {
   ph.screenText = [];
   ph.overBudget = 0;
@@ -2031,12 +2044,10 @@ function labelWrite(ph, id, str, size, color) {
   var m = PMESH[id], old = m && m.size;
   if (m) { m.tall = m.size = size; m.txt = [str, size, color]; if (old !== size) pPlace(m, ph); }                    // a banner hides the words under it
   if (cfg.mode === 2) {                                   // its text is hidden together with the mesh, so no opacity 0 here
-    psafe(function () {
-      api.setOtherEntitySetting(ph.pid, id, "multilineTextBox", {
-        content: [{ str: str.replace(TAG_ICON, ""), style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }],
-        backgroundColor: "transparent", animateIn: false, visibleThroughWalls: true
-      });
-    }, null);
+    pEnt(ph.pid, id, "multilineTextBox", {
+      content: [{ str: str.replace(TAG_ICON, ""), style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }],
+      backgroundColor: "transparent", animateIn: false, visibleThroughWalls: true
+    });
     return;
   }
   tagSend(ph.pid, id, tagParts(str, { color: labelInk(color), fontSize: px + "px", fontWeight: "700" }));
@@ -2064,8 +2075,11 @@ function tagSend(pid, id, content, back) {
   if (GLYPH_REFUSED && content.some(function (q) { return /^fa-/.test(q.icon); })) content = content.filter(function (q) { return !/^fa-/.test(q.icon); });
   var o = { backgroundColor: back || "transparent", content: content }, b = PHONE_CONFIG.LABEL_BRIGHT, m = PMESH[id], s = m && JSON.stringify(o);
   if (m) { if (m.tag === s) return; m.tag = s; }             // these words are there already
-  if (TAG_BRIGHT && typeof b === "number") {
-    o.minLighting = b;
+  if (TAG_BRIGHT && typeof b === "number") o.minLighting = b;
+  if (ENT_Q) pEnt(pid, id, "nameTagInfo", o); else tagApply(pid, id, o);
+}
+function tagApply(pid, id, o) {
+  if (o.minLighting !== undefined) {
     try { api.setOtherEntitySetting(pid, id, "nameTagInfo", o); return; } catch (e) { if (!glyphFail(pid, id, o)) { TAG_BRIGHT = false; delete o.minLighting; } else return; }
   }
   pEnt(pid, id, "nameTagInfo", o);
@@ -2188,7 +2202,7 @@ function blockPiece(ph, name, lx, ly, lz, w, h, d, mode, btn) {
   PMESH_COUNT++; ph.nBlocks++; ph.names[name] = (ph.names[name] || 0) + 1;
   var p = phoneToWorld(fr, lx, ly, lz), m = PMESH[id] = { id: id, pid: ph.pid, btnId: btn ? btn.btnId : null, prompt: null, name: name, word: LETTER_WORD, sign: true, mid: mode.charAt(0) === "c",
     lx: lx, ly: ly, lz: lz, lw: w, h: h, ld: d, color: null, glow: null, wx: p[0], wy: p[1], wz: p[2], ww: size[0], wh: h, wd: size[2] };
-  privateMesh(ph.pid, id, btn && btn.prompt);
+  privateMesh(ph.pid, id, btn && btn.prompt); visNote(ph, id);
   pPlace(m, ph);
   ph.content.push(id);
   return id;
@@ -10980,7 +10994,7 @@ function bmBattle(k, T0, T1, more) {
 }
 function bmMe(S) { return S.T[S.i]; }
 function bmEv(B, e) { B.E.push(e); }
-function bmSay(B, en, jp) { bmEv(B, { k: "m", x: [en, jp], a: Array.prototype.slice.call(arguments, 3) }); }
+function bmSay(B, en, jp, ...a) { bmEv(B, { k: "m", x: [en, jp], a: a }); }      // never "arguments": the game refuses such code
 function bmRef(B, s) { return { side: s, s: bmMe(B.S[s]).s }; }
 function bmSnap(u) { return { s: u.s, h: u.h, H: bmMax(u), t: u.t, l: u.l, x: u.x }; }
 function bmHp(B, s, hit) { var u = bmMe(B.S[s]); if (u.h <= 0 && B.first === null) B.first = s; bmEv(B, { k: "h", s: s, v: u.h, H: bmMax(u), hit: hit }); }
@@ -14759,6 +14773,28 @@ function savePhoneMeshIds(pid) {
   dbSetP(pid, "phone_mesh_ids", txt);
 }
 
+function phoneTickOne(k, now) { entBatch(function () {
+  var ph = PHONES[k];
+  var guard = 0;
+  phoneFollow(ph, now);
+  if (PHONES[k] !== ph) return;
+  var fApp = APP_REGISTRY[ph.app];
+  if (fApp && fApp.onFrame) { psafe(function () { fApp.onFrame(ph.pid, makeUI(ph), now); }, null); if (PHONES[k] !== ph) return; }
+  vpTick(ph, now);
+  letterTick(ph);
+  phoneLight(ph, now);
+  bannerTick(ph, now);
+  refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
+  while (ph.timers.length && guard++ < 10) {
+    var idx = -1, at = 1e15;
+    for (var t = 0; t < ph.timers.length; t++) if (ph.timers[t].at < at) { at = ph.timers[t].at; idx = t; }
+    if (at > now) break;
+    var job = ph.timers.splice(idx, 1)[0];
+    psafe(job.fn, null);
+    if (PHONES[k] !== ph) break;
+  }
+}); }
+
 PHONE_CB.onPlayerJoin = function (playerId) {
   loadPhoneData(playerId);
   cleanOldPhoneMeshes(playerId);
@@ -14878,27 +14914,7 @@ PHONE_CB.tick = function (ms) {
     bmVsTick(now);
     // timed actions of open phones (download animation etc.)
     PHONE_SHARE = Math.max(1, Math.ceil(Object.keys(PHONES).length / 2));
-    for (var k in PHONES) {
-      var ph = PHONES[k];
-      var guard = 0;
-      phoneFollow(ph, now);
-      if (PHONES[k] !== ph) continue;
-      var fApp = APP_REGISTRY[ph.app];
-      if (fApp && fApp.onFrame) { psafe(function () { fApp.onFrame(ph.pid, makeUI(ph), now); }, null); if (PHONES[k] !== ph) continue; }
-      vpTick(ph, now);
-      letterTick(ph);
-      phoneLight(ph, now);
-      bannerTick(ph, now);
-      refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
-      while (ph.timers.length && guard++ < 10) {
-        var idx = -1, at = 1e15;
-        for (var t = 0; t < ph.timers.length; t++) if (ph.timers[t].at < at) { at = ph.timers[t].at; idx = t; }
-        if (at > now) break;
-        var job = ph.timers.splice(idx, 1)[0];
-        psafe(job.fn, null);
-        if (PHONES[k] !== ph) break;
-      }
-    }
+    for (var k in PHONES) phoneTickOne(k, now);
     outTick(now);
     // re-open after warp
     for (var r in PENDING_REOPEN) {

@@ -109,7 +109,6 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
     emissiveColor: pColor(glow),
     hideDist: ph.hideDist || PHONE_CONFIG.MESH_HIDE_DIST      // a phone in front of the camera may be far from the player
   };
-  if (prompt) { opts.interactable = true; opts.interactionPrompt = prompt; }
   var id = psafe(function () { return api.attemptCreateMeshEntity("Box", opts, ""); }, null);
   if (id === null || id === undefined) { PMESH_FAILED++; return null; }     // the game refused this mesh
   PMESH_COUNT++;
@@ -117,7 +116,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
   var p = phoneToWorld(fr, lx, ly, lz);
   PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, lw: w, h: h, ld: d, prompt: prompt || null, color: color, glow: glow,
                 wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd, look: look };
-  if (ph.pub) publicMesh(pid, id); else privateMesh(pid, id, prompt);
+  if (ph.pub) publicMesh(pid, id); else { privateMesh(pid, id, prompt); visNote(ph, id); }
   if (!isLabel || emissive) pPlace(PMESH[id], ph);                       // words: labelHost knows their place
   if (prompt && btnId && !ph.inChrome) noteScreenText(ph, prompt);
   return id;
@@ -129,7 +128,6 @@ function privateMesh(pid, id, prompt) {
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
     pEnt(pid, id, "canSee", true);
   }
-  psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
   if (textTop(pid)) meshTop(pid, id);
   if (!prompt) return;
   pEnt(pid, id, "interactable", true);
@@ -140,12 +138,12 @@ function meshTop(pid, id) { pEnt(pid, id, "zIndex", 1); }      // drawn over the
 function promptShort(ph, m) {
   var s = PHONE_CONFIG.SHORT_PROMPT;
   if (!s || !m || !m.btnId || !m.prompt || m.isShort) return;
-  ph.chrome.concat(ph.content).forEach(function (id) {      // every part of an icon
+  [ph.chrome, ph.content].forEach(function (L) { L.forEach(function (id) {      // every part of an icon
     var q = PMESH[id];
     if (!q || q.btnId !== m.btnId || !q.prompt || q.isShort) return;
     q.isShort = true;
     pEnt(ph.pid, id, "interactionPrompt", s);
-  });
+  }); });
 }
 
 // Button text for the HUD (RightInfoText): "> [OPEN] Bank". Same text twice is kept once.
@@ -155,21 +153,19 @@ function noteScreenText(ph, text) {
   if (L.length < PHONE_CONFIG.HUD_SCREEN_LINES && L.indexOf(line) < 0) L.push(line);
 }
 
-// Per-player settings can get lost when many meshes are made in one tick.
-// While a phone is open, its meshes get "visible for the owner" sent again, a few per tick.
+// Per-player settings can get lost when many meshes are made in one tick: every new mesh gets "visible for the owner" sent twice more, a few per tick
+function visNote(ph, id) { (ph.vis || (ph.vis = [])).push([id, 2]); }
 function refreshPhoneVisibility(ph, n) {
   if (!PHONE_CONFIG.PRIVATE) return;
-  var c = ph.content, all, last = ph.lit || c[c.length - 1] || ph.chrome[ph.chrome.length - 1];
-  if (last === undefined) return;
-  if (last !== ph.visLast) { ph.visLast = last; ph.visLeft = (ph.chrome.length + c.length) * 2; }      // something new
-  if ((ph.visLeft -= n) < 0) { if (ph.visLeft > -PHONE_CONFIG.VIS_REFRESH_IDLE * n) return; ph.visLeft = 0; n = 1; }
-  all = ph.chrome.concat(c, ph.lit ? [ph.lit] : []);
-  for (var i = 0; i < n; i++) {
-    ph.visIdx = ((ph.visIdx || 0) + 1) % all.length;
-    var id = all[ph.visIdx], pid = ph.pid;
-    if (PMESH[id] && PMESH[id].hid) continue;                // under a banner
-    pEnt(pid, id, "canSee", true);
+  var Q = ph.vis || [], q, m, c = ph.chrome, i;
+  while (n > 0 && (q = Q.shift())) {
+    if (!(m = PMESH[q[0]])) continue;                        // gone already
+    if (!m.hid) { pEnt(ph.pid, q[0], "canSee", true); n--; }      // hid: under a banner
+    if (--q[1]) Q.push(q);
   }
+  if (Q.length || (ph.visAt = (ph.visAt || 0) + 1) % PHONE_CONFIG.VIS_REFRESH_IDLE || !(i = c.length + ph.content.length)) return;
+  i = ph.visIdx = ((ph.visIdx || 0) + 1) % i; q = i < c.length ? c[i] : ph.content[i - c.length];
+  if (PMESH[q] && !PMESH[q].hid) pEnt(ph.pid, q, "canSee", true);
 }
 
 function pMove(ph, id, lx, ly, lz) {
@@ -411,6 +407,7 @@ function phoneFollow(ph, now) {
 
 function pDelete(id) {
   if (id === null || id === undefined || !PMESH[id]) return;      // gone already
+  if (ENT_Q) delete ENT_Q[id + "|" + PMESH[id].pid];
   delete PMESH[id];
   psafe(function () { api.deleteMeshEntity(id); }, null);
   PMESH_COUNT = Math.max(0, PMESH_COUNT - 1);
@@ -559,7 +556,8 @@ function phoneFacing(pid) {
   return { f: f, free: l > 0.01 ? [d[0] / l, d[2] / l] : f, cam: info && info.camPos };      // f: nearest of 4 directions
 }
 
-function openPhone(pid, appId, pc) {                        // pc: "d" or "l" = the big screen of a computer (04_epc.js), it takes the place of the phone
+function openPhone(pid, appId, pc) { return entBatch(function () { return phoneOpen(pid, appId, pc); }); }
+function phoneOpen(pid, appId, pc) {                        // pc: "d" or "l" = the big screen of a computer (04_epc.js), it takes the place of the phone
   if (isPcApp(appId)) pc = PD(pid).pcKind = pc || PD(pid).pcKind || "l";
   if (CAM_REAL[pid]) camRealEnd(pid);
   if (CAM_VIEW[pid]) camViewClose(pid);
@@ -771,7 +769,7 @@ function phoneOpenApp(pid, appId) {
   phoneRenderApp(ph);
 }
 
-function phoneRenderApp(ph) { phoneKeep(ph); try { phoneRender(ph); } finally { phoneKeepEnd(ph); } }
+function phoneRenderApp(ph) { entBatch(function () { phoneKeep(ph); try { phoneRender(ph); } finally { phoneKeepEnd(ph); } }); }
 function phoneRender(ph) {
   ph.screenText = [];
   ph.overBudget = 0;

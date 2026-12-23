@@ -233,12 +233,10 @@ function labelWrite(ph, id, str, size, color) {
   var m = PMESH[id], old = m && m.size;
   if (m) { m.tall = m.size = size; m.txt = [str, size, color]; if (old !== size) pPlace(m, ph); }                    // a banner hides the words under it
   if (cfg.mode === 2) {                                   // its text is hidden together with the mesh, so no opacity 0 here
-    psafe(function () {
-      api.setOtherEntitySetting(ph.pid, id, "multilineTextBox", {
-        content: [{ str: str.replace(TAG_ICON, ""), style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }],
-        backgroundColor: "transparent", animateIn: false, visibleThroughWalls: true
-      });
-    }, null);
+    pEnt(ph.pid, id, "multilineTextBox", {
+      content: [{ str: str.replace(TAG_ICON, ""), style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }],
+      backgroundColor: "transparent", animateIn: false, visibleThroughWalls: true
+    });
     return;
   }
   tagSend(ph.pid, id, tagParts(str, { color: labelInk(color), fontSize: px + "px", fontWeight: "700" }));
@@ -266,8 +264,11 @@ function tagSend(pid, id, content, back) {
   if (GLYPH_REFUSED && content.some(function (q) { return /^fa-/.test(q.icon); })) content = content.filter(function (q) { return !/^fa-/.test(q.icon); });
   var o = { backgroundColor: back || "transparent", content: content }, b = PHONE_CONFIG.LABEL_BRIGHT, m = PMESH[id], s = m && JSON.stringify(o);
   if (m) { if (m.tag === s) return; m.tag = s; }             // these words are there already
-  if (TAG_BRIGHT && typeof b === "number") {
-    o.minLighting = b;
+  if (TAG_BRIGHT && typeof b === "number") o.minLighting = b;
+  if (ENT_Q) pEnt(pid, id, "nameTagInfo", o); else tagApply(pid, id, o);
+}
+function tagApply(pid, id, o) {
+  if (o.minLighting !== undefined) {
     try { api.setOtherEntitySetting(pid, id, "nameTagInfo", o); return; } catch (e) { if (!glyphFail(pid, id, o)) { TAG_BRIGHT = false; delete o.minLighting; } else return; }
   }
   pEnt(pid, id, "nameTagInfo", o);
@@ -390,7 +391,7 @@ function blockPiece(ph, name, lx, ly, lz, w, h, d, mode, btn) {
   PMESH_COUNT++; ph.nBlocks++; ph.names[name] = (ph.names[name] || 0) + 1;
   var p = phoneToWorld(fr, lx, ly, lz), m = PMESH[id] = { id: id, pid: ph.pid, btnId: btn ? btn.btnId : null, prompt: null, name: name, word: LETTER_WORD, sign: true, mid: mode.charAt(0) === "c",
     lx: lx, ly: ly, lz: lz, lw: w, h: h, ld: d, color: null, glow: null, wx: p[0], wy: p[1], wz: p[2], ww: size[0], wh: h, wd: size[2] };
-  privateMesh(ph.pid, id, btn && btn.prompt);
+  privateMesh(ph.pid, id, btn && btn.prompt); visNote(ph, id);
   pPlace(m, ph);
   ph.content.push(id);
   return id;

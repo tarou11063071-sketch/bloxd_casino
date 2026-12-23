@@ -19,7 +19,7 @@ const api = {
   },
   setPosition(id, x, y, z) { if (![x, y, z].every(Number.isFinite)) throw new Error("NaN"); meshes.get(id).pos = [x, y, z]; }, deleteMeshEntity(id) { if (!meshes.delete(id)) throw new Error("delete missing " + id); },
   setEntityRotation(id, x, y, z) { meshes.get(id).rot = [x, y, z]; }, setTargetedPlayerSettingForEveryone(id, k, v) { if (k === "canSee") meshes.get(id).everyone = v; },
-  setOtherEntitySetting(p, id, k, v) { if (!pos[p] || !alive(id)) throw new Error("no entity " + id); set[key(p, id, k)] = v; }, getOtherEntitySetting: (p, id, k) => { const v = set[key(p, id, k)]; return v === undefined ? (k === "opacity" ? 1 : true) : v; },
+  setOtherEntitySettings(p, id, o) { for (const k in o) this.setOtherEntitySetting(p, id, k, o[k]); }, setOtherEntitySetting(p, id, k, v) { if (!pos[p] || !alive(id)) throw new Error("no entity " + id); set[key(p, id, k)] = v; }, getOtherEntitySetting: (p, id, k) => { const v = set[key(p, id, k)]; return v === undefined ? (k === "opacity" ? 1 : true) : v; },
   getPlayerDbValue: (p, k) => (db[p + k] === undefined ? null : db[p + k]), setPlayerDbValue(p, k, v) { db[p + k] = v; }, sendMessage(p, t) { chat.push(typeof t === "string" ? t : JSON.stringify(t)); }, getEntityName: (p) => names[p] || p,
   getPlayerIds: () => Object.keys(pos), getPosition(p) { if (!alive(p)) throw new Error("gone"); return (pos[p] || mobs[p][1]).slice(); }, getPlayerFacingInfo(p) { const q = pos[p]; return { camPos: [q[0], q[1] + 1.6, q[2]], dir: facing[p] }; },
   getLobbyDbValue: () => null, setLobbyDbValue() {}, getHeldItem: (p) => holds[p] || null,

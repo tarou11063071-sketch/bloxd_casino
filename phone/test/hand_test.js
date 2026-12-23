@@ -9,7 +9,7 @@ const api = {
   setPosition(id, x, y, z) { if (![x, y, z].every(Number.isFinite)) throw new Error("NaN"); meshes.get(id).pos = [x, y, z]; },
   setEntityRotation(id, x, y, z) { if (refuse.turn) throw new Error("no rotation"); if (![x, y, z].every(Number.isFinite)) throw new Error("NaN"); meshes.get(id).rot = [x, y, z]; }, getEntityRotation: (id) => meshes.get(id).rot,
   deleteMeshEntity(id) { if (!meshes.delete(id)) throw new Error("delete missing " + id); },
-  setTargetedPlayerSettingForEveryone(id, k, v) { if (k === "canSee" && meshes.has(id)) meshes.get(id).hidden = v === false; }, setOtherEntitySetting(p, id, k, v) { if (meshes.has(id)) meshes.get(id).set[p + k] = v; }, getOtherEntitySetting: () => null,
+  setTargetedPlayerSettingForEveryone(id, k, v) { if (k === "canSee" && meshes.has(id)) meshes.get(id).hidden = v === false; }, setOtherEntitySettings(p, id, o) { for (const k in o) this.setOtherEntitySetting(p, id, k, o[k]); }, setOtherEntitySetting(p, id, k, v) { if (meshes.has(id)) meshes.get(id).set[p + k] = v; }, getOtherEntitySetting: () => null,
   getPlayerDbValue: (p, k) => (db[p + k] === undefined ? null : db[p + k]), setPlayerDbValue(p, k, v) { db[p + k] = v; }, getLobbyDbValue: () => null, setLobbyDbValue() {}, sendMessage() {}, broadcastMessage() {},
   getEntityName: (p) => (p === "p2" ? "Hanako" : "Taro"), getPlayerIds: () => Object.keys(pos), getPosition: (p) => pos[p].slice(), getPlayerFacingInfo: (p) => ({ camPos: [pos[p][0], pos[p][1] + 1.6, pos[p][2]], dir: facing[p] }),
   getHeldItem: () => null, setBlock() {}, configureShopCategory() {}, createShopItem() {}, getItemSlot: () => ({ name: "Smartphone" }), getBlock: (x, y, z) => WORLD.get(x + "," + y + "," + z) || (y >= 5 ? "Air" : "Grass Block"),

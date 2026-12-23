@@ -146,9 +146,9 @@ function splitVars(code) {
   const at = [];
   for (const n of require("acorn").parse(code, { ecmaVersion: 2020 }).body) {
     if (n.type !== "VariableDeclaration") continue;
-    for (const d of n.declarations) if (d.id.type === "ArrayPattern") { let k = d.start; for (const e of d.id.elements) if (e.start - k > 250) at.push((k = e.start)); }
+    for (const d of n.declarations) if (d.id.type === "ArrayPattern") { let k = d.start; for (const e of d.id.elements) if (e.start - k > 900) at.push((k = e.start)); }
     let from = code.lastIndexOf("\n", n.start) + 1;
-    n.declarations.forEach((d, i) => { const next = n.declarations[i + 1]; if (next && next.end - from > 300) at.push((from = next.start)); });
+    n.declarations.forEach((d, i) => { const next = n.declarations[i + 1]; if (next && next.end - from > 900) at.push((from = next.start)); });
     const lists = (q) => {                                    // and inside long lists of texts
       if (!q || q.end - q.start < 2000) return;
       const L = q.type === "ArrayExpression" ? q.elements : q.type === "CallExpression" ? q.arguments : [];
@@ -175,7 +175,7 @@ async function buildOne(title, files, outFile, opt) {
   try {
     const terser = require("terser"), names = {};
     // without opt.short toplevel:false keeps global names (callbacks, api) intact; locals are shortened
-    const run = (src, names) => terser.minify(src, { ecma: opt.pack ? 2015 : 5, compress: opt.pack ? { passes: 3, unsafe_arrows: true, unsafe_methods: true } : { passes: 2 }, mangle: opt.short ? { toplevel: true, reserved: opt.keep || [] } : true, nameCache: names, format: { comments: false, max_line_len: 300 } });      // short lines: one huge line is easily cut off when it is copied
+    const run = (src, names) => terser.minify(src, { ecma: opt.pack ? 2015 : 5, compress: opt.pack ? { passes: 3, unsafe_arrows: true, unsafe_methods: true } : { passes: 2 }, mangle: opt.short ? { toplevel: true, reserved: opt.keep || [] } : true, nameCache: names, format: { comments: false, max_line_len: opt.pack ? 900 : 300 } });      // short lines: one huge line is easily cut off when it is copied
     // opt.alias: the settings object keeps its name (people change values in it), but the code calls it by a short second name
     let code = out;
     if (opt.alias) {
@@ -195,7 +195,7 @@ async function buildOne(title, files, outFile, opt) {
     const r = await run(code, names);
     if (opt.top) {                                            // once more over everything: what is used once goes to its place. opt.top: names (long ones) that have to stay
       const keep = new Set(["PHONE_CONFIG"].concat(opt.keep || [], opt.top.map((k) => names.vars.props["$" + k] || k)));
-      r.code = (await terser.minify(arrows(r.code), { ecma: 2020, compress: { passes: 3, toplevel: true, top_retain: (d) => keep.has(d.name), unsafe_arrows: true, unsafe_methods: true, pure_getters: true, keep_fargs: false }, mangle: false, format: { comments: false, max_line_len: 300, ecma: 2015 } })).code;
+      r.code = (await terser.minify(arrows(r.code), { ecma: 2020, compress: { passes: 3, toplevel: true, top_retain: (d) => keep.has(d.name), unsafe_arrows: true, unsafe_methods: true, pure_getters: true, keep_fargs: false }, mangle: false, format: { comments: false, max_line_len: opt.pack ? 900 : 300, ecma: 2015 } })).code;
     }
     if (opt.top) r.code = nulls(r.code);
     min = (opt.pack ? splitVars(r.code) : r.code) + "\n";
@@ -222,8 +222,11 @@ async function buildOne(title, files, outFile, opt) {
       catch (e) { console.error("[ERROR] syntax (" + sourceType + ") in " + path.basename(name) + ": " + e.message); errors++; }
     }
   }
+  // the game runs the code as strict code and refuses "arguments" where it could change together with the parameters: use (...rest)
+  const args = (n) => !!n && typeof n === "object" && (n.type === "Identifier" && n.name === "arguments" || Object.keys(n).some((k) => args(n[k])));
+  if (args(require("acorn").parse(min, { ecmaVersion: 2020 }))) { console.error("[ERROR] \"arguments\" in " + path.basename(minFile) + ": the game refuses it"); errors++; }
   // the packed texts are read when the code starts: a mistake there would stop the game, so start it once
-  if (opt.pack) try { vm.runInNewContext(min, { api: {}, Math, Date, JSON, console }, { timeout: 8000 }); } catch (e) { console.error("[ERROR] " + path.basename(minFile) + " does not start: " + e.message); errors++; }
+  if (opt.pack) try { vm.runInNewContext("\"use strict\";\n" + min, { api: {}, Math, Date, JSON, console }, { timeout: 8000 }); } catch (e) { console.error("[ERROR] " + path.basename(minFile) + " does not start: " + e.message); errors++; }
   const longest = Math.max(...min.split("\n").map((l) => l.length));
   if (longest > 4000) { console.error("[ERROR] line of " + longest + " characters in " + path.basename(minFile)); errors++; }
   // the same top-level name in two modules would silently replace one of them
