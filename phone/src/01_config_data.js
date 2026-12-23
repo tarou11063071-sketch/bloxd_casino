@@ -25,6 +25,11 @@ var PHONE_CONFIG = {
   SHARP_FAR: 2.5,                 // but never farther away than this
   SHARP_UP_MS: 2500,              // back to the sharper size when there was room for so long
   DB_SHARP: "phone_sharp",
+  TEXT_FAR: 3.4,                  // name tags are drawn through everything, so the words can stand this far behind the screen and be that much bigger:
+                                  // they look the same, but have as many dots as the screen of the player (asked once: openSharpCheck; 0 = off)
+  TEXT_FAR_PX: 300,               // biggest font size used for it
+  TEXT_FLAT_MS: 500,              // while the player walks the words are back on the phone (they would slide on it), until so long after the last step
+  DB_FAR: "phone_far",
   NEAR: 0.5,                      // a wall or the floor is in the way: size and distance x this (looks the same)
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
   Y_OFFSET: -0.04,                // phone center relative to eye height

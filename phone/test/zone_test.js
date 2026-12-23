@@ -37,7 +37,7 @@ for (const z of ctx.TIME_ZONES) {
 ctx.PD("p1").zone = "jp"; check(ctx.phoneDate(Date.UTC(2028, 1, 28, 15, 5), "p1") === "2028/02/29 00:05" && ctx.phoneDate(Date.UTC(2026, 11, 31, 15), "p1") === "2027/01/01 00:00", "leap day and New Year");
 
 // ---- 2) Settings ---------------------------------------------------------------------------------------------------
-boot(); for (const p of ["p1", "p2"]) { db[p + "phone_lang_ok"] = true; db[p + "casino_lang"] = "jp"; db[p + "phone_letters"] = "off"; db[p + "phone_text"] = JSON.stringify({ on: true, k: 0.005, up: 0.455, v: 2, mode: 1, seen: 2 }); ctx.onPlayerJoin(p); } tick(100);
+boot(); for (const p of ["p1", "p2"]) { db[p + "phone_lang_ok"] = true; db[p + "casino_lang"] = "jp"; db[p + "phone_letters"] = "off"; db[p + "phone_far"] = "on,0"; db[p + "phone_text"] = JSON.stringify({ on: true, k: 0.005, up: 0.455, v: 2, mode: 1, seen: 2 }); ctx.onPlayerJoin(p); } tick(100);
 check(ctx.phoneClock("p1") === "12:30" && ctx.phoneClock() === "12:30", "Japan when nothing is chosen " + ctx.phoneClock("p1")); const post = ctx.snsPost("p2", "時刻のテスト", null);
 ctx.openPhone("p1", "settings"); tick(300); check(text("p1").includes("時間帯") && text("p1").some((s) => /^日本 +>$/.test(s)) && /時間帯: 日本 \(東京\)/.test(hudText("p1")), "row in Settings " + text("p1").join("|")); press("p1", "view:zone"); tick(300);
 for (const z of ctx.TIME_ZONES) check(text("p1").includes(z.jp) && all("p1").some((m) => m.btnId === "zone:" + z.id && m.prompt.indexOf(z.cityJp) > 0), "button with its name: " + z.jp + " in " + text("p1").join("|"));

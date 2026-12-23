@@ -125,7 +125,7 @@ var LABEL_MIN = 0.032;                                    // smallest letter hei
 // "[DEPOSIT] +100 (click = ...)" -> "DEPOSIT +100", or only "+100" when the button is small
 function labelText(prompt, w, h) {
   var s = String(prompt).replace(/\s*\([^)]*\)/g, "").replace(/\s+/g, " ").trim(), m = /^\[([^\]]+)\]\s*(.*)$/.exec(s);
-  var fit = function (t) { return Math.min(h * 0.76, w * 0.95 / textEm(t)); };
+  var fit = function (t) { return Math.min(h * 0.76, w * 0.93 / textEm(t)); };
   if (m) {
     s = m[2] ? m[1] + " " + m[2] : m[1];
     if (m[2] && fit(s) < LABEL_MIN) s = m[2];
@@ -144,35 +144,62 @@ function labelColor(bg) {                                  // dark letters on a 
 function labelInk(color) { return color && pLum(color) > 110 ? color : "#ffffff"; }      // the game draws a black edge around name tags: dark letters can not be read
 // The mesh that carries the text for (x, y) of the screen. pPlace puts it on the line from the eyes to that point, a bit in front,
 // so the text stays on its button from every angle, and LABEL_UP lower, because a name tag floats above its mesh.
-function labelHost(ph, x, y, icon) {
+function labelHost(ph, x, y, icon, size) {
   var id = privateBox(ph, x, y, Z_UI + 0.013, 0.006, 0.006, 0.006, "#000000", null, null, null, true);
   if (id === null) return null;
-  PMESH[id].color = null; PMESH[id].isLabel = true; PMESH[id].isIcon = !!icon;
+  PMESH[id].color = null; PMESH[id].isLabel = true; PMESH[id].isIcon = !!icon; PMESH[id].test = !!ph.farTest; PMESH[id].F = labelFar(ph, size, PMESH[id]);
   pPlace(PMESH[id], ph);
   if (!icon) ph.nLabels++;                                 // a picture counts like a box
   ph.content.push(id);
   return id;
 }
 function labelSpot(m, ph) {
-  var e = [ph.frame.ox - ph.vec[0], ph.frame.oy - ph.vec[1], ph.frame.oz - ph.vec[2]], x = e[0] - m.wx, y = e[1] - m.wy, z = e[2] - m.wz;
-  var f = Math.min(0.5, PHONE_CONFIG.LABEL_FRONT * ph.S / (Math.sqrt(x * x + y * y + z * z) || 1));
+  var e = [ph.frame.ox - ph.vec[0], ph.frame.oy - ph.vec[1], ph.frame.oz - ph.vec[2]], x = e[0] - m.wx, y = e[1] - m.wy, z = e[2] - m.wz, far = m.F > 1;
+  if (far && ph.app !== "snsreal") y += PD(ph.pid).farUp || 0;
+  var f = far ? 1 - m.F : Math.min(0.5, PHONE_CONFIG.LABEL_FRONT * ph.S / (Math.sqrt(x * x + y * y + z * z) || 1));
   return [m.wx + x * f, m.wy + y * f - phoneTextCfg(ph.pid).up, m.wz + z * f];
+}
+// Words far behind the screen, bigger in the same measure: PD.far = true, false or null (not asked yet), farUp = small correction of the height
+function textFar(pid) {
+  var d = PD(pid);
+  if (d.far === undefined) { var v = String(dbGetP(pid, PHONE_CONFIG.DB_FAR) || "").split(","); d.far = v[0] === "on" ? true : v[0] === "off" ? false : null; d.farUp = Number(v[1]) || 0; }
+  return d.far;
+}
+function textFarSet(pid, on) { textFar(pid); PD(pid).far = on; dbSetP(pid, PHONE_CONFIG.DB_FAR, (on ? "on" : "off") + "," + PD(pid).farUp); }
+function farAsk(pid) { return labelsOn(pid) && textFar(pid) === null && phoneTextCfg(pid).mode !== 2 && PHONE_CONFIG.TEXT_FAR > 0; }
+function labelFar(ph, size, m) {                             // so many times farther away and bigger than on the phone
+  var C = PHONE_CONFIG, own = APP_REGISTRY[ph.app], v = ph.vec, c = phoneTextCfg(ph.pid);
+  if (ph.flat || !(m && m.test) && !textFar(ph.pid) || !C.FOLLOW || c.mode === 2 || ph.app === "camhand" || own && own.aim) return 1;
+  return Math.max(1, Math.min(C.TEXT_FAR / (Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1), C.TEXT_FAR_PX * c.k / (size * ph.S)));
+}
+// The player starts or stops walking. The step that makes the words smaller comes first, so they never flash up big
+function labelFlat(ph, on, now) {
+  var i, m, L = ph.content, start = !!ph.flat !== on;
+  if (start) { ph.flat = on; ph.flatAt = now + 90; } else if (!ph.flatAt || now < ph.flatAt) return; else ph.flatAt = 0;
+  for (i = 0; i < L.length; i++) if ((m = PMESH[L[i]]) && m.txt) {
+    if (!start || on) { if (m.isIcon) iconWrite(ph, m.id, m.txt[0], m.txt[1]); else labelWrite(ph, m.id, m.txt[0], m.txt[1], m.txt[2]); }
+    if (!start || !on) { var F = labelFar(ph, m.txt[1], m); if (F !== m.F) { m.F = F; pPlace(m, ph); } }
+  }
 }
 // Real picture of an item (or block) on the screen: the game's own icon as a name tag. size: screen units. Works without screen text too
 function drawItemIcon(ph, x, y, size, item) {
   if (phoneRoom(ph) <= 0 || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
-  var id = labelHost(ph, x, y, true), px = Math.max(8, Math.min(300, Math.round(size * ph.S / phoneTextCfg(ph.pid).k)));
+  var id = labelHost(ph, x, y, true, size);
   if (id === null) return null;
-  tagSend(ph.pid, id, [{ icon: item, style: { fontSize: px + "px" } }]);
+  iconWrite(ph, id, item, size);
   psafe(function () { api.setOtherEntitySetting(ph.pid, id, "opacity", 0); }, null);
   return id;
+}
+function iconWrite(ph, id, item, size) {
+  PMESH[id].txt = [item, size];
+  tagSend(ph.pid, id, [{ icon: item, style: { fontSize: Math.max(8, Math.min(300, Math.round(size * ph.S * labelFar(ph, size, PMESH[id]) / phoneTextCfg(ph.pid).k))) + "px" } }]);
 }
 // One label: a tiny hidden mesh below the text; its name tag (only for the owner) is the text.
 function drawLabel(ph, x, y, w, h, text, bg, color, raw) {      // raw: the text as it is, letters h high
   if (ph.nLabels >= PHONE_CONFIG.MAX_LABELS || phoneBoxes(ph) >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
   var cfg = phoneTextCfg(ph.pid), L = raw ? { str: String(text), size: h } : labelText(text, w, h);
   if (!L.str) return null;
-  var id = labelHost(ph, x, y);
+  var id = labelHost(ph, x, y, false, L.size);
   if (id === null) return null;
   labelWrite(ph, id, L.str, L.size, color);
   if (cfg.mode !== 2) psafe(function () { api.setOtherEntitySetting(ph.pid, id, "opacity", 0); }, null);   // hides the mesh, not its name tag
@@ -180,8 +207,8 @@ function drawLabel(ph, x, y, w, h, text, bg, color, raw) {      // raw: the text
 }
 // The text of a label, also a new one for a label that is there (size: height of the letters)
 function labelWrite(ph, id, str, size, color) {
-  var cfg = phoneTextCfg(ph.pid), px = Math.max(3, Math.min(300, Math.round(size * ph.S / cfg.k * 10) / 10));
-  if (PMESH[id]) PMESH[id].tall = size;                    // a banner hides the words under it
+  var cfg = phoneTextCfg(ph.pid), px = Math.max(3, Math.min(300, Math.round(size * ph.S * labelFar(ph, size, PMESH[id]) / cfg.k * 10) / 10));
+  if (PMESH[id]) { PMESH[id].tall = size; PMESH[id].txt = [str, size, color]; }                    // a banner hides the words under it
   if (cfg.mode === 2) {                                   // its text is hidden together with the mesh, so no opacity 0 here
     psafe(function () {
       api.setOtherEntitySetting(ph.pid, id, "multilineTextBox", {

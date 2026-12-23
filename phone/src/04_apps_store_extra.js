@@ -57,8 +57,8 @@ registerApp({
       ui.part(0, y - 0.084, 0.58, 0.003, "#33343a", -0.002, 0.004, "#33343a");
       ui.icon(-0.23, y, 0.12, 0.012, a.iconColor, appName(pid, a), null); drawIconArt(ui, a, -0.23, y, 0.12, null, null, 0);
       if (a.icon) ui.part(-0.23 + a.icon[0] * 0.12, y + a.icon[1] * 0.12, a.icon[2] * 0.12, a.icon[3] * 0.12, a.icon[4], 0.016, 0.008, pShade(a.icon[4], 0.7));
-      s = appName(pid, a); ui.line(-0.155, y + 0.024, Math.min(0.048, 0.27 / snsEm(s)), s, "#ffffff", "left", snsEm(s));
-      s = snsCut(appDesc(pid, a), 9.5); ui.line(-0.155, y - 0.028, 0.03, s, "#c3c8d2", "left", snsEm(s));
+      s = appName(pid, a); ui.line(-0.155, y + 0.045, Math.min(0.05, 0.27 / snsEm(s)), s, "#ffffff", "left", snsEm(s));
+      for (k = 0, s = snsWrap(appDesc(pid, a), 8); k < 2 && s[k]; k++) ui.line(-0.155, y - 0.007 - k * 0.04, 0.034, k && s[2] ? snsCut(s[1] + s[2], 8) : s[k], "#dfe4ec", "left", snsEm(k && s[2] ? snsCut(s[1] + s[2], 8) : s[k]));
       s = m ? t("REMOVE", "削除") : a.price ? pfmt(a.price) : t("GET", "入手");
       ui.button(0.212, y, 0.15, 0.075, m ? PCOL.RED : PCOL.BLUE, (m ? t("[REMOVE] ", "[削除] ") : t("[GET] ", "[入手] ")) + appName(pid, a) + (m ? "" : " (" + priceText(pid, a) + ")"), (m ? "remove:" : "get:") + a.id, s);
     }
@@ -83,7 +83,7 @@ registerApp({
     for (var pr = 0; pr < STORE_ROWS; pr++) { var pa = list[st.page * STORE_ROWS + pr]; if (pa && st.view !== "manage") ui.words(-0.075, 0.38 - pr * 0.14 - 0.066, 0.032, pa.price ? pa.price + " COINS" : "FREE", "#ffd83a", { align: "left", maxW: 0.33 }, pa.price ? pa.price + " コイン" : "ムリョウ"); }
     if (!list.length) ui.words(0, 0.3, 0.05, st.view === "manage" ? "NOTHING TO REMOVE" : "ALL APPS INSTALLED", "#ffffff", { maxW: 0.5 }, st.view === "manage" ? "ケセルモノハ ナイ" : "ゼンブ イレテアル");
     if (!list.length) ui.block(0, 0.3, 0.54, 0.11, "#1f1f24", st.view === "manage" ? t("No removable apps", "削除できるアプリはありません") : t("All apps installed", "すべてインストール済み"), 0.01, lettersOn(pid) ? null : undefined);
-    ui.button(pages > 1 ? -0.14 : 0, -0.425, pages > 1 ? 0.27 : 0.55, 0.095, PCOL.GREY, st.view === "manage" ? t("[SHOW] Store", "[表示] ストア") : t("[SHOW] Manage (remove apps)", "[表示] 管理 (アプリ削除)"), "view", st.view === "manage" ? ui.w("GET APPS", "アプリヲ イレル") : ui.w("REMOVE", "アプリヲ ケス"));
+    ui.button(pages > 1 ? -0.14 : 0, -0.425, pages > 1 ? 0.27 : 0.55, 0.095, PCOL.GREY, st.view === "manage" ? t("[SHOW] Store", "[表示] ストア") : t("[SHOW] Manage (remove apps)", "[表示] 管理 (アプリ削除)"), "view", st.view === "manage" ? ui.w("GET APPS", "アプリヲ イレル") || t("STORE", "ストアへ") : ui.w("REMOVE", "アプリヲ ケス") || t("REMOVE", "アプリ削除"));
     if (pages > 1) ui.button(0.14, -0.425, 0.27, 0.095, PCOL.GREY, t("[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "page", ui.w("NEXT " + (st.page + 1) + "/" + pages, "ツギヘ " + (st.page + 1) + "/" + pages) || t("NEXT ", "次へ ") + (st.page + 1) + "/" + pages);
     // price (or FREE) on the buttons, then the icon details
     for (var sg = 0; sg < STORE_ROWS; sg++) {
@@ -251,6 +251,16 @@ function openLetterCheck(pid) {
     "[スマホ] 最初に1回だけ: 「ABC 123」がいちばんきれいに読めるところを見てクリックしてください。全部の画面に文字が増えます。"), "#ffd060");
 }
 
+// Words behind the screen (labelFar): can this player see them? One click, once (Settings > Text, /phone_sharp check)
+function openSharpCheck(pid) {
+  var ph = PHONES[pid];
+  if (!ph) return;
+  (ph.appState.settings = ph.appState.settings || {}).view = "sharp";
+  phoneOpenApp(pid, "settings");
+  pmsg(pid, tl(pid, "[PHONE] Once only: stand still. Click YES when you can read the words in the frame.",
+    "[スマホ] 最初に1回だけ: 止まって、白い枠の中の字が読めたら「読める」を押してください。"), "#ffd060");
+}
+
 // ============================================================================
 // SETTINGS (core) - frame color, wallpaper, language, notification sound
 // ============================================================================
@@ -259,7 +269,7 @@ registerApp({
   defaultInstalled: true, price: 0, core: true,
   description: "Language, time zone, sound, letters, distance, colors.", descJp: "言語・時間帯・通知音・文字・近さ・色。",
   render: function (pid, ui) {
-    var V = { text: this.textRender, letters: this.letterRender, lang: this.langRender, frame: this.colorRender, wall: this.colorRender, zone: this.zoneRender }[ui.state.view];
+    var V = { text: this.textRender, letters: this.letterRender, sharp: this.sharpRender, lang: this.langRender, frame: this.colorRender, wall: this.colorRender, zone: this.zoneRender }[ui.state.view];
     if (V) { V.call(this, pid, ui); return; }
     if (PHONE_CONFIG.CALM && labelsOn(pid)) { this.listRender(pid, ui); return; }
     var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme), L = -0.14, R = 0.14, W = 0.27, H = 0.108, y = [0.415, 0.28, 0.145, 0.01, -0.125, -0.26], z = phoneZone(pid);
@@ -380,8 +390,28 @@ registerApp({
     if (first) return this.letterHud(pid, ui, now);                            // the first time: HOME = later
     ui.button(0, -0.18, 0.55, 0.1, PCOL.BLUE, t("[NAME TAG TEXT] Try real text (Japanese too), its size has to be fitted", "[日本語の文字] 名札の文字をためす (大きさの調整が必要)"), "text", null);
     ui.button(0, -0.3, 0.55, 0.1, PCOL.GREY, t("[BACK] Settings", "[戻る] 設定"), "lt:back", null);
+    if (labelsOn(pid)) ui.button(0, -0.42, 0.55, 0.1, PCOL.CYAN, t("[SHARP WORDS]", "[くっきり文字]"), "lt:sharp");
     word(-0.18, "NAME TAG TEXT", "ナフダノ モジ", "TAG"); word(-0.3, "BACK", "モドル", "BACK");
     this.letterHud(pid, ui, now);
+  },
+  sharpRender: function (pid, ui) {
+    var t = ui.t, ph = PHONES[pid], w = t("Sharp ABC 123", "くっきり文字 123");
+    ui.line(0, 0.43, 0.052, t("Can you read this?", "枠の中の字が読める?"), "#ffd83a");
+    ui.block(0, 0.27, 0.6, 0.17, "#ffffff", null, 0.008); ui.block(0, 0.27, 0.58, 0.15, "#101420", null, 0.014);
+    ph.farTest = true; drawLabel(ph, 0, 0.27, 0.5, 0.07, w, null, "#ffffff", true); ph.farTest = false;
+    ui.button(-0.14, 0.1, 0.27, 0.1, "#4a5262", t("[UP]", "[上へ]"), "sh:up");
+    ui.button(0.14, 0.1, 0.27, 0.1, "#4a5262", t("[DOWN]", "[下へ]"), "sh:down");
+    ui.button(0, -0.06, 0.55, 0.14, PCOL.GREEN, t("[YES]", "[読める]"), "sh:yes");
+    ui.button(0, -0.23, 0.55, 0.12, PCOL.RED, t("[I SEE NOTHING]", "[見えない]"), "sh:no");
+    ui.hud([t("Sharp words", "くっきり文字")]);
+  },
+  sharpClick: function (pid, b, ui) {
+    var d = PD(pid), first = textFar(pid) === null;
+    if (b === "up" || b === "down") { d.farUp = Math.max(-0.5, Math.min(0.5, Math.round((d.farUp + (b === "up" ? -0.01 : 0.01)) * 100) / 100)); return true; }      // eyes higher: words behind the screen look lower
+    textFarSet(pid, b === "yes"); ui.state.view = null;
+    pmsg(pid, "[PHONE] " + ui.t("sharp words = ", "くっきり文字 = ") + (d.far ? "on" : "off") + "   (/phone_sharp check)", "#80ff90");
+    if (first) { phoneOpenApp(pid, "home"); return false; }
+    return true;
   },
   letterHud: function (pid, ui, now) {
     var t = ui.t;
@@ -433,6 +463,7 @@ registerApp({
       var lv = btn.slice(3), first = PD(pid).letters === null, fine = ui.state.fine;
       ui.state.view = null; ui.state.fine = false;
       if (fine) { if (lv !== "back") letterSet(pid, lv); ui.open("map"); return false; }      // asked by the map: the words stay as they are
+      if (lv === "sharp") { openSharpCheck(pid); return false; }
       if (lv === "back") { if (first) { PD(pid).letters = "off"; ui.open("home"); return false; } return true; }      // asked again after the next join
       letterSet(pid, lv);
       if (lv !== "off" && labelsOn(pid)) { phoneTextCfg(pid).on = false; savePhoneText(pid); }
@@ -447,6 +478,7 @@ registerApp({
       return false;
     }
     if (btn === "turn") { phoneTurnSet(pid, PHONE_TURNS[(PHONE_TURNS.indexOf(phoneTurn(pid)) + 1) % PHONE_TURNS.length]); return false; }
+    if (btn.indexOf("sh:") === 0) return this.sharpClick(pid, btn.slice(3), ui);
     if (btn.indexOf("tx:") === 0) return this.textClick(pid, btn.slice(3), ui);
     var d = PD(pid), t = ui.t;
     if (btn === "lang:en" || btn === "lang:jp") { setPlayerLang(pid, btn.slice(5)); return false; }

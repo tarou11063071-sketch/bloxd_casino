@@ -260,6 +260,10 @@ function phoneFollow(ph, now) {
     u = [nu[0] / nl, nu[1] / nl, nu[2] / nl];
   }
   ph.vec = [u[0] * vlen, u[1] * vlen, u[2] * vlen];
+  var was = ph.eyeWas || eye;
+  if (Math.abs(was[0] - eye[0]) + Math.abs(was[1] - eye[1]) + Math.abs(was[2] - eye[2]) > 0.02) ph.moveAt = now;
+  ph.eyeWas = eye.slice();
+  labelFlat(ph, now - (ph.moveAt || 0) < PHONE_CONFIG.TEXT_FLAT_MS, now);
   var resized = false;
   if (now - ph.nearAt >= (ph.near ? 1200 : 300)) {        // quick to come closer, slow to go back
     ph.nearAt = now;
@@ -321,6 +325,7 @@ function sharpFree(pid, eye, D) {                             // nobody stands b
 function phoneFit(ph, eye) {
   var L = sharpSteps(ph.pid, phoneDist(ph.pid));
   if (L.length > 1 && !sharpFree(ph.pid, eye, PHONE_CONFIG.SHARP_FAR)) L = [1];
+  L = L.concat(0.75);
   for (var i = 0; i < L.length; i++) if (!phoneBlocked(ph, eye, L[i]) && !(L[i] > 1 && phoneBlocked(ph, eye, L[i] / 2))) return L[i];
   return PHONE_CONFIG.NEAR;
 }
@@ -471,6 +476,7 @@ function openPhone(pid, appId) {
   ph.app = "home";
   if (langAsk(pid)) openLangScreen(pid, first);            // very first time: English or Japanese
   else if (letterAsk(pid) && (!appId || appId === "home")) openLetterCheck(pid);      // then: which letters can be read (one click)
+  else if (farAsk(pid) && (!appId || appId === "home")) openSharpCheck(pid);
   else phoneOpenApp(pid, first);
   return ph;
 }

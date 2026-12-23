@@ -23,7 +23,7 @@ function phoneTint(ph, color, w, h, btnId) {
   if (!PHONE_CONFIG.CALM || !labelsOn(ph.pid) || cas || /^(games|calc|home)$/.test(ph.app) || /^(theme|frame|lang):/.test(id)) return null;
   if (pGrey(color)) return ["#2c2c31", "#ffffff"];
   if (w >= 0.5 && h >= 0.094) return [pDeep(pVivid(color, 0)), "#ffffff"];      // the main thing to do on this screen
-  return [pMix("#17171b", pVivid(color, 0), 0.24), pVivid(color, 165)];
+  return [pMix("#17171b", pDeep(pVivid(color, 0)), 0.72), "#ffffff"];          // white words on a clear color: light blue on dark blue was hard to read
 }
 
 // ---- News while the phone is away ---------------------------------------------------------------------

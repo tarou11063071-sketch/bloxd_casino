@@ -47,8 +47,9 @@ function phoneCommand(pid, command) {
       return true;
     }
     case "phone_sharp": {               // sharper words: held farther away and bigger (saved for this player)
-      if (arg === "on" || arg === "off") phoneSharpSet(pid, arg === "on");
-      pmsg(pid, "[PHONE] " + tl(pid, "sharp words = ", "くっきり文字 = ") + (phoneSharp(pid) ? "on" : "off") + "   (/phone_sharp on | off)");
+      if (arg === "on" || arg === "off") { textFarSet(pid, arg === "on"); phoneSharpSet(pid, arg === "on"); }
+      if (arg === "check" && labelsOn(pid)) { if (!PHONES[pid]) openPhone(pid, "settings"); openSharpCheck(pid); return true; }
+      pmsg(pid, "[PHONE] " + tl(pid, "sharp words = ", "くっきり文字 = ") + (textFar(pid) ? "on" : "off") + "   (/phone_sharp on | off | check)");
       return true;
     }
     case "phone_dist": {                // distance from the eyes, for this player (saved)
@@ -83,7 +84,7 @@ function phoneCommand(pid, command) {
     }
     case "phone_follow": {              // phone follows the eyes: /phone_follow on | off | 10-60 (dead zone, degrees)
       var fv = parseFloat(arg);
-      if (arg === "off") PHONE_CONFIG.FOLLOW = false;
+      if (arg === "off") { PHONE_CONFIG.FOLLOW = false; if (PHONES[pid]) phoneRenderApp(PHONES[pid]); }      // words back on the phone (labelFar)
       else if (arg === "on") PHONE_CONFIG.FOLLOW = true;
       else if (fv >= 10 && fv <= 60) { PHONE_CONFIG.FOLLOW = true; PHONE_CONFIG.FOLLOW_DEAD_DEG = fv; }
       pmsg(pid, "[PHONE] " + tl(pid, "follow ", "視線追従 ") + (PHONE_CONFIG.FOLLOW ? "ON" : "OFF") + "  " + tl(pid, "dead zone ", "遊び角 ") +

@@ -28,6 +28,11 @@ var PHONE_CONFIG = {
   SHARP_FAR: 2.5,                 // but never farther away than this
   SHARP_UP_MS: 2500,              // back to the sharper size when there was room for so long
   DB_SHARP: "phone_sharp",
+  TEXT_FAR: 3.4,                  // name tags are drawn through everything, so the words can stand this far behind the screen and be that much bigger:
+                                  // they look the same, but have as many dots as the screen of the player (asked once: openSharpCheck; 0 = off)
+  TEXT_FAR_PX: 300,               // biggest font size used for it
+  TEXT_FLAT_MS: 500,              // while the player walks the words are back on the phone (they would slide on it), until so long after the last step
+  DB_FAR: "phone_far",
   NEAR: 0.5,                      // a wall or the floor is in the way: size and distance x this (looks the same)
   EYE_HEIGHT: 1.6,                // used when facing info has no camPos
   Y_OFFSET: -0.04,                // phone center relative to eye height
@@ -888,6 +893,10 @@ function phoneFollow(ph, now) {
     u = [nu[0] / nl, nu[1] / nl, nu[2] / nl];
   }
   ph.vec = [u[0] * vlen, u[1] * vlen, u[2] * vlen];
+  var was = ph.eyeWas || eye;
+  if (Math.abs(was[0] - eye[0]) + Math.abs(was[1] - eye[1]) + Math.abs(was[2] - eye[2]) > 0.02) ph.moveAt = now;
+  ph.eyeWas = eye.slice();
+  labelFlat(ph, now - (ph.moveAt || 0) < PHONE_CONFIG.TEXT_FLAT_MS, now);
   var resized = false;
   if (now - ph.nearAt >= (ph.near ? 1200 : 300)) {        // quick to come closer, slow to go back
     ph.nearAt = now;
@@ -949,6 +958,7 @@ function sharpFree(pid, eye, D) {                             // nobody stands b
 function phoneFit(ph, eye) {
   var L = sharpSteps(ph.pid, phoneDist(ph.pid));
   if (L.length > 1 && !sharpFree(ph.pid, eye, PHONE_CONFIG.SHARP_FAR)) L = [1];
+  L = L.concat(0.75);
   for (var i = 0; i < L.length; i++) if (!phoneBlocked(ph, eye, L[i]) && !(L[i] > 1 && phoneBlocked(ph, eye, L[i] / 2))) return L[i];
   return PHONE_CONFIG.NEAR;
 }
@@ -1099,6 +1109,7 @@ function openPhone(pid, appId) {
   ph.app = "home";
   if (langAsk(pid)) openLangScreen(pid, first);            // very first time: English or Japanese
   else if (letterAsk(pid) && (!appId || appId === "home")) openLetterCheck(pid);      // then: which letters can be read (one click)
+  else if (farAsk(pid) && (!appId || appId === "home")) openSharpCheck(pid);
   else phoneOpenApp(pid, first);
   return ph;
 }
@@ -1727,7 +1738,7 @@ var LABEL_MIN = 0.032;                                    // smallest letter hei
 // "[DEPOSIT] +100 (click = ...)" -> "DEPOSIT +100", or only "+100" when the button is small
 function labelText(prompt, w, h) {
   var s = String(prompt).replace(/\s*\([^)]*\)/g, "").replace(/\s+/g, " ").trim(), m = /^\[([^\]]+)\]\s*(.*)$/.exec(s);
-  var fit = function (t) { return Math.min(h * 0.76, w * 0.95 / textEm(t)); };
+  var fit = function (t) { return Math.min(h * 0.76, w * 0.93 / textEm(t)); };
   if (m) {
     s = m[2] ? m[1] + " " + m[2] : m[1];
     if (m[2] && fit(s) < LABEL_MIN) s = m[2];
@@ -1746,35 +1757,62 @@ function labelColor(bg) {                                  // dark letters on a 
 function labelInk(color) { return color && pLum(color) > 110 ? color : "#ffffff"; }      // the game draws a black edge around name tags: dark letters can not be read
 // The mesh that carries the text for (x, y) of the screen. pPlace puts it on the line from the eyes to that point, a bit in front,
 // so the text stays on its button from every angle, and LABEL_UP lower, because a name tag floats above its mesh.
-function labelHost(ph, x, y, icon) {
+function labelHost(ph, x, y, icon, size) {
   var id = privateBox(ph, x, y, Z_UI + 0.013, 0.006, 0.006, 0.006, "#000000", null, null, null, true);
   if (id === null) return null;
-  PMESH[id].color = null; PMESH[id].isLabel = true; PMESH[id].isIcon = !!icon;
+  PMESH[id].color = null; PMESH[id].isLabel = true; PMESH[id].isIcon = !!icon; PMESH[id].test = !!ph.farTest; PMESH[id].F = labelFar(ph, size, PMESH[id]);
   pPlace(PMESH[id], ph);
   if (!icon) ph.nLabels++;                                 // a picture counts like a box
   ph.content.push(id);
   return id;
 }
 function labelSpot(m, ph) {
-  var e = [ph.frame.ox - ph.vec[0], ph.frame.oy - ph.vec[1], ph.frame.oz - ph.vec[2]], x = e[0] - m.wx, y = e[1] - m.wy, z = e[2] - m.wz;
-  var f = Math.min(0.5, PHONE_CONFIG.LABEL_FRONT * ph.S / (Math.sqrt(x * x + y * y + z * z) || 1));
+  var e = [ph.frame.ox - ph.vec[0], ph.frame.oy - ph.vec[1], ph.frame.oz - ph.vec[2]], x = e[0] - m.wx, y = e[1] - m.wy, z = e[2] - m.wz, far = m.F > 1;
+  if (far && ph.app !== "snsreal") y += PD(ph.pid).farUp || 0;
+  var f = far ? 1 - m.F : Math.min(0.5, PHONE_CONFIG.LABEL_FRONT * ph.S / (Math.sqrt(x * x + y * y + z * z) || 1));
   return [m.wx + x * f, m.wy + y * f - phoneTextCfg(ph.pid).up, m.wz + z * f];
+}
+// Words far behind the screen, bigger in the same measure: PD.far = true, false or null (not asked yet), farUp = small correction of the height
+function textFar(pid) {
+  var d = PD(pid);
+  if (d.far === undefined) { var v = String(dbGetP(pid, PHONE_CONFIG.DB_FAR) || "").split(","); d.far = v[0] === "on" ? true : v[0] === "off" ? false : null; d.farUp = Number(v[1]) || 0; }
+  return d.far;
+}
+function textFarSet(pid, on) { textFar(pid); PD(pid).far = on; dbSetP(pid, PHONE_CONFIG.DB_FAR, (on ? "on" : "off") + "," + PD(pid).farUp); }
+function farAsk(pid) { return labelsOn(pid) && textFar(pid) === null && phoneTextCfg(pid).mode !== 2 && PHONE_CONFIG.TEXT_FAR > 0; }
+function labelFar(ph, size, m) {                             // so many times farther away and bigger than on the phone
+  var C = PHONE_CONFIG, own = APP_REGISTRY[ph.app], v = ph.vec, c = phoneTextCfg(ph.pid);
+  if (ph.flat || !(m && m.test) && !textFar(ph.pid) || !C.FOLLOW || c.mode === 2 || ph.app === "camhand" || own && own.aim) return 1;
+  return Math.max(1, Math.min(C.TEXT_FAR / (Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1), C.TEXT_FAR_PX * c.k / (size * ph.S)));
+}
+// The player starts or stops walking. The step that makes the words smaller comes first, so they never flash up big
+function labelFlat(ph, on, now) {
+  var i, m, L = ph.content, start = !!ph.flat !== on;
+  if (start) { ph.flat = on; ph.flatAt = now + 90; } else if (!ph.flatAt || now < ph.flatAt) return; else ph.flatAt = 0;
+  for (i = 0; i < L.length; i++) if ((m = PMESH[L[i]]) && m.txt) {
+    if (!start || on) { if (m.isIcon) iconWrite(ph, m.id, m.txt[0], m.txt[1]); else labelWrite(ph, m.id, m.txt[0], m.txt[1], m.txt[2]); }
+    if (!start || !on) { var F = labelFar(ph, m.txt[1], m); if (F !== m.F) { m.F = F; pPlace(m, ph); } }
+  }
 }
 // Real picture of an item (or block) on the screen: the game's own icon as a name tag. size: screen units. Works without screen text too
 function drawItemIcon(ph, x, y, size, item) {
   if (phoneRoom(ph) <= 0 || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
-  var id = labelHost(ph, x, y, true), px = Math.max(8, Math.min(300, Math.round(size * ph.S / phoneTextCfg(ph.pid).k)));
+  var id = labelHost(ph, x, y, true, size);
   if (id === null) return null;
-  tagSend(ph.pid, id, [{ icon: item, style: { fontSize: px + "px" } }]);
+  iconWrite(ph, id, item, size);
   psafe(function () { api.setOtherEntitySetting(ph.pid, id, "opacity", 0); }, null);
   return id;
+}
+function iconWrite(ph, id, item, size) {
+  PMESH[id].txt = [item, size];
+  tagSend(ph.pid, id, [{ icon: item, style: { fontSize: Math.max(8, Math.min(300, Math.round(size * ph.S * labelFar(ph, size, PMESH[id]) / phoneTextCfg(ph.pid).k))) + "px" } }]);
 }
 // One label: a tiny hidden mesh below the text; its name tag (only for the owner) is the text.
 function drawLabel(ph, x, y, w, h, text, bg, color, raw) {      // raw: the text as it is, letters h high
   if (ph.nLabels >= PHONE_CONFIG.MAX_LABELS || phoneBoxes(ph) >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
   var cfg = phoneTextCfg(ph.pid), L = raw ? { str: String(text), size: h } : labelText(text, w, h);
   if (!L.str) return null;
-  var id = labelHost(ph, x, y);
+  var id = labelHost(ph, x, y, false, L.size);
   if (id === null) return null;
   labelWrite(ph, id, L.str, L.size, color);
   if (cfg.mode !== 2) psafe(function () { api.setOtherEntitySetting(ph.pid, id, "opacity", 0); }, null);   // hides the mesh, not its name tag
@@ -1782,8 +1820,8 @@ function drawLabel(ph, x, y, w, h, text, bg, color, raw) {      // raw: the text
 }
 // The text of a label, also a new one for a label that is there (size: height of the letters)
 function labelWrite(ph, id, str, size, color) {
-  var cfg = phoneTextCfg(ph.pid), px = Math.max(3, Math.min(300, Math.round(size * ph.S / cfg.k * 10) / 10));
-  if (PMESH[id]) PMESH[id].tall = size;                    // a banner hides the words under it
+  var cfg = phoneTextCfg(ph.pid), px = Math.max(3, Math.min(300, Math.round(size * ph.S * labelFar(ph, size, PMESH[id]) / cfg.k * 10) / 10));
+  if (PMESH[id]) { PMESH[id].tall = size; PMESH[id].txt = [str, size, color]; }                    // a banner hides the words under it
   if (cfg.mode === 2) {                                   // its text is hidden together with the mesh, so no opacity 0 here
     psafe(function () {
       api.setOtherEntitySetting(ph.pid, id, "multilineTextBox", {
@@ -5706,7 +5744,7 @@ function phoneTint(ph, color, w, h, btnId) {
   if (!PHONE_CONFIG.CALM || !labelsOn(ph.pid) || cas || /^(games|calc|home)$/.test(ph.app) || /^(theme|frame|lang):/.test(id)) return null;
   if (pGrey(color)) return ["#2c2c31", "#ffffff"];
   if (w >= 0.5 && h >= 0.094) return [pDeep(pVivid(color, 0)), "#ffffff"];      // the main thing to do on this screen
-  return [pMix("#17171b", pVivid(color, 0), 0.24), pVivid(color, 165)];
+  return [pMix("#17171b", pDeep(pVivid(color, 0)), 0.72), "#ffffff"];          // white words on a clear color: light blue on dark blue was hard to read
 }
 
 // ---- News while the phone is away ---------------------------------------------------------------------
@@ -8167,8 +8205,8 @@ registerApp({
       ui.part(0, y - 0.084, 0.58, 0.003, "#33343a", -0.002, 0.004, "#33343a");
       ui.icon(-0.23, y, 0.12, 0.012, a.iconColor, appName(pid, a), null); drawIconArt(ui, a, -0.23, y, 0.12, null, null, 0);
       if (a.icon) ui.part(-0.23 + a.icon[0] * 0.12, y + a.icon[1] * 0.12, a.icon[2] * 0.12, a.icon[3] * 0.12, a.icon[4], 0.016, 0.008, pShade(a.icon[4], 0.7));
-      s = appName(pid, a); ui.line(-0.155, y + 0.024, Math.min(0.048, 0.27 / snsEm(s)), s, "#ffffff", "left", snsEm(s));
-      s = snsCut(appDesc(pid, a), 9.5); ui.line(-0.155, y - 0.028, 0.03, s, "#c3c8d2", "left", snsEm(s));
+      s = appName(pid, a); ui.line(-0.155, y + 0.045, Math.min(0.05, 0.27 / snsEm(s)), s, "#ffffff", "left", snsEm(s));
+      for (k = 0, s = snsWrap(appDesc(pid, a), 8); k < 2 && s[k]; k++) ui.line(-0.155, y - 0.007 - k * 0.04, 0.034, k && s[2] ? snsCut(s[1] + s[2], 8) : s[k], "#dfe4ec", "left", snsEm(k && s[2] ? snsCut(s[1] + s[2], 8) : s[k]));
       s = m ? t("REMOVE", "削除") : a.price ? pfmt(a.price) : t("GET", "入手");
       ui.button(0.212, y, 0.15, 0.075, m ? PCOL.RED : PCOL.BLUE, (m ? t("[REMOVE] ", "[削除] ") : t("[GET] ", "[入手] ")) + appName(pid, a) + (m ? "" : " (" + priceText(pid, a) + ")"), (m ? "remove:" : "get:") + a.id, s);
     }
@@ -8193,7 +8231,7 @@ registerApp({
     for (var pr = 0; pr < STORE_ROWS; pr++) { var pa = list[st.page * STORE_ROWS + pr]; if (pa && st.view !== "manage") ui.words(-0.075, 0.38 - pr * 0.14 - 0.066, 0.032, pa.price ? pa.price + " COINS" : "FREE", "#ffd83a", { align: "left", maxW: 0.33 }, pa.price ? pa.price + " コイン" : "ムリョウ"); }
     if (!list.length) ui.words(0, 0.3, 0.05, st.view === "manage" ? "NOTHING TO REMOVE" : "ALL APPS INSTALLED", "#ffffff", { maxW: 0.5 }, st.view === "manage" ? "ケセルモノハ ナイ" : "ゼンブ イレテアル");
     if (!list.length) ui.block(0, 0.3, 0.54, 0.11, "#1f1f24", st.view === "manage" ? t("No removable apps", "削除できるアプリはありません") : t("All apps installed", "すべてインストール済み"), 0.01, lettersOn(pid) ? null : undefined);
-    ui.button(pages > 1 ? -0.14 : 0, -0.425, pages > 1 ? 0.27 : 0.55, 0.095, PCOL.GREY, st.view === "manage" ? t("[SHOW] Store", "[表示] ストア") : t("[SHOW] Manage (remove apps)", "[表示] 管理 (アプリ削除)"), "view", st.view === "manage" ? ui.w("GET APPS", "アプリヲ イレル") : ui.w("REMOVE", "アプリヲ ケス"));
+    ui.button(pages > 1 ? -0.14 : 0, -0.425, pages > 1 ? 0.27 : 0.55, 0.095, PCOL.GREY, st.view === "manage" ? t("[SHOW] Store", "[表示] ストア") : t("[SHOW] Manage (remove apps)", "[表示] 管理 (アプリ削除)"), "view", st.view === "manage" ? ui.w("GET APPS", "アプリヲ イレル") || t("STORE", "ストアへ") : ui.w("REMOVE", "アプリヲ ケス") || t("REMOVE", "アプリ削除"));
     if (pages > 1) ui.button(0.14, -0.425, 0.27, 0.095, PCOL.GREY, t("[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "page", ui.w("NEXT " + (st.page + 1) + "/" + pages, "ツギヘ " + (st.page + 1) + "/" + pages) || t("NEXT ", "次へ ") + (st.page + 1) + "/" + pages);
     // price (or FREE) on the buttons, then the icon details
     for (var sg = 0; sg < STORE_ROWS; sg++) {
@@ -8361,6 +8399,16 @@ function openLetterCheck(pid) {
     "[スマホ] 最初に1回だけ: 「ABC 123」がいちばんきれいに読めるところを見てクリックしてください。全部の画面に文字が増えます。"), "#ffd060");
 }
 
+// Words behind the screen (labelFar): can this player see them? One click, once (Settings > Text, /phone_sharp check)
+function openSharpCheck(pid) {
+  var ph = PHONES[pid];
+  if (!ph) return;
+  (ph.appState.settings = ph.appState.settings || {}).view = "sharp";
+  phoneOpenApp(pid, "settings");
+  pmsg(pid, tl(pid, "[PHONE] Once only: stand still. Click YES when you can read the words in the frame.",
+    "[スマホ] 最初に1回だけ: 止まって、白い枠の中の字が読めたら「読める」を押してください。"), "#ffd060");
+}
+
 // ============================================================================
 // SETTINGS (core) - frame color, wallpaper, language, notification sound
 // ============================================================================
@@ -8369,7 +8417,7 @@ registerApp({
   defaultInstalled: true, price: 0, core: true,
   description: "Language, time zone, sound, letters, distance, colors.", descJp: "言語・時間帯・通知音・文字・近さ・色。",
   render: function (pid, ui) {
-    var V = { text: this.textRender, letters: this.letterRender, lang: this.langRender, frame: this.colorRender, wall: this.colorRender, zone: this.zoneRender }[ui.state.view];
+    var V = { text: this.textRender, letters: this.letterRender, sharp: this.sharpRender, lang: this.langRender, frame: this.colorRender, wall: this.colorRender, zone: this.zoneRender }[ui.state.view];
     if (V) { V.call(this, pid, ui); return; }
     if (PHONE_CONFIG.CALM && labelsOn(pid)) { this.listRender(pid, ui); return; }
     var d = PD(pid), t = ui.t, jp = isJP(pid), fr = frameDef(d.frame), th = themeDef(d.theme), L = -0.14, R = 0.14, W = 0.27, H = 0.108, y = [0.415, 0.28, 0.145, 0.01, -0.125, -0.26], z = phoneZone(pid);
@@ -8490,8 +8538,28 @@ registerApp({
     if (first) return this.letterHud(pid, ui, now);                            // the first time: HOME = later
     ui.button(0, -0.18, 0.55, 0.1, PCOL.BLUE, t("[NAME TAG TEXT] Try real text (Japanese too), its size has to be fitted", "[日本語の文字] 名札の文字をためす (大きさの調整が必要)"), "text", null);
     ui.button(0, -0.3, 0.55, 0.1, PCOL.GREY, t("[BACK] Settings", "[戻る] 設定"), "lt:back", null);
+    if (labelsOn(pid)) ui.button(0, -0.42, 0.55, 0.1, PCOL.CYAN, t("[SHARP WORDS]", "[くっきり文字]"), "lt:sharp");
     word(-0.18, "NAME TAG TEXT", "ナフダノ モジ", "TAG"); word(-0.3, "BACK", "モドル", "BACK");
     this.letterHud(pid, ui, now);
+  },
+  sharpRender: function (pid, ui) {
+    var t = ui.t, ph = PHONES[pid], w = t("Sharp ABC 123", "くっきり文字 123");
+    ui.line(0, 0.43, 0.052, t("Can you read this?", "枠の中の字が読める?"), "#ffd83a");
+    ui.block(0, 0.27, 0.6, 0.17, "#ffffff", null, 0.008); ui.block(0, 0.27, 0.58, 0.15, "#101420", null, 0.014);
+    ph.farTest = true; drawLabel(ph, 0, 0.27, 0.5, 0.07, w, null, "#ffffff", true); ph.farTest = false;
+    ui.button(-0.14, 0.1, 0.27, 0.1, "#4a5262", t("[UP]", "[上へ]"), "sh:up");
+    ui.button(0.14, 0.1, 0.27, 0.1, "#4a5262", t("[DOWN]", "[下へ]"), "sh:down");
+    ui.button(0, -0.06, 0.55, 0.14, PCOL.GREEN, t("[YES]", "[読める]"), "sh:yes");
+    ui.button(0, -0.23, 0.55, 0.12, PCOL.RED, t("[I SEE NOTHING]", "[見えない]"), "sh:no");
+    ui.hud([t("Sharp words", "くっきり文字")]);
+  },
+  sharpClick: function (pid, b, ui) {
+    var d = PD(pid), first = textFar(pid) === null;
+    if (b === "up" || b === "down") { d.farUp = Math.max(-0.5, Math.min(0.5, Math.round((d.farUp + (b === "up" ? -0.01 : 0.01)) * 100) / 100)); return true; }      // eyes higher: words behind the screen look lower
+    textFarSet(pid, b === "yes"); ui.state.view = null;
+    pmsg(pid, "[PHONE] " + ui.t("sharp words = ", "くっきり文字 = ") + (d.far ? "on" : "off") + "   (/phone_sharp check)", "#80ff90");
+    if (first) { phoneOpenApp(pid, "home"); return false; }
+    return true;
   },
   letterHud: function (pid, ui, now) {
     var t = ui.t;
@@ -8543,6 +8611,7 @@ registerApp({
       var lv = btn.slice(3), first = PD(pid).letters === null, fine = ui.state.fine;
       ui.state.view = null; ui.state.fine = false;
       if (fine) { if (lv !== "back") letterSet(pid, lv); ui.open("map"); return false; }      // asked by the map: the words stay as they are
+      if (lv === "sharp") { openSharpCheck(pid); return false; }
       if (lv === "back") { if (first) { PD(pid).letters = "off"; ui.open("home"); return false; } return true; }      // asked again after the next join
       letterSet(pid, lv);
       if (lv !== "off" && labelsOn(pid)) { phoneTextCfg(pid).on = false; savePhoneText(pid); }
@@ -8557,6 +8626,7 @@ registerApp({
       return false;
     }
     if (btn === "turn") { phoneTurnSet(pid, PHONE_TURNS[(PHONE_TURNS.indexOf(phoneTurn(pid)) + 1) % PHONE_TURNS.length]); return false; }
+    if (btn.indexOf("sh:") === 0) return this.sharpClick(pid, btn.slice(3), ui);
     if (btn.indexOf("tx:") === 0) return this.textClick(pid, btn.slice(3), ui);
     var d = PD(pid), t = ui.t;
     if (btn === "lang:en" || btn === "lang:jp") { setPlayerLang(pid, btn.slice(5)); return false; }
@@ -11448,8 +11518,9 @@ function phoneCommand(pid, command) {
       return true;
     }
     case "phone_sharp": {               // sharper words: held farther away and bigger (saved for this player)
-      if (arg === "on" || arg === "off") phoneSharpSet(pid, arg === "on");
-      pmsg(pid, "[PHONE] " + tl(pid, "sharp words = ", "くっきり文字 = ") + (phoneSharp(pid) ? "on" : "off") + "   (/phone_sharp on | off)");
+      if (arg === "on" || arg === "off") { textFarSet(pid, arg === "on"); phoneSharpSet(pid, arg === "on"); }
+      if (arg === "check" && labelsOn(pid)) { if (!PHONES[pid]) openPhone(pid, "settings"); openSharpCheck(pid); return true; }
+      pmsg(pid, "[PHONE] " + tl(pid, "sharp words = ", "くっきり文字 = ") + (textFar(pid) ? "on" : "off") + "   (/phone_sharp on | off | check)");
       return true;
     }
     case "phone_dist": {                // distance from the eyes, for this player (saved)
@@ -11484,7 +11555,7 @@ function phoneCommand(pid, command) {
     }
     case "phone_follow": {              // phone follows the eyes: /phone_follow on | off | 10-60 (dead zone, degrees)
       var fv = parseFloat(arg);
-      if (arg === "off") PHONE_CONFIG.FOLLOW = false;
+      if (arg === "off") { PHONE_CONFIG.FOLLOW = false; if (PHONES[pid]) phoneRenderApp(PHONES[pid]); }      // words back on the phone (labelFar)
       else if (arg === "on") PHONE_CONFIG.FOLLOW = true;
       else if (fv >= 10 && fv <= 60) { PHONE_CONFIG.FOLLOW = true; PHONE_CONFIG.FOLLOW_DEAD_DEG = fv; }
       pmsg(pid, "[PHONE] " + tl(pid, "follow ", "視線追従 ") + (PHONE_CONFIG.FOLLOW ? "ON" : "OFF") + "  " + tl(pid, "dead zone ", "遊び角 ") +
