@@ -2,13 +2,13 @@
 // 04_dmon_battle.js  -  BLOKEMON: one turn of a battle. Nothing here knows about the screen.
 // ----------------------------------------------------------------------------
 //   B     { k "wild" "trainer" "vs", S [side, side], E [events], need [side 0 has to choose a new one, side 1], over: null | 0 | 1 = who won | 2 = got away | 3 = caught }
-//   side  { T creatures, i who fights, rk [ranks -6 ... 6, places like bmStats], smart 0 - 1, n name (the other trainer, both players) }
+//   side  { T creatures, i who fights, rk [ranks -6 ... 6, places like bmStats], seed 1 = loses HP to the other side every turn, gd how often it guarded in a row, smart 0 - 1, n name (the other trainer, both players) }
 //   action  ["mv", place] ["sw", place] ["it", item, place] ["run"]
 //   bmTurn(B, [action, action]) does everything at once and writes down events; every phone shows them at its own speed, in its own language:
 //     m text (x = [en, jp, what {0} {1} mean])   h HP   t status   s another one comes   f falls   a attacks   l level   x XP   b ball   u rank
 // ============================================================================
 function bmBattle(k, T0, T1, more) {
-  function side(T) { for (var i = 0; i < T.length && T[i].h <= 0;) i++; return { T: T, i: Math.min(i, T.length - 1), rk: [0, 0, 0, 0, 0, 0], smart: 0.5 }; }
+  function side(T) { for (var i = 0; i < T.length && T[i].h <= 0;) i++; return { T: T, i: Math.min(i, T.length - 1), rk: [0, 0, 0, 0, 0, 0], smart: 0.5, seed: 0, gd: 0 }; }
   var B = { k: k, S: [side(T0), side(T1)], E: [], need: [0, 0], over: null, tries: 0, turn: 0, evo: [] }, q;
   for (q in more) B[q] = more[q];
   return B;
@@ -18,28 +18,36 @@ function bmEv(B, e) { B.E.push(e); }
 function bmSay(B, en, jp) { bmEv(B, { k: "m", x: [en, jp], a: Array.prototype.slice.call(arguments, 3) }); }
 function bmRef(B, s) { return { side: s, s: bmMe(B.S[s]).s }; }
 function bmSnap(u) { return { s: u.s, h: u.h, H: bmMax(u), t: u.t, l: u.l, x: u.x }; }
-function bmHp(B, s, hit) { var u = bmMe(B.S[s]); bmEv(B, { k: "h", s: s, v: u.h, H: bmMax(u), hit: hit }); }
+function bmHp(B, s, hit) { var u = bmMe(B.S[s]); if (u.h <= 0 && B.first === null) B.first = s; bmEv(B, { k: "h", s: s, v: u.h, H: bmMax(u), hit: hit }); }
 function bmRankK(r) { return r < 0 ? 2 / (2 - r) : (2 + r) / 2; }
 function bmVal(S, k) { var u = bmMe(S); return Math.max(1, bmStats(u)[k] * bmRankK(S.rk[k]) * (k === 5 && u.t === 2 ? 0.5 : 1)); }
 function bmHurt(B, s, m, crit, roll) {                        // damage of a move of side s
   var a = B.S[s], d = B.S[1 - s], p = m.k === "p", u = bmMe(a), A = bmVal(a, p ? 1 : 3), D = bmVal(d, p ? 2 : 4), eff = m.id === BM_STRUGGLE ? 1 : bmEff(m.ty, bmMe(d).s);
   if (crit) { A = Math.max(A, bmStats(u)[p ? 1 : 3]); D = Math.min(D, bmStats(bmMe(d))[p ? 2 : 4]); }
   if (!eff) return 0;
-  return Math.max(1, Math.floor(((2 * u.l / 5 + 2) * m.pow * A / D / 50 + 2) * (BM_DEX[u.s].ty.indexOf(m.ty) >= 0 && m.id !== BM_STRUGGLE ? 1.5 : 1) * eff * (crit ? 1.5 : 1) * roll * (p && u.t === 3 ? 0.5 : 1)));
+  return Math.max(1, Math.floor(((2 * u.l / 5 + 2) * m.pow * (m.fx === "y" && bmMe(d).t ? 2 : 1) * A / D / 50 + 2) * (BM_DEX[u.s].ty.indexOf(m.ty) >= 0 && m.id !== BM_STRUGGLE ? 1.5 : 1) * eff * (crit ? 1.5 : 1) * roll * (p && u.t === 3 ? 0.5 : 1)));
 }
 function bmMoveOf(u, i) { return BM_MOVES[u.p.some(function (n) { return n > 0; }) ? u.m[i] : BM_STRUGGLE]; }
 function bmTurn(B, A) {
-  var Q = [0, 1].filter(function (s) { return A[s]; }).map(function (s) {
+  var n, Q = [0, 1].filter(function (s) { return A[s]; }).map(function (s) {
     var a = A[s], m = a[0] === "mv" && bmMoveOf(bmMe(B.S[s]), a[1]);
-    return [s, a, m ? (m.fx === "q" ? 1 : 0) : 9, bmVal(B.S[s], 5) + Math.random() * 0.5];
+    return [s, a, m ? (m.fx === "g" ? 2 : m.fx === "q" ? 1 : 0) : 9, bmVal(B.S[s], 5) + Math.random() * 0.5];
   }).sort(function (x, y) { return y[2] - x[2] || y[3] - x[3]; });
-  B.turn++; B.flinch = [0, 0];
+  B.turn++; B.flinch = [0, 0]; B.guard = [0, 0]; B.first = null;      // first: whose HP were gone first in this turn
   Q.forEach(function (q) { if (B.over === null && bmMe(B.S[q[0]]).h > 0) bmAct(B, q[0], q[1]); });
-  [0, 1].forEach(function (s) {                               // poison and burn
+  n = bmRand(2);
+  [n, 1 - n].forEach(function (s) {                           // poison and burn
     var u = bmMe(B.S[s]), n;
     if (B.over !== null || u.h <= 0 || u.t !== 1 && u.t !== 3) return;
     n = Math.max(1, Math.floor(bmMax(u) / (u.t === 1 ? 8 : 12))); u.h = Math.max(0, u.h - n);
     bmSay(B, u.t === 1 ? "{0} is hurt by poison!" : "{0} is hurt by its burn!", u.t === 1 ? "{0}は どくの ダメージを受けた!" : "{0}は やけどの ダメージを受けた!", bmRef(B, s)); bmHp(B, s, 1);
+  });
+  [n, 1 - n].forEach(function (s) {                           // the sprout takes HP for the other side
+    var u = bmMe(B.S[s]), e = bmMe(B.S[1 - s]), n;
+    if (B.over !== null || !B.S[s].seed || u.h <= 0 || e.h <= 0) return;
+    n = Math.min(u.h, Math.max(1, Math.floor(bmMax(u) / 10))); u.h -= n;
+    bmSay(B, "The sprout takes HP from {0}!", "すいとりのめが {0}の HPを うばう!", bmRef(B, s)); bmHp(B, s, 1);
+    if (e.h < bmMax(e)) { e.h = Math.min(bmMax(e), e.h + n); bmHp(B, 1 - s); }
   });
   if (B.over === null) bmFallen(B);
 }
@@ -64,6 +72,8 @@ function bmHit(B, s, m, place) {
   if (m.id !== BM_STRUGGLE && !(u.p[place] > 0)) { place = u.p.findIndex(function (q) { return q > 0; }); m = BM_MOVES[u.m[place]]; c = m.fx.charAt(0); v = Number(m.fx.slice(1)) || 0; }
   if (m.id !== BM_STRUGGLE) u.p[place]--;
   bmSay(B, "{0} used {1}!", "{0}の {1}!", bmRef(B, s), m.n);
+  if (c !== "g") S.gd = 0;
+  if (B.guard[1 - s] && (m.pow || c === "d" || c === "l" || "PZBS".indexOf(c) >= 0)) { bmEv(B, { k: "a", s: s, ty: m.ty, miss: 1 }); bmSay(B, "{0} blocked it!", "{0}は 攻撃を 防いだ!", bmRef(B, 1 - s)); return; }
   if (m.acc && Math.random() * 100 >= m.acc) { bmEv(B, { k: "a", s: s, ty: m.ty, miss: 1 }); bmSay(B, "It missed!", "しかし はずれた!"); return; }
   bmEv(B, { k: "a", s: s, ty: m.ty, x: m.k === "x" });
   if (m.pow) {
@@ -89,9 +99,23 @@ function bmHit(B, s, m, place) {
   } else if ("PZBS".indexOf(c) >= 0 && c) {
     if (Math.random() * 100 < v) bmIll(B, 1 - s, "PZBS".indexOf(c) + 1, !m.pow);
     else if (!m.pow) bmSay(B, "But it failed!", "しかし うまく決まらない!");
-  } else if (c === "u" || c === "d") {
+  } else if (c === "g") {                                     // twice in a row works less often
+    if (Math.random() < Math.pow(0.35, S.gd)) { B.guard[s] = 1; S.gd++; bmSay(B, "{0} is on guard!", "{0}は 守りの かまえを とった!", bmRef(B, s)); }
+    else { S.gd = 0; bmSay(B, "But it failed!", "しかし うまく決まらない!"); }
+  } else if (c === "l") {
+    if (O.seed || BM_DEX[e.s].ty.indexOf(1) >= 0) bmSay(B, "It has no effect on {0}...", "{0}には 効果が ない...", bmRef(B, 1 - s));
+    else { O.seed = 1; bmSay(B, "A sprout grows on {0}!", "{0}に すいとりのめが 生えた!", bmRef(B, 1 - s)); }
+  } else if (c === "n") {
+    S.rk = [0, 0, 0, 0, 0, 0]; O.rk = [0, 0, 0, 0, 0, 0]; bmSay(B, "All stat changes are gone!", "おたがいの 能力の変化が 元に戻った!");
+  } else if (c === "z") {
+    if (u.h >= bmMax(u)) bmSay(B, "The HP are full already.", "HPは もう まんたんだ。");
+    else { u.h = bmMax(u); u.t = 4; u.z = 3; bmEv(B, { k: "t", s: s, v: 4 }); bmHp(B, s); bmSay(B, "{0} sleeps and is well again!", "{0}は ねむって 元気になった!", bmRef(B, s)); }
+  } else if (c === "w") {
+    if (!u.t && u.h >= bmMax(u)) bmSay(B, "But it failed!", "しかし うまく決まらない!");
+    else { if (u.t) { u.t = 0; bmEv(B, { k: "t", s: s, v: 0 }); } u.h = Math.min(bmMax(u), u.h + Math.ceil(bmMax(u) * v / 100)); bmHp(B, s); bmSay(B, "{0} feels better!", "{0}は 元気を 取りもどした!", bmRef(B, s)); }
+  } else if (c === "u" || c === "d" || c === "o") {            // o = its own values go down after a very strong move
     v = m.fx.split(":");
-    if (!v[1] || Math.random() * 100 < v[1]) for (i = 1; i < v[0].length; i += 2) bmRank(B, c === "u" ? s : 1 - s, " adces".indexOf(v[0].charAt(i)), (c === "u" ? 1 : -1) * v[0].charAt(i + 1), !m.pow);
+    if (!v[1] || Math.random() * 100 < v[1]) for (i = 1; i < v[0].length; i += 2) bmRank(B, c === "d" ? 1 - s : s, " adces".indexOf(v[0].charAt(i)), (c === "u" ? 1 : -1) * v[0].charAt(i + 1), !m.pow);
   }
 }
 var BM_ILL = [null, ["{0} was poisoned!", "{0}は どくを あびた!"], ["{0} is paralyzed!", "{0}は まひして 動きにくい!"], ["{0} was burned!", "{0}は やけどを した!"], ["{0} fell asleep!", "{0}は ねむってしまった!"]];
@@ -112,7 +136,7 @@ function bmSwap(B, s, i, first) {
   var S = B.S[s], was = bmMe(S);
   if (!S.T[i] || S.T[i].h <= 0) return;
   if (was.h > 0 && !first) bmSay(B, "{0}, come back!", "{0}は もどった!", bmRef(B, s));
-  S.i = i; S.rk = [0, 0, 0, 0, 0, 0]; B.need[s] = 0;
+  S.i = i; S.rk = [0, 0, 0, 0, 0, 0]; S.seed = S.gd = 0; B.need[s] = 0;
   bmEv(B, { k: "s", s: s, u: bmSnap(S.T[i]), i: i });
   if (B.k === "wild" && s) bmSay(B, "{0} appeared!", "{0}が あらわれた!", bmRef(B, s));
   else if (S.n) bmSay(B, "{1} sent out {0}!", "{1}は {0}を くり出した!", BM_DEX[S.T[i].s].n, S.n);
@@ -140,6 +164,10 @@ function bmItem(u, n) {                                       // false = it woul
   return true;
 }
 function bmFallen(B) {                                        // who has no HP left?
+  if (B.over === null && !bmAlive(B.S[0].T) && !bmAlive(B.S[1].T)) {      // both at once
+    if (B.k === "vs") B.over = B.first ? 0 : 1;
+    else { bmMe(B.S[0]).h = 1; bmHp(B, 0); bmSay(B, "{0} is still standing with 1 HP!", "{0}は HP1で ふみとどまった!", bmRef(B, 0)); }
+  }
   [1, 0].forEach(function (s) {
     var S = B.S[s], u = bmMe(S), n = 0, i;
     if (u.h > 0 || B.need[s]) return;
@@ -176,6 +204,11 @@ function bmAi(B, s) {                                         // the computer ch
     var m = BM_MOVES[id], v = 0, c = m.fx.charAt(0), k;
     if (!(u.p[i] > 0)) return;
     if (m.pow) { v = Math.min(1.1, bmHurt(B, s, m, false, 0.92) * (c === "m" ? 3 : 1) / e.h) * (m.acc || 100) / 100; if (c === "r" && u.h < bmMax(u) / 4) v *= 0.5; }
+    else if (c === "g") v = S.gd ? 0 : O.seed || e.t === 1 || e.t === 3 ? 0.35 : 0.1;
+    else if (c === "l") v = O.seed || BM_DEX[e.s].ty.indexOf(1) >= 0 || e.h < bmMax(e) * 0.5 ? 0 : 0.42;
+    else if (c === "n") v = O.rk.reduce(function (a, q, j) { return a + q - S.rk[j]; }, 0) > 1 ? 0.45 : 0;
+    else if (c === "z") v = u.h < bmMax(u) * 0.3 ? 0.55 : 0;
+    else if (c === "w") v = u.t || u.h < bmMax(u) * 0.4 ? 0.5 : 0;
     else if (c === "h") v = u.h < bmMax(u) * 0.45 ? 0.6 : 0;
     else if ("PZBS".indexOf(c) >= 0) v = e.t || BM_DEX[e.s].ty.indexOf([7, 4, 2, -1]["PZBS".indexOf(c)]) >= 0 ? 0 : 0.42 * m.acc / 100;
     else { k = " adces".indexOf(m.fx.charAt(1)); v = c === "u" ? S.rk[k] < 2 && u.h > bmMax(u) * 0.6 ? 0.3 : 0 : O.rk[k] > -2 ? 0.2 : 0; }

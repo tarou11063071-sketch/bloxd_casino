@@ -7,7 +7,7 @@
 //              tr [beaten trainers of every area], lg wins in the league, hf hall of fame, w l wins and losses against players, st starter
 //   creature   { s species 0 - 59, l level, x XP, h HP, n nature, i 6 hidden values (0 - 31), m [4 moves], p [their PP], t status 0 - 4, z turns asleep }
 //   bmV(pid)   what is on the screen (not saved): view, B (battle) ...
-//   move       8 of every type: number = type * 8 + place, so 80 moves; effects see BM_MOVES
+//   move       15 of every type (5 physical, 5 special, 5 status) = 150. Saved by number, so never change the order: 0 - 79 are 8 of every type, 80 - 149 are 7 of every type
 // ============================================================================
 var BM_DB = "phone_blokemon_v1", BM_BOX = 90, BM_TOP = 100, BM_GYMS = 8;
 // name, color of buttons, color of words
@@ -30,9 +30,20 @@ var BM_MOVES = ("Bump|ぶつかる|p|40|100|35||1;Dash Strike|とつげき|p|40|
   "Peck|くちばし|p|40|100|30||1;Wind Blade|かぜのやいば|s|55|100|20|c|12;Falcon Jab|はやぶさづき|p|45|100|25|q|16;Wing Slash|つばさぎり|p|75|95|20||24;Tornado|たつまき|s|95|90|10||34;Sky Dive|てんくうダイブ|p|120|85|6||45;Ride the Wind|かぜにのる|x|0|0|20|us2|20;Preen|はねづくろい|x|0|0|10|h50|30;" +
   "Venom Thorn|どくトゲ|p|40|100|30|P25|1;Acid Spray|さんのしぶき|s|50|100|25|de1:20|10;Toxic Claw|どくのツメ|p|70|100|20|P20|20;Sludge Ball|ヘドロだま|s|90|100|10|P30|33;Deadly Fang|もうどくのキバ|p|95|95|10|P30|36;Toxic Storm|どくのあらし|s|120|80|6|P30|46;Poison Mist|どくのきり|x|0|90|25|P100|12;Corrode|ようかいえき|x|0|100|20|dd2|23;" +
   "Tele Pulse|テレパルス|s|50|100|25||1;Dream Bite|ゆめかじり|s|60|100|15|k50|16;Mind Blade|こころのやいば|p|75|100|15|c|22;Psycho Blast|サイコブラスト|s|85|100|12|de1:10|28;Star Fall|ほしくずおとし|p|100|95|8||38;Warp Ray|じげんこうせん|s|115|90|6||43;Lullaby|ねむりのうた|x|0|65|15|S100|14;Clear Mind|めいそう|x|0|0|20|uc1e1|20;" +
-  "Dragon Puff|りゅうのいき|s|50|100|20|Z10|1;Tail Swing|りゅうのしっぽ|p|60|95|20||12;Scale Storm|ウロコのあらし|p|25|95|20|m|18;Dragon Flare|ドラゴンフレア|s|85|100|12||29;Dragon Sword|りゅうのつるぎ|p|90|100|12|c|34;Dragon Star|りゅうせいほう|s|130|85|5||48;Dragon Prayer|りゅうのいのり|x|0|0|20|ua1s1|30;Dragon Glare|りゅうのにらみ|x|0|100|20|da2|15;" +
-  "Struggle|わるあがき|p|50|0|1|r25|999").split(";").map(function (q, i) { q = q.split("|"); return { id: i, n: [q[0], q[1]], ty: i < 80 ? i >> 3 : 0, k: q[2], pow: +q[3], acc: +q[4], pp: +q[5], fx: q[6], lv: +q[7] }; });
-var BM_STRUGGLE = 80;
+  "Dragon Puff|りゅうのいき|s|50|100|20|Z10|1;Tail Swing|りゅうのしっぽ|p|60|95|20||12;Scale Storm|ウロコのあらし|p|25|95|20|m|18;Dragon Flare|ドラゴンフレア|s|85|100|12||29;Dragon Sword|りゅうのつるぎ|p|90|100|12|c|34;Dragon Star|りゅうせいほう|s|130|85|5||48;Dragon Prayer|りゅうのいのり|x|0|0|20|ua1s1|30;Dragon Glare|りゅうのにらみ|x|0|100|20|da2|15").split(";").concat((
+  // 7 more of every type: with them each type has 5 physical, 5 special and 5 status moves
+  "Echo Voice|こだまボイス|s|45|100|25||6;Star Sparkle|きらきらビーム|s|60|100|20|ds1:20|15;Sonic Howl|とおぼえビーム|s|75|100|15|f15|24;Triple Light|さんしょくこう|s|90|95|12||35;Final Burst|さいごのひかり|s|130|90|5|oc2|46;Guard Stance|まもりのかまえ|x|0|0|10|g|18;Deep Sleep|ぐっすりねる|x|0|0|5|z|34;" +
+  "Thorn Whip|いばらのムチ|p|60|100|20|dd1:20|13;Pollen Ball|かふんだま|s|45|100|25|de1:20|7;Petal Wind|はなびらかぜ|s|75|95|15|c|25;Forest Light|もりのひかり|s|95|95|10||36;Sap Sprout|すいとりのめ|x|0|90|10|l|11;Bark Armor|きのよろい|x|0|0|20|ud1e1|22;Itchy Pollen|むずむずかふん|x|0|85|20|Z100|30;" +
+  "Spark Kick|ひばなキック|p|45|100|25|q|14;Scorch Fang|しゃくねつキバ|p|90|95|12|B20|33;Heat Ray|ねっせんビーム|s|65|100|20|B10|20;Inferno Burst|だいかえんほう|s|130|90|5|oc2|47;Kindle|たきつける|x|0|0|20|uc2|12;Heat Haze|かげろう|x|0|0|20|us2|28;Warm Light|いやしのほのお|x|0|0|10|w30|36;" +
+  "Torrent Kick|みずキック|p|70|95|20|ds1:20|20;Whale Press|クジラプレス|p|115|85|8||42;Cold Rain|つめたいあめ|s|80|100|15|ds1:20|24;Soak|ずぶぬれ|x|0|100|20|ds2|8;Pure Water|きよめのみず|x|0|0|15|w30|16;Deep Calm|しんかいのうた|x|0|0|20|uc1e1|28;Water Wall|みずのかべ|x|0|0|10|g|33;" +
+  "Volt Fang|でんこうのキバ|p|80|95|15|Z10|25;Storm Hammer|らいめいづち|p|100|90|10|Z10|34;Static Ball|せいでんきだま|s|65|100|20|Z20|17;Overload|オーバーロード|s|130|90|5|oc2|48;Bright Flash|まばゆいひかり|x|0|100|20|dc1e1|10;Magnet Wall|じりょくのかべ|x|0|0|20|ud1e1|21;Light Speed|いなずまあし|x|0|0|20|us2|29;" +
+  "Sand Shot|すなつぶて|s|45|95|25|ds1:20|8;Gem Flash|ほうせきこう|s|60|100|20|de1:20|15;Crystal Storm|すいしょうらん|s|95|95|10||34;Meteor Light|いんせきこう|s|120|85|6||46;Polish|つるつるみがき|x|0|0|20|us2|18;Rock Fort|いわのとりで|x|0|0|10|g|26;Earth Gift|だいちのめぐみ|x|0|0|10|h50|32;" +
+  "Talon Rush|かぎづめらんぶ|p|95|95|12|c|33;Air Ball|くうきだま|s|45|100|25||7;Storm Wing|あらしのつばさ|s|75|95|15|f20|22;Sky Cannon|てんくうほう|s|120|85|6||46;Shrill Cry|かんだかいこえ|x|0|100|20|da1d1|10;Fair Wind|おいかぜのまい|x|0|0|20|uc1s1|27;Blow Away|ふきはらい|x|0|0|15|n|36;" +
+  "Tail Needle|しっぽのはり|p|25|95|20|m|15;Venom Press|もうどくプレス|p|115|85|8|P20|44;Bog Beam|ぬまのこうせん|s|75|100|15|ds1:20|23;Venom Burst|ベノムバースト|s|65|100|15|y|27;Slime Coat|ぬめぬめのまく|x|0|0|20|ud2|17;Sweet Venom|あまいどく|x|0|100|20|de2|30;Old Skin|ぬけがら|x|0|0|10|w30|35;" +
+  "Mind Punch|ねんりきパンチ|p|60|100|20|f10|12;Moon Kick|つきのキック|p|85|95|15|dd1:20|30;Comet Crash|すいせいおとし|p|120|85|6||46;Bad Dream|わるいゆめ|s|65|100|15|y|24;Mirror Wall|かがみのかべ|x|0|0|10|g|19;Clean Slate|まっさらにする|x|0|0|15|n|27;Puzzling Eyes|まどわすひとみ|x|0|100|20|da2|33;" +
+  "Dragon Dash|りゅうのとっしん|p|45|100|20|q|20;Dragon Crush|りゅうおうげき|p|130|85|5|r33|47;Dragon Ray|りゅうこうせん|s|65|100|20||15;Dragon Howl|りゅうのさけび|s|100|90|10|da1:20|38;Scale Armor|ウロコのよろい|x|0|0|20|ud1e1|17;Dragon Will|りゅうのこころ|x|0|0|20|uc2|25;Dragon Blood|りゅうのち|x|0|0|10|w40|41;" +
+  "Struggle|わるあがき|p|50|0|1|r25|999").split(";")).map(function (q, i) { q = q.split("|"); return { id: i, n: [q[0], q[1]], ty: i < 80 ? i >> 3 : i < 150 ? Math.floor((i - 80) / 7) : 0, k: q[2], pow: +q[3], acc: +q[4], pp: +q[5], fx: q[6], lv: +q[7] }; });
+var BM_STRUGGLE = 150;
 // name | types | types of the machines it can use too | HP attack defense sp.atk sp.def speed | level of its evolution into the next one, 0 = none | how easy to catch (255 = very) | text
 var BM_DEX = [].concat(("Leaflin|リーフリン|1|5|48,52,50,60,55,45|16|45|The leaves on its head turn to the sun, even indoors.|頭の葉っぱは部屋の中でも太陽の方を向く。;" +
   "Leafgard|リーフガルド|1|5|64,68,70,75,70,60|34|45|It parries blows with the leaves on its arms.|腕の葉っぱを盾にして、仲間を守る。;" +
@@ -113,19 +124,20 @@ function bmNeed(l) { return Math.floor(l * l * l * 0.8); }     // XP of a level
 function bmLearn(s) {                                         // [[level, move] ...] of a species: moves of its own types that suit its stronger attack
   var D = BM_DEX[s], d = D.b[1] - D.b[3], L = [[1, 0], [1, 5]];
   D.ty.forEach(function (ty, i) {
-    BM_MOVES.forEach(function (m) { if (m.id < 80 && m.ty === ty && (m.k === "x" || (m.k === "p" ? d >= -8 : d <= 8) || m.lv < 2) && (ty || m.id !== 0 && m.id !== 5)) L.push([i && m.lv < 2 ? 5 : m.lv + (i ? 2 : 0), m.id]); });
+    BM_MOVES.forEach(function (m) { if (m.id < BM_STRUGGLE && m.ty === ty && (m.k === "x" || (m.k === "p" ? d >= -8 : d <= 8) || m.lv < 2) && (ty || m.id !== 0 && m.id !== 5)) L.push([i && m.lv < 2 ? 5 : m.lv + (i ? 2 : 0), m.id]); });
   });
   return L.sort(function (a, b) { return a[0] - b[0]; });
 }
 function bmPool(u) {                                          // [[move, level or 0 = machine] ...] it can use at its level
   var D = BM_DEX[u.s], own = {}, L = [];
   bmLearn(u.s).forEach(function (q) { if (q[0] <= u.l) { own[q[1]] = true; L.push([q[1], q[0]]); } });
-  BM_MOVES.forEach(function (m) { if (m.id < 80 && !own[m.id] && m.lv <= u.l && (!m.ty || D.ty.indexOf(m.ty) >= 0 || D.more.indexOf(m.ty) >= 0)) L.push([m.id, 0]); });
-  return L;
+  BM_MOVES.forEach(function (m) { if (m.id < BM_STRUGGLE && !own[m.id] && m.lv <= u.l && (!m.ty || D.ty.indexOf(m.ty) >= 0 || D.more.indexOf(m.ty) >= 0)) L.push([m.id, 0]); });
+  function k(q) { return q[1] ? q[1] : 1000 + BM_MOVES[q[0]].ty * 1000 + BM_MOVES[q[0]].lv; }      // machines: type by type
+  return L.sort(function (a, b) { return k(a) - k(b); });
 }
 function bmBest(s, l, all) {                                  // 4 good moves: two types, something that helps
   var D = BM_DEX[s], K = all ? bmPool({ s: s, l: l }).map(function (q) { return q[0]; }) : bmLearn(s).filter(function (q) { return q[0] <= l; }).map(function (q) { return q[1]; }), out = [], T = {};
-  function v(id) { var m = BM_MOVES[id]; return m.pow * (/m/.test(m.fx) ? 3 : 1) * (m.acc / 100) * (D.ty.indexOf(m.ty) >= 0 ? 1.5 : 1) * (m.k === "p" ? D.b[1] : D.b[3]) * (/r/.test(m.fx) ? 0.85 : 1); }
+  function v(id) { var m = BM_MOVES[id]; return m.pow * (/m/.test(m.fx) ? 3 : 1) * (m.acc / 100) * (D.ty.indexOf(m.ty) >= 0 ? 1.5 : 1) * (m.k === "p" ? D.b[1] : D.b[3]) * (/^[ro]/.test(m.fx) ? 0.85 : 1); }
   var H = K.filter(function (id) { return BM_MOVES[id].pow; }).sort(function (a, b) { return v(b) - v(a); }), X = K.filter(function (id) { return !BM_MOVES[id].pow; });
   H.forEach(function (id) { if (out.length < 3 && !T[BM_MOVES[id].ty] && v(id) > v(H[0]) * 0.4) { T[BM_MOVES[id].ty] = 1; out.push(id); } });
   if (X.length) out.push(X[X.length - 1]);
@@ -151,7 +163,7 @@ function bmOpen(a) {                                          // null when it is
   if (!a || !BM_DEX[a[0]] || !(a[1] > 0)) return null;
   var u = {};
   BM_KEYS.forEach(function (k, i) { u[k] = a[i]; });
-  u.m = (u.m || []).filter(function (id) { return id >= 0 && id < 80; }); if (!u.m.length) u.m = bmBest(u.s, u.l);
+  u.m = (u.m || []).filter(function (id) { return id >= 0 && id < BM_STRUGGLE; }); if (!u.m.length) u.m = bmBest(u.s, u.l);
   u.p = u.m.map(function (id, i) { return u.p && u.p[i] >= 0 ? u.p[i] : BM_MOVES[id].pp; });
   if (!BM_NATURES[u.n]) u.n = 0;
   if (!Array.isArray(u.i)) u.i = [15, 15, 15, 15, 15, 15];
