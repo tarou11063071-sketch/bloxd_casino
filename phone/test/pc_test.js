@@ -101,9 +101,19 @@ boot(); join("p1", "jp"); join("p2", "en");
   cmd("p1", "pc remove"); check(!model("p1") && meshes.size === 0 && ctx.PMESH_COUNT === 0 && !C().at, "put away"); facing.p1 = [0.7, -0.5, 0.5]; cmd("p1", "pc place"); check(model("p1") && String(C().at) !== String(a), "somewhere else"); delete facing.p1;
   facing.p1 = [0, 0.9, 0.4]; const was = String(C().at); cmd("p1", "pc place"); check(String(C().at) === was && says(/置けません/), "not in the sky"); delete facing.p1;
 }
+// ---- a code block gives a computer; a screen that is drawn again uses the same meshes -------------------------
+{
+  const was = [C("p2").l, C("p2").d, ctx.PD("p2").coins]; C("p2").l = C("p2").d = 0; ctx.PD("p2").coins = 100;
+  check(ctx.givePC("p2", "laptop", 2500) === false && !C("p2").l && ctx.PD("p2").coins === 100, "too expensive: nothing happens");
+  ctx.PD("p2").coins = 3000; check(ctx.givePC("p2", "laptop", 2500) === true && C("p2").l && ctx.PD("p2").coins === 500 && laps("p2").length === 1, "bought in a code block");
+  check(ctx.givePC("p2", "laptop", 2500) === true && ctx.PD("p2").coins === 500 && laps("p2").length === 1, "a second click: no second one, no price");
+  check(ctx.givePC("p2", "desktop") === true && C("p2").d && !C("p2").at && ctx.givePC("p2", "desktop") === true && !C("p2").at, "desktop: the player chooses the place");
+  C("p2").l = was[0]; C("p2").d = was[1]; ctx.PD("p2").coins = was[2]; bag.p2 = (bag.p2 || []).filter((q) => !laps("p2").includes(q));
+  const l = C().l; C().l = 1; ctx.pcOpen("p1", "l"); tick(300); const ids = [...ph().content].sort().join(); ctx.phoneRenderApp(ph()); check([...ph().content].sort().join() === ids && !ph().keep, "drawn again: the same meshes"); healthy("p1", "drawn again"); ctx.closePhone("p1"); C().l = l; C().bat = 100; C().bt = clock;
+}
 // ---- 3) the laptop: the item, the battery ----------------------------------------------------------------
 {
-  cmd("p1", "pc remove"); held.p1 = laps("p1")[0]; click("p1"); check(ph() && ph().pc === "l", "right click with the Laptop"); check(sees("BAT 100%"), "battery"); check(/^[\ue000-\uefff]? ?[\d,]+ +[\ue000-\uefff]? ?Wi-Fi +BAT 100% +\d\d:\d\d$/.test(ph().statText.trim()), "status: " + ph().statText);
+  cmd("p1", "pc remove"); held.p1 = laps("p1")[0]; click("p1"); check(ph() && ph().pc === "l", "right click with the Laptop"); check(sees("BAT 100%"), "battery"); check(/^[\ue000-\uefff]? ?[\d,]+ +[\ue000-\uefff]? ?Wi-Fi +BAT 100%$/.test(ph().statText.trim()) && /^\d\d:\d\d$/.test(ph().statTime) && sees(ph().statTime), "status: " + ph().statText);
   skip(180000); tick(600); check(sees("BAT 90%") || sees("BAT 89%"), "3 minutes: 90 % " + ph().statText); healthy("p1", "battery"); ctx.closePhone("p1"); check(meshes.size === 0, "no meshes left"); skip(15000); check(ctx.pcBat("p1") >= 94 && ctx.pcBat("p1") < 97, "it charges " + ctx.pcBat("p1"));
   click("p1"); skip(1800000); tick(600); check(!ph() && says(/バッテリー/), "empty: it closes"); let n = chat.length; click("p1"); check(!ph() && says(/バッテリー/, n), "not without power"); skip(400000); click("p1"); check(ph() && sees("BAT 100%"), "full again");
   facing.p1 = [0, 0, 1]; ctx.closePhone("p1"); click("p1"); tick(500); check(ctx.phoneGazeOn(ph()), "looking at the screen"); click("p1"); check(ph(), "a click on the screen beside the buttons does not close it"); ctx.closePhone("p1"); delete facing.p1; held.p2 = laps("p1")[0]; n = chat.length; click("p2"); check(!ph("p2") && says(/PC SHOP/, n), "somebody else's laptop"); delete held.p2;

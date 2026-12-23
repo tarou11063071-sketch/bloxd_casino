@@ -11,6 +11,7 @@
 //   and the monitor of the model shines for the others (pcLamp). What others see of a laptop: 03_outside.js
 // ============================================================================
 var PC_BIG = 0.82, PC_LABELS = 48, PC_MESHES = 84;           // size compared with a phone, most name tags, most boxes
+var PC_PINS = ["pc:web", "pc:net", "pc:files"], PC_LOGO = "grid-2";      // always on the task bar; sign of START
 var PC_BAR_Y = -0.475, PC_START = "#4aa8ff";                  // color of a monitor that is on, for the others
 var PC_APPS = [];                                            // in the order of the icons
 var PC_WALLS = [["DARK BLUE", "ダークブルー", "#0f3a80", "#0b2a60", "#081b40"], ["CYBER", "サイバー", "#30085a", "#12305a", "#005a66"], ["MINIMAL", "ミニマル", "#4a515e", "#434a56", "#3c424d"], ["GAMING RGB", "ゲーミングRGB", "#8a1440", "#186a34", "#1640a0"]];
@@ -73,6 +74,15 @@ function pcGive(pid, kind) {                                 // bought, or the i
   }
   return p.l;
 }
+// For a code block: givePC(myId, "laptop") or givePC(myId, "desktop"), with a price: givePC(myId, "laptop", 2500). true = the player has it now
+globalThis.givePC = function (pid, kind, price) {
+  var k = /^d/i.test(String(kind)) ? "d" : "l", p = PCD(pid), d = PD(pid), cost = p[k] ? 0 : Math.max(0, Math.floor(Number(price) || 0)), ok;
+  if (d.coins < cost) { pcSay(pid, "Not enough Coins in the wallet: " + pfmt(cost), "財布のコインが足りません: " + pfmt(cost), "#ff8080"); return false; }
+  if (k === "d" && p.d) { pcSay(pid, "You have a desktop PC. Look at a desk and type /pc place", "デスクトップPCは持っています。机を見て /pc place と入力すると置けます。"); return true; }
+  ok = !!pcGive(pid, k);
+  if (ok && cost) { d.coins -= cost; statAdd(pid, "spent", cost); markDirty(pid); }
+  return ok;
+};
 function pcOpen(pid, kind, app) {
   if (kind === "l" && pcBat(pid) < 3) { pcSay(pid, "The battery is empty. It charges while the laptop is closed.", "バッテリー切れです。閉じている間に充電されます。", "#ffb060"); return null; }
   return openPhone(pid, app || "pc:home", kind);
@@ -201,37 +211,49 @@ function pcPicture(ui, x, y, s, kind) {                      // small picture fo
 }
 function pcStatus(pid) {
   var ph = PHONES[pid], d = PD(pid);
-  return glyphInk(pid, "coins") + (d.coins < 1e6 ? pfmt(d.coins) : shortNum(d.coins)) + "   " + glyphInk(pid, "wifi") + "Wi-Fi   " + (ph.pc === "l" ? "BAT " + pcBat(pid) + "%" : "AC") + "   " + phoneClock(pid);
+  return glyphInk(pid, "coins") + (d.coins < 1e6 ? pfmt(d.coins) : shortNum(d.coins)) + "  " + glyphInk(pid, "wifi") + "Wi-Fi  " + (ph.pc === "l" ? "BAT " + pcBat(pid) + "%" : "AC") + (APP_REGISTRY[ph.app].few ? "  " + phoneClock(pid) : "");
 }
-function pcStatusDraw(ph) { var s = pcStatus(ph.pid), em = snsEm(s), z = Math.min(0.04, 0.63 / em); ph.statText = s; ph.statId = drawLabel(ph, 0.905 - em * z / 2, PC_BAR_Y, em * z, z, s, null, ph.pc === "l" && pcBat(ph.pid) < 15 ? "#ff9a9a" : "#ffffff", true); }
+function pcTray(pid) {                                       // the time, and the date under it: [text, height of the letters, up]
+  var D = dayDate(Math.floor(zoneMinutes(phoneZone(pid), Date.now()) / 1440)), z = function (n) { return (n < 10 ? "0" : "") + n; };
+  return [[phoneClock(pid), 0.037, 0.018], [D[0] + "/" + z(D[1]) + "/" + z(D[2]), 0.029, -0.02]];
+}
+function pcStatusDraw(ph) { var s = pcStatus(ph.pid), em = snsEm(s), few = APP_REGISTRY[ph.app].few, z = few ? Math.min(0.04, 0.63 / em) : Math.min(0.037, 0.44 / em), T = pcTray(ph.pid);      // few: all in one name tag
+  if (few) { ph.statTime = T[0][0]; ph.trayIds = null; } else if (ph.statTime !== T[0][0] || !ph.trayIds) { ph.statTime = T[0][0]; ph.trayIds = T.map(function (q) { return drawLabel(ph, 0.828, PC_BAR_Y + q[2], snsEm(q[0]) * q[1], q[1], q[0], null, "#ffffff", true); }); }
+  if (ph.statId && PMESH[ph.statId]) return;
+  ph.statText = s; ph.statId = drawLabel(ph, (few ? 0.905 : 0.738) - em * z / 2, PC_BAR_Y, em * z, z, s, null, ph.pc === "l" && pcBat(ph.pid) < 15 ? "#ff9a9a" : "#ffffff", true); }
 function pcTick(ph) {                                        // twice per second
   var pid = ph.pid;
   if (ph.pc === "l" && pcBat(pid) < 1) { closePhone(pid, true); pcSay(pid, "The battery is empty.", "バッテリーが切れました。", "#ffb060"); return; }
   if (ph.pc === "d" && !pcNear(pid, 9)) { closePhone(pid, true); pcSay(pid, "Too far away from the desktop PC.", "デスクトップPCから離れたので終了しました。", "#ffb060"); return; }
-  if (ph.statText === pcStatus(pid)) return;
-  if (ph.statId && PMESH[ph.statId]) makeUI(ph).remove(ph.statId);
+  var ui = makeUI(ph), time = ph.statTime !== phoneClock(pid), out = function (id) { if (id && PMESH[id]) ui.remove(id); };
+  if (!time && ph.statText === pcStatus(pid)) return;
+  if (ph.statText !== pcStatus(pid)) { out(ph.statId); ph.statId = null; }
+  if (time) { (ph.trayIds || []).forEach(out); ph.trayIds = null; }
   pcStatusDraw(ph);
 }
 function pcDraw(ph, ui, app) {
   var pid = ph.pid, t = ui.t, p = PCD(pid), T = ph.appState.tabs, W = PC_WALLS[p.wall], bar = PC_BARS[p.bar][2], show, i, a, on, home = ph.app === "pc:home", few = app.few, c, x;
   ui.state.g = {};
-  if (!home && ((i = T.indexOf(ph.app)) < 0 || i < T.length - 4)) { if (i >= 0) T.splice(i, 1); T.push(ph.app); }      // the open one is always seen
-  pcStatusDraw(ph);
-  // task bar: dark glass with a light line on top. START, open windows (then the apps that are always there), status
+  if (!home && ((i = T.indexOf(ph.app)) < 0 || i < T.length - 3)) { if (i >= 0) T.splice(i, 1); T.push(ph.app); }      // the open one is always seen
+  ph.statId = ph.trayIds = null; pcStatusDraw(ph);
+  // task bar: dark glass with a light line on top. START, search, pinned apps and open windows, tray
   pcPart(ui, 0, PC_BAR_Y, 1.86, 0.085, bar, -0.006); pcPart(ui, 0, PC_BAR_Y + 0.0415, 1.86, 0.004, "#5b6983", -0.004);
-  pcBtn(ui, -0.808, PC_BAR_Y, 0.2, 0.066, "#1f5fd0", glyphInk(pid, "list-squares") + "START", "start");
-  show = few ? [ph.app] : T.slice(-4);                       // few: an app that needs the boxes for itself
-  for (i = 0; !few && i < PC_APPS.length && show.length < 4; i++) if (show.indexOf(PC_APPS[i].id) < 0) show.push(PC_APPS[i].id);
+  c = tagInk("#ffffff"); on = home && ui.state.start;
+  pcBtn(ui, -0.828, PC_BAR_Y, 0.19, 0.068, on ? "#3a4560" : bar, tagInk("#5ab8ff") + glyphInk(pid, PC_LOGO) + c + t("Start", "スタート"), "start", null, "[START]");
+  if (!few) pcBtn(ui, -0.638, PC_BAR_Y, 0.174, 0.058, pMix(bar, "#ffffff", 0.13), tagInk("#c3ccd8") + glyphInk(pid, "magnifying-glass") + t("Search", "検索"), "find");
+  show = few ? [ph.app] : PC_PINS.slice();                   // few: an app that needs the boxes for itself. Pinned apps keep their place
+  for (a = few ? [] : T.slice(-3).filter(function (q) { return PC_PINS.indexOf(q) < 0; }), i = 2; show.length + a.length > 3 && i >= 0; i--) if (T.slice(-3).indexOf(show[i]) < 0) show.splice(i, 1);
+  show = show.concat(a);
   for (i = 0; i < show.length; i++) {
-    a = APP_REGISTRY[show[i]]; on = ph.app === a.id; x = -0.582 + i * 0.233;
-    pcBtn(ui, x, PC_BAR_Y, 0.225, 0.066, on ? "#3a4560" : pShade(bar, 1.5), pcInk(pid, a) + appWord(pid, a), "tb:" + a.id);      // not "go:": the icon on the desktop would get the bright edge too
-    if (T.indexOf(a.id) >= 0) pcPart(ui, x, PC_BAR_Y - 0.036, on ? 0.19 : 0.06, 0.007, on ? "#5ab0ff" : "#8fa0bc", 0.018);      // it runs
+    a = APP_REGISTRY[show[i]]; on = ph.app === a.id; x = (few ? -0.595 : -0.418) + i * 0.262;
+    pcBtn(ui, x, PC_BAR_Y, 0.255, 0.068, on ? pMix(bar, "#ffffff", 0.2) : bar, tagInk(pMix(a.iconColor, "#ffffff", 0.35)) + pcInk(pid, a) + c + appWord(pid, a), "tb:" + a.id);      // not "go:": the icon on the desktop would get the bright edge too
+    if (T.indexOf(a.id) >= 0) pcPart(ui, x, PC_BAR_Y - 0.036, on ? 0.09 : 0.035, 0.007, on ? "#5ab0ff" : "#8fa0bc", 0.018);      // it runs
   }
   if (home) {
     if ((a = artWall(pid, "pc"))) { pcPart(ui, 0, 0.0425, 1.86, 0.951, artBack(a), -0.0105); drawPhoto(ui, a, 0.39, 0.0425, 0.945, { max: 40, dz: -0.0095 }); pcPart(ui, -0.53, 0.0425, 0.8, 0.945, "#141a26", -0.0085); }
     else for (i = 0; i < 3; i++) pcPart(ui, 0, 0.36 - i * 0.3167, 1.86, 0.3168, W[2 + i], -0.0095);
   } else {                                                   // a window: shadow, light edge, panel, title bar with [_] [口] [X]
-    if (!few) { pcPart(ui, 0, 0.0425, 1.86, 0.951, W[3], -0.0105); pcPart(ui, 0.004, 0.038, 1.846, 0.936, "#04050a", -0.0095); }
+    if (!few) pcPart(ui, 0, 0.0425, 1.86, 0.951, pShade(W[3], 0.4), -0.0095);      // the wallpaper around it, in the shadow
     pcPart(ui, 0, 0.0445, 1.838, 0.934, "#5b6983", -0.0085); pcPart(ui, 0, 0.0065, 1.828, 0.848, "#10141c", -0.0075); pcPart(ui, 0, 0.47, 1.828, 0.074, "#222a3a", -0.0065);
     pcPart(ui, -0.88, 0.47, 0.054, 0.054, app.iconColor, 0);
     pcT(ui, -0.88, 0.47, 0.034, pcInk(pid, app) || appWord(pid, app).charAt(0), "#ffffff", "center"); pcT(ui, -0.84, 0.47, 0.046, appName(pid, app), "#ffffff", "left", 1.2);
@@ -243,6 +265,7 @@ function pcDraw(ph, ui, app) {
 }
 function pcPress(ph, b) {                                    // buttons of the system
   var pid = ph.pid, T = ph.appState.tabs, i, h = ph.appState["pc:home"] || (ph.appState["pc:home"] = {});
+  if (b === "find") { h.start = false; phoneOpenApp(pid, "pc:net"); phonePressBtn(pid, "url"); return true; }      // search = the address line of the browser
   if (b === "start") h.start = ph.app !== "pc:home" || !h.start; else if (b === "min") h.start = false;
   else if (b === "big") { PCD(pid).big = PCD(pid).big ? 0 : 1; pcSave(pid); ph.big = phoneBig(pid, ph.app); setPhoneNear(ph, ph.fit); phoneOpenApp(pid, ph.app); return true; }
   else if (b === "shut") { if ((i = T.indexOf(ph.app)) >= 0) T.splice(i, 1); h.start = false; }
@@ -256,7 +279,8 @@ pcApp("home", "Desktop", "デスクトップ", "house", "#1f5fd0", {
   render: function (pid, ui) {
     var st = ui.state, t = ui.t, i, a, x, y, d = PD(pid);
     if (st.start) {
-      pcPart(ui, -0.455, -0.115, 0.93, 0.624, "#5b6983", -0.005); pcPart(ui, -0.455, -0.115, 0.92, 0.614, "#171c27", -0.003);
+      pcPart(ui, -0.455, -0.082, 0.93, 0.69, "#5b6983", -0.005); pcPart(ui, -0.455, -0.082, 0.92, 0.68, "#171c27", -0.003);
+      pcT(ui, -0.895, 0.217, 0.044, tagInk("#5ab8ff") + glyphInk(pid, PC_LOGO) + tagInk("#ffffff") + pname(pid), "#ffffff", "left", 0.42); pcT(ui, -0.015, 0.217, 0.036, t("All apps", "すべてのアプリ"), "#aab6c8", "right", 0.4);
       for (i = 0; i < PC_APPS.length; i++) { a = PC_APPS[i]; pcBtn(ui, -0.683 + i % 2 * 0.456, 0.133 - Math.floor(i / 2) * 0.1, 0.444, 0.088, "#28303f", pcInk(pid, a) + appName(pid, a), "go:" + a.id); }
       pcBtn(ui, -0.683, -0.37, 0.444, 0.08, "#3a4560", glyphInk(pid, "gear") + t("PC SETTINGS", "PC設定"), "cfg");
       pcBtn(ui, -0.227, -0.37, 0.444, 0.08, "#a02828", glyphInk(pid, "power-off") + t("POWER OFF", "電源を切る"), "__close");

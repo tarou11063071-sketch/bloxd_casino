@@ -78,6 +78,17 @@ function phoneToWorld(fr, lx, ly, lz) {
 function phoneBoxes(ph) { return ph.chrome.length + ph.content.length - ph.nBlocks + (ph.lit ? 1 : 0); }      // block letters are another kind of mesh
 function phoneRoom(ph) { var n = phoneBoxes(ph); return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n); }
 function phoneRoomFor(ph, labels) { var n = phoneBoxes(ph); return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n - labels); }      // boxes left when so many name tags are still to come
+// The next screen takes over what stands at the same place and looks the same (task bar, frame, words that stay): no new mesh, no api call.
+// phoneKeep puts the old screen aside, privateBox takes from it, phoneKeepEnd deletes what nobody wanted
+function keepKey(x, y, z, w, h, d, look) { return Math.round(x * 1e4) + "," + Math.round(y * 1e4) + "," + Math.round(z * 1e4) + "," + Math.round(w * 1e4) + "," + Math.round(h * 1e4) + "," + Math.round(d * 1e4) + "," + look; }
+function phoneKeep(ph) {
+  var K = {}, L = ph.content, i, m, k;
+  phoneKeepEnd(ph);
+  if (PMESH_COUNT > PHONE_CONFIG.TOTAL_MESH_LIMIT - 100 || lettersOn(ph.pid)) return;      // hardly any room in the world: the old ones go first
+  for (i = 0; i < L.length; i++) if ((m = PMESH[L[i]]) && m.look && !m.hid) { k = keepKey(m.lx, m.ly, m.lz, m.lw, m.h, m.ld, m.look); (K[k] || (K[k] = [])).push(m.id); L[i] = null; }
+  ph.keep = K;
+}
+function phoneKeepEnd(ph) { var K = ph.keep, k; ph.keep = null; for (k in K) pDeleteList(K[k]); }
 function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isLabel) {
   if (!isLabel && phoneRoom(ph) <= 0) { ph.overBudget = (ph.overBudget || 0) + 1; return null; }
   if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT && !letterGive() && !outGive()) return null;
@@ -86,6 +97,12 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
   var fr = ph.frame, side = phoneSide(ph);
   var ww = side ? d : w, wd = side ? w : d;
   var body = ph.inChrome && (color === ph.metal || color === ph.edge), glow = emissive || pShade(color, body ? PHONE_CONFIG.SELF_LIGHT : PHONE_CONFIG.SCREEN_GLOW);
+  var cf = isLabel && phoneTextCfg(ph.pid), look = (cf ? "L" + [cf.mode, cf.up, cf.k, PD(ph.pid).farUp, ph.farTest] : color + glow + (body ? 1 : 0)) + "|" + (prompt || "") + "|" + (btnId || ""), old = ph.keep && ph.keep[keepKey(lx, ly, lz, w, h, d, look)], m;
+  if (old && old.length) {
+    m = PMESH[old.pop()]; m.cap = null;
+    if (prompt && btnId && !ph.inChrome) noteScreenText(ph, prompt);
+    return m.id;
+  }
   var opts = {
     width: ww, height: h, depth: wd,
     diffuseColor: pColor(body ? color : pShade(color, PHONE_CONFIG.SCREEN_SUN * (glow === color ? 0.3 : 1))),      // glows fully already (photos): exact colors
@@ -99,9 +116,9 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
   var pid = ph.pid;
   var p = phoneToWorld(fr, lx, ly, lz);
   PMESH[id] = { id: id, pid: pid, btnId: btnId || null, lx: lx, ly: ly, lz: lz, lw: w, h: h, ld: d, prompt: prompt || null, color: color, glow: glow,
-                wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd };
+                wx: p[0], wy: p[1], wz: p[2], ww: ww, wh: h, wd: wd, look: look };
   if (ph.pub) publicMesh(pid, id); else privateMesh(pid, id, prompt);
-  pPlace(PMESH[id], ph);
+  if (!isLabel || emissive) pPlace(PMESH[id], ph);                       // words: labelHost knows their place
   if (prompt && btnId && !ph.inChrome) noteScreenText(ph, prompt);
   return id;
 }
@@ -754,7 +771,8 @@ function phoneOpenApp(pid, appId) {
   phoneRenderApp(ph);
 }
 
-function phoneRenderApp(ph) {
+function phoneRenderApp(ph) { phoneKeep(ph); try { phoneRender(ph); } finally { phoneKeepEnd(ph); } }
+function phoneRender(ph) {
   ph.screenText = [];
   ph.overBudget = 0;
   TL_LOG = [];

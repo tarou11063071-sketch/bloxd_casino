@@ -147,8 +147,9 @@ function labelInk(color) { return color && pLum(color) > 110 ? color : "#ffffff"
 function labelHost(ph, x, y, icon, size) {
   var id = privateBox(ph, x, y, Z_UI + 0.013, 0.006, 0.006, 0.006, "#000000", null, null, null, true);
   if (id === null) return null;
-  PMESH[id].color = null; PMESH[id].isLabel = true; PMESH[id].isIcon = !!icon; PMESH[id].test = !!ph.farTest; PMESH[id].size = size; PMESH[id].F = labelFar(ph, size, PMESH[id]);
-  pPlace(PMESH[id], ph);
+  var m = PMESH[id], F, same = m.isLabel;                    // same: it was on the screen before (phoneKeep)
+  m.color = null; m.isLabel = true; m.isIcon = !!icon; m.test = !!ph.farTest; F = labelFar(ph, size, m);
+  if (!same || m.size !== size || m.F !== F) { m.size = size; m.F = F; pPlace(m, ph); }
   if (!icon) ph.nLabels++;                                 // a picture counts like a box
   ph.content.push(id);
   return id;
@@ -190,7 +191,7 @@ function drawItemIcon(ph, x, y, size, item, color) {
   var id = labelHost(ph, x, y, true, size);
   if (id === null) return null;
   iconWrite(ph, id, item, size, color);
-  pEnt(ph.pid, id, "opacity", 0);
+  labelHide(ph, id);
   return id;
 }
 function iconWrite(ph, id, item, size, color) {
@@ -222,9 +223,10 @@ function drawLabel(ph, x, y, w, h, text, bg, color, raw) {      // raw: the text
   var id = labelHost(ph, x, y, false, L.size);
   if (id === null) return null;
   labelWrite(ph, id, L.str, L.size, color);
-  if (cfg.mode !== 2) pEnt(ph.pid, id, "opacity", 0);   // hides the mesh, not its name tag
+  if (cfg.mode !== 2) labelHide(ph, id);
   return id;
 }
+function labelHide(ph, id) { if (!PMESH[id].op) pEnt(ph.pid, id, "opacity", 0); PMESH[id].op = true; }      // hides the mesh, not its name tag
 // The text of a label, also a new one for a label that is there (size: height of the letters)
 function labelWrite(ph, id, str, size, color) {
   var cfg = phoneTextCfg(ph.pid), px = Math.max(3, Math.min(300, Math.round(size * ph.S * labelFar(ph, size, PMESH[id]) / cfg.k * 10) / 10));
@@ -262,7 +264,8 @@ function tagParts(str, style) {
 var TAG_BRIGHT = true;                                     // false: the game refused minLighting
 function tagSend(pid, id, content, back) {
   if (GLYPH_REFUSED && content.some(function (q) { return /^fa-/.test(q.icon); })) content = content.filter(function (q) { return !/^fa-/.test(q.icon); });
-  var o = { backgroundColor: back || "transparent", content: content }, b = PHONE_CONFIG.LABEL_BRIGHT;
+  var o = { backgroundColor: back || "transparent", content: content }, b = PHONE_CONFIG.LABEL_BRIGHT, m = PMESH[id], s = m && JSON.stringify(o);
+  if (m) { if (m.tag === s) return; m.tag = s; }             // these words are there already
   if (TAG_BRIGHT && typeof b === "number") {
     o.minLighting = b;
     try { api.setOtherEntitySetting(pid, id, "nameTagInfo", o); return; } catch (e) { if (!glyphFail(pid, id, o)) { TAG_BRIGHT = false; delete o.minLighting; } else return; }

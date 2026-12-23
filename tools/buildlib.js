@@ -199,7 +199,7 @@ async function buildOne(title, files, outFile, opt) {
     }
     if (opt.top) r.code = nulls(r.code);
     min = (opt.pack ? splitVars(r.code) : r.code) + "\n";
-    if (texts) ["TEXTS", "LETTERS"].forEach((k, i) => { const was = min; min = min.replace('"@' + k + '@"', () => texts[i].match(/[^]{1,300}/g).map((q) => JSON.stringify(q)).join(",\n")); if (min === was) throw new Error("pack: no place for " + k); });
+    if (texts) ["TEXTS", "LETTERS"].forEach((k, i) => { const was = min; min = min.replace('"@' + k + '@"', () => texts[i].match(/[^]{1,900}/g).map((q) => JSON.stringify(q)).join(",\n")); if (min === was) throw new Error("pack: no place for " + k); });
     if (opt.short && process.env.NAMES) fs.writeFileSync(process.env.NAMES, JSON.stringify(names.vars.props));
   } catch (e) {
     if (e && e.code !== "MODULE_NOT_FOUND") throw e;
