@@ -29,7 +29,7 @@ function registerApp(def) {
   APP_REGISTRY[def.id] = def;
   APP_ORDER.push(def.id);
 }
-function appOwned(pid, id) { var a = APP_REGISTRY[id], L = a && PD(pid).apps; return !!a && (L.indexOf(a.part || id) >= 0 || !!a.part2 && L.indexOf(a.part2) >= 0); }      // part: a screen that belongs to another app
+function appOwned(pid, id) { var a = APP_REGISTRY[id], L = a && PD(pid).apps; return !!a && (!!a.pc || L.indexOf(a.part || id) >= 0 || !!a.part2 && L.indexOf(a.part2) >= 0); }      // part: a screen that belongs to another app
 function appName(pid, a) { return a ? (a.jp ? tl(pid, a.name, a.jp) : a.name) : ""; }
 function appWord(pid, a) { return isJP(pid) ? a.wordJp || a.jp || a.name : a.word || a.name; }
 function appDesc(pid, a) { return isJP(pid) ? (a.descJp || a.description || "") : (a.description || ""); }
@@ -292,9 +292,9 @@ function phoneReopen(pid) {
   if (ph && app === "settings") { ph.appState.settings = st; phoneRenderApp(ph); }
 }
 // closer apps (camera, gallery) look equally big at every distance
-function phoneBig(pid, appId) { return APP_REGISTRY[appId] && APP_REGISTRY[appId].closer ? Math.max(1, Math.min(1.8, PHONE_CONFIG.CAM_PHONE_SIZE * phoneDist(pid) / 1.15)) : 1; }
+function phoneBig(pid, appId) { return isPcApp(appId) ? PC_BIG : APP_REGISTRY[appId] && APP_REGISTRY[appId].closer ? Math.max(1, Math.min(1.8, PHONE_CONFIG.CAM_PHONE_SIZE * phoneDist(pid) / 1.15)) : 1; }
 // Every edge of the phone can be looked at before it moves
-function phoneDeadAngle(ph) { return Math.min(1.2, Math.atan(Math.tan(PHONE_CONFIG.FOLLOW_DEAD_DEG * Math.PI / 180) * ph.big * PHONE_CONFIG.SCALE * Math.max(1, 1.7 / phoneDist(ph.pid)))); }
+function phoneDeadAngle(ph) { return Math.min(1.2, Math.atan(Math.tan(PHONE_CONFIG.FOLLOW_DEAD_DEG * Math.PI / 180) * ph.big * (ph.pc ? 1.5 : 1) * PHONE_CONFIG.SCALE * Math.max(1, 1.7 / phoneDist(ph.pid)))); }
 
 // Follow the eyes. The vector eyes -> phone is kept; when the view is more than
 // FOLLOW_DEAD_DEG away from it, the vector is pulled toward the view (smoothed) until the phone is in front again.
@@ -426,7 +426,7 @@ function phoneBlocked(ph, eye, k) {
   var S = PHONE_CONFIG.SCALE * k * ph.big / ph.lens, D = phoneDist(ph.pid) * k, v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
   var cx = eye[0] + v[0] / vl * D, cy = eye[1] + v[1] / vl * D, cz = eye[2] + v[2] / vl * D, rx = ph.frame.Rx, rz = ph.frame.Rz;
   for (var i = 0; i < 6; i++) {
-    var sx = (i % 2 ? 0.4 : -0.4) * S, sy = (Math.floor(i / 2) - 1) * 0.7 * S;
+    var sx = (i % 2 ? 1 : -1) * (ph.pc ? 0.95 : 0.4) * S, sy = (Math.floor(i / 2) - 1) * (ph.pc ? 0.55 : 0.7) * S;
     var n = blockAt(Math.floor(cx + rx * sx), Math.floor(cy + sy), Math.floor(cz + rz * sx));
     if (n && !/^air$|water|tall grass|flower|carpet/i.test(n)) return true;
   }
@@ -541,7 +541,8 @@ function phoneFacing(pid) {
   return { f: f, free: l > 0.01 ? [d[0] / l, d[2] / l] : f, cam: info && info.camPos };      // f: nearest of 4 directions
 }
 
-function openPhone(pid, appId) {
+function openPhone(pid, appId, pc) {                        // pc: "d" or "l" = the big screen of a computer (04_epc.js), it takes the place of the phone
+  if (isPcApp(appId)) pc = PD(pid).pcKind = pc || PD(pid).pcKind || "l";
   if (CAM_REAL[pid]) camRealEnd(pid);
   if (CAM_VIEW[pid]) camViewClose(pid);
   if (appId === "camera" && appOwned(pid, appId) && camStyle(pid) !== "phone" && !langAsk(pid)) { camViewOpen(pid); return null; }
@@ -556,9 +557,9 @@ function openPhone(pid, appId) {
   var ph = {
     pid: pid, frame: phoneFrame(cx, cy, cz, -f[0], -f[1]), free: free, yaw: free ? Math.atan2(-f[0], -f[1]) : 0, origin: [pos[0], pos[1], pos[2]],
     base: [pos[0], pos[1], pos[2]], vec: [f[0] * D, PHONE_CONFIG.Y_OFFSET, f[1] * D],   // phone center - eyes
-    axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, fit: 1, S: PHONE_CONFIG.SCALE, big: 1, lens: 1, zones: [],
+    axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, fit: 1, S: PHONE_CONFIG.SCALE, pc: pc || null, big: pc ? PC_BIG : 1, lens: 1, zones: [],
     nLabels: 0, nBlocks: 0, nTiles: 0, names: {}, words: [], tiles: [], labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
-    chrome: [], content: [], lit: null, litBtn: null, litAt: 0, app: "home", appState: {}, timers: [], hud: [], screenText: []
+    chrome: [], content: [], lit: null, litBtn: null, litAt: 0, app: "home", appState: pc ? pcStates(pid) : {}, timers: [], hud: [], screenText: []
   };
   phoneMakeRoom(pid);
   setPhoneNear(ph, phoneFit(ph, eye));
@@ -567,6 +568,7 @@ function openPhone(pid, appId) {
   ph.app = appId && appOwned(pid, appId) ? appId : "home";      // the body depends on the app
   buildChrome(ph);
   var first = ph.app;
+  if (pc) { ph.app = null; pcStarted(ph); phoneOpenApp(pid, first); return ph; }
   ph.app = "home";
   if (langAsk(pid)) openLangScreen(pid, first);            // very first time: English or Japanese
   else if (letterAsk(pid) && (!appId || appId === "home")) openLetterCheck(pid);      // then: which letters can be read (one click)
@@ -621,6 +623,7 @@ function buildChrome(ph) {
   ph.max = Math.min(ph.max, Math.max(12, PHONE_CONFIG.MAX_MESHES));
   var bd = PH_D * PHONE_CONFIG.BODY_DEPTH;
   ph.bodyS = ph.S;
+  if (ph.pc) { ph.hollow = false; pcChrome(ph, add); ph.inChrome = false; return; }
   ph.hollow = !!(APP_REGISTRY[ph.app] && APP_REGISTRY[ph.app].hollow);
   if (ph.hollow) { buildHollowBody(ph, add, fr, bd); ph.inChrome = false; return; }
   var few = ph.max < 60 || !phoneAlone(ph);
@@ -638,7 +641,7 @@ function buildChrome(ph) {
 
 // The wallpaper is only there on the home screen: behind an app nobody sees it
 function phoneWall(ph, on) {
-  if (ph.hollow || !!ph.wall === !!on) return;
+  if (ph.hollow || ph.pc || !!ph.wall === !!on) return;
   if (!on) { ph.chrome = ph.chrome.filter(function (id) { return ph.wall.indexOf(id) < 0; }); pDeleteList(ph.wall); ph.wall = null; return; }
   var theme = PD(ph.pid).theme, was = ph.inChrome; ph.wall = []; ph.inChrome = true;
   roundBox(ph, function (id) { if (id !== null) { ph.chrome.push(id); ph.wall.push(id); } }, 0, 0, Z_SCREEN, WALL_W, WALL_H, 0.012, WALL_R / 1.1, theme, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT), ph.max < 60 || !phoneAlone(ph));      // almost up to the edge
@@ -693,6 +696,7 @@ function phoneLeaveApp(ph) {
 function closePhone(pid, silent) {
   var ph = PHONES[pid];
   if (!ph) return;
+  if (ph.pc) pcClosed(ph);
   if (ATT_TRY && ATT_TRY.pid === pid) attachTryEnd();
   phoneLeaveApp(ph);
   if (typeof finishPendingDownload === "function") finishPendingDownload(ph);
@@ -702,12 +706,12 @@ function closePhone(pid, silent) {
   delete PHONES[pid];
   var d = PPD[pid];
   if (d) d.hudDirty = true;
-  if (!silent) pmsg(pid, tl(pid, "[PHONE] Closed.", "[スマホ] 閉じました。"));
+  if (!silent) pmsg(pid, ph.pc ? tl(pid, "[PC] Shut down.", "[PC] 終了しました。") : tl(pid, "[PHONE] Closed.", "[スマホ] 閉じました。"));
 }
 
 function togglePhone(pid) {
   if (CAM_REAL[pid]) { camRealEnd(pid); return; }
-  if (PHONES[pid]) closePhone(pid);
+  if (PHONES[pid] && !PHONES[pid].pc) closePhone(pid);
   else phoneTakeOut(pid);
 }
 
@@ -727,6 +731,7 @@ function phoneOpenApp(pid, appId) {
   var ph = PHONES[pid];
   if (!ph) return;
   if (typeof finishPendingDownload === "function") finishPendingDownload(ph);
+  if (isPcApp(appId) !== !!ph.pc) appId = ph.pc ? "pc:home" : "home";
   if (appId !== "home" && !appOwned(pid, appId)) appId = "home";
   if (appId === "camera" && camStyle(pid) !== "phone") { camViewOpen(pid); return; }      // the phone goes away, the screen is the camera
   phoneSeen(pid, appId);
@@ -755,6 +760,7 @@ function phoneRenderApp(ph) {
   clearContent(ph);                 // screen change: old meshes are always removed
   var ui = makeUI(ph);
   var app = APP_REGISTRY[ph.app];
+  if (ph.pc) { psafe(function () { pcDraw(ph, ui, app); }, null); flushLabels(ph); TL_LOG = null; ph.litAt = 0; return; }
   phoneWall(ph, ph.app === "home");
   phoneNavText(ph, ui);             // first in line: these two always have their words
   phoneStatus(ph);
@@ -779,6 +785,7 @@ function phoneRenderApp(ph) {
 // Status bar: the clock at the left, like on a real phone; drawn again when the minute is over
 function phoneStatus(ph) { ph.statText = phoneClock(ph.pid); ph.statId = ph.max < 60 ? null : drawLabel(ph, -0.21, STATUS_Y, textEm(ph.statText) * 0.05, 0.05, ph.statText, null, "#ffffff", true); }
 function tickStatus(ph) {
+  if (ph.pc) { pcTick(ph); return; }
   if (ph.statText === phoneClock(ph.pid)) return;
   if (ph.statId && PMESH[ph.statId]) makeUI(ph).remove(ph.statId);
   phoneStatus(ph);
@@ -876,6 +883,7 @@ function phonePressBtn(pid, b) {
   if (now - d.lastClick < (APP_REGISTRY[ph.app] && APP_REGISTRY[ph.app].fast ? PHONE_CONFIG.CLICK_FAST_MS : PHONE_CONFIG.CLICK_COOLDOWN_MS)) return true;   // anti double fire
   d.lastClick = now;
   if (b === "__close") { closePhone(pid); return true; }
+  if (ph.pc && pcPress(ph, b)) return true;
   if (ph.zoom && now < ph.zoom) return true;                                  // an app is just growing out of its icon
   if (phoneLocked(ph)) { if (b.indexOf("__app:") !== 0) { phoneUnlock(ph, true); return true; } ph.appState.home.lock = false; }
   if (ph.app !== "camera" && b.indexOf("z:") !== 0) camSound(pid, PHONE_CONFIG.SOUND_CLICK, 0.35);
@@ -982,11 +990,12 @@ function phoneLight(ph, now) {
   if (ph.lit !== null) PMESH[ph.lit].lamp = true;
 }
 
-function heldIsPhone(pid) {
+function heldIsPhone(pid) { return heldIs(pid, PHONE_CONFIG.ITEM_NAMES); }
+function heldIs(pid, names) {
   var it = psafe(function () { return api.getHeldItem(pid); }, null);
   if (!it) return false;
   var text = psafe(function () { return JSON.stringify(it); }, "") || "";
-  for (var k = 0; k < PHONE_CONFIG.ITEM_NAMES.length; k++) if (text.indexOf(PHONE_CONFIG.ITEM_NAMES[k]) >= 0) return true;
+  for (var k = 0; k < names.length; k++) if (text.indexOf(names[k]) >= 0) return true;
   return false;
 }
 
@@ -1011,6 +1020,7 @@ function phoneHandleClick(pid, targetId, altClick) {
     if (zone !== null) return phonePressBtn(pid, zone);
     if (phoneLocked(PHONES[pid])) return phonePressBtn(pid, "__unlock");      // anywhere
   }
+  if (altClick && pcClick(pid, targetId)) return true;
   if (altClick && heldIsPhone(pid)) {
     var d = PD(pid), now = Date.now();
     if (now - d.lastClick < PHONE_CONFIG.CLICK_COOLDOWN_MS) return true;

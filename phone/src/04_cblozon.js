@@ -21,7 +21,8 @@ var BLOZON_CATS = [   // item: [Bloxd item name, amount, price, Japanese name, i
     ["Iron Pickaxe", 1, 2000, "鉄のツルハシ", "#c8ccd4"], ["Diamond Pickaxe", 1, 9000, "ダイヤのツルハシ", "#40e0e8"],
     ["Moonstone Pickaxe", 1, 22000, "ムーンストーンのツルハシ", "#b080ff"], ["Diamond Axe", 1, 9000, "ダイヤの斧", "#40e0e8"]] },
   { id: "ITEMS", jp: "アイテム", color: "#a040d0", items: [
-    ["Arrow", 32, 1500, "矢", "#d0d0d0"], ["Apple", 10, 800, "リンゴ", "#e03030"], ["Bread", 10, 1000, "パン", "#d0a060"], ["Torch", 16, 600, "たいまつ", "#f0a020"]] }
+    ["Arrow", 32, 1500, "矢", "#d0d0d0"], ["Apple", 10, 800, "リンゴ", "#e03030"], ["Bread", 10, 1000, "パン", "#d0a060"], ["Torch", 16, 600, "たいまつ", "#f0a020"]] },
+  { id: "PC SHOP", jp: "PCショップ", color: "#2050c0", items: [["Desktop PC", 1, 1500, "デスクトップPC", "#4080ff", "d"], ["Laptop", 1, 2500, "ノートPC", "#a0a8b8", "l"]] }      // 04_epc.js. The last one: which kind
 ];
 function blozonItemName(pid, it) { return tl(pid, it[0], it[3]); }
 function blozonPrice(it) { return Math.ceil(it[2] * BLOZON_PRICE_RATE); }
@@ -30,6 +31,7 @@ function blozonShort(ui, it) {                             // block letters: und
 }
 // Give the item. Returns how many really arrived
 function blozonDeliver(pid, name, amount) {
+  if (name === "Desktop PC" || name === "Laptop") return pcGive(pid, name === "Laptop" ? "l" : "d");
   var count = function () { return typeof api.getInventoryItemAmount === "function" ? psafe(function () { return api.getInventoryItemAmount(pid, name); }, null) : null; }, was = count(), got = null;
   try { got = api.giveItem(pid, name, amount); } catch (e) { PHONE_ERRORS.push("giveItem " + name + ": " + String(e && e.message || e)); return 0; }
   if (typeof got === "number") return Math.max(0, Math.min(amount, got));
@@ -61,7 +63,7 @@ registerApp({
       ui.label(letters ? 0.177 : 0.201, y, letters ? 0.19 : 0.152, 0.08, String(price), "#26262c", coins >= price ? "#ffc040" : poor, false, [0, y]);
     }
     for (var pc = 0; pc < cat.items.length; pc++) {
-      ui.item(-0.222, 0.27 - pc * 0.13, 0.085, cat.items[pc][0]);
+      if (cat.items[pc][5]) pcPicture(ui, -0.222, 0.27 - pc * 0.13, 0.085, cat.items[pc][5]); else ui.item(-0.222, 0.27 - pc * 0.13, 0.085, cat.items[pc][0]);
       ui.sign(0.18, 0.27 - pc * 0.13, 0.045, String(blozonPrice(cat.items[pc])), coins >= blozonPrice(cat.items[pc]) ? "#ffc040" : poor, { maxW: 0.17 });
     }
     ui.sign(-0.215, 0.4, 0.05, "<", "#ffffff"); ui.sign(0.215, 0.4, 0.05, ">", "#ffffff");
@@ -72,15 +74,15 @@ registerApp({
   },
   // One item: big picture, name, amount, price, BUY
   itemRender: function (pid, ui, it, coins) {
-    var t = ui.t, nm = blozonItemName(pid, it), price = blozonPrice(it), can = coins >= price, bg = "#26262c", poor = lettersOn(pid) ? "#ffffff" : "#ff8a80";
+    var t = ui.t, nm = blozonItemName(pid, it), price = blozonPrice(it), own = it[5] && pcHas(pid, it[5]), can = own || coins >= price, bg = "#26262c", poor = lettersOn(pid) ? "#ffffff" : "#ff8a80";
     ui.block(0, 0.27, 0.42, 0.42, bg, nm + " x" + it[1], 0.012, null);
     ui.part(0, 0.27, 0.38, 0.38, pShade(it[4], 0.35), 0.004, 0.008, pShade(it[4], 0.25));
     ui.block(0, 0.0, 0.56, 0.1, bg, nm + " x" + it[1], 0.012, (blozonShort(ui, it) || nm) + " x" + it[1]);
     ui.block(0, -0.105, 0.56, 0.09, bg, t("Price ", "値段 ") + pfmt(price) + coinWord(pid) + t("  (you have ", "  (所持 ") + pfmt(coins) + ")", 0.012, null);
     ui.label(0, -0.105, 0.54, 0.08, lettersOn(pid) ? price + ui.w(" COINS", " コイン") : pfmt(price) + coinWord(pid), bg, can ? "#ffc040" : poor);
-    ui.button(0, -0.25, 0.56, 0.15, can ? "#c86a00" : "#6a3030", t("[BUY] ", "[購入] ") + nm + " x" + it[1] + " (" + price + coinWord(pid) + ")", "buy", can ? t("BUY", "購入する") : t("NOT ENOUGH COINS", "コイン不足"));
+    ui.button(0, -0.25, 0.56, 0.15, can ? "#c86a00" : "#6a3030", t("[BUY] ", "[購入] ") + nm + " x" + it[1] + " (" + price + coinWord(pid) + ")", "buy", own ? it[5] === "d" ? t("SET IT UP HERE", "ここに設置") : t("GET THE ITEM", "アイテムを受け取る") : can ? t("BUY", "購入する") : t("NOT ENOUGH COINS", "コイン不足"));
     ui.button(0, -0.4, 0.56, 0.1, PCOL.GREY, t("[BACK] List", "[戻る] 一覧"), "list", t("BACK", "戻る"));
-    ui.item(0, 0.27, 0.3, it[0]);
+    if (it[5]) pcPicture(ui, 0, 0.27, 0.3, it[5]); else ui.item(0, 0.27, 0.3, it[0]);
     ui.sign(0, -0.105, 0.05, String(price), can ? "#ffc040" : poor); ui.sign(0, -0.25, 0.07, "BUY", "#ffffff"); ui.sign(0, -0.4, 0.045, "<", "#ffffff");
     ui.hud([nm + " x" + it[1], t("Price: ", "値段: ") + pfmt(price) + coinWord(pid), t("You have: ", "所持: ") + pfmt(coins) + coinWord(pid), can ? t("BUY = delivered at once", "購入 = すぐ持ち物に届きます") : t("Not enough Coins", "コインが足りません")]);
   },
@@ -91,6 +93,7 @@ registerApp({
     if (btn === "list") { st.item = null; return true; }
     var it = BLOZON_CATS[st.cat].items[st.item];
     if (btn !== "buy" || !it) return false;
+    if (it[5] && pcHas(pid, it[5])) { pcGive(pid, it[5]); return false; }
     var d = PD(pid), nm = blozonItemName(pid, it), price = blozonPrice(it);
     if (d.coins < price) { ui.toast(t("Not enough Coins: " + nm + " costs " + pfmt(price) + " (you have " + pfmt(d.coins) + ")", "コインが足りません: " + nm + " は " + pfmt(price) + "コイン (所持 " + pfmt(d.coins) + ")"), "#ff4040"); return false; }
     d.coins = d.coins - price;

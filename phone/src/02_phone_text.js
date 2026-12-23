@@ -216,7 +216,7 @@ var APP_GLYPH = { camera: "camera-alt", sns: "heart", map: "globe", bank: "coins
 function appGlyph(ui, a, x, y, size) { return !!APP_GLYPH[a.id] && drawGlyph(PHONES[ui.pid], x, y, size * 0.58, APP_GLYPH[a.id]) !== null; }
 // One label: a tiny hidden mesh below the text; its name tag (only for the owner) is the text.
 function drawLabel(ph, x, y, w, h, text, bg, color, raw) {      // raw: the text as it is, letters h high
-  if (ph.nLabels >= PHONE_CONFIG.MAX_LABELS || phoneBoxes(ph) >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  if (ph.nLabels >= (ph.pc ? PC_LABELS : PHONE_CONFIG.MAX_LABELS) || phoneBoxes(ph) >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
   var cfg = phoneTextCfg(ph.pid), L = raw ? { str: String(text), size: h } : labelText(text, w, h);
   if (!L.str) return null;
   var id = labelHost(ph, x, y, false, L.size);
@@ -572,7 +572,7 @@ function phoneHeadDraw(ph, s) {
 }
 function phoneInfoDraw(ph) {
   var L, i, k, s, z, key;
-  if (phoneHudOn(ph.pid) || ph.hollow) return;
+  if (phoneHudOn(ph.pid) || ph.hollow || ph.pc) return;
   L = (psafe(function () { return phoneInfo(ph); }, null) || []).filter(function (q) { return !!q; });
   if (L.length > 2) L = [L[0], L.slice(1).join("   ")];
   if (PHONE_CONFIG.CALM && labelsOn(ph.pid) && L.length === 1) { phoneHeadDraw(ph, L[0]); return; }

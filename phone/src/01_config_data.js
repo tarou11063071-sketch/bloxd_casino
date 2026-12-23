@@ -259,6 +259,9 @@ var PHONE_CONFIG = {
   SNS_BONUS_DAY_MAX: 1000,        // most Coins per author and day (Coins of the bank become real Gold Coins)
   SNS_MAX_VIDEOS: 15,             // posts with a video: the oldest one goes when there are more
   SNS_REAL_MS: 180000,            // longest look at real pictures of posts without a button (the phone opens again)
+  PC_NAMES: ["Laptop"],           // held item that opens the laptop; its name
+  PC_TYPES: ["Paper", "Stick", "Book"],
+  DB_PC: "phone_pc_v1", DB_TUBE: "pc_tube_v1_", DB_TUBE_PIC: "pc_tube_m1_",      // computers and upgrades of a player; videos of BloxTube
   LOCK: true,                     // lock screen when the phone is taken out (each player: Settings, /phone_lock on | off)
   LOCK_MS: 1800,                  // it opens by itself after this long, 3 times as long with news on it (0 = never a lock screen)
   LOCK_NEWS: 3,                   // most notifications on it

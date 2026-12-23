@@ -34,8 +34,18 @@ function stockTick(now) {
     var h = STOCK_STATE.hist[s.id];
     h.push(p);
     if (h.length > STOCK_HIST) h.shift();
+    h = stockLong(s); h.push(p); if (h.length > STOCK_LONG) h.shift();
   }
   STOCK_STATE.version++;
+}
+// The big chart of the PC: STOCK_LONG prices. At the start the market has a past too: a walk that ends at today's price
+var STOCK_LONG = 25, STOCK_PAST = {};
+function stockLong(s) {
+  var h = STOCK_PAST[s.id], p = stockPrice(s.id), i;
+  if (h) return h;
+  h = STOCK_PAST[s.id] = [p];
+  for (i = 1; i < STOCK_LONG; i++) { p = Math.max(1, Math.round((p + (s.base - p) * 0.03) * (1 + (Math.random() * 2 - 1) * s.vol))); h.unshift(p); }
+  return h;
 }
 function stockPrice(id) { return STOCK_STATE.prices[id]; }
 function stockChange(id) {                        // % since the last price
@@ -101,7 +111,7 @@ registerApp({
     ui.hud(L);
   },
   onClick: function (pid, btn, ui) {
-    var st = ui.state, t = ui.t, d = PD(pid), q = STOCK_QTYS[st.qty];
+    var st = ui.state, t = ui.t, d = PD(pid), q = st.all || STOCK_QTYS[st.qty];      // all: SELL ALL of the PC
     if (btn === "qty") { st.qty = (st.qty + 1) % STOCK_QTYS.length; return true; }
     if (btn.indexOf("sel:") === 0) { st.sel = Number(btn.slice(4)); return true; }
     var buy = btn.indexOf("buy:") === 0, sell = btn.indexOf("sell:") === 0;

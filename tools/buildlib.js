@@ -80,16 +80,19 @@ function pack(code, keep) {
       if (up.type === "AssignmentExpression" && key === "left") throw new Error("pack: " + n.object.name + "." + n.property.name + " is changed");
       const w = n.object.name + "." + n.property.name; (uses[w] = uses[w] || []).push([n.start, n.end]); return;
     }
+    // long names of properties: x.defaultInstalled becomes x[name]. Only long ones: they are looked up a little slower, and what runs often has short names
+    const prop = n.type === "MemberExpression" && !n.computed ? n.property : n.type === "Property" && !n.computed && !n.shorthand && n.key.type === "Identifier" ? n.key : null;
+    if (prop && prop.name.length > 6) (uses["$" + prop.name] = uses["$" + prop.name] || []).push([n.type === "Property" ? prop.start : prop.start - 1, prop.end, n.type === "Property" ? "key" : "dot"]);
     for (const k in n) if (k !== "type" && k !== "start" && k !== "end") walk(n[k], n, k);
   };
   walk(require("acorn").parse(code, { ecmaVersion: 2020 }), {}, "");
   if (TR.length !== 1) throw new Error("pack: tl not found");
   let head = "", names = "", i = 0;
   for (const w of Object.keys(uses).sort((a, b) => uses[b].length - uses[a].length)) {
-    const n = uses[w].length, text = w[0] === "$" ? w.slice(1) : null, len = text === null ? w.length : JSON.stringify(text).length;
-    if (text === null ? n * (len - 4) < len + 10 : n * (len - 3) < len * 0.4 + 5) { if (text !== null) for (const q of uses[w]) if (text.length > 9) one.push([q[0], q[1], text]); continue; }
+    const text = w[0] === "$" ? w.slice(1) : null, n = uses[w].reduce((k, q) => k + (q[2] ? 0.7 : 1), 0), len = text === null ? w.length : JSON.stringify(text).length;
+    if (text === null ? n * (len - 4) < len + 10 : n * (len - 3) < len * 0.4 + 5) { if (text !== null) for (const q of uses[w]) if (text.length > 9 && !q[2]) one.push([q[0], q[1], text]); continue; }
     if (text === null) head += ",PACK_" + i + "=" + w; else { names += (names ? "," : "") + "PACK_" + i; list.push(text); }
-    for (const q of uses[w]) spots.push([q[0], q[1], " PACK_" + i + " "]);
+    for (const q of uses[w]) spots.push([q[0], q[1], q[2] ? "[PACK_" + i + "]" : " PACK_" + i + " "]);
     i++;
   }
   // in the order of the code: texts of one screen stand together
@@ -98,7 +101,41 @@ function pack(code, keep) {
   const p = TR[0].params.map((q) => q.name); spots.push([TR[0].body.start + 1, TR[0].body.start + 1, "if(" + p[2] + "===undefined&&+" + p[1] + "===" + p[1] + "){" + p[2] + "=TEXTS_[" + p[1] + "+1];" + p[1] + "=TEXTS_[" + p[1] + "]}"]);
   spots.sort((a, b) => b[0] - a[0]);
   for (const [a, b, name] of spots) code = code.slice(0, a) + name + code.slice(b);
-  return { texts: list, code: UNPACK + "\nvar TEXTS_=UNPACK_(\"@TEXTS@\",\"@LETTERS@\");\nfunction LIST_(n,k){return TEXTS_.slice(n,n+(k||2))}\nvar [" + names + "]=TEXTS_" + head + ";\n" + code };
+  return { texts: list, code: UNPACK + "\nvar TEXTS_=UNPACK_([\"@TEXTS@\"].join(\"\"),[\"@LETTERS@\"].join(\"\"));\nfunction LIST_(n,k){return TEXTS_.slice(n,n+(k||2))}\nvar [" + names + "]=TEXTS_" + head + ";\n" + code };
+}
+
+// function a(b) { return c } becomes a = b => c: all functions of the top level stand in one list at the start, so they are there before anything runs
+function arrows(code) {
+  const own = (n) => {                                        // uses its own "this" or "arguments"
+    if (!n || typeof n !== "object") return false;
+    if (Array.isArray(n)) return n.some(own);
+    if (n.type === "ThisExpression" || n.type === "Identifier" && n.name === "arguments") return true;
+    return n.type === "FunctionExpression" || n.type === "FunctionDeclaration" ? false : Object.keys(n).some((k) => own(n[k]));
+  };
+  const list = [], cut = [];
+  for (const n of require("acorn").parse(code, { ecmaVersion: 2020 }).body) {
+    if (n.type !== "FunctionDeclaration" || n.generator || n.async || own(n.body) || own(n.params)) continue;
+    list.push(n.id.name + "=function" + code.slice(n.id.end, n.end)); cut.push([n.start, n.end]);
+  }
+  for (const [a, b] of cut.reverse()) code = code.slice(0, a) + ";" + code.slice(b);
+  return "var " + list.join(",\n") + ";\n" + code;
+}
+
+// null and "void 0" are there more than a thousand times: two short names ($_ and $$)
+function nulls(code) {
+  const at = [];
+  const walk = (n) => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) { n.forEach(walk); return; }
+    if (n.type === "Literal" && n.raw === "null") at.push([n.start, n.end, "$_"]);
+    else if (n.type === "UnaryExpression" && n.operator === "void" && n.argument.type === "Literal") at.push([n.start, n.end, "$$"]);
+    else for (const k in n) if (k !== "type") walk(n[k]);
+  };
+  if (/\$[$_]/.test(code)) throw new Error("names $_ and $$ are taken");
+  walk(require("acorn").parse(code, { ecmaVersion: 2020 }));
+  at.sort((a, b) => b[0] - a[0]);
+  for (const [a, b, w] of at) code = code.slice(0, a) + w + code.slice(b);
+  return "var $_=null,$$;\n" + code;
 }
 
 // new lines inside long lists of variables (terser does not make them there)
@@ -149,11 +186,16 @@ async function buildOne(title, files, outFile, opt) {
       const uses = {}, list = Object.keys(names.vars.props).map((k) => k.slice(1)).filter((k) => !(opt.keep || []).includes(k));
       for (const w of code.match(/[A-Za-z_$][\w$]*/g)) uses[w] = (uses[w] || 0) + 1;
       const abc = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", name = (i) => (i < 62 ? "" : name(Math.floor(i / 62) - 1)) + abc[i % 62];
-      list.sort((x, y) => uses[y] - uses[x]).forEach((k, i) => (names.vars.props["$" + k] = "_" + name(i)));
+      list.sort((x, y) => uses[y] - uses[x]).forEach((k, i) => (names.vars.props["$" + k] = i < 62 || i > 123 ? "_" + name(i < 62 ? i : i - 62) : "$" + name(i - 62)));      // _a ... _9, $a ... $9, _aa ...
     }
     const r = await run(code, names);
+    if (opt.top) {                                            // once more over everything: what is used once goes to its place. opt.top: names (long ones) that have to stay
+      const keep = new Set(["PHONE_CONFIG"].concat(opt.keep || [], opt.top.map((k) => names.vars.props["$" + k] || k)));
+      r.code = (await terser.minify(arrows(r.code), { ecma: 2020, compress: { passes: 3, toplevel: true, top_retain: (d) => keep.has(d.name), unsafe_arrows: true, unsafe_methods: true, pure_getters: true, keep_fargs: false }, mangle: false, format: { comments: false, max_line_len: 300, ecma: 2015 } })).code;
+    }
+    if (opt.top) r.code = nulls(r.code);
     min = (opt.pack ? splitVars(r.code) : r.code) + "\n";
-    if (texts) ["TEXTS", "LETTERS"].forEach((k, i) => { const was = min; min = min.replace('"@' + k + '@"', () => texts[i].match(/[^]{1,300}/g).map((q) => JSON.stringify(q)).join("+\n")); if (min === was) throw new Error("pack: no place for " + k); });
+    if (texts) ["TEXTS", "LETTERS"].forEach((k, i) => { const was = min; min = min.replace('"@' + k + '@"', () => texts[i].match(/[^]{1,300}/g).map((q) => JSON.stringify(q)).join(",\n")); if (min === was) throw new Error("pack: no place for " + k); });
     if (opt.short && process.env.NAMES) fs.writeFileSync(process.env.NAMES, JSON.stringify(names.vars.props));
   } catch (e) {
     if (e && e.code !== "MODULE_NOT_FOUND") throw e;
@@ -176,6 +218,8 @@ async function buildOne(title, files, outFile, opt) {
       catch (e) { console.error("[ERROR] syntax (" + sourceType + ") in " + path.basename(name) + ": " + e.message); errors++; }
     }
   }
+  // the packed texts are read when the code starts: a mistake there would stop the game, so start it once
+  if (opt.pack) try { vm.runInNewContext(min, { api: {}, Math, Date, JSON, console }, { timeout: 8000 }); } catch (e) { console.error("[ERROR] " + path.basename(minFile) + " does not start: " + e.message); errors++; }
   const longest = Math.max(...min.split("\n").map((l) => l.length));
   if (longest > 4000) { console.error("[ERROR] line of " + longest + " characters in " + path.basename(minFile)); errors++; }
   // the same top-level name in two modules would silently replace one of them

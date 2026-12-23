@@ -8,10 +8,12 @@ function phoneCommand(pid, command) {
   var parts = raw.split(/\s+/), cmd = (parts[0] || "").toLowerCase(), arg = (parts[1] || "").toLowerCase();
   switch (cmd) {
     case "phone":
+      if (isPcApp(arg)) return true;
       if (arg && APP_REGISTRY[arg] && !appNeed(pid, arg)) return true;
-      if (arg && APP_REGISTRY[arg]) { if (PHONES[pid]) phoneOpenApp(pid, arg); else openPhone(pid, arg); }
+      if (arg && APP_REGISTRY[arg]) { if (PHONES[pid] && !PHONES[pid].pc) phoneOpenApp(pid, arg); else openPhone(pid, arg); }
       else togglePhone(pid);
       return true;
+    case "pc": pcCommand(pid, arg); return true;
     case "phone_item":
       if (!givePhoneIfMissing(pid, arg === "force")) pmsg(pid, tl(pid, "[PHONE] You already have a Smartphone. (/phone_item force = give another)", "[スマホ] もうスマホを持っています。(/phone_item force でもう1台)"));
       return true;
@@ -204,8 +206,9 @@ function phoneCommand(pid, command) {
 
 // Give one "Smartphone" item. Tries each type in GIVE_ITEM_TYPES until one works.
 // Is a Smartphone in the inventory? true / false, or null when the game gives no way to look.
-function hasPhoneItem(pid) {
-  var names = PHONE_CONFIG.ITEM_NAMES, seen = false;
+function hasPhoneItem(pid, names) {
+  names = names || PHONE_CONFIG.ITEM_NAMES;
+  var seen = false;
   for (var i = 0; i < PHONE_CONFIG.INVENTORY_SLOTS; i++) {
     var it, ok = true;
     try { it = api.getItemSlot(pid, i); } catch (e) { ok = false; }
@@ -294,7 +297,7 @@ function cleanOldPhoneMeshes(pid) {
 }
 function savePhoneMeshIds(pid) {
   var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []) : CAM_REAL[pid] ? CAM_REAL[pid].ids.concat(CAM_REAL[pid].old ? CAM_REAL[pid].old.ids : [], shellIds(CAM_REAL[pid]), shellIds(CAM_REAL[pid].old)) : CAM_VIEW[pid] && CAM_VIEW[pid].ph ? CAM_VIEW[pid].ph.chrome.concat(CAM_VIEW[pid].ph.content) : [];
-  var txt = JSON.stringify(ids);
+  var txt = JSON.stringify(ids.concat(pcModelIds(pid)));
   if (PD(pid).savedMeshIds === txt) return;
   PD(pid).savedMeshIds = txt;
   dbSetP(pid, "phone_mesh_ids", txt);
@@ -308,7 +311,7 @@ PHONE_CB.onPlayerJoin = function (playerId) {
   if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN) givePhoneIfMissing(playerId);
   pmsg(playerId, tl(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone. /lang en | jp", "[スマホ] /phone (またはスマホを持って右クリック) で開きます。/lang en で英語表示。"));
   walletNews(playerId);
-  psafe(function () { snsJoin(playerId); }, null);
+  psafe(function () { snsJoin(playerId); pcJoin(playerId); }, null);
   var un = mailUnread(playerId);
   if (un) pmsg(playerId, tl(playerId, "[MAIL] " + un + " unread message(s).", "[DM] 未読メッセージが " + un + " 件あります。"), "#ffd0ff");
 };
@@ -321,6 +324,7 @@ PHONE_CB.onPlayerLeave = function (playerId) {
   camJobsEnd(playerId);
   recEnd(playerId);
   photoFileClear(playerId);
+  psafe(function () { pcLeave(playerId); }, null);
   delete PENDING_CHAT[playerId];
   delete PENDING_REOPEN[playerId];
   delete MAPM_WALK[playerId];
@@ -339,6 +343,7 @@ PHONE_CB.onPlayerChat = function (playerId, message) {
   if (w) {
     delete PENDING_CHAT[playerId];
     if (w.sns) { snsTyped(playerId, w, message); return false; }
+    else if (w.pc) { psafe(function () { pcTyped(playerId, w, message); }, null); return false; }
     else if (w.mark) { psafe(function () { mapChat(playerId, w, message); }, null); return false; }
     else if (w.mailTo !== undefined) mailSend(playerId, w.mailTo, message);
     var ph = PHONES[playerId];
@@ -381,7 +386,7 @@ PHONE_CB.onPlayerPressedButton = function (playerId, buttonId) {
   if (String(buttonId).indexOf(CAM_KEY) === 0) psafe(function () { camHandPress(playerId, String(buttonId).slice(CAM_KEY.length), Date.now()); }, null);
 };
 
-function phoneGazeOn(ph) { var g = phoneGaze(ph.pid), h = g && phoneLocalHit(ph, g.o, g.dir, 0); return !!h && Math.abs(h[0]) < 0.4 && Math.abs(h[1]) < 0.7; }      // a wall may stand between the eyes and the phone
+function phoneGazeOn(ph) { var g = phoneGaze(ph.pid), h = g && phoneLocalHit(ph, g.o, g.dir, 0); return !!h && Math.abs(h[0]) < (ph.pc ? 0.95 : 0.4) && Math.abs(h[1]) < (ph.pc ? 0.55 : 0.7); }      // a wall may stand between the eyes and the phone
 // While the camera is in the hands a click is the shutter: nobody gets hit, no block breaks
 function phoneCameraInHand(pid) { var ph = PHONES[pid]; return !!(ph && ph.hollow || CAM_REAL[pid] || CAM_VIEW[pid] || ph && textTop(pid) && phoneGazeOn(ph)); }
 PHONE_CB.onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingMob = function (playerId) {
@@ -407,7 +412,7 @@ PHONE_CB.tick = function (ms) {
       _phoneJackpotAt = now;
       setupLangShop();
       var ids = onlineIds();
-      for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); camRestoreView(ids[i]); walletNews(ids[i]); snsJoin(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
+      for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); camRestoreView(ids[i]); walletNews(ids[i]); snsJoin(ids[i]); pcJoin(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
     }
     camViewTick(now);
     camRealTick(now);
@@ -465,11 +470,13 @@ PHONE_CB.tick = function (ms) {
         }
         tickHomeClock(p2);
         tickStatus(p2);
+        if (PHONES[k2] !== p2) continue;                     // the PC went out: battery, too far away
         var app = APP_REGISTRY[p2.app];
         if (app && app.onTick) { var ui = makeUI(p2); psafe(function () { app.onTick(p2.pid, ui, now); }, null); }
       }
       if (PHONE_CONFIG.MAP_MEMORY) for (var mp in PPD) if (PPD[mp].apps.indexOf("map") >= 0) { var mq = camPos(PPD[mp].pid); if (mq) mapWalk(PPD[mp].pid, mq); }
       stockTick(now);
+      psafe(function () { pcWorld(now); }, null);
       if (now - (PHONE_CB.lastClockAt || 0) >= 10000) {      // status bar clock in the HUD
         PHONE_CB.lastClockAt = now;
         for (var k3 in PHONES) PD(PHONES[k3].pid).hudDirty = true;
@@ -494,7 +501,7 @@ PHONE_CB.onClose = function () {
   for (var k in PHONES) closePhone(PHONES[k].pid, true);
   for (var j in CAM_JOBS) camJobsEnd(CAM_JOBS[j].pid);
   for (var q in CAM_REC) recEnd(CAM_REC[q].pid);
-  for (var p in PPD) savePhoneData(PPD[p].pid);
+  for (var p in PPD) { savePhoneData(PPD[p].pid); pcLeave(PPD[p].pid); }
   psafe(function () { snsFlush(0); }, null);
   psafe(dbEnd, null);
 };

@@ -13,7 +13,7 @@ function phoneNotify(pid, appId, title, text) {
   if (ph && phoneLocked(ph)) { phoneRenderApp(ph); return true; }
   if (!PHONE_CONFIG.BANNER_MS) return false;
   if (V && V.ph) { realNote(V, snsCut(title + ": " + text, 15)); return true; }      // the big phone of the SNS has its own place for it
-  if (!ph || !ph.app || ph.langThen || ph.hollow || lettersOn(pid) || ph.max < 60) return false;
+  if (!ph || !ph.app || ph.pc || ph.langThen || ph.hollow || lettersOn(pid) || ph.max < 60) return false;
   bannerEnd(ph);
   if (phoneRoomFor(ph, 3) < 4) return false;
   var ui = makeUI(ph), i, m, B = ph.banner = { st: { g: {} }, hid: [], until: Date.now() + PHONE_CONFIG.BANNER_MS }, to = appOwned(pid, appId) ? appId : "store", id = "__note:" + to, tip = tl(pid, "[OPEN] ", "[開く] ") + appName(pid, APP_REGISTRY[to]), S = ph.S;

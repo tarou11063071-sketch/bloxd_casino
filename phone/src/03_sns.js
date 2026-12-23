@@ -250,7 +250,7 @@ function snsPay(p, n, coins, imp) {
   else P.owed[p.by] = (P.owed[p.by] || 0) + coins;
 }
 function snsBank(pid, coins, en, jp) {
-  PD(pid).bank += coins; statAdd(pid, "earned", coins); markDirty(pid);
+  PD(pid).bank += coins; statAdd(pid, "earned", coins); markDirty(pid); pcIncome(pid, coins);
   snsSay(pid, en + "+" + pfmt(coins) + " Coins (bank)", jp + "+" + pfmt(coins) + " コイン (銀行に入金)", "#ffd860");
   pSound(pid, "big");
 }

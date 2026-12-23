@@ -262,6 +262,9 @@ var PHONE_CONFIG = {
   SNS_BONUS_DAY_MAX: 1000,        // most Coins per author and day (Coins of the bank become real Gold Coins)
   SNS_MAX_VIDEOS: 15,             // posts with a video: the oldest one goes when there are more
   SNS_REAL_MS: 180000,            // longest look at real pictures of posts without a button (the phone opens again)
+  PC_NAMES: ["Laptop"],           // held item that opens the laptop; its name
+  PC_TYPES: ["Paper", "Stick", "Book"],
+  DB_PC: "phone_pc_v1", DB_TUBE: "pc_tube_v1_", DB_TUBE_PIC: "pc_tube_m1_",      // computers and upgrades of a player; videos of BloxTube
   LOCK: true,                     // lock screen when the phone is taken out (each player: Settings, /phone_lock on | off)
   LOCK_MS: 1800,                  // it opens by itself after this long, 3 times as long with news on it (0 = never a lock screen)
   LOCK_NEWS: 3,                   // most notifications on it
@@ -687,7 +690,7 @@ function registerApp(def) {
   APP_REGISTRY[def.id] = def;
   APP_ORDER.push(def.id);
 }
-function appOwned(pid, id) { var a = APP_REGISTRY[id], L = a && PD(pid).apps; return !!a && (L.indexOf(a.part || id) >= 0 || !!a.part2 && L.indexOf(a.part2) >= 0); }      // part: a screen that belongs to another app
+function appOwned(pid, id) { var a = APP_REGISTRY[id], L = a && PD(pid).apps; return !!a && (!!a.pc || L.indexOf(a.part || id) >= 0 || !!a.part2 && L.indexOf(a.part2) >= 0); }      // part: a screen that belongs to another app
 function appName(pid, a) { return a ? (a.jp ? tl(pid, a.name, a.jp) : a.name) : ""; }
 function appWord(pid, a) { return isJP(pid) ? a.wordJp || a.jp || a.name : a.word || a.name; }
 function appDesc(pid, a) { return isJP(pid) ? (a.descJp || a.description || "") : (a.description || ""); }
@@ -950,9 +953,9 @@ function phoneReopen(pid) {
   if (ph && app === "settings") { ph.appState.settings = st; phoneRenderApp(ph); }
 }
 // closer apps (camera, gallery) look equally big at every distance
-function phoneBig(pid, appId) { return APP_REGISTRY[appId] && APP_REGISTRY[appId].closer ? Math.max(1, Math.min(1.8, PHONE_CONFIG.CAM_PHONE_SIZE * phoneDist(pid) / 1.15)) : 1; }
+function phoneBig(pid, appId) { return isPcApp(appId) ? PC_BIG : APP_REGISTRY[appId] && APP_REGISTRY[appId].closer ? Math.max(1, Math.min(1.8, PHONE_CONFIG.CAM_PHONE_SIZE * phoneDist(pid) / 1.15)) : 1; }
 // Every edge of the phone can be looked at before it moves
-function phoneDeadAngle(ph) { return Math.min(1.2, Math.atan(Math.tan(PHONE_CONFIG.FOLLOW_DEAD_DEG * Math.PI / 180) * ph.big * PHONE_CONFIG.SCALE * Math.max(1, 1.7 / phoneDist(ph.pid)))); }
+function phoneDeadAngle(ph) { return Math.min(1.2, Math.atan(Math.tan(PHONE_CONFIG.FOLLOW_DEAD_DEG * Math.PI / 180) * ph.big * (ph.pc ? 1.5 : 1) * PHONE_CONFIG.SCALE * Math.max(1, 1.7 / phoneDist(ph.pid)))); }
 
 // Follow the eyes. The vector eyes -> phone is kept; when the view is more than
 // FOLLOW_DEAD_DEG away from it, the vector is pulled toward the view (smoothed) until the phone is in front again.
@@ -1084,7 +1087,7 @@ function phoneBlocked(ph, eye, k) {
   var S = PHONE_CONFIG.SCALE * k * ph.big / ph.lens, D = phoneDist(ph.pid) * k, v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
   var cx = eye[0] + v[0] / vl * D, cy = eye[1] + v[1] / vl * D, cz = eye[2] + v[2] / vl * D, rx = ph.frame.Rx, rz = ph.frame.Rz;
   for (var i = 0; i < 6; i++) {
-    var sx = (i % 2 ? 0.4 : -0.4) * S, sy = (Math.floor(i / 2) - 1) * 0.7 * S;
+    var sx = (i % 2 ? 1 : -1) * (ph.pc ? 0.95 : 0.4) * S, sy = (Math.floor(i / 2) - 1) * (ph.pc ? 0.55 : 0.7) * S;
     var n = blockAt(Math.floor(cx + rx * sx), Math.floor(cy + sy), Math.floor(cz + rz * sx));
     if (n && !/^air$|water|tall grass|flower|carpet/i.test(n)) return true;
   }
@@ -1199,7 +1202,8 @@ function phoneFacing(pid) {
   return { f: f, free: l > 0.01 ? [d[0] / l, d[2] / l] : f, cam: info && info.camPos };      // f: nearest of 4 directions
 }
 
-function openPhone(pid, appId) {
+function openPhone(pid, appId, pc) {                        // pc: "d" or "l" = the big screen of a computer (04_epc.js), it takes the place of the phone
+  if (isPcApp(appId)) pc = PD(pid).pcKind = pc || PD(pid).pcKind || "l";
   if (CAM_REAL[pid]) camRealEnd(pid);
   if (CAM_VIEW[pid]) camViewClose(pid);
   if (appId === "camera" && appOwned(pid, appId) && camStyle(pid) !== "phone" && !langAsk(pid)) { camViewOpen(pid); return null; }
@@ -1214,9 +1218,9 @@ function openPhone(pid, appId) {
   var ph = {
     pid: pid, frame: phoneFrame(cx, cy, cz, -f[0], -f[1]), free: free, yaw: free ? Math.atan2(-f[0], -f[1]) : 0, origin: [pos[0], pos[1], pos[2]],
     base: [pos[0], pos[1], pos[2]], vec: [f[0] * D, PHONE_CONFIG.Y_OFFSET, f[1] * D],   // phone center - eyes
-    axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, fit: 1, S: PHONE_CONFIG.SCALE, big: 1, lens: 1, zones: [],
+    axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, fit: 1, S: PHONE_CONFIG.SCALE, pc: pc || null, big: pc ? PC_BIG : 1, lens: 1, zones: [],
     nLabels: 0, nBlocks: 0, nTiles: 0, names: {}, words: [], tiles: [], labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
-    chrome: [], content: [], lit: null, litBtn: null, litAt: 0, app: "home", appState: {}, timers: [], hud: [], screenText: []
+    chrome: [], content: [], lit: null, litBtn: null, litAt: 0, app: "home", appState: pc ? pcStates(pid) : {}, timers: [], hud: [], screenText: []
   };
   phoneMakeRoom(pid);
   setPhoneNear(ph, phoneFit(ph, eye));
@@ -1225,6 +1229,7 @@ function openPhone(pid, appId) {
   ph.app = appId && appOwned(pid, appId) ? appId : "home";      // the body depends on the app
   buildChrome(ph);
   var first = ph.app;
+  if (pc) { ph.app = null; pcStarted(ph); phoneOpenApp(pid, first); return ph; }
   ph.app = "home";
   if (langAsk(pid)) openLangScreen(pid, first);            // very first time: English or Japanese
   else if (letterAsk(pid) && (!appId || appId === "home")) openLetterCheck(pid);      // then: which letters can be read (one click)
@@ -1279,6 +1284,7 @@ function buildChrome(ph) {
   ph.max = Math.min(ph.max, Math.max(12, PHONE_CONFIG.MAX_MESHES));
   var bd = PH_D * PHONE_CONFIG.BODY_DEPTH;
   ph.bodyS = ph.S;
+  if (ph.pc) { ph.hollow = false; pcChrome(ph, add); ph.inChrome = false; return; }
   ph.hollow = !!(APP_REGISTRY[ph.app] && APP_REGISTRY[ph.app].hollow);
   if (ph.hollow) { buildHollowBody(ph, add, fr, bd); ph.inChrome = false; return; }
   var few = ph.max < 60 || !phoneAlone(ph);
@@ -1296,7 +1302,7 @@ function buildChrome(ph) {
 
 // The wallpaper is only there on the home screen: behind an app nobody sees it
 function phoneWall(ph, on) {
-  if (ph.hollow || !!ph.wall === !!on) return;
+  if (ph.hollow || ph.pc || !!ph.wall === !!on) return;
   if (!on) { ph.chrome = ph.chrome.filter(function (id) { return ph.wall.indexOf(id) < 0; }); pDeleteList(ph.wall); ph.wall = null; return; }
   var theme = PD(ph.pid).theme, was = ph.inChrome; ph.wall = []; ph.inChrome = true;
   roundBox(ph, function (id) { if (id !== null) { ph.chrome.push(id); ph.wall.push(id); } }, 0, 0, Z_SCREEN, WALL_W, WALL_H, 0.012, WALL_R / 1.1, theme, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT), ph.max < 60 || !phoneAlone(ph));      // almost up to the edge
@@ -1351,6 +1357,7 @@ function phoneLeaveApp(ph) {
 function closePhone(pid, silent) {
   var ph = PHONES[pid];
   if (!ph) return;
+  if (ph.pc) pcClosed(ph);
   if (ATT_TRY && ATT_TRY.pid === pid) attachTryEnd();
   phoneLeaveApp(ph);
   if (typeof finishPendingDownload === "function") finishPendingDownload(ph);
@@ -1360,12 +1367,12 @@ function closePhone(pid, silent) {
   delete PHONES[pid];
   var d = PPD[pid];
   if (d) d.hudDirty = true;
-  if (!silent) pmsg(pid, tl(pid, "[PHONE] Closed.", "[スマホ] 閉じました。"));
+  if (!silent) pmsg(pid, ph.pc ? tl(pid, "[PC] Shut down.", "[PC] 終了しました。") : tl(pid, "[PHONE] Closed.", "[スマホ] 閉じました。"));
 }
 
 function togglePhone(pid) {
   if (CAM_REAL[pid]) { camRealEnd(pid); return; }
-  if (PHONES[pid]) closePhone(pid);
+  if (PHONES[pid] && !PHONES[pid].pc) closePhone(pid);
   else phoneTakeOut(pid);
 }
 
@@ -1385,6 +1392,7 @@ function phoneOpenApp(pid, appId) {
   var ph = PHONES[pid];
   if (!ph) return;
   if (typeof finishPendingDownload === "function") finishPendingDownload(ph);
+  if (isPcApp(appId) !== !!ph.pc) appId = ph.pc ? "pc:home" : "home";
   if (appId !== "home" && !appOwned(pid, appId)) appId = "home";
   if (appId === "camera" && camStyle(pid) !== "phone") { camViewOpen(pid); return; }      // the phone goes away, the screen is the camera
   phoneSeen(pid, appId);
@@ -1413,6 +1421,7 @@ function phoneRenderApp(ph) {
   clearContent(ph);                 // screen change: old meshes are always removed
   var ui = makeUI(ph);
   var app = APP_REGISTRY[ph.app];
+  if (ph.pc) { psafe(function () { pcDraw(ph, ui, app); }, null); flushLabels(ph); TL_LOG = null; ph.litAt = 0; return; }
   phoneWall(ph, ph.app === "home");
   phoneNavText(ph, ui);             // first in line: these two always have their words
   phoneStatus(ph);
@@ -1437,6 +1446,7 @@ function phoneRenderApp(ph) {
 // Status bar: the clock at the left, like on a real phone; drawn again when the minute is over
 function phoneStatus(ph) { ph.statText = phoneClock(ph.pid); ph.statId = ph.max < 60 ? null : drawLabel(ph, -0.21, STATUS_Y, textEm(ph.statText) * 0.05, 0.05, ph.statText, null, "#ffffff", true); }
 function tickStatus(ph) {
+  if (ph.pc) { pcTick(ph); return; }
   if (ph.statText === phoneClock(ph.pid)) return;
   if (ph.statId && PMESH[ph.statId]) makeUI(ph).remove(ph.statId);
   phoneStatus(ph);
@@ -1534,6 +1544,7 @@ function phonePressBtn(pid, b) {
   if (now - d.lastClick < (APP_REGISTRY[ph.app] && APP_REGISTRY[ph.app].fast ? PHONE_CONFIG.CLICK_FAST_MS : PHONE_CONFIG.CLICK_COOLDOWN_MS)) return true;   // anti double fire
   d.lastClick = now;
   if (b === "__close") { closePhone(pid); return true; }
+  if (ph.pc && pcPress(ph, b)) return true;
   if (ph.zoom && now < ph.zoom) return true;                                  // an app is just growing out of its icon
   if (phoneLocked(ph)) { if (b.indexOf("__app:") !== 0) { phoneUnlock(ph, true); return true; } ph.appState.home.lock = false; }
   if (ph.app !== "camera" && b.indexOf("z:") !== 0) camSound(pid, PHONE_CONFIG.SOUND_CLICK, 0.35);
@@ -1640,11 +1651,12 @@ function phoneLight(ph, now) {
   if (ph.lit !== null) PMESH[ph.lit].lamp = true;
 }
 
-function heldIsPhone(pid) {
+function heldIsPhone(pid) { return heldIs(pid, PHONE_CONFIG.ITEM_NAMES); }
+function heldIs(pid, names) {
   var it = psafe(function () { return api.getHeldItem(pid); }, null);
   if (!it) return false;
   var text = psafe(function () { return JSON.stringify(it); }, "") || "";
-  for (var k = 0; k < PHONE_CONFIG.ITEM_NAMES.length; k++) if (text.indexOf(PHONE_CONFIG.ITEM_NAMES[k]) >= 0) return true;
+  for (var k = 0; k < names.length; k++) if (text.indexOf(names[k]) >= 0) return true;
   return false;
 }
 
@@ -1669,6 +1681,7 @@ function phoneHandleClick(pid, targetId, altClick) {
     if (zone !== null) return phonePressBtn(pid, zone);
     if (phoneLocked(PHONES[pid])) return phonePressBtn(pid, "__unlock");      // anywhere
   }
+  if (altClick && pcClick(pid, targetId)) return true;
   if (altClick && heldIsPhone(pid)) {
     var d = PD(pid), now = Date.now();
     if (now - d.lastClick < PHONE_CONFIG.CLICK_COOLDOWN_MS) return true;
@@ -1974,7 +1987,7 @@ var APP_GLYPH = { camera: "camera-alt", sns: "heart", map: "globe", bank: "coins
 function appGlyph(ui, a, x, y, size) { return !!APP_GLYPH[a.id] && drawGlyph(PHONES[ui.pid], x, y, size * 0.58, APP_GLYPH[a.id]) !== null; }
 // One label: a tiny hidden mesh below the text; its name tag (only for the owner) is the text.
 function drawLabel(ph, x, y, w, h, text, bg, color, raw) {      // raw: the text as it is, letters h high
-  if (ph.nLabels >= PHONE_CONFIG.MAX_LABELS || phoneBoxes(ph) >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  if (ph.nLabels >= (ph.pc ? PC_LABELS : PHONE_CONFIG.MAX_LABELS) || phoneBoxes(ph) >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
   var cfg = phoneTextCfg(ph.pid), L = raw ? { str: String(text), size: h } : labelText(text, w, h);
   if (!L.str) return null;
   var id = labelHost(ph, x, y, false, L.size);
@@ -2330,7 +2343,7 @@ function phoneHeadDraw(ph, s) {
 }
 function phoneInfoDraw(ph) {
   var L, i, k, s, z, key;
-  if (phoneHudOn(ph.pid) || ph.hollow) return;
+  if (phoneHudOn(ph.pid) || ph.hollow || ph.pc) return;
   L = (psafe(function () { return phoneInfo(ph); }, null) || []).filter(function (q) { return !!q; });
   if (L.length > 2) L = [L[0], L.slice(1).join("   ")];
   if (PHONE_CONFIG.CALM && labelsOn(ph.pid) && L.length === 1) { phoneHeadDraw(ph, L[0]); return; }
@@ -3348,7 +3361,7 @@ function phoneNotify(pid, appId, title, text) {
   if (ph && phoneLocked(ph)) { phoneRenderApp(ph); return true; }
   if (!PHONE_CONFIG.BANNER_MS) return false;
   if (V && V.ph) { realNote(V, snsCut(title + ": " + text, 15)); return true; }      // the big phone of the SNS has its own place for it
-  if (!ph || !ph.app || ph.langThen || ph.hollow || lettersOn(pid) || ph.max < 60) return false;
+  if (!ph || !ph.app || ph.pc || ph.langThen || ph.hollow || lettersOn(pid) || ph.max < 60) return false;
   bannerEnd(ph);
   if (phoneRoomFor(ph, 3) < 4) return false;
   var ui = makeUI(ph), i, m, B = ph.banner = { st: { g: {} }, hid: [], until: Date.now() + PHONE_CONFIG.BANNER_MS }, to = appOwned(pid, appId) ? appId : "store", id = "__note:" + to, tip = tl(pid, "[OPEN] ", "[開く] ") + appName(pid, APP_REGISTRY[to]), S = ph.S;
@@ -5988,7 +6001,7 @@ function pGrey(hex) { var c = camRgb(hex), a = Math.max(c[0], c[1], c[2]), b = M
 // -> [color of the button, color of its word] or null = as the app wants it
 function phoneTint(ph, color, w, h, btnId) {
   var id = String(btnId || ""), cas = ph.app === "casino" && ph.appState.casino && casinoGame(ph.appState.casino);
-  if (!PHONE_CONFIG.CALM || !labelsOn(ph.pid) || cas || /^(games|calc|home)$/.test(ph.app) || /^(theme|frame|lang):/.test(id)) return null;
+  if (ph.pc || !PHONE_CONFIG.CALM || !labelsOn(ph.pid) || cas || /^(games|calc|home)$/.test(ph.app) || /^(theme|frame|lang):/.test(id)) return null;
   if (pGrey(color)) return ["#2c2c31", "#ffffff"];
   if (w >= 0.5 && h >= 0.094) return [pDeep(pVivid(color, 0)), "#ffffff"];      // the main thing to do on this screen
   return [pMix("#17171b", pDeep(pVivid(color, 0)), 0.72), "#ffffff"];          // white words on a clear color: light blue on dark blue was hard to read
@@ -7305,7 +7318,7 @@ function snsPay(p, n, coins, imp) {
   else P.owed[p.by] = (P.owed[p.by] || 0) + coins;
 }
 function snsBank(pid, coins, en, jp) {
-  PD(pid).bank += coins; statAdd(pid, "earned", coins); markDirty(pid);
+  PD(pid).bank += coins; statAdd(pid, "earned", coins); markDirty(pid); pcIncome(pid, coins);
   snsSay(pid, en + "+" + pfmt(coins) + " Coins (bank)", jp + "+" + pfmt(coins) + " コイン (銀行に入金)", "#ffd860");
   pSound(pid, "big");
 }
@@ -9307,7 +9320,8 @@ var BLOZON_CATS = [   // item: [Bloxd item name, amount, price, Japanese name, i
     ["Iron Pickaxe", 1, 2000, "鉄のツルハシ", "#c8ccd4"], ["Diamond Pickaxe", 1, 9000, "ダイヤのツルハシ", "#40e0e8"],
     ["Moonstone Pickaxe", 1, 22000, "ムーンストーンのツルハシ", "#b080ff"], ["Diamond Axe", 1, 9000, "ダイヤの斧", "#40e0e8"]] },
   { id: "ITEMS", jp: "アイテム", color: "#a040d0", items: [
-    ["Arrow", 32, 1500, "矢", "#d0d0d0"], ["Apple", 10, 800, "リンゴ", "#e03030"], ["Bread", 10, 1000, "パン", "#d0a060"], ["Torch", 16, 600, "たいまつ", "#f0a020"]] }
+    ["Arrow", 32, 1500, "矢", "#d0d0d0"], ["Apple", 10, 800, "リンゴ", "#e03030"], ["Bread", 10, 1000, "パン", "#d0a060"], ["Torch", 16, 600, "たいまつ", "#f0a020"]] },
+  { id: "PC SHOP", jp: "PCショップ", color: "#2050c0", items: [["Desktop PC", 1, 1500, "デスクトップPC", "#4080ff", "d"], ["Laptop", 1, 2500, "ノートPC", "#a0a8b8", "l"]] }      // 04_epc.js. The last one: which kind
 ];
 function blozonItemName(pid, it) { return tl(pid, it[0], it[3]); }
 function blozonPrice(it) { return Math.ceil(it[2] * BLOZON_PRICE_RATE); }
@@ -9316,6 +9330,7 @@ function blozonShort(ui, it) {                             // block letters: und
 }
 // Give the item. Returns how many really arrived
 function blozonDeliver(pid, name, amount) {
+  if (name === "Desktop PC" || name === "Laptop") return pcGive(pid, name === "Laptop" ? "l" : "d");
   var count = function () { return typeof api.getInventoryItemAmount === "function" ? psafe(function () { return api.getInventoryItemAmount(pid, name); }, null) : null; }, was = count(), got = null;
   try { got = api.giveItem(pid, name, amount); } catch (e) { PHONE_ERRORS.push("giveItem " + name + ": " + String(e && e.message || e)); return 0; }
   if (typeof got === "number") return Math.max(0, Math.min(amount, got));
@@ -9347,7 +9362,7 @@ registerApp({
       ui.label(letters ? 0.177 : 0.201, y, letters ? 0.19 : 0.152, 0.08, String(price), "#26262c", coins >= price ? "#ffc040" : poor, false, [0, y]);
     }
     for (var pc = 0; pc < cat.items.length; pc++) {
-      ui.item(-0.222, 0.27 - pc * 0.13, 0.085, cat.items[pc][0]);
+      if (cat.items[pc][5]) pcPicture(ui, -0.222, 0.27 - pc * 0.13, 0.085, cat.items[pc][5]); else ui.item(-0.222, 0.27 - pc * 0.13, 0.085, cat.items[pc][0]);
       ui.sign(0.18, 0.27 - pc * 0.13, 0.045, String(blozonPrice(cat.items[pc])), coins >= blozonPrice(cat.items[pc]) ? "#ffc040" : poor, { maxW: 0.17 });
     }
     ui.sign(-0.215, 0.4, 0.05, "<", "#ffffff"); ui.sign(0.215, 0.4, 0.05, ">", "#ffffff");
@@ -9358,15 +9373,15 @@ registerApp({
   },
   // One item: big picture, name, amount, price, BUY
   itemRender: function (pid, ui, it, coins) {
-    var t = ui.t, nm = blozonItemName(pid, it), price = blozonPrice(it), can = coins >= price, bg = "#26262c", poor = lettersOn(pid) ? "#ffffff" : "#ff8a80";
+    var t = ui.t, nm = blozonItemName(pid, it), price = blozonPrice(it), own = it[5] && pcHas(pid, it[5]), can = own || coins >= price, bg = "#26262c", poor = lettersOn(pid) ? "#ffffff" : "#ff8a80";
     ui.block(0, 0.27, 0.42, 0.42, bg, nm + " x" + it[1], 0.012, null);
     ui.part(0, 0.27, 0.38, 0.38, pShade(it[4], 0.35), 0.004, 0.008, pShade(it[4], 0.25));
     ui.block(0, 0.0, 0.56, 0.1, bg, nm + " x" + it[1], 0.012, (blozonShort(ui, it) || nm) + " x" + it[1]);
     ui.block(0, -0.105, 0.56, 0.09, bg, t("Price ", "値段 ") + pfmt(price) + coinWord(pid) + t("  (you have ", "  (所持 ") + pfmt(coins) + ")", 0.012, null);
     ui.label(0, -0.105, 0.54, 0.08, lettersOn(pid) ? price + ui.w(" COINS", " コイン") : pfmt(price) + coinWord(pid), bg, can ? "#ffc040" : poor);
-    ui.button(0, -0.25, 0.56, 0.15, can ? "#c86a00" : "#6a3030", t("[BUY] ", "[購入] ") + nm + " x" + it[1] + " (" + price + coinWord(pid) + ")", "buy", can ? t("BUY", "購入する") : t("NOT ENOUGH COINS", "コイン不足"));
+    ui.button(0, -0.25, 0.56, 0.15, can ? "#c86a00" : "#6a3030", t("[BUY] ", "[購入] ") + nm + " x" + it[1] + " (" + price + coinWord(pid) + ")", "buy", own ? it[5] === "d" ? t("SET IT UP HERE", "ここに設置") : t("GET THE ITEM", "アイテムを受け取る") : can ? t("BUY", "購入する") : t("NOT ENOUGH COINS", "コイン不足"));
     ui.button(0, -0.4, 0.56, 0.1, PCOL.GREY, t("[BACK] List", "[戻る] 一覧"), "list", t("BACK", "戻る"));
-    ui.item(0, 0.27, 0.3, it[0]);
+    if (it[5]) pcPicture(ui, 0, 0.27, 0.3, it[5]); else ui.item(0, 0.27, 0.3, it[0]);
     ui.sign(0, -0.105, 0.05, String(price), can ? "#ffc040" : poor); ui.sign(0, -0.25, 0.07, "BUY", "#ffffff"); ui.sign(0, -0.4, 0.045, "<", "#ffffff");
     ui.hud([nm + " x" + it[1], t("Price: ", "値段: ") + pfmt(price) + coinWord(pid), t("You have: ", "所持: ") + pfmt(coins) + coinWord(pid), can ? t("BUY = delivered at once", "購入 = すぐ持ち物に届きます") : t("Not enough Coins", "コインが足りません")]);
   },
@@ -9377,6 +9392,7 @@ registerApp({
     if (btn === "list") { st.item = null; return true; }
     var it = BLOZON_CATS[st.cat].items[st.item];
     if (btn !== "buy" || !it) return false;
+    if (it[5] && pcHas(pid, it[5])) { pcGive(pid, it[5]); return false; }
     var d = PD(pid), nm = blozonItemName(pid, it), price = blozonPrice(it);
     if (d.coins < price) { ui.toast(t("Not enough Coins: " + nm + " costs " + pfmt(price) + " (you have " + pfmt(d.coins) + ")", "コインが足りません: " + nm + " は " + pfmt(price) + "コイン (所持 " + pfmt(d.coins) + ")"), "#ff4040"); return false; }
     d.coins = d.coins - price;
@@ -12923,6 +12939,738 @@ function bmTeam(G, str) {                                     // "13.10,48.12" o
   return str.split(",").map(function (q) { q = q.split("."); return bmMix(bmMake(q[0] - 1, Number(q[1]), bmBest(q[0] - 1, Number(q[1]), q[1] > 40))); });
 }
 
+// ---------------------------------------------------------------- 04_epc.js
+// ============================================================================
+// 04_epc.js  -  The computer: desktop PC (stands in the world) and laptop (item), both with a wide 16:9 screen
+// ----------------------------------------------------------------------------
+//   The screen is a "phone" with ph.pc = "d" (desktop) or "l" (laptop): it stands in PHONES like every phone, so there is only one of
+//   the two at a time, its meshes are private and follow the eyes, clicks work the same and closing deletes everything.
+//   Its apps are in APP_REGISTRY as "pc:..." (pcApp), not in APP_ORDER: phone and App Store do not show them.
+//   Coins, bank, stocks, SNS, photos and videos are those of the phone.
+//   Bought in BLOZON > PC SHOP.  /pc   /pc place | remove | item
+//   Saved per player in DB_PC (PCD): what is owned, place of the desktop, upgrades, wallpaper, bar, battery, mining, income of 7 days
+//   The model of the desktop is there for everybody while its owner is online. Whoever clicks it gets the own screen with the own account.
+// ============================================================================
+var PC_BIG = 0.82, PC_LABELS = 42, PC_MESHES = 84;           // size compared with a phone, most name tags, most boxes
+var PC_BAR_Y = -0.475, PC_BLACK = "#0b0c10";
+var PC_APPS = [];                                            // in the order of the icons
+var PC_WALLS = [["DARK BLUE", "ダークブルー", "#0f3a80", "#0b2a60", "#081b40"], ["CYBER", "サイバー", "#30085a", "#12305a", "#005a66"], ["MINIMAL", "ミニマル", "#4a515e", "#434a56", "#3c424d"], ["GAMING RGB", "ゲーミングRGB", "#8a1440", "#186a34", "#1640a0"]];
+var PC_BARS = [["BLACK", "ブラック", "#17181e"], ["BLUE", "ブルー", "#12305c"], ["WINE", "ワイン", "#4a1230"], ["GREEN", "グリーン", "#0f4230"]];
+var PC_RGB = ["#3a4050", "#30e070", "#30a0ff", "#a050ff", "#ff40c0", "#ffd030"];      // light of the case at level 0 - 5
+var PC_PARTS = [["CPU", "bolt", 400, "Work pay +10%, mining +3", "仕事の報酬 +10%、採掘 +3"], ["GPU", "gauge-high", 500, "Mining +6, ads +10%", "採掘 +6、広告 +10%"], ["SSD", "layer-group", 300, "Mining store +100, ads +5%", "採掘の保管 +100、広告 +5%"], ["RGB CASE", "rainbow", 250, "Light of the case, work +3%", "ケースの光、仕事 +3%"]];
+var PC_COST = [1, 2, 4, 7, 12];
+
+function isPcApp(id) { return String(id).indexOf("pc:") === 0; }
+function pcApp(id, name, jp, icon, color, def) { def.id = "pc:" + id; def.name = name; def.jp = jp; def.sign = icon; def.iconColor = color; def.pc = def.realText = true; APP_REGISTRY[def.id] = def; if (id !== "home") PC_APPS.push(def); }
+
+// ---- Data -------------------------------------------------------------------------
+function PCD(pid) {
+  var d = PD(pid), v, k, def;
+  if (d.pc) return d.pc;
+  v = dbGetJSON(pid, PHONE_CONFIG.DB_PC, null) || {}; def = { d: 0, l: 0, at: null, ud: [0, 0, 0, 0], ul: [0, 0, 0, 0], wall: 0, bar: 0, on: 0, pool: 0, mined: 0, bat: 100, bt: 0, inc: {}, day: 0, ads: 0 };
+  for (k in def) if (v[k] === undefined || v[k] === null) v[k] = def[k];
+  return (d.pc = v);
+}
+function pcSave(pid) { var p = PCD(pid); dbSetP(pid, PHONE_CONFIG.DB_PC, JSON.stringify(p)); }
+function pcStates(pid) { var d = PD(pid); return d.pcSt || (d.pcSt = { tabs: [] }); }      // the open windows are still there the next time
+function pcHas(pid, kind) { return !!PCD(pid)[kind]; }
+function pcKind(pid) { var ph = PHONES[pid]; return ph && ph.pc && pcHas(pid, ph.pc) ? ph.pc : pcHas(pid, "d") ? "d" : "l"; }      // whose parts count
+function pcParts(pid, kind) { return PCD(pid)["u" + (kind || pcKind(pid))]; }
+function pcMax(kind) { return kind === "d" ? 5 : 3; }
+function pcHash(pid) { var k = pcKind(pid), u = pcParts(pid, k); return pcHas(pid, k) ? (k === "d" ? 12 : 8) + u[0] * 3 + u[1] * 6 : 0; }      // a tenth of it = Coins per minute
+function pcRoom(pid) { return 100 + pcParts(pid)[2] * 100; }
+function pcAds(pid) { var u = pcParts(pid); return (pcKind(pid) === "d" ? 1.2 : 1) + u[1] * 0.1 + u[2] * 0.05; }
+function pcPay(pid) { var u = pcParts(pid); return (pcKind(pid) === "d" ? 1.1 : 1) + u[0] * 0.1 + u[3] * 0.03; }
+function pcSay(pid, en, jp, color) { pmsg(pid, "[PC] " + tl(pid, en, jp), color); }
+function pcDay() { return Math.floor(Date.now() / 86400000); }
+function pcIncome(pid, coins) {                              // for the chart of the last 7 days
+  var I = PCD(pid).inc, day = pcDay(), k;
+  I[day] = (I[day] || 0) + coins;
+  for (k in I) if (k < day - 6) delete I[k];
+  pcSave(pid);
+}
+function pcEarn(pid, coins, en, jp) {
+  PD(pid).bank += coins; statAdd(pid, "earned", coins); pcIncome(pid, coins);
+  pcSay(pid, en + " +" + pfmt(coins) + " Coins (bank)", jp + " +" + pfmt(coins) + "コイン (銀行に入金)", "#ffd860"); pSound(pid, "big");
+}
+// Battery of the laptop: 30 minutes, full again after 5 minutes closed. Calculated from the time, nothing runs
+function pcBat(pid) { var p = PCD(pid), ph = PHONES[pid]; return Math.max(0, Math.min(100, Math.floor(p.bat + (Date.now() - p.bt) / (ph && ph.pc === "l" ? -18000 : 3000)))); }
+
+// ---- Buying, the item, opening ----------------------------------------------------------
+function pcGive(pid, kind) {                                 // bought, or the item / the place again. -> 1 = done
+  var p = PCD(pid), i, T = PHONE_CONFIG.PC_TYPES, name = PHONE_CONFIG.PC_NAMES[0];
+  if (kind === "d") {
+    if (p.d && pcPlace(pid)) return 1;                       // not at once when it is bought: the player chooses the place
+    p.d = 1; pcSave(pid);
+    pcSay(pid, "Look at a desk or a free floor and type /pc place", "机や空いた床を見て /pc place と入力すると設置できます", "#ffd860");
+    return 1;
+  }
+  if (p.l && hasPhoneItem(pid, PHONE_CONFIG.PC_NAMES)) { pcSay(pid, "The Laptop is in your inventory. Hold it and right click.", "ノートPCは持ち物にあります。持って右クリックで開きます。"); return 1; }
+  for (i = 0; i < T.length; i++) {
+    try { api.giveItem(pid, T[i], 1, { customDisplayName: name }); } catch (e) { phoneError(e); continue; }
+    p.l = 1; pcSave(pid);
+    pcSay(pid, "You got a Laptop. Hold it and right click to open it anywhere.", "ノートPC (Laptop) を受け取りました。持って右クリックで、どこでも開けます。", "#80ff90");
+    return 1;
+  }
+  return p.l;
+}
+function pcOpen(pid, kind, app) {
+  if (kind === "l" && pcBat(pid) < 3) { pcSay(pid, "The battery is empty. It charges while the laptop is closed.", "バッテリー切れです。閉じている間に充電されます。", "#ffb060"); return null; }
+  return openPhone(pid, app || "pc:home", kind);
+}
+function pcStarted(ph) { var p = PCD(ph.pid), b, h = ph.appState["pc:home"]; if (h) h.start = false; if (ph.pc === "l") { delete PHONES[ph.pid]; b = pcBat(ph.pid); PHONES[ph.pid] = ph; p.bat = b; p.bt = Date.now(); } pcSee(ph.pid, false); }
+function pcClosed(ph) { var p = PCD(ph.pid); if (ph.pc === "l") { p.bat = pcBat(ph.pid); p.bt = Date.now(); } if (PENDING_CHAT[ph.pid] && PENDING_CHAT[ph.pid].pc) delete PENDING_CHAT[ph.pid]; pcSee(ph.pid, true); pcSave(ph.pid); }
+function pcCommand(pid, arg) {
+  var ph = PHONES[pid];
+  if (arg === "place") { if (!pcHas(pid, "d")) pcBuyFirst(pid); else if (!pcPlace(pid)) pcSay(pid, "No room there. Look at a desk or a free floor.", "そこには置けません。机や空いた床を見てください。", "#ffb060"); }
+  else if (arg === "remove") pcRemove(pid);
+  else if (arg === "item" && pcHas(pid, "l")) pcGive(pid, "l");
+  else if (ph && ph.pc) closePhone(pid);
+  else if (pcNear(pid, 6)) pcOpen(pid, "d");
+  else if (pcHas(pid, "l")) pcOpen(pid, "l");
+  else if (pcHas(pid, "d")) pcSay(pid, "Go to your desktop PC and right click it. /pc place puts it somewhere else.", "デスクトップPCの所へ行って右クリックしてください。/pc place で置き直せます。");
+  else pcBuyFirst(pid);
+}
+function pcBuyFirst(pid) { pcSay(pid, "Buy a computer on the phone: Store > BLOZON (free) > PC SHOP", "スマホのストアで BLOZON (無料) を入れて「PCショップ」で購入できます", "#ffd860"); }
+// Right click: on a desktop in the world, or with the laptop in the hand. true = it was for the PC
+function pcClick(pid, target) {
+  var ph = PHONES[pid], d = PD(pid), now = Date.now(), k, g, m, t, hit = PC_IDS[target], lap;
+  if (ph && ph.pc && phoneGazeOn(ph)) return true;           // beside a button, but on the screen
+  if (ph && !ph.pc) return false;
+  g = !hit && phoneGaze(pid);
+  for (k in PC_MODELS) if (g && !hit) { m = PC_MODELS[k].c; t = pRayBox(g.o, g.dir, [m[0], m[1] + 0.35, m[2]], 0.55, 0.36, 0.55); if (t >= 0 && t < 5) hit = k; }
+  lap = !hit && heldIs(pid, PHONE_CONFIG.PC_NAMES);
+  if (!hit && !lap) return false;
+  if (now - d.lastClick < PHONE_CONFIG.CLICK_COOLDOWN_MS) return true;
+  d.lastClick = now;
+  if (ph) closePhone(pid);
+  else if (hit) pcOpen(pid, "d");
+  else if (pcHas(pid, "l")) pcOpen(pid, "l");
+  else pcBuyFirst(pid);                                      // somebody else's laptop
+  return true;
+}
+
+// ---- The desktop in the world: boxes that everybody sees -------------------------------------
+var PC_MODELS = {}, PC_IDS = {};                             // pid -> { ids, c: place }; mesh -> pid of the owner
+function pcModelIds(pid) { return PC_MODELS[pid] ? PC_MODELS[pid].ids : []; }
+function pcModelEnd(pid) {
+  var L = pcModelIds(pid), i;
+  for (i = 0; i < L.length; i++) (function (id) { delete PC_IDS[id]; PMESH_COUNT = Math.max(0, PMESH_COUNT - 1); psafe(function () { api.deleteMeshEntity(id); }, null); })(L[i]);
+  delete PC_MODELS[pid];
+}
+function pcModel(pid) {
+  var p = PCD(pid), a = p.at, lv = p.ud[3], glow = PC_RGB[lv], W = PC_WALLS[p.wall], M, i, fr, side, B, k;
+  pcModelEnd(pid);
+  if (!p.d || !a || PMESH_COUNT > PHONE_CONFIG.TOTAL_MESH_LIMIT - 60) return;
+  M = PC_MODELS[pid] = { ids: [], c: a }; fr = phoneFrame(a[0], a[1], a[2], a[3], a[4]); side = Math.abs(a[3]) > 0.5;
+  // right, up (bottom of the box), front, width, height, depth, color, shines
+  B = [[-0.12, 0.13, -0.12, 0.86, 0.5, 0.05, "#1c1d22"], [-0.12, 0.155, -0.09, 0.81, 0.45, 0.02, W[2], 1], [-0.12, 0.02, -0.14, 0.09, 0.14, 0.05, "#33353d"], [-0.12, 0, -0.1, 0.34, 0.025, 0.2, "#33353d"], [-0.18, 0, 0.22, 0.52, 0.03, 0.17, "#2a2c33"], [0.2, 0, 0.23, 0.07, 0.035, 0.11, "#2a2c33"], [0.5, 0, -0.06, 0.2, 0.52, 0.44, "#17181c"], [0.5, 0.05, 0.165, 0.03, 0.42, 0.01, glow, 1]];
+  if (lv > 1) B.push([-0.18, 0.03, 0.22, 0.47, 0.008, 0.12, glow, 1]);
+  if (lv > 3) B.push([0.5, 0.52, -0.06, 0.16, 0.012, 0.36, lv > 4 ? "#ff40c0" : glow, 1]);
+  for (i = 0; i < B.length; i++) {
+    k = B[i];
+    (function (q, w) {
+      var o = { width: side ? q[5] : q[3], height: q[4], depth: side ? q[3] : q[5], diffuseColor: pColor(q[6]), emissiveColor: pColor(q[7] ? q[6] : pShade(q[6], 0.4)), hideDist: 40, interactable: true, interactionPrompt: "PC" };
+      var id = psafe(function () { return api.attemptCreateMeshEntity("Box", o, ""); }, null);
+      if (id === null || id === undefined) return;
+      PMESH_COUNT++; M.ids.push(id); PC_IDS[id] = pid;
+      psafe(function () { api.setPosition(id, w[0], w[1] + (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? 0 : q[4] / 2), w[2]); api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
+    })(k, phoneToWorld(fr, k[0], k[1], k[2]));
+  }
+  for (k in PHONES) if (PHONES[k].pc) pcSee(PHONES[k].pid, false);
+}
+function pcSee(pid, on) { for (var k in PC_MODELS) PC_MODELS[k].ids.forEach(function (id) { pEnt(pid, id, "canSee", on); }); }      // while the big screen is open, nothing stands in it
+function pcNear(pid, far) { var p = camPos(pid), k, c; for (k in PC_MODELS) { c = PC_MODELS[k].c; if (p && Math.abs(c[0] - p[0]) + Math.abs(c[1] - p[1]) + Math.abs(c[2] - p[2]) < far) return true; } return false; }
+function pcPlace(pid) {                                      // on the block the player looks at
+  var g = phoneGaze(pid), f, t, x, y, z, was = null, n, p = PCD(pid), free = function (y) { return /^(air)?$/i.test(blockAt(x, y, z)); };
+  for (t = 0.4; g && t < 6; t += 0.1) {
+    x = Math.floor(g.o[0] + g.dir[0] * t); y = Math.floor(g.o[1] + g.dir[1] * t); z = Math.floor(g.o[2] + g.dir[2] * t);
+    if (free(y)) { was = [x, y, z]; continue; }
+    if (free(y + 1)) y++; else if (was) { x = was[0]; y = was[1]; z = was[2]; for (n = 0; n < 4 && free(y - 1); n++) y--; if (n > 3) return false; } else return false;
+    f = phoneFacing(pid).f;
+    p.at = [x + 0.5, y, z + 0.5, -f[0], -f[1]]; pcSave(pid); pcModel(pid);
+    pcSay(pid, "The desktop PC stands here now. Right click it to start.", "デスクトップPCを設置しました。右クリックで起動します。", "#80ff90");
+    return true;
+  }
+  return false;
+}
+function pcRemove(pid) { var p = PCD(pid); if (!p.at) return; p.at = null; pcSave(pid); pcModelEnd(pid); pcSay(pid, "The desktop PC is put away. /pc place sets it up again.", "デスクトップPCを撤去しました。/pc place で再設置できます。"); }
+function pcJoin(pid) { if (PCD(pid).at) pcModel(pid); if (PCD(pid).l && hasPhoneItem(pid, PHONE_CONFIG.PC_NAMES) === false) pcGive(pid, "l"); }
+function pcLeave(pid) { pcModelEnd(pid); if (PPD[pid] && PPD[pid].pc) pcSave(pid); }
+
+// ---- Body and screen ----------------------------------------------------------------------------
+function pcChrome(ph, add) {
+  var u = pcParts(ph.pid, ph.pc), glow = PC_RGB[u[3]], desk = ph.pc === "d", c = desk ? "#1c1d22" : "#8a909c";
+  ph.max = Math.min(ph.max, PC_MESHES);
+  add(privateBox(ph, 0, 0, 0.005, 1.91, 1.105, 0.05, c, null, null, pShade(c, 0.6)));
+  add(privateBox(ph, 0, 0, 0.032, 1.86, 1.055, 0.008, "#07080a", null, null, "#020203"));
+  if (desk) {
+    add(privateBox(ph, 0, -0.62, -0.02, 0.2, 0.14, 0.04, "#2c2e36", null, null, "#16171b")); add(privateBox(ph, 0, -0.7, 0.05, 0.62, 0.03, 0.26, "#2c2e36", null, null, "#16171b"));
+    if (u[3]) add(privateBox(ph, 0, -0.5415, 0.034, 1.88, 0.012, 0.01, glow, null, null, glow));
+  } else {                                                   // the flat half with the keys, toward the player
+    add(privateBox(ph, 0, -0.585, 0.15, 1.96, 0.035, 0.32, c, null, null, pShade(c, 0.6))); add(privateBox(ph, 0, -0.565, 0.13, 1.74, 0.012, 0.2, "#22242b", null, null, u[3] ? pShade(glow, 0.4) : "#101116"));
+  }
+}
+// One line of text, never wider than max
+function pcT(ui, x, y, size, s, color, align, max) { var em = snsEm(s); ui.line(x, y, max ? Math.min(size, max / em) : size, s, color || "#ffffff", align || "left", em); }
+function pcBtn(ui, x, y, w, h, color, s, id, ink, prompt) {
+  var b = ui.button(x, y, w, h, color, prompt || "[" + s.replace(/[\ue000-\uefff] ?/g, "") + "]", id, null);
+  pcT(ui, x, y, Math.min(0.056, h * 0.6), s, ink, "center", w * 0.92);
+  promptShort(PHONES[ui.pid], PMESH[b]);
+}
+function pcPart(ui, x, y, w, h, color, dz) { return ui.part(x, y, w, h, color, dz === undefined ? -0.004 : dz, 0.006, color); }
+function pcInk(pid, a) { return glyphInk(pid, a.sign); }
+function pcPicture(ui, x, y, s, kind) {                      // small picture for the shop
+  if (kind === "d") { pcPart(ui, x - s * 0.1, y + s * 0.12, s * 0.7, s * 0.46, "#4a5060", 0.016); pcPart(ui, x - s * 0.1, y + s * 0.12, s * 0.6, s * 0.36, "#4aa8ff", 0.022); pcPart(ui, x - s * 0.1, y - s * 0.2, s * 0.14, s * 0.2, "#4a5060", 0.016); pcPart(ui, x + s * 0.4, y, s * 0.2, s * 0.66, "#a050ff", 0.016); }
+  else { pcPart(ui, x, y + s * 0.08, s * 0.76, s * 0.52, "#4a5060", 0.016); pcPart(ui, x, y + s * 0.08, s * 0.66, s * 0.42, "#4aa8ff", 0.022); pcPart(ui, x, y - s * 0.24, s * 0.98, s * 0.1, "#c8ccd6", 0.016); }
+}
+function pcStatus(pid) {
+  var ph = PHONES[pid], d = PD(pid);
+  return glyphInk(pid, "wifi") + "NET   " + (ph.pc === "l" ? "BAT " + pcBat(pid) + "%   " : "") + phoneClock(pid) + "   " + (d.coins < 1e6 ? pfmt(d.coins) : shortNum(d.coins)) + coinWord(pid);
+}
+function pcStatusDraw(ph) { var s = pcStatus(ph.pid), em = snsEm(s), z = Math.min(0.04, 0.63 / em); ph.statText = s; ph.statId = drawLabel(ph, 0.905 - em * z / 2, PC_BAR_Y, em * z, z, s, null, ph.pc === "l" && pcBat(ph.pid) < 15 ? "#ff9a9a" : "#ffffff", true); }
+function pcTick(ph) {                                        // twice per second
+  var pid = ph.pid;
+  if (ph.pc === "l" && pcBat(pid) < 1) { closePhone(pid, true); pcSay(pid, "The battery is empty.", "バッテリーが切れました。", "#ffb060"); return; }
+  if (ph.pc === "d" && !pcNear(pid, 9)) { closePhone(pid, true); pcSay(pid, "Too far away from the desktop PC.", "デスクトップPCから離れたので終了しました。", "#ffb060"); return; }
+  if (ph.statText === pcStatus(pid)) return;
+  if (ph.statId && PMESH[ph.statId]) makeUI(ph).remove(ph.statId);
+  pcStatusDraw(ph);
+}
+function pcDraw(ph, ui, app) {
+  var pid = ph.pid, t = ui.t, p = PCD(pid), T = ph.appState.tabs, W = PC_WALLS[p.wall], bar = PC_BARS[p.bar][2], show, i, a, on, home = ph.app === "pc:home", c;
+  ui.state.g = {};
+  if (!home && ((i = T.indexOf(ph.app)) < 0 || i < T.length - 4)) { if (i >= 0) T.splice(i, 1); T.push(ph.app); }      // the open one is always seen
+  pcStatusDraw(ph);
+  // task bar: START, open windows (then the apps that are always there), status
+  pcPart(ui, 0, PC_BAR_Y, 1.85, 0.085, bar, -0.006);
+  pcBtn(ui, -0.808, PC_BAR_Y, 0.2, 0.07, "#1f5fd0", glyphInk(pid, "list-squares") + "START", "start");
+  show = T.slice(-4);
+  for (i = 0; i < PC_APPS.length && show.length < 4; i++) if (show.indexOf(PC_APPS[i].id) < 0) show.push(PC_APPS[i].id);
+  for (i = 0; i < 4; i++) {
+    a = APP_REGISTRY[show[i]]; on = ph.app === a.id; c = on ? "#4a5468" : T.indexOf(a.id) >= 0 ? "#2f3542" : pShade(bar, 1.25);
+    pcBtn(ui, -0.582 + i * 0.233, PC_BAR_Y, 0.225, 0.07, c, pcInk(pid, a) + appWord(pid, a), "go:" + a.id);
+    if (T.indexOf(a.id) >= 0) pcPart(ui, -0.582 + i * 0.233, PC_BAR_Y - 0.037, on ? 0.2 : 0.08, 0.006, "#5ab0ff", 0.018);      // it runs
+  }
+  if (home) for (i = 0; i < 3; i++) pcPart(ui, 0, 0.36 - i * 0.3167, 1.845, 0.3168, W[2 + i], -0.0095);
+  else {                                                     // a window: title bar with [_] and [X]
+    pcPart(ui, 0, 0.0425, 1.84, 0.945, PC_BLACK, -0.0095); pcPart(ui, 0, 0.4775, 1.84, 0.075, "#2a2e38", -0.006);
+    pcT(ui, -0.9, 0.4775, 0.046, pcInk(pid, app) + appName(pid, app), "#ffffff", "left", 1.2);
+    pcBtn(ui, 0.752, 0.4775, 0.1, 0.062, "#3c4250", "_", "min", null, t("[_] Minimize", "[_] 最小化")); pcBtn(ui, 0.86, 0.4775, 0.1, 0.062, "#c42b2b", "X", "shut", null, t("[X] Close the window", "[X] ウィンドウを閉じる"));
+  }
+  app.render(pid, ui);
+}
+function pcPress(ph, b) {                                    // buttons of the system
+  var pid = ph.pid, T = ph.appState.tabs, i, h = ph.appState["pc:home"] || (ph.appState["pc:home"] = {});
+  if (b === "start") h.start = ph.app !== "pc:home" || !h.start; else if (b === "min") h.start = false;
+  else if (b === "shut") { if ((i = T.indexOf(ph.app)) >= 0) T.splice(i, 1); h.start = false; }
+  else if (b === "cfg") { (ph.appState["pc:files"] = ph.appState["pc:files"] || {}).tab = "set"; h.start = false; phoneOpenApp(pid, "pc:files"); return true; }
+  else if (b.indexOf("go:") === 0) { h.start = false; phoneOpenApp(pid, b.slice(3)); return true; }
+  else return false;
+  phoneOpenApp(pid, "pc:home");
+  return true;
+}
+pcApp("home", "Desktop", "デスクトップ", "house", "#1f5fd0", {
+  render: function (pid, ui) {
+    var st = ui.state, t = ui.t, i, a, x, y, p = PCD(pid), d = PD(pid);
+    if (st.start) {
+      pcPart(ui, -0.61, -0.06, 0.6, 0.745, "#17191f");
+      for (i = 0; i < PC_APPS.length; i++) { a = PC_APPS[i]; pcBtn(ui, -0.61, 0.272 - i * 0.08, 0.56, 0.072, "#2b303c", pcInk(pid, a) + appName(pid, a), "go:" + a.id); }
+      pcBtn(ui, -0.61, -0.302, 0.56, 0.07, "#2b303c", glyphInk(pid, "gear") + t("PC SETTINGS", "PC設定"), "cfg");
+      pcBtn(ui, -0.61, -0.385, 0.56, 0.075, "#a02828", glyphInk(pid, "power-off") + t("POWER OFF", "電源を切る"), "__close");
+    } else for (i = 0; i < PC_APPS.length; i++) {
+      a = PC_APPS[i]; x = -0.79 + Math.floor(i / 4) * 0.25; y = 0.42 - i % 4 * 0.228;
+      ui.icon(x, y, 0.12, 0, a.iconColor, "[" + appName(pid, a) + "]", "go:" + a.id);
+      ui.glyph(x, y, 0.075, a.sign);
+      pcT(ui, x, y - 0.088, 0.044, appWord(pid, a), "#ffffff", "center", 0.24);
+    }
+    pcT(ui, 0.42, 0.3, 0.2, phoneClock(pid), "#ffffff", "center"); st.clock = phoneClock(pid);
+    pcT(ui, 0.42, 0.15, 0.06, homeDate(pid), "#ffffff", "center", 0.9);
+    pcPart(ui, 0.42, -0.13, 0.86, 0.31, "#12151c");
+    pcT(ui, 0.02, -0.03, 0.05, glyphInk(pid, "coins") + t("Wallet  ", "財布  ") + pfmt(d.coins) + coinWord(pid), "#ffd860", "left", 0.8);
+    pcT(ui, 0.02, -0.13, 0.05, glyphInk(pid, "store") + t("Bank  ", "銀行  ") + pfmt(d.bank) + coinWord(pid), "#ffffff", "left", 0.8);
+    pcT(ui, 0.02, -0.23, 0.05, glyphInk(pid, "gem") + t("Mining  ", "採掘  ") + (p.on ? pcHash(pid) + " MH/s   " + Math.floor(p.pool) + coinWord(pid) : t("stopped", "停止中")), "#8fe0ff", "left", 0.8);
+  },
+  onTick: function (pid, ui) { if (ui.state.clock !== phoneClock(pid)) ui.refresh(); }
+});
+
+// ---- What goes on without a screen: every 5 seconds ---------------------------------------------
+var PC_WORLD_AT = 0;
+function pcWorld(now) {
+  var k, p, pid, gap = Math.min(20000, now - PC_WORLD_AT);
+  if (gap < 5000) return;
+  PC_WORLD_AT = now;
+  for (k in PPD) {
+    if (!(pid = PPD[k].pid)) continue;
+    p = PCD(pid);
+    if (p.at && !PC_MODELS[pid]) pcModel(pid);               // there was no room for it before
+    if (p.on && p.pool < pcRoom(pid)) p.pool = Math.min(pcRoom(pid), p.pool + pcHash(pid) / 10 * gap / 60000 * (PHONES[k] && PHONES[k].pc ? 1 : 0.5));
+    if (now - (PPD[k].pcAt || 0) > 60000) { PPD[k].pcAt = now; tubePay(pid); if (p.on) pcSave(pid); }
+  }
+}
+
+// ---------------------------------------------------------------- 04_epc_a_tube.js
+// ============================================================================
+// 04_epc_a_tube.js  -  Apps of the computer: BloxTube Studio (videos that earn Coins) and BLOXGRAM Web (the SNS on the big screen)
+// ----------------------------------------------------------------------------
+// BloxTube: TUBE_MAX videos in the world, TUBE_OWN per player (the oldest one makes room). Saved in the world: DB_TUBE + place (what it is)
+// and DB_TUBE_PIC + place (picture or video, a copy). Views are calculated: they grow with the age of the video up to v.cap, and every
+// player who watches adds TUBE_FAN. TUBE_PAY Coins per view (x pcAds) go to the bank of the author, at most TUBE_DAY per day.
+// ============================================================================
+var TUBE = null, TUBE_MAX = 12, TUBE_OWN = 3, TUBE_FAN = 10, TUBE_PAY = 0.5, TUBE_DAY = 2000, TUBE_WAIT = 120000;
+var TUBE_CATS = [["GAME", "ゲーム"], ["BUILDING", "建築"], ["PVP", "PVP"], ["VLOG", "日常"], ["COMEDY", "おもしろ"], ["HOW TO", "解説"]];
+function tubeAll() {                                         // newest first
+  var i, v, m, C = PHONE_CONFIG;
+  if (TUBE) return TUBE;
+  TUBE = [];
+  for (i = 0; i < TUBE_MAX; i++) {
+    v = snsRead(C.DB_TUBE + i); m = v && v.id ? snsRead(C.DB_TUBE_PIC + i) : null;
+    if (!m || m.post !== v.id || !(snsIsVideo(m) ? psafe(function () { return vidOk(m); }, false) : snsPhotoGood(m))) continue;
+    v.m = m; v.slot = i; v.seen = snsViewers(v.seen); TUBE.push(v);
+  }
+  TUBE.sort(function (a, b) { return b.id - a.id; });
+  return TUBE;
+}
+function tubeSave(v) { snsSave(PHONE_CONFIG.DB_TUBE + v.slot, { id: v.id, by: v.by, name: v.name, title: v.title, cat: v.cat, time: v.time, cap: v.cap, paid: v.paid, seen: Object.keys(v.seen).slice(-150).join(","), more: v.more }); }
+function tubeViews(v) { return Math.floor(v.cap * (1 - Math.exp(-(Date.now() - v.time) / 5400000))) + (v.more || 0) * TUBE_FAN; }
+function tubeDrop(v) { var i = tubeAll().indexOf(v); if (i < 0) return; TUBE.splice(i, 1); snsSave(PHONE_CONFIG.DB_TUBE + v.slot, null); snsSave(PHONE_CONFIG.DB_TUBE_PIC + v.slot, null); }
+function tubeMine(pid) { var who = snsWho(pid); return tubeAll().filter(function (v) { return v.by === who; }); }
+function tubePost(pid, m, title, cat) {                      // -> the video, or null
+  var L = tubeMine(pid), used = {}, i, v, d = PD(pid), w = Math.ceil(((d.tubeAt || 0) - Date.now()) / 1000), vid = snsIsVideo(m);
+  if (w > 0) { pcSay(pid, "Please wait " + w + " s before the next upload.", "次の投稿まであと " + w + " 秒待ってください。", "#ffb060"); return null; }
+  if (!m || vid && !vidOk(m)) return null;
+  tubePay(pid);
+  while (L.length >= TUBE_OWN) tubeDrop(L.pop());
+  while (TUBE.length >= TUBE_MAX) tubeDrop(TUBE[TUBE.length - 1]);
+  for (i = 0; i < TUBE.length; i++) used[TUBE[i].slot] = true;
+  for (i = 0; used[i];) i++;
+  v = { id: Math.max(Date.now(), TUBE.length ? TUBE[0].id + 1 : 0), by: snsWho(pid), name: snsClean(pname(pid), 20) || "Player", title: snsClean(title, 30), cat: cat, time: Date.now(), cap: Math.round((80 + Math.random() * 220) * (vid ? 1.5 : 1)), paid: 0, seen: {}, more: 0, slot: i, m: vid ? vidCopy(m) : snsPhotoCopy(m) };
+  v.m.post = v.id;
+  if (vid) snsSave(PHONE_CONFIG.DB_TUBE_PIC + i, snsVideoCode(v, v.m)); else snsSave(PHONE_CONFIG.DB_TUBE_PIC + i, v.m);
+  TUBE.unshift(v); tubeSave(v); d.tubeAt = Date.now() + TUBE_WAIT;
+  pcSay(pid, "Uploaded to BloxTube: ", "BloxTube に投稿しました: ", "#80ff90"); pSound(pid, "big");
+  return v;
+}
+function tubeSeen(pid, v) {                                  // somebody watches it: once per player, not the author
+  var c = snsCode(snsWho(pid)), a;
+  if (v.by === snsWho(pid) || v.seen[c]) return;
+  v.seen[c] = 1; v.more = (v.more || 0) + 1; tubeSave(v);
+  if ((a = snsOnline(v.by))) pcSay(a, pname(pid) + " watched your video: " + v.title, pname(pid) + " さんがあなたの動画を見ました: " + v.title, "#ff9ab0");
+}
+function tubePay(pid) {                                      // every minute, and when the author comes back
+  var L = tubeMine(pid), p = PCD(pid), day = pcDay(), sum = 0, i, n, now = [];
+  if (p.day !== day) { p.day = day; p.ads = 0; }
+  for (i = 0; i < L.length; i++) { n = Math.min(TUBE_DAY - p.ads - sum, Math.floor(tubeViews(L[i]) * TUBE_PAY * pcAds(pid)) - L[i].paid); if (n > 0) { sum += n; now.push([L[i], n]); } }
+  if (sum < 20) return;                                      // not for every single Coin
+  now.forEach(function (q) { q[0].paid += q[1]; tubeSave(q[0]); });
+  p.ads += sum; pcEarn(pid, sum, "BloxTube ads:", "BloxTube の広告収入:");
+}
+// A line of the chat for the PC. w.pc: "title" (BloxTube)
+function pcTyped(pid, w, message) {
+  var ph = PHONES[pid], st = ph && ph.pc ? ph.appState["pc:tube"] : null, s = snsClean(message, 30);
+  if (st && s && !/^(cancel|キャンセル)$/i.test(s)) st.title = s;
+  if (st && ph.app === "pc:tube") phoneRenderApp(ph);
+}
+function pcEmpty(ui) { pcT(ui, 0, 0, 0.06, ui.t("No photos or videos yet. Take some with the phone.", "写真も動画もまだありません。スマホで撮影してください。"), "#c3ccd8", "center", 1.7); }
+
+pcApp("tube", "BloxTube Studio", "BloxTubeスタジオ", "video", "#b81c1c", {
+  word: "TUBE", wordJp: "動画",
+  onEnter: function (ph) { var L = pcMedia(ph.pid), st = ph.appState[ph.app] || (ph.appState[ph.app] = {}); if (!st.tab) st.tab = "watch"; if (!L.length && st.tab === "up") st.tab = "watch"; },
+  list: function (pid, st) { return st.tab === "mine" ? tubeMine(pid) : tubeAll(); },
+  render: function (pid, ui) {
+    var st = ui.state, t = ui.t, L, M, m, v, i, y, n, on, sum = 0;
+    st.tab = st.tab || "watch";
+    pcTabs(ui, [["watch", glyphInk(pid, "play") + t("WATCH", "見る")], ["mine", glyphInk(pid, "user") + t("MY VIDEOS", "自分の動画")], ["up", glyphInk(pid, "upload") + t("UPLOAD", "投稿する")]], st.tab);
+    st.at = Date.now();
+    if (st.tab === "up") {
+      M = pcMedia(pid); n = M.length; st.k = Math.max(0, Math.min(st.k || 0, n - 1)); m = M[st.k];
+      if (!m) { pcEmpty(ui); return; }
+      pcT(ui, 0.12, 0.28, 0.044, t("Title", "タイトル"), "#c3ccd8");
+      pcBtn(ui, 0.5, 0.19, 0.78, 0.11, "#24508c", glyphInk(pid, "pen") + (st.title || this.auto(pid, m)), "title");
+      pcT(ui, 0.12, 0.09, 0.044, t("Category", "カテゴリ"), "#c3ccd8");
+      pcBtn(ui, 0.5, 0, 0.78, 0.1, "#3a4150", t(TUBE_CATS[st.cat || 0][0], TUBE_CATS[st.cat || 0][1]) + "   >", "cat");
+      pcBtn(ui, 0.5, -0.16, 0.78, 0.14, "#c42b2b", glyphInk(pid, "upload") + t("PUBLISH", "公開する"), "publish");
+      pcT(ui, 0.5, -0.28, 0.04, t("More views = more Coins from ads", "再生数が増えると広告収入が入ります"), "#ffd860", "center", 0.78);
+      pcBtn(ui, -0.66, -0.355, 0.36, 0.09, "#3a4150", t("PREV", "前へ"), "k:-1"); pcBtn(ui, -0.14, -0.355, 0.36, 0.09, "#3a4150", t("NEXT", "次へ"), "k:1"); pcT(ui, -0.4, -0.355, 0.04, (st.k + 1) + " / " + n, "#c3ccd8", "center");
+      pcShow(ui, m, -0.4, 0.07, 0.49, 0);
+      return;
+    }
+    L = this.list(pid, st); n = L.length;
+    if (!n) { pcT(ui, 0, 0.05, 0.06, t("No videos yet. Press UPLOAD and be the first!", "まだ動画がありません。「投稿する」で最初の1本を!"), "#c3ccd8", "center", 1.7); return; }
+    st.i = Math.max(0, Math.min(st.i || 0, n - 1)); v = L[st.i];
+    for (i = Math.floor(st.i / 4) * 4; i < n && i < Math.floor(st.i / 4) * 4 + 4; i++) {
+      y = 0.255 - i % 4 * 0.15; on = i === st.i;
+      ui.button(-0.51, y, 0.76, 0.138, on ? "#5c2024" : "#1c2029", "[" + L[i].title + "]", "i:" + i, null);
+      pcT(ui, -0.87, y + 0.032, 0.05, L[i].title, "#ffffff", "left", 0.72);
+      pcT(ui, -0.87, y - 0.032, 0.038, L[i].name + "   " + pfmt(tubeViews(L[i])) + t(" views", "回再生"), "#c3ccd8", "left", 0.72);
+    }
+    if (n > 4) { pcBtn(ui, -0.705, -0.36, 0.37, 0.085, "#3a4150", t("UP", "上へ"), "p:-4"); pcBtn(ui, -0.315, -0.36, 0.37, 0.085, "#3a4150", t("DOWN", "下へ"), "p:4"); }
+    pcT(ui, -0.07, -0.29, 0.05, v.title, "#ffffff", "left", 0.94);
+    this.stats(ui, v);
+    if (v.by === snsWho(pid)) pcBtn(ui, 0.745, -0.37, 0.28, 0.075, st.sure === v.id ? "#e02828" : "#5a2020", st.sure === v.id ? t("SURE?", "本当に?") : t("DELETE", "削除"), "del");
+    pcShow(ui, v.m, 0.4, 0.075, 0.49, 0);
+  },
+  auto: function (pid, m) { return (snsIsVideo(m) ? tl(pid, "My video ", "わたしの動画 ") : tl(pid, "My photo ", "わたしの写真 ")) + phoneDate(m.time || Date.now(), pid).slice(5, 10); },
+  stats: function (ui, v) {
+    camPart(ui, "stats", function () {
+      var t = ui.t, own = v.by === snsWho(ui.pid);
+      pcT(ui, -0.07, -0.36, 0.042, glyphInk(ui.pid, "eye") + pfmt(tubeViews(v)) + t(" views", "回再生") + "   " + t(TUBE_CATS[v.cat][0], TUBE_CATS[v.cat][1]) + (own ? tagInk("#ffd860") + "   " + t("Earned ", "収入 ") + pfmt(v.paid) + coinWord(ui.pid) : ""), "#c3ccd8", "left", own ? 0.65 : 0.94);
+    });
+  },
+  onTick: function (pid, ui, now) {
+    var st = ui.state, v = st.tab === "up" ? null : this.list(pid, st)[st.i];
+    if (!v) return;
+    if (st.at && now - st.at > 3000) { st.at = 0; tubeSeen(pid, v); }      // watched for 3 seconds
+    if (now - (st.upAt || 0) > 5000) { st.upAt = now; this.stats(ui, v); }
+  },
+  onClick: function (pid, b, ui) {
+    var st = ui.state, k = Number(b.slice(2)), M = pcMedia(pid), m = M[st.k], v = st.tab === "up" ? null : this.list(pid, st)[st.i], sure = st.sure;
+    st.sure = null;
+    if (b.indexOf("tab:") === 0) { st.tab = b.slice(4); st.i = 0; }
+    else if (b.indexOf("k:") === 0) { st.k = (st.k + k + M.length) % M.length; st.title = null; }
+    else if (b.indexOf("i:") === 0) st.i = k;
+    else if (b.indexOf("p:") === 0) st.i = Math.floor((st.i + k) / 4) * 4;
+    else if (b === "cat") st.cat = ((st.cat || 0) + 1) % TUBE_CATS.length;
+    else if (b === "title") { PENDING_CHAT[pid] = { pc: "title" }; pcSay(pid, "Type the title in the chat (\"cancel\" = stop).", "チャットにタイトルを入力してください（キャンセルは cancel）", "#ffd860"); return false; }
+    else if (b === "publish") { if (!tubePost(pid, m, st.title || this.auto(pid, m), st.cat || 0)) return false; st.title = null; st.tab = "mine"; st.i = 0; }
+    else if (b === "del") { if (!v || v.by !== snsWho(pid)) return false; if (sure !== v.id) st.sure = v.id; else tubeDrop(v); }
+    else { if (st.tab === "up" ? m : v) pcShowClick(pid, b, ui, st.tab === "up" ? m : v.m); return false; }
+    return true;
+  }
+});
+
+// ---- BLOXGRAM Web: the posts of the SNS app (03_sns.js), a list and the post side by side --------------------------
+pcApp("web", "BLOXGRAM Web", "BLOXGRAM Web", "heart", "#d6336c", {
+  word: "SNS", wordJp: "SNS",
+  onLeave: function (ph) { snsStop(ph.pid); },
+  key: function (st) { var S = snsStore(), i, k = S.seq + "," + S.posts.length, p = snsGet(st.cur); if (p) k += "," + snsLikes(p) + "," + p.replies.length; for (i = 0; i < 4; i++) if (S.posts[i]) k += "," + S.posts[i].likes.length; return k; },
+  render: function (pid, ui) {
+    var st = ui.state, t = ui.t, L, i, j, k, p, y, on, T, pic, who = snsWho(pid), M, m;
+    st.tab = st.tab || "new"; st.key = this.key(st); st.at = 0;
+    pcTabs(ui, [["new", t("NEW", "新着")], ["hot", t("HOT", "人気")], ["views", t("VIEWS", "閲覧数")], ["stats", t("ANALYTICS", "分析")], ["pic", t("PHOTO/VIDEO", "写真・動画")], ["text", t("+ POST", "+ 投稿")]], st.tab);
+    if (st.tab === "stats") { this.stats(pid, ui); return; }
+    if (st.tab === "pic") {
+      M = pcMedia(pid); st.k = Math.max(0, Math.min(st.k || 0, M.length - 1)); m = M[st.k];
+      if (!m) { pcEmpty(ui); return; }
+      pcBtn(ui, 0.5, 0.17, 0.78, 0.13, "#b32860", t("WRITE A CAPTION", "文を付けて投稿"), "cap"); pcBtn(ui, 0.5, 0, 0.78, 0.13, "#1f5fd0", t("POST IT NOW", "このまま投稿"), "only");
+      pcBtn(ui, 0.3, -0.17, 0.38, 0.1, "#3a4150", t("PREV", "前へ"), "k:-1"); pcBtn(ui, 0.7, -0.17, 0.38, 0.1, "#3a4150", t("NEXT", "次へ"), "k:1"); pcT(ui, 0.5, -0.27, 0.042, (st.k + 1) + " / " + M.length, "#c3ccd8", "center");
+      pcShow(ui, m, -0.4, 0.05, 0.52, 0);
+      return;
+    }
+    L = snsList(st.tab); k = 0;
+    for (i = 0; i < L.length; i++) if (L[i].id === st.cur) k = i;
+    p = L[k]; st.cur = p ? p.id : null;
+    if (!p) { pcT(ui, 0, 0, 0.06, t("No posts yet. Press + POST!", "まだ投稿がありません。「+ 投稿」からどうぞ!"), "#c3ccd8", "center", 1.7); return; }
+    for (i = Math.floor(k / 4) * 4; i < L.length && i < Math.floor(k / 4) * 4 + 4; i++) {
+      y = 0.255 - i % 4 * 0.15; on = i === k;
+      ui.button(-0.47, y, 0.84, 0.138, on ? "#5a2440" : "#1c2029", "[" + L[i].name + "]", "i:" + L[i].id, null);
+      pcT(ui, -0.87, y + 0.034, 0.042, snsCut(L[i].name, 9) + tagInk("#ff9ab8") + "  " + glyphInk(pid, "heart") + snsLikes(L[i]) + tagInk("#c3ccd8") + "  IMP " + L[i].impressions, "#4fc3f7", "left", 0.8);
+      pcT(ui, -0.87, y - 0.03, 0.044, snsCut(snsTextOf(L[i], t), 17), "#ffffff", "left", 0.8);
+    }
+    if (L.length > 4) { pcBtn(ui, -0.685, -0.36, 0.41, 0.085, "#3a4150", t("UP", "上へ"), "p:-4"); pcBtn(ui, -0.255, -0.36, 0.41, 0.085, "#3a4150", t("DOWN", "下へ"), "p:4"); }
+    pcPart(ui, 0.43, 0.005, 0.92, 0.665, "#151a22");
+    pcT(ui, 0, 0.295, 0.044, p.name + tagInk("#c3ccd8") + "  " + snsDate(p.time, pid), "#4fc3f7", "left", 0.86);
+    pic = snsVideo(p) || p.photo; T = snsWrap(p.text, pic ? 20 : 17, 40).slice(0, pic ? 2 : 4); y = 0.245;
+    for (i = 0; i < T.length; i++) pcT(ui, 0, y - i * 0.056, 0.043, T[i], "#ffffff", "left", 0.86);
+    j = p.replies.slice(pic ? -1 : -3);
+    for (i = 0; i < j.length; i++) pcT(ui, 0, -0.285 + (j.length - 1 - i) * 0.055, 0.038, tagInk("#81c784") + snsCut(j[i].name, 8) + ": " + tagInk("#e8eef6") + snsCut(j[i].text, 14), "#ffffff", "left", 0.86);
+    on = p.likes.indexOf(who) >= 0;
+    pcBtn(ui, 0.12, -0.375, 0.29, 0.08, on ? "#a02848" : "#3a2230", glyphInk(pid, "heart") + t("LIKE ", "いいね ") + snsLikes(p), "like"); pcBtn(ui, 0.425, -0.375, 0.3, 0.08, "#1f5a34", glyphInk(pid, "comment-dots") + t("REPLY ", "返信 ") + p.replies.length, "reply");
+    if (p.by === who) pcBtn(ui, 0.735, -0.375, 0.29, 0.08, st.sure === p.id ? "#e02828" : "#5a2020", st.sure === p.id ? t("SURE?", "本当に?") : t("DELETE", "削除"), "del");
+    if (pic) pcShow(ui, pic, 0.43, (snsVideo(p) ? -0.01 : -0.045) - (T.length > 1 ? 0.02 : 0), T.length > 1 ? 0.31 : 0.35, 0);
+    st.at = Date.now();
+  },
+  stats: function (pid, ui) {                                // all of the own posts, and the income of 7 days
+    var t = ui.t, who = snsWho(pid), L = snsStore().posts.filter(function (p) { return p.by === who; }), S = [0, 0, 0], i, C, I = PCD(pid).inc, day = pcDay(), max = 1, sum = 0, h, w;
+    L.forEach(function (p) { S[0] += p.impressions; S[1] += snsLikes(p); S[2] += p.replies.length; });
+    for (i = 0; i < 7; i++) { max = Math.max(max, I[day - i] || 0); sum += I[day - i] || 0; }
+    C = [[t("Posts", "投稿数"), L.length], [t("Impressions", "総インプレッション"), S[0]], [t("Likes", "総いいね"), S[1]], [t("Replies", "総返信"), S[2]]];
+    for (i = 0; i < 4; i++) { pcPart(ui, -0.6675 + i * 0.445, 0.235, 0.43, 0.17, "#1b1f29"); pcT(ui, -0.6675 + i * 0.445, 0.28, 0.04, C[i][0], "#c3ccd8", "center", 0.4); pcT(ui, -0.6675 + i * 0.445, 0.205, 0.075, pfmt(C[i][1]), "#ffffff", "center", 0.4); }
+    pcT(ui, -0.87, 0.095, 0.046, t("Income of 7 days (SNS, BloxTube, jobs, mining): ", "7日間の収益 (SNS・動画・仕事・採掘): ") + tagInk("#ffd860") + pfmt(sum) + coinWord(pid), "#ffffff", "left", 1.7);
+    for (i = 6; i >= 0; i--) {
+      w = I[day - i] || 0; h = Math.max(0.008, 0.3 * w / max);
+      pcPart(ui, 0.72 - i * 0.24, -0.33 + h / 2, 0.15, h, i ? "#d6336c" : "#ffb030", 0);
+      pcT(ui, 0.72 - i * 0.24, -0.3 + h, 0.036, pfmt(w), "#ffd860", "center", 0.22); pcT(ui, 0.72 - i * 0.24, -0.375, 0.036, i ? "-" + i + t(" d", "日") : t("today", "今日"), "#c3ccd8", "center");
+    }
+  },
+  onTick: function (pid, ui, now) {
+    var st = ui.state, p;
+    if (st.at && now - st.at > PHONE_CONFIG.SNS_VIEW_MS && (p = snsGet(st.cur))) { st.at = 0; snsSeen(pid, p); }
+    if (st.tab !== "pic" && st.key !== this.key(st)) ui.refresh();
+  },
+  onClick: function (pid, b, ui) {
+    var st = ui.state, k = Number(b.slice(2)), p = snsGet(st.cur), M = pcMedia(pid), m = M[st.k], sure = st.sure, L, i;
+    st.sure = null;
+    if (b === "tab:text") { snsAsk(pid, { sns: "post", photo: null }); return false; }
+    if (b.indexOf("tab:") === 0) { st.tab = b.slice(4); if (st.tab !== "pic") st.cur = null; }
+    else if (b.indexOf("k:") === 0) st.k = (st.k + k + M.length) % M.length;
+    else if (b === "cap") { if (m) snsAsk(pid, { sns: "post", photo: m }); return false; }
+    else if (b === "only") { if (!m || !(p = snsPost(pid, "", m))) return false; st.tab = "new"; st.cur = p.id; }
+    else if (b.indexOf("i:") === 0) st.cur = k;
+    else if (b.indexOf("p:") === 0) { L = snsList(st.tab); for (i = 0; i < L.length && L[i].id !== st.cur; i++); i = Math.max(0, Math.min(L.length - 1, Math.floor((i + k) / 4) * 4)); st.cur = L[i].id; }
+    else if (st.tab === "pic") { if (m) pcShowClick(pid, b, ui, m); return false; }
+    else if (!p) return true;
+    else if (b === "like") snsLike(pid, p);
+    else if (b === "reply") { snsAsk(pid, { sns: "reply", post: p.id }); return false; }
+    else if (b === "del") { if (p.by !== snsWho(pid)) return false; if (sure !== p.id) st.sure = p.id; else { snsDrop(p); snsSay(pid, "Post deleted.", "投稿を削除しました。", "#ffb060"); snsTouched(pid); } }
+    else { pcShowClick(pid, b, ui, snsVideo(p) || p.photo); return false; }
+    return true;
+  }
+});
+
+// ---------------------------------------------------------------- 04_epc_b_apps.js
+// ============================================================================
+// 04_epc_b_apps.js  -  Apps of the computer: Trade Pro, Work Terminal, Crypto Miner, PC Upgrade, Files & Settings
+//                    (BloxTube Studio and BLOXGRAM Web: 04_epc_a_tube.js)
+// Room for an app: x -0.9 .. 0.9, y -0.415 .. 0.43. ui.state.g = its parts for camPart
+// ============================================================================
+
+// ---- Trade Pro: the stocks of the phone with a big chart ---------------------------------------------
+pcApp("trade", "Trade Pro", "トレードPro", "gauge-high", "#123a6a", {
+  word: "TRADE", wordJp: "トレード",
+  render: function (pid, ui) {
+    var st = ui.state, t = ui.t, i, s, y, ch, q, hold, c;
+    st.sel = st.sel || 0; st.qty = st.qty || 0; q = STOCK_QTYS[st.qty];
+    for (i = 0; i < STOCKS.length; i++) {
+      s = STOCKS[i]; y = 0.335 - i * 0.155; ch = stockChange(s.id); hold = stockHold(pid, s.id);
+      ui.button(-0.66, y, 0.46, 0.142, st.sel === i ? "#24508c" : "#1c2029", "[" + stockName(pid, s) + "]", "sel:" + i, null);
+      pcT(ui, -0.87, y + 0.034, 0.044, stockName(pid, s), "#ffffff", "left", 0.42);
+      pcT(ui, -0.87, y - 0.03, 0.05, pfmt(stockPrice(s.id)) + "  " + tagInk(ch < 0 ? "#ff8a8a" : "#6df0a0") + (ch < 0 ? "" : "+") + ch + "%", "#ffffff", "left", 0.42);
+    }
+    s = STOCKS[st.sel]; hold = stockHold(pid, s.id); c = Math.round(hold.q * stockPrice(s.id) - hold.c);
+    pcPart(ui, 0.24, 0.095, 1.3, 0.62, "#0f131b");
+    pcT(ui, -0.4, -0.255, 0.046, t("You have ", "保有 ") + pfmt(hold.q) + "   " + t("Profit ", "損益 ") + tagInk(c < 0 ? "#ff8a8a" : "#6df0a0") + (c < 0 ? "-" : "+") + pfmt(Math.abs(c)), "#ffffff", "left", 0.75);
+    pcBtn(ui, -0.66, -0.345, 0.46, 0.1, "#7a5a10", t("AMOUNT x", "数量 x") + q, "qty");
+    pcBtn(ui, -0.26, -0.345, 0.3, 0.1, "#1f8a48", t("BUY ", "買う ") + pfmt(q * stockPrice(s.id)), "buy:" + st.sel);
+    pcBtn(ui, 0.06, -0.345, 0.3, 0.1, "#b83030", t("SELL", "売る") + " x" + q, "sell:" + st.sel);
+    pcBtn(ui, 0.38, -0.345, 0.3, 0.1, "#7a2a50", t("SELL ALL", "全部売る"), "all");
+    pcBtn(ui, 0.725, -0.345, 0.35, 0.1, "#2b303c", st.line ? t("CANDLES", "棒グラフ") : t("LINE", "折れ線"), "line");
+    this.chart(ui);
+  },
+  chart: function (ui) {
+    var st = ui.state, t = ui.t, s = STOCKS[st.sel], h = stockLong(s), n = st.line ? 17 : 24, hi, lo, i, a, b, x, w = 1.08 / n, Y, last;
+    h = h.slice(-n - 1); hi = Math.max.apply(null, h); lo = Math.min.apply(null, h); st.ver = STOCK_STATE.version; last = h[h.length - 1];
+    Y = function (v) { return -0.17 + (hi === lo ? 0.2 : (v - lo) / (hi - lo) * 0.46); };
+    camPart(ui, "chart", function () {
+      pcPart(ui, 0.17, Y(last), 1.12, 0.004, "#ffd860", 0);
+      for (i = 1; i < h.length; i++) {
+        a = Y(h[i - 1]); b = Y(h[i]); x = -0.37 + (i - 0.5) * w;
+        if (!st.line) pcPart(ui, x, (a + b) / 2, w * 0.7, Math.max(0.008, Math.abs(a - b)), b < a ? "#ff5050" : "#30d880", 0.004);
+        else { pcPart(ui, x, b, w + 0.006, 0.01, "#5ab8ff", 0.006); if (i > 1 && Math.abs(a - b) > 0.01) pcPart(ui, x - w / 2, (a + b) / 2, 0.008, Math.abs(a - b), "#5ab8ff", 0.006); }
+      }
+      pcT(ui, 0.87, 0.3, 0.036, pfmt(hi), "#c3ccd8", "right"); pcT(ui, 0.87, -0.175, 0.036, pfmt(lo), "#c3ccd8", "right");
+      if (Y(last) < 0.25 && Y(last) > -0.13) pcT(ui, 0.87, Y(last), 0.042, pfmt(last), "#ffd860", "right");
+      pcT(ui, -0.38, 0.365, 0.046, stockName(ui.pid, s) + "  " + pfmt(last), "#ffffff", "left", 0.8);
+    });
+    this.next(ui);
+  },
+  next: function (ui) {
+    var s = Math.max(0, Math.ceil((STOCK_STATE.at + STOCK_TICK_MS - Date.now()) / 1000)), st = ui.state;
+    if (st.sec !== s || !st.g.next) camPart(ui, "next", function () { pcT(ui, 0.87, 0.365, 0.04, glyphInk(ui.pid, "stopwatch") + ui.t("LIVE  next price ", "LIVE  次の値動き ") + s + ui.t(" s", "秒"), "#8fe0ff", "right"); });
+    st.sec = s;
+  },
+  onTick: function (pid, ui) { if (ui.state.ver !== STOCK_STATE.version) ui.refresh(); else this.next(ui); },
+  onClick: function (pid, b, ui) {
+    var st = ui.state, s = STOCKS[st.sel], h = stockHold(pid, s.id), v;
+    if (b === "line") { st.line = !st.line; return true; }
+    if (b !== "all") return APP_REGISTRY.stock.onClick(pid, b, ui);
+    if (!h.q) return false;
+    st.all = h.q; v = APP_REGISTRY.stock.onClick(pid, "sell:" + st.sel, ui); st.all = 0;
+    return v;
+  }
+});
+
+// ---- Work Terminal: three small jobs for Coins --------------------------------------------------------
+// st.job: 0 = decrypt (type the code), 1 = debug (find the wrong line), 2 = unlock (guess the pins, higher / lower)
+var PC_JOBS = [["ENTER THE CODE", "暗号コード入力", "code", 40, "Type the code with the keys", "表示されたコードを順番に押す"], ["FIX THE BUG", "バグ修正", "bug", 50, "Click the line with the mistake", "間違いのある行をクリック"], ["UNLOCK", "セキュリティ解除", "lock-open", 60, "Find 3 numbers: higher or lower", "3つの数字を大小ヒントで当てる"]];
+var PC_BUGS = [["coins = coins + 10;", "coins = coins + ;"], ["if (hp < 1) { die(); }", "if (hp < 1 { die(); }"], ["say(\"hello\");", "say(\"hello);"], ["let speed = 5;", "let speed == 5;"], ["for (i = 0; i < 9; i++)", "for (i = 0; i < 9; i--)"], ["return true;", "retrun true;"], ["list[0] = \"sword\";", "list[0 = \"sword\";"], ["door.open();", "door.open(;"]];
+var PC_WORK_WAIT = 60000, PC_WORK_TIME = [25, 25, 60];       // a pause after every job; seconds for a job
+function pcMix(L) { for (var i = L.length - 1; i > 0; i--) { var k = Math.floor(Math.random() * (i + 1)), q = L[i]; L[i] = L[k]; L[k] = q; } return L; }
+pcApp("work", "Work Terminal", "ワークターミナル", "terminal", "#0c3018", {
+  word: "WORK", wordJp: "お仕事",
+  render: function (pid, ui) {
+    var st = ui.state, t = ui.t, i, J, w = Math.ceil(((PD(pid).workAt || 0) - Date.now()) / 1000), k, c;
+    pcPart(ui, 0, 0.005, 1.8, 0.84, "#020402");
+    st.wait = w > 0;
+    if (st.job === undefined || st.job === null) {
+      pcT(ui, -0.86, 0.36, 0.05, "C:\\WORK> " + (w > 0 ? t("next job in ", "次の仕事まで ") + w + t(" s", "秒") : t("choose a job", "仕事を選んでください")), "#40ff80");
+      if (st.msg) pcT(ui, -0.86, 0.28, 0.046, "> " + st.msg, "#ffe070", "left", 1.7);
+      for (i = 0; i < 3; i++) {
+        J = PC_JOBS[i];
+        pcBtn(ui, -0.55, 0.13 - i * 0.19, 0.62, 0.13, w > 0 ? "#26302a" : "#0f5a2c", glyphInk(pid, J[2]) + t(J[0], J[1]), "job:" + i);
+        pcT(ui, -0.2, 0.155 - i * 0.19, 0.044, t(J[4], J[5]), "#a8ffc4", "left", 1.05);
+        pcT(ui, -0.2, 0.1 - i * 0.19, 0.044, t("Pay ", "報酬 ") + Math.round(J[3] * pcPay(pid)) + coinWord(pid), "#ffd860");
+      }
+      return;
+    }
+    J = PC_JOBS[st.job]; k = st.job;
+    pcT(ui, -0.86, 0.36, 0.05, "C:\\WORK> " + t(J[0], J[1]) + "   " + (st.round + 1) + " / 3", "#40ff80");
+    pcT(ui, -0.86, 0.285, 0.044, t(J[4], J[5]), "#a8ffc4");
+    this.clock(ui);
+    if (k === 1) for (i = 0; i < 4; i++) { ui.button(0, 0.18 - i * 0.12, 1.66, 0.11, "#0b1a10", "[" + (i + 1) + "]", "b:" + i, null); pcT(ui, -0.79, 0.18 - i * 0.12, 0.056, (i + 1) + "   " + st.lines[i], "#60ff98", "left", 1.55); }
+    else {
+      pcT(ui, -0.86, 0.17, 0.12, k ? st.got + "_" : st.code, "#ffffff", "left", 0.8);
+      pcT(ui, -0.86, 0.02, 0.07, k ? st.hint || "?" : "> " + st.got + "_", "#40ff80", "left", 0.8);
+      if (k) pcT(ui, -0.86, -0.1, 0.05, t("Tries left: ", "残り回数: ") + st.tries, "#ffd860");
+      c = k ? 3 : 4;
+      for (i = 0; i < st.keys.length; i++) pcBtn(ui, 0.24 + i % c * 0.18, 0.16 - Math.floor(i / c) * 0.15, 0.165, 0.135, "#12401f", st.keys[i], "k:" + st.keys[i], "#ffffff");
+    }
+    pcBtn(ui, -0.62, -0.33, 0.48, 0.1, "#5a2020", t("GIVE UP", "やめる"), "quit");
+  },
+  clock: function (ui) {
+    var st = ui.state, s = Math.max(0, Math.ceil((st.end - Date.now()) / 1000));
+    if (s === st.sec && st.g.time) return;
+    st.sec = s;
+    camPart(ui, "time", function () { pcT(ui, 0.86, 0.36, 0.05, glyphInk(ui.pid, "stopwatch") + s + ui.t(" s", "秒"), s < 6 ? "#ff8080" : "#40ff80", "right"); });
+  },
+  deal: function (st) {                                      // one round
+    var i, n, A = "0123456789ABCDEF".split("");
+    st.got = ""; st.hint = "";
+    if (st.job === 0) { A = pcMix(A).slice(0, 12); n = 4 + st.round; st.code = ""; for (i = 0; i < n; i++) st.code += A[Math.floor(Math.random() * 12)]; st.keys = A; }
+    else if (st.job === 1) { A = pcMix(PC_BUGS.map(function (q, k) { return k; })).slice(0, 4); st.bad = Math.floor(Math.random() * 4); st.lines = A.map(function (k, i) { return PC_BUGS[k][i === st.bad ? 1 : 0]; }); }
+    else { st.keys = "123456789".split(""); st.pin = 1 + Math.floor(Math.random() * 9); st.tries = 4; }
+  },
+  done: function (pid, st, won) {
+    var J = PC_JOBS[st.job], n = Math.round(J[3] * pcPay(pid));
+    st.job = null; PD(pid).workAt = Date.now() + (won ? PC_WORK_WAIT : PC_WORK_WAIT / 4);
+    st.msg = won ? tl(pid, "Job done! +", "仕事完了! +") + n + coinWord(pid) : tl(pid, "Job failed. Try again soon.", "失敗しました。少し待って再挑戦できます。");
+    if (won) pcEarn(pid, n, "Job done!", "仕事完了!");
+  },
+  onTick: function (pid, ui, now) {
+    var st = ui.state;
+    if (st.job === undefined || st.job === null) { if (st.wait) ui.refresh(); return; }
+    if (now >= st.end) { this.done(pid, st, false); ui.refresh(); } else this.clock(ui);
+  },
+  onClick: function (pid, b, ui) {
+    var st = ui.state, v = b.slice(2), n = Number(v), ok;
+    if (b.indexOf("job:") === 0) { if ((PD(pid).workAt || 0) > Date.now()) return false; st.job = Number(b.slice(4)); st.round = 0; st.msg = ""; st.end = Date.now() + PC_WORK_TIME[st.job] * 1000; this.deal(st); return true; }
+    if (st.job === undefined || st.job === null) return false;
+    if (b === "quit") { this.done(pid, st, false); return true; }
+    if (st.job === 0) { ok = st.code.charAt(st.got.length) === v; if (!ok) st.end -= 3000; else st.got += v; if (st.got !== st.code) return true; }
+    else if (st.job === 1) { if (n !== st.bad) { this.done(pid, st, false); return true; } }
+    else if (n !== st.pin) {
+      st.got = v; st.hint = n < st.pin ? tl(pid, v + ": higher!", v + " より大きい") : tl(pid, v + ": lower!", v + " より小さい");
+      if (--st.tries < 1) this.done(pid, st, false);
+      return true;
+    }
+    if (++st.round > 2) this.done(pid, st, true); else this.deal(st);
+    return true;
+  }
+});
+
+// ---- Crypto Miner: fills a store while the player is in the world, faster with the PC open ------------------
+pcApp("mine", "Crypto Miner", "マイニング", "gem", "#4a2a80", {
+  word: "MINER", wordJp: "採掘",
+  render: function (pid, ui) {
+    var p = PCD(pid), t = ui.t, h = pcHash(pid), i, C;
+    C = [[t("Hash rate", "ハッシュレート"), h + " MH/s"], [t("Usage", "稼働率"), p.on ? "100%" : "0%"], [t("Per minute", "1分の収益"), (h / 10).toFixed(1) + coinWord(pid)], [t("Total mined", "累計収益"), pfmt(Math.floor(p.mined + p.pool)) + coinWord(pid)]];
+    for (i = 0; i < 4; i++) { pcPart(ui, -0.675 + i * 0.45, 0.31, 0.43, 0.2, "#1b1f29"); pcT(ui, -0.675 + i * 0.45, 0.36, 0.042, C[i][0], "#c3ccd8", "center", 0.4); pcT(ui, -0.675 + i * 0.45, 0.275, 0.066, C[i][1], i > 1 ? "#ffd860" : "#8fe0ff", "center", 0.4); }
+    pcT(ui, -0.88, 0.13, 0.048, t("Mining store", "採掘コインの保管"));
+    pcPart(ui, 0, 0.04, 1.76, 0.07, "#1b1f29"); this.bar(ui);
+    pcBtn(ui, -0.45, -0.14, 0.84, 0.13, p.on ? "#8a2a2a" : "#1f8a48", glyphInk(pid, p.on ? "pause" : "play") + (p.on ? t("STOP MINING", "採掘を止める") : t("START MINING", "採掘を始める")), "on");
+    pcBtn(ui, 0.45, -0.14, 0.84, 0.13, "#8a6a10", glyphInk(pid, "coins") + t("COLLECT TO THE BANK", "銀行へ受け取る"), "take");
+    pcT(ui, 0, -0.27, 0.042, t("It goes on while the PC is closed, half as fast. Better parts: more Coins.", "PCを閉じても半分の速さで続きます。パーツ強化で収益が増えます。"), "#c3ccd8", "center", 1.75);
+    if (!h) pcT(ui, 0, -0.345, 0.046, t("You need your own PC for this.", "自分のPCを買うと採掘できます。"), "#ffb060", "center", 1.7);
+  },
+  bar: function (ui) {
+    var p = PCD(ui.pid), m = pcRoom(ui.pid), k = p.pool / m, st = ui.state, s = p.pool.toFixed(1) + " / " + m;
+    if (st.shown === s && st.g.bar) return;
+    st.shown = s;
+    camPart(ui, "bar", function () { if (k > 0.01) pcPart(ui, -0.87 + 0.87 * k, 0.04, 1.74 * k, 0.054, k < 1 ? "#7a50e0" : "#e08a20", 0.004); pcT(ui, 0.88, 0.13, 0.048, s + (k < 1 ? "" : ui.t("  FULL", "  満タン")), "#ffd860", "right"); });
+  },
+  onTick: function (pid, ui) { this.bar(ui); },
+  onClick: function (pid, b) {
+    var p = PCD(pid), n = Math.floor(p.pool);
+    if (b === "on") { if (pcHash(pid)) p.on = p.on ? 0 : 1; }
+    else if (n < 1) { pcSay(pid, "Nothing to collect yet.", "まだ受け取れるコインがありません。"); return false; }
+    else { p.pool -= n; p.mined += n; pcEarn(pid, n, "Mining:", "マイニング:"); }
+    pcSave(pid);
+    return true;
+  }
+});
+
+// ---- PC Upgrade ----------------------------------------------------------------------------------------
+pcApp("parts", "PC Upgrade", "パーツ強化", "wrench", "#8a4a10", {
+  word: "PARTS", wordJp: "パーツ",
+  render: function (pid, ui) {
+    var t = ui.t, st = ui.state, k = st.kind = st.kind && pcHas(pid, st.kind) ? st.kind : pcKind(pid), u = pcParts(pid, k), m = pcMax(k), i, j, P, y, cost, own = pcHas(pid, k);
+    pcBtn(ui, -0.59, 0.375, 0.58, 0.085, k === "d" ? "#1f5fd0" : "#2b303c", t("DESKTOP PC  max Lv5", "デスクトップ 最大Lv5"), "kind:d"); pcBtn(ui, 0.01, 0.375, 0.58, 0.085, k === "l" ? "#1f5fd0" : "#2b303c", t("LAPTOP  max Lv3", "ノートPC 最大Lv3"), "kind:l");
+    if (!own) { pcT(ui, 0, 0.05, 0.06, t("Not bought yet. On the phone: BLOZON > PC SHOP", "未購入です。スマホの BLOZON「PCショップ」で買えます。"), "#ffd860", "center", 1.7); return; }
+    for (i = 0; i < 4; i++) {
+      P = PC_PARTS[i]; y = 0.235 - i * 0.165; cost = P[2] * PC_COST[u[i]];
+      pcPart(ui, 0, y, 1.78, 0.15, "#1b1f29");
+      pcT(ui, -0.86, y + 0.03, 0.056, glyphInk(pid, P[1]) + P[0] + "  Lv" + u[i], "#ffffff");
+      pcT(ui, -0.86, y - 0.035, 0.042, t(P[3], P[4]), "#c3ccd8", "left", 0.8);
+      pcPart(ui, 0.21, y, 0.38, 0.05, "#0b0c10", 0); if (u[i]) pcPart(ui, 0.02 + 0.19 * u[i] / m, y, 0.38 * u[i] / m, 0.05, i === 3 ? PC_RGB[u[3]] : "#30a0ff", 0.004);
+      pcBtn(ui, 0.66, y, 0.44, 0.11, u[i] >= m ? "#2b303c" : PD(pid).coins >= cost ? "#1f8a48" : "#5a3030", u[i] >= m ? t("MAX", "最大") : t("UPGRADE ", "強化 ") + pfmt(cost), "up:" + i);
+    }
+  },
+  onClick: function (pid, b, ui) {
+    var st = ui.state, k = st.kind, u = pcParts(pid, k), i = Number(b.slice(3)), d = PD(pid), cost;
+    if (b.indexOf("kind:") === 0) { st.kind = b.slice(5); if (!pcHas(pid, st.kind)) { pcBuyFirst(pid); st.kind = k; } return true; }
+    if (!pcHas(pid, k) || !PC_PARTS[i] || u[i] >= pcMax(k)) return false;
+    cost = PC_PARTS[i][2] * PC_COST[u[i]];
+    if (d.coins < cost) { pcSay(pid, "Not enough Coins in the wallet: " + pfmt(cost), "財布のコインが足りません: " + pfmt(cost), "#ff8080"); return false; }
+    d.coins -= cost; statAdd(pid, "spent", cost); u[i]++; pcSave(pid); pSound(pid, "big");
+    pcSay(pid, PC_PARTS[i][0] + " is Lv" + u[i] + " now!", PC_PARTS[i][0] + " が Lv" + u[i] + " になりました!", "#80ff90");
+    if (k === "d" && i === 3) pcModel(pid);
+    if (i === 3) { rebuildPhone(pid); return false; }
+    return true;
+  }
+});
+
+// ---- Files & Settings: photos and videos of the phone, look of the desktop, place of the desktop PC ---------------
+function pcMedia(pid) { return snsVideos(pid).concat(snsPhotos(pid)).sort(function (a, b) { return (b.time || 0) - (a.time || 0); }); }      // the camera of the phone, newest first
+function pcShow(ui, m, x, y, h, keep) {                      // a photo or a playing video. keep: name tags that are still to come. The buttons of a video are under it
+  var pid = ui.pid, ph = PHONES[pid], z = y - h / 2 - 0.055;
+  if (!snsIsVideo(m)) { snsPhoto(pid, ui, m, x, y, h, keep + 4, realPhotoWhyNot(pid, m) || ui.t("[REAL PHOTO] Full screen", "[REAL PHOTO] 本物の画面を全画面で見る"), "photo"); return; }
+  vpStart(ui, m, x, y, h, { max: phoneRoomFor(ph, ph.labelReq.length + keep + 6) - 3, prog: [x - 0.36, z, 0.04], prompt: vpPrompt(ui, m), full: true });
+  vpButtons(ui, x - 0.03, z, 0.075, 0.17, 0.21);
+}
+function pcShowClick(pid, b, ui, m) {                        // true: the click was for the picture
+  if (b !== "photo") return vpClick(pid, b, ui);
+  var why = realPhotoWhyNot(pid, m);
+  if (why) pcSay(pid, why, why, "#ffb060"); else openRealPhoto(pid, m, { back: PHONES[pid].app });
+  return true;
+}
+function pcTabs(ui, L, on) { for (var i = 0, w = 1.78 / L.length; i < L.length; i++) pcBtn(ui, -0.89 + w * (i + 0.5), 0.385, w - 0.015, 0.075, L[i][0] === on ? "#1f5fd0" : "#2b303c", L[i][1], "tab:" + L[i][0]); }
+pcApp("files", "Files & Settings", "ファイルと設定", "folder-open", "#8a6a10", {
+  word: "FILES", wordJp: "ファイル",
+  render: function (pid, ui) {
+    var st = ui.state, t = ui.t, p = PCD(pid), L = pcMedia(pid), i, m, n = L.length, s;
+    st.tab = st.tab || "files";
+    pcTabs(ui, [["files", glyphInk(pid, "folder-image") + t("PHOTOS AND VIDEOS", "写真と動画")], ["set", glyphInk(pid, "gear") + t("SETTINGS", "PC設定")]], st.tab);
+    if (st.tab === "files") {
+      st.k = Math.max(0, Math.min(st.k || 0, n - 1)); m = L[st.k];
+      if (!m) { pcT(ui, 0, 0.05, 0.06, t("No photos or videos yet. Take some with the phone.", "写真も動画もまだありません。スマホで撮影してください。"), "#c3ccd8", "center", 1.7); return; }
+      for (i = Math.floor(st.k / 5) * 5; i < n && i < Math.floor(st.k / 5) * 5 + 5; i++) pcBtn(ui, -0.6, 0.265 - i % 5 * 0.105, 0.56, 0.092, i === st.k ? "#24508c" : "#1c2029", glyphInk(pid, snsIsVideo(L[i]) ? "film" : "image") + phoneDate(L[i].time, pid).slice(5), "f:" + i);
+      pcBtn(ui, -0.745, -0.3, 0.27, 0.1, "#3a4150", t("PREV", "前へ"), "f:" + (st.k - 1)); pcBtn(ui, -0.455, -0.3, 0.27, 0.1, "#3a4150", t("NEXT", "次へ"), "f:" + (st.k + 1));
+      pcT(ui, -0.6, -0.39, 0.04, (st.k + 1) + " / " + n, "#c3ccd8", "center");
+      pcShow(ui, m, 0.3, 0.045, 0.52, 0);
+      return;
+    }
+    pcT(ui, -0.88, 0.285, 0.048, t("Wallpaper", "壁紙"));
+    for (i = 0; i < 4; i++) pcBtn(ui, -0.66 + i * 0.44, 0.195, 0.42, 0.1, PC_WALLS[i][2], (i === p.wall ? glyphInk(pid, "check") : "") + t(PC_WALLS[i][0], PC_WALLS[i][1]), "wall:" + i);
+    pcT(ui, -0.88, 0.085, 0.048, t("Task bar", "タスクバーの色"));
+    for (i = 0; i < 4; i++) pcBtn(ui, -0.66 + i * 0.44, -0.005, 0.42, 0.1, PC_BARS[i][2], (i === p.bar ? glyphInk(pid, "check") : "") + t(PC_BARS[i][0], PC_BARS[i][1]), "bar:" + i);
+    pcT(ui, -0.88, -0.115, 0.048, t("Desktop PC: ", "デスクトップPC: ") + (!p.d ? t("not bought", "未購入") : p.at ? t("stands at ", "設置場所 ") + p.at.slice(0, 3).map(Math.floor).join(", ") : t("put away", "撤去中")), "#ffffff", "left", 1.7);
+    if (p.d) { pcBtn(ui, -0.44, -0.225, 0.86, 0.12, "#1f8a48", t("SET UP AGAIN", "置き直す"), "place"); if (p.at) pcBtn(ui, 0.44, -0.225, 0.86, 0.12, "#8a2a2a", t("PUT AWAY", "撤去する"), "gone"); }
+    s = pcSpecs(pid, PHONES[pid].pc); pcT(ui, 0, -0.345, 0.042, s, "#c3ccd8", "center", 1.7);
+  },
+  onClick: function (pid, b, ui) {
+    var st = ui.state, p = PCD(pid), k = Number(b.split(":")[1]), n = pcMedia(pid).length;
+    if (b.indexOf("tab:") === 0) st.tab = b.slice(4);
+    else if (b.indexOf("f:") === 0) st.k = (k + n) % n;
+    else if (b.indexOf("wall:") === 0) { p.wall = k; pcSave(pid); if (p.at) pcModel(pid); }
+    else if (b.indexOf("bar:") === 0) { p.bar = k; pcSave(pid); }
+    else if (b === "place") { closePhone(pid, true); pcSay(pid, "Look at a desk or a free floor and type /pc place", "置きたい机や床を見て /pc place と入力してください", "#ffd860"); return false; }
+    else if (b === "gone") { pcRemove(pid); if (PHONES[pid] && PHONES[pid].pc === "d" && !pcNear(pid, 9)) { closePhone(pid, true); return false; } }
+    else { pcShowClick(pid, b, ui, pcMedia(pid)[st.k]); return false; }
+    return true;
+  }
+});
+function pcSpecs(pid, kind) { var u = pcParts(pid, kind); return (kind === "d" ? tl(pid, "Desktop PC", "デスクトップPC") : tl(pid, "Laptop", "ノートPC")) + "   CPU Lv" + u[0] + "   GPU Lv" + u[1] + "   SSD Lv" + u[2] + "   RGB Lv" + u[3]; }
+
 // ---------------------------------------------------------------- 04_estock.js
 // ============================================================================
 // 04_estock.js  -  MARKET (STOCK): stocks / crypto with moving prices
@@ -12960,8 +13708,18 @@ function stockTick(now) {
     var h = STOCK_STATE.hist[s.id];
     h.push(p);
     if (h.length > STOCK_HIST) h.shift();
+    h = stockLong(s); h.push(p); if (h.length > STOCK_LONG) h.shift();
   }
   STOCK_STATE.version++;
+}
+// The big chart of the PC: STOCK_LONG prices. At the start the market has a past too: a walk that ends at today's price
+var STOCK_LONG = 25, STOCK_PAST = {};
+function stockLong(s) {
+  var h = STOCK_PAST[s.id], p = stockPrice(s.id), i;
+  if (h) return h;
+  h = STOCK_PAST[s.id] = [p];
+  for (i = 1; i < STOCK_LONG; i++) { p = Math.max(1, Math.round((p + (s.base - p) * 0.03) * (1 + (Math.random() * 2 - 1) * s.vol))); h.unshift(p); }
+  return h;
 }
 function stockPrice(id) { return STOCK_STATE.prices[id]; }
 function stockChange(id) {                        // % since the last price
@@ -13027,7 +13785,7 @@ registerApp({
     ui.hud(L);
   },
   onClick: function (pid, btn, ui) {
-    var st = ui.state, t = ui.t, d = PD(pid), q = STOCK_QTYS[st.qty];
+    var st = ui.state, t = ui.t, d = PD(pid), q = st.all || STOCK_QTYS[st.qty];      // all: SELL ALL of the PC
     if (btn === "qty") { st.qty = (st.qty + 1) % STOCK_QTYS.length; return true; }
     if (btn.indexOf("sel:") === 0) { st.sel = Number(btn.slice(4)); return true; }
     var buy = btn.indexOf("buy:") === 0, sell = btn.indexOf("sell:") === 0;
@@ -13204,10 +13962,12 @@ function phoneCommand(pid, command) {
   var parts = raw.split(/\s+/), cmd = (parts[0] || "").toLowerCase(), arg = (parts[1] || "").toLowerCase();
   switch (cmd) {
     case "phone":
+      if (isPcApp(arg)) return true;
       if (arg && APP_REGISTRY[arg] && !appNeed(pid, arg)) return true;
-      if (arg && APP_REGISTRY[arg]) { if (PHONES[pid]) phoneOpenApp(pid, arg); else openPhone(pid, arg); }
+      if (arg && APP_REGISTRY[arg]) { if (PHONES[pid] && !PHONES[pid].pc) phoneOpenApp(pid, arg); else openPhone(pid, arg); }
       else togglePhone(pid);
       return true;
+    case "pc": pcCommand(pid, arg); return true;
     case "phone_item":
       if (!givePhoneIfMissing(pid, arg === "force")) pmsg(pid, tl(pid, "[PHONE] You already have a Smartphone. (/phone_item force = give another)", "[スマホ] もうスマホを持っています。(/phone_item force でもう1台)"));
       return true;
@@ -13400,8 +14160,9 @@ function phoneCommand(pid, command) {
 
 // Give one "Smartphone" item. Tries each type in GIVE_ITEM_TYPES until one works.
 // Is a Smartphone in the inventory? true / false, or null when the game gives no way to look.
-function hasPhoneItem(pid) {
-  var names = PHONE_CONFIG.ITEM_NAMES, seen = false;
+function hasPhoneItem(pid, names) {
+  names = names || PHONE_CONFIG.ITEM_NAMES;
+  var seen = false;
   for (var i = 0; i < PHONE_CONFIG.INVENTORY_SLOTS; i++) {
     var it, ok = true;
     try { it = api.getItemSlot(pid, i); } catch (e) { ok = false; }
@@ -13490,7 +14251,7 @@ function cleanOldPhoneMeshes(pid) {
 }
 function savePhoneMeshIds(pid) {
   var ph = PHONES[pid], ids = ph ? ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []) : CAM_REAL[pid] ? CAM_REAL[pid].ids.concat(CAM_REAL[pid].old ? CAM_REAL[pid].old.ids : [], shellIds(CAM_REAL[pid]), shellIds(CAM_REAL[pid].old)) : CAM_VIEW[pid] && CAM_VIEW[pid].ph ? CAM_VIEW[pid].ph.chrome.concat(CAM_VIEW[pid].ph.content) : [];
-  var txt = JSON.stringify(ids);
+  var txt = JSON.stringify(ids.concat(pcModelIds(pid)));
   if (PD(pid).savedMeshIds === txt) return;
   PD(pid).savedMeshIds = txt;
   dbSetP(pid, "phone_mesh_ids", txt);
@@ -13504,7 +14265,7 @@ PHONE_CB.onPlayerJoin = function (playerId) {
   if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN) givePhoneIfMissing(playerId);
   pmsg(playerId, tl(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone. /lang en | jp", "[スマホ] /phone (またはスマホを持って右クリック) で開きます。/lang en で英語表示。"));
   walletNews(playerId);
-  psafe(function () { snsJoin(playerId); }, null);
+  psafe(function () { snsJoin(playerId); pcJoin(playerId); }, null);
   var un = mailUnread(playerId);
   if (un) pmsg(playerId, tl(playerId, "[MAIL] " + un + " unread message(s).", "[DM] 未読メッセージが " + un + " 件あります。"), "#ffd0ff");
 };
@@ -13517,6 +14278,7 @@ PHONE_CB.onPlayerLeave = function (playerId) {
   camJobsEnd(playerId);
   recEnd(playerId);
   photoFileClear(playerId);
+  psafe(function () { pcLeave(playerId); }, null);
   delete PENDING_CHAT[playerId];
   delete PENDING_REOPEN[playerId];
   delete MAPM_WALK[playerId];
@@ -13535,6 +14297,7 @@ PHONE_CB.onPlayerChat = function (playerId, message) {
   if (w) {
     delete PENDING_CHAT[playerId];
     if (w.sns) { snsTyped(playerId, w, message); return false; }
+    else if (w.pc) { psafe(function () { pcTyped(playerId, w, message); }, null); return false; }
     else if (w.mark) { psafe(function () { mapChat(playerId, w, message); }, null); return false; }
     else if (w.mailTo !== undefined) mailSend(playerId, w.mailTo, message);
     var ph = PHONES[playerId];
@@ -13577,7 +14340,7 @@ PHONE_CB.onPlayerPressedButton = function (playerId, buttonId) {
   if (String(buttonId).indexOf(CAM_KEY) === 0) psafe(function () { camHandPress(playerId, String(buttonId).slice(CAM_KEY.length), Date.now()); }, null);
 };
 
-function phoneGazeOn(ph) { var g = phoneGaze(ph.pid), h = g && phoneLocalHit(ph, g.o, g.dir, 0); return !!h && Math.abs(h[0]) < 0.4 && Math.abs(h[1]) < 0.7; }      // a wall may stand between the eyes and the phone
+function phoneGazeOn(ph) { var g = phoneGaze(ph.pid), h = g && phoneLocalHit(ph, g.o, g.dir, 0); return !!h && Math.abs(h[0]) < (ph.pc ? 0.95 : 0.4) && Math.abs(h[1]) < (ph.pc ? 0.55 : 0.7); }      // a wall may stand between the eyes and the phone
 // While the camera is in the hands a click is the shutter: nobody gets hit, no block breaks
 function phoneCameraInHand(pid) { var ph = PHONES[pid]; return !!(ph && ph.hollow || CAM_REAL[pid] || CAM_VIEW[pid] || ph && textTop(pid) && phoneGazeOn(ph)); }
 PHONE_CB.onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingMob = function (playerId) {
@@ -13603,7 +14366,7 @@ PHONE_CB.tick = function (ms) {
       _phoneJackpotAt = now;
       setupLangShop();
       var ids = onlineIds();
-      for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); camRestoreView(ids[i]); walletNews(ids[i]); snsJoin(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
+      for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); camRestoreView(ids[i]); walletNews(ids[i]); snsJoin(ids[i]); pcJoin(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
     }
     camViewTick(now);
     camRealTick(now);
@@ -13661,11 +14424,13 @@ PHONE_CB.tick = function (ms) {
         }
         tickHomeClock(p2);
         tickStatus(p2);
+        if (PHONES[k2] !== p2) continue;                     // the PC went out: battery, too far away
         var app = APP_REGISTRY[p2.app];
         if (app && app.onTick) { var ui = makeUI(p2); psafe(function () { app.onTick(p2.pid, ui, now); }, null); }
       }
       if (PHONE_CONFIG.MAP_MEMORY) for (var mp in PPD) if (PPD[mp].apps.indexOf("map") >= 0) { var mq = camPos(PPD[mp].pid); if (mq) mapWalk(PPD[mp].pid, mq); }
       stockTick(now);
+      psafe(function () { pcWorld(now); }, null);
       if (now - (PHONE_CB.lastClockAt || 0) >= 10000) {      // status bar clock in the HUD
         PHONE_CB.lastClockAt = now;
         for (var k3 in PHONES) PD(PHONES[k3].pid).hudDirty = true;
@@ -13690,7 +14455,7 @@ PHONE_CB.onClose = function () {
   for (var k in PHONES) closePhone(PHONES[k].pid, true);
   for (var j in CAM_JOBS) camJobsEnd(CAM_JOBS[j].pid);
   for (var q in CAM_REC) recEnd(CAM_REC[q].pid);
-  for (var p in PPD) savePhoneData(PPD[p].pid);
+  for (var p in PPD) { savePhoneData(PPD[p].pid); pcLeave(PPD[p].pid); }
   psafe(function () { snsFlush(0); }, null);
   psafe(dbEnd, null);
 };
