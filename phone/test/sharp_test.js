@@ -61,6 +61,7 @@ for (const how of ["far", "top"]) {
 
   // ---- 3) walking. top: nothing changes. far: back on the phone, and no word flashes up big
   const normal = {}, ids = ph().content.join(); for (const m of labels()) normal[m.id] = look(meshes.get(m.id)); log = [];
+  ctx.PHONE_CONFIG.FOLLOW_LEAD = 0;                             // the phone goes a little ahead of a walking player (carry_test.js): not measured here
   for (let i = 0; i < 20; i++) { pos.p1[0] += 0.2; tick(50); if (how === "top") check(small() > 17, "walks: still sharp"); } place("walks " + how, how === "top" ? "top" : ""); check(how === "far" || ph().content.join() === ids, "nothing was drawn anew"); tick(500); place("stands " + how, how); tick(300);
   check(log.length > 20 && log.every(([id, a]) => !normal[id] || a < normal[id] * 1.3), "never bigger than normal: " + Math.max(...log.map(([id, a]) => a / (normal[id] || 1))).toFixed(2)); log = null;
   pos.p1[0] += 0.2; tick(50); ctx.phoneRenderApp(ph()); tick(150); place("new screen while walking " + how, how === "top" ? "top" : ""); tick(1000); place("and then " + how, how);

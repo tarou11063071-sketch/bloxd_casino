@@ -48,6 +48,10 @@ var PHONE_CONFIG = {
                                   // for a phone 1.7 blocks away; a nearer (= bigger) phone gets more, so its edges can be reached
   FOLLOW_CENTER: true,            // it then glides to the middle of the view (false: it is only dragged along at its edge)
   FOLLOW_SMOOTH: 0.45,            // 0-1, share of the gap closed per update (1 = no delay)
+  ATTACH: "auto",                 // the game itself carries the phone with the body (addFollowingEntityToPlayer): nothing to send while walking, no delay.
+                                  // "auto": tried out by itself with one hidden mesh, only used when it works; "on" | "off" (each player: /phone_attach)
+  DB_ATTACH: "phone_attach",
+  FOLLOW_LEAD: 0.12,              // not carried by the game: the phone is put where the walking player will be in so many seconds (0 = off)
   FOLLOW_MS: 50,                  // update interval (ms)
   TURN: "360",                    // "360": the phone always faces the eyes, every angle; "360b": the same with the angle the other way
                                   // round; "90": 4 directions, like before (each player: Settings > TURN, /phone_turn)
@@ -820,12 +824,76 @@ function pMove(ph, id, lx, ly, lz) {
 
 // Send the place of a mesh. Boxes stand on their position; mid: the middle of the mesh is there
 function pPlace(m, ph) {
+  var att = ph && phoneAttached(ph), o, w;
   var id = m.id, q = m.isLabel && ph ? labelSpot(m, ph) : [m.wx, m.wy, m.wz], y = PHONE_CONFIG.MESH_ANCHOR === "bottom" && !m.mid ? q[1] - m.h / 2 : q[1];
-  try { api.setPosition(id, q[0], y, q[2]); } catch (e) { phoneError(e); }
+  if (att) {
+    o = [q[0] - ph.base[0], y - ph.base[1], q[2] - ph.base[2]]; w = m.off;
+    if (!w) { try { api.setPosition(id, q[0], y, q[2]); } catch (e0) { phoneError(e0); } }
+    if (!w || Math.abs(o[0] - w[0]) + Math.abs(o[1] - w[1]) + Math.abs(o[2] - w[2]) > 0.0004) attachTo(ph.pid, id, m.off = o, w);
+  } else {
+    if (m.off) { m.off = null; attachEnd(m.pid, id); }
+    try { api.setPosition(id, q[0], y, q[2]); } catch (e) { phoneError(e); }
+  }
   if (!ph || !ph.free || (m.yaw || 0) === ph.yaw && (m.tilt || 0) === (ph.tilt || 0) || PHONE_TURN_REFUSED) return;
   m.yaw = ph.yaw; m.tilt = ph.tilt;                                          // the mesh turns around its middle, like the phone (only sent when it changed)
   try { api.setEntityRotation(id, (ph.lean || 0) * (ph.tilt || 0), ph.free * ph.yaw, 0); }
   catch (e) { PHONE_TURN_REFUSED = true; PHONE_ERRORS.push("phone turn: " + String(e && e.message || e)); }      // phoneFollow builds it again in 4 directions
+}
+
+// ---- Carried by the game ---------------------------------------------------------
+// addFollowingEntityToPlayer keeps a mesh at the same place beside the player: no api call per mesh and step while walking.
+// The docs do not say much about it, so one hidden mesh tries it out first (attachTry). PHONE_ATT: null = not known yet, 1 = works,
+// 2 = works, but a new place needs removeFollowingEntityFromPlayer first, 0 = does not work here (then setPosition for every mesh, as before)
+var PHONE_ATT = null, ATT_TRY = null;
+function attachMode(pid) { var d = PD(pid), v; if (d.att === undefined) { v = dbGetP(pid, PHONE_CONFIG.DB_ATTACH); d.att = v === "on" || v === "off" ? v : null; } return d.att || PHONE_CONFIG.ATTACH; }
+function attachModeSet(pid, v) { PD(pid).att = v === "auto" ? null : v; dbSetP(pid, PHONE_CONFIG.DB_ATTACH, v); if (v !== "off") PHONE_ATT = null; }
+function phoneAttached(ph) {
+  var own = APP_REGISTRY[ph.app], v;
+  if (!PHONE_CONFIG.FOLLOW || !ph.base || PHONES[ph.pid] !== ph || ph.frame.up || own && own.aim) return false;
+  v = attachMode(ph.pid);
+  return v === "on" || v !== "off" && PHONE_ATT > 0;
+}
+function attachTo(pid, id, o, again) {
+  if (again && PHONE_ATT !== 1) attachEnd(pid, id);
+  psafe(function () { api.addFollowingEntityToPlayer(pid, id, o, false); }, null);
+}
+function attachEnd(pid, id) { psafe(function () { api.removeFollowingEntityFromPlayer(pid, id); }, null); }
+function attachTryEnd() { var t = ATT_TRY; ATT_TRY = null; if (t) psafe(function () { api.deleteMeshEntity(t.id); }, null); }
+function attachTry(pid, pos, still) {
+  var t = ATT_TRY, p, d, ok;
+  if (!t) {
+    if (typeof api.addFollowingEntityToPlayer !== "function") { PHONE_ATT = 0; return; }
+    if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return;
+    p = psafe(function () { return api.attemptCreateMeshEntity("Box", { width: 0.01, height: 0.01, depth: 0.01, hideDist: 1 }, ""); }, null);
+    if (p === null || p === undefined) return;
+    t = ATT_TRY = { pid: pid, id: p, n: 0, k: 0, off: [0.7, 3, 0.3] };
+    psafe(function () { api.setTargetedPlayerSettingForEveryone(p, "canSee", false); api.setPosition(p, pos[0], pos[1] + 6, pos[2]); }, null);
+    psafe(function () { api.addFollowingEntityToPlayer(pid, p, t.off, false); }, null);
+    return;
+  }
+  if (t.pid !== pid || !still) return;                       // the place is read one step late: only looked at while the player stands
+  try { p = api.getPosition(t.id); } catch (e) { p = null; }
+  d = p ? Math.abs(p[0] - pos[0] - t.off[0]) + Math.abs(p[1] - pos[1] - t.off[1]) + Math.abs(p[2] - pos[2] - t.off[2]) : 9;
+  ok = d < 0.2;
+  if (!ok && ++t.n < 10) return;
+  if (!ok && t.k === 1) {                                    // the second place was not taken: remove first
+    t.k = 2; t.n = 0;
+    psafe(function () { api.removeFollowingEntityFromPlayer(pid, t.id); api.addFollowingEntityToPlayer(pid, t.id, t.off, false); }, null);
+    return;
+  }
+  if (ok && !t.k) { t.k = 1; t.n = 0; t.off = [-0.6, 4, -0.8]; psafe(function () { api.addFollowingEntityToPlayer(pid, t.id, t.off, false); }, null); return; }
+  PHONE_ATT = ok ? t.k : 0;
+  attachTryEnd();
+}
+// Still beside the player? Something moved the meshes away (or the game does it in another way than thought): back to setPosition
+function attachCheck(ph, pos, now) {
+  if (now - (ph.attAt || 0) < 700 || attachMode(ph.pid) === "on") return;
+  ph.attAt = now;
+  var m = PMESH[ph.chrome[0]], p;
+  if (!m || !m.off) return;
+  try { p = api.getPosition(m.id); } catch (e) { p = null; }
+  if (p && Math.abs(p[0] - pos[0] - m.off[0]) + Math.abs(p[1] - pos[1] - m.off[1]) + Math.abs(p[2] - pos[2] - m.off[2]) < 0.4) ph.attBad = 0;
+  else if ((ph.attBad = (ph.attBad || 0) + 1) > 2) PHONE_ATT = 0;
 }
 
 // ---- Direction of the phone -------------------------------------------------------
@@ -892,13 +960,24 @@ function phoneDeadAngle(ph) { return Math.min(1.2, Math.atan(Math.tan(PHONE_CONF
 // the body is built again when the phone swings to another one.
 var PHONE_SHARE = 1;                                            // many open phones take turns: 3 or 4 phones move every 2nd tick, 5 or 6 every 3rd
 function phoneFollow(ph, now) {
-  if (!PHONE_CONFIG.FOLLOW || now - ph.followAt < PHONE_CONFIG.FOLLOW_MS * PHONE_SHARE) return;
+  if (!PHONE_CONFIG.FOLLOW || now - ph.followAt < PHONE_CONFIG.FOLLOW_MS * (ph.att ? 1 : PHONE_SHARE)) return;
+  var gap = Math.min(1000, now - ph.followAt) / 1000;
   ph.followAt = now;
   var pid = ph.pid;
   var info = camSee(pid);
   var pos = camPos(pid);
   if (!info || !info.dir || !pos) return;
-  var eye = info.camPos || [pos[0], pos[1] + PHONE_CONFIG.EYE_HEIGHT, pos[2]];
+  var eye = info.camPos || [pos[0], pos[1] + PHONE_CONFIG.EYE_HEIGHT, pos[2]], was = ph.posWas || pos;
+  var step = [pos[0] - was[0], pos[1] - was[1], pos[2] - was[2]], still = Math.abs(step[0]) + Math.abs(step[1]) + Math.abs(step[2]) < 0.01, att, switched, i, m;
+  if (PHONE_ATT === null && attachMode(pid) === "auto") attachTry(pid, pos, still);
+  if (ph.att && still) attachCheck(ph, pos, now);
+  ph.base = ph.base || pos.slice();
+  att = phoneAttached(ph); switched = !!ph.att !== att; ph.att = att;
+  if (att) {                                                  // the eyes are above the feet: small steps between the two readings are not real
+    var eo = [eye[0] - pos[0], eye[1] - pos[1], eye[2] - pos[2]], ew = ph.eyeOff;
+    if (ew && Math.abs(eo[0]) + Math.abs(eo[2]) < 0.8 && Math.abs(eo[1] - ew[1]) < 0.06 && (!still || now - (ph.moveAt || 0) < 200)) eo = ew;
+    ph.eyeOff = eo; eye = [pos[0] + eo[0], pos[1] + eo[1], pos[2] + eo[2]];
+  } else ph.eyeOff = null;
   var dl = Math.sqrt(info.dir[0] * info.dir[0] + info.dir[1] * info.dir[1] + info.dir[2] * info.dir[2]) || 1;
   var dir = [info.dir[0] / dl, info.dir[1] / dl, info.dir[2] / dl];
   var v = ph.vec, vlen = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
@@ -921,16 +1000,15 @@ function phoneFollow(ph, now) {
     u = [nu[0] / nl, nu[1] / nl, nu[2] / nl];
   }
   ph.vec = [u[0] * vlen, u[1] * vlen, u[2] * vlen];
-  var was = ph.posWas || pos;                              // the body: looking around is not walking
   if (Math.abs(was[0] - pos[0]) + Math.abs(was[1] - pos[1]) + Math.abs(was[2] - pos[2]) > 0.04) ph.moveAt = now;
   ph.posWas = pos.slice();
-  labelFlat(ph, now - (ph.moveAt || 0) < PHONE_CONFIG.TEXT_FLAT_MS, now);
+  labelFlat(ph, !att && now - (ph.moveAt || 0) < PHONE_CONFIG.TEXT_FLAT_MS, now);
   var resized = false;
   if (now - ph.nearAt >= (ph.near ? 1200 : 300)) {        // quick to come closer, slow to go back
     ph.nearAt = now;
     var nb = phoneFit(ph, eye);
-    if (nb <= ph.fit) ph.upAt = 0; else if (!ph.upAt) ph.upAt = now;
-    if (nb < ph.fit || nb > ph.fit && (ph.near || now - ph.upAt >= PHONE_CONFIG.SHARP_UP_MS)) { setPhoneNear(ph, nb); ph.upAt = 0; resized = true; }
+    if (nb <= ph.fit || now - (ph.moveAt || 0) < 400) ph.upAt = 0; else if (!ph.upAt) ph.upAt = now;
+    if (nb < ph.fit || nb > ph.fit && ph.upAt && (ph.near || now - ph.upAt >= PHONE_CONFIG.SHARP_UP_MS)) { setPhoneNear(ph, nb); ph.upAt = 0; resized = true; }
   }
   ph.origin = [pos[0], pos[1], pos[2]];                   // moving with the player is not "walking away"
   var a = ph.axis, hx = u[0], hz = u[2], hl = Math.sqrt(hx * hx + hz * hz), turned = false, spun = false;
@@ -945,7 +1023,18 @@ function phoneFollow(ph, now) {
     }
   }
   var cx = eye[0] + ph.vec[0], cy = eye[1] + ph.vec[1], cz = eye[2] + ph.vec[2];
-  var fr = ph.frame;
+  var fr = ph.frame, sp = Math.sqrt(step[0] * step[0] + step[2] * step[2]) / (gap || 1), ld = PHONE_CONFIG.FOLLOW_LEAD;
+  if (!att && !(own && own.aim) && ld > 0 && sp > 0.8 && sp < 14) {      // walking: the picture comes late, so the phone goes ahead
+    ph.go = ph.go || [0, 0];
+    ph.go[0] += (step[0] / gap * ld - ph.go[0]) * 0.5; ph.go[1] += (step[2] / gap * ld - ph.go[1]) * 0.5;
+    cx += ph.go[0]; cz += ph.go[1];
+  } else ph.go = null;
+  if (att && !switched && !turned && !resized && !spun) {     // the game carries it: only the numbers here go along
+    var bx = pos[0] - ph.base[0], by = pos[1] - ph.base[1], bz = pos[2] - ph.base[2], all = ph.chrome.concat(ph.content, ph.lit ? [ph.lit] : []);
+    fr.ox += bx; fr.oy += by; fr.oz += bz; ph.base = pos.slice();
+    for (i = 0; i < all.length; i++) if ((m = PMESH[all[i]])) { m.wx += bx; m.wy += by; m.wz += bz; }
+  }
+  ph.base = pos.slice();
   if (turned || resized) {
     ph.frame = ph.free ? phoneFrame(cx, cy, cz, fr.Fx, fr.Fz) : phoneFrame(cx, cy, cz, -ph.axis[0], -ph.axis[1]);
     if (!ph.free) ph.yaw = 0;
@@ -956,7 +1045,7 @@ function phoneFollow(ph, now) {
     return;
   }
   var mv = Math.abs(cx - fr.ox) + Math.abs(cy - fr.oy) + Math.abs(cz - fr.oz);
-  if (mv < 0.003 * Math.max(1, ph.fit) / ph.lens && !spun) return;
+  if (mv < 0.003 * Math.max(1, ph.fit) / ph.lens && !spun && !switched) return;
   fr.ox = cx; fr.oy = cy; fr.oz = cz;
   pReposition(ph);
 }
@@ -1123,7 +1212,7 @@ function openPhone(pid, appId) {
   var cy = eye[1] + PHONE_CONFIG.Y_OFFSET;
   var ph = {
     pid: pid, frame: phoneFrame(cx, cy, cz, -f[0], -f[1]), free: free, yaw: free ? Math.atan2(-f[0], -f[1]) : 0, origin: [pos[0], pos[1], pos[2]],
-    vec: [f[0] * D, PHONE_CONFIG.Y_OFFSET, f[1] * D],   // phone center - eyes
+    base: [pos[0], pos[1], pos[2]], vec: [f[0] * D, PHONE_CONFIG.Y_OFFSET, f[1] * D],   // phone center - eyes
     axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, fit: 1, S: PHONE_CONFIG.SCALE, big: 1, lens: 1, zones: [],
     nLabels: 0, nBlocks: 0, nTiles: 0, names: {}, words: [], tiles: [], labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
     chrome: [], content: [], lit: null, litBtn: null, litAt: 0, app: "home", appState: {}, timers: [], hud: [], screenText: []
@@ -1238,6 +1327,7 @@ function phoneLeaveApp(ph) {
 function closePhone(pid, silent) {
   var ph = PHONES[pid];
   if (!ph) return;
+  if (ATT_TRY && ATT_TRY.pid === pid) attachTryEnd();
   phoneLeaveApp(ph);
   if (typeof finishPendingDownload === "function") finishPendingDownload(ph);
   clearContent(ph);
@@ -12112,6 +12202,11 @@ function phoneCommand(pid, command) {
         if (PHONES[pid]) { var app0 = PHONES[pid].app; closePhone(pid, true); openPhone(pid, app0); }
       }
       pmsg(pid, "[PHONE] size " + PHONE_CONFIG.SCALE + "  depth " + PHONE_CONFIG.BODY_DEPTH + "   (/phone_size 0.15-1.5  /phone_depth 1-10)");
+      return true;
+    }
+    case "phone_attach": {              // the game carries the phone with the body: auto | on | off
+      if (arg === "auto" || arg === "on" || arg === "off") { attachModeSet(pid, arg); if (PHONES[pid]) phoneReopen(pid); }
+      pmsg(pid, "[PHONE] " + tl(pid, "carried by the game ", "体にくっつける ") + attachMode(pid) + "   " + (PHONE_ATT === null ? tl(pid, "(not tried yet)", "(まだ確認中)") : PHONE_ATT ? tl(pid, "(works here)", "(使えます)") : tl(pid, "(does not work here)", "(ここでは使えません)")) + "   (/phone_attach auto | on | off)");
       return true;
     }
     case "phone_follow": {              // phone follows the eyes: /phone_follow on | off | 10-60 (dead zone, degrees)

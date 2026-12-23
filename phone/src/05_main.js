@@ -82,6 +82,11 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[PHONE] size " + PHONE_CONFIG.SCALE + "  depth " + PHONE_CONFIG.BODY_DEPTH + "   (/phone_size 0.15-1.5  /phone_depth 1-10)");
       return true;
     }
+    case "phone_attach": {              // the game carries the phone with the body: auto | on | off
+      if (arg === "auto" || arg === "on" || arg === "off") { attachModeSet(pid, arg); if (PHONES[pid]) phoneReopen(pid); }
+      pmsg(pid, "[PHONE] " + tl(pid, "carried by the game ", "体にくっつける ") + attachMode(pid) + "   " + (PHONE_ATT === null ? tl(pid, "(not tried yet)", "(まだ確認中)") : PHONE_ATT ? tl(pid, "(works here)", "(使えます)") : tl(pid, "(does not work here)", "(ここでは使えません)")) + "   (/phone_attach auto | on | off)");
+      return true;
+    }
     case "phone_follow": {              // phone follows the eyes: /phone_follow on | off | 10-60 (dead zone, degrees)
       var fv = parseFloat(arg);
       if (arg === "off") { PHONE_CONFIG.FOLLOW = false; if (PHONES[pid]) phoneRenderApp(PHONES[pid]); }      // words back on the phone (labelFar)

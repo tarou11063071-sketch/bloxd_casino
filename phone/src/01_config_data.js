@@ -45,6 +45,10 @@ var PHONE_CONFIG = {
                                   // for a phone 1.7 blocks away; a nearer (= bigger) phone gets more, so its edges can be reached
   FOLLOW_CENTER: true,            // it then glides to the middle of the view (false: it is only dragged along at its edge)
   FOLLOW_SMOOTH: 0.45,            // 0-1, share of the gap closed per update (1 = no delay)
+  ATTACH: "auto",                 // the game itself carries the phone with the body (addFollowingEntityToPlayer): nothing to send while walking, no delay.
+                                  // "auto": tried out by itself with one hidden mesh, only used when it works; "on" | "off" (each player: /phone_attach)
+  DB_ATTACH: "phone_attach",
+  FOLLOW_LEAD: 0.12,              // not carried by the game: the phone is put where the walking player will be in so many seconds (0 = off)
   FOLLOW_MS: 50,                  // update interval (ms)
   TURN: "360",                    // "360": the phone always faces the eyes, every angle; "360b": the same with the angle the other way
                                   // round; "90": 4 directions, like before (each player: Settings > TURN, /phone_turn)

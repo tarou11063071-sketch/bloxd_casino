@@ -363,3 +363,10 @@
 - `src/04_gmail.js` DM
 - `src/05_main.js` コマンドとエンジンのコールバック
 - `src/06_block_slot.js` ブロック式スロット（`/bslot_place`）
+
+## 歩いたときの追従（軽量化）
+
+- スマホの部品は、ゲームの機能 `addFollowingEntityToPlayer` で体にくっつきます。歩いている間に送る命令は0になります（前は1回の更新で約90個）。
+- 使えるかどうかは、スマホを開いたときに見えない部品1個で自動で確かめます。使えないときは前の方式（`setPosition`）に戻り、歩く先に少し早めに置きます（`FOLLOW_LEAD`）。
+- 手動で変えるとき: `/phone_attach auto | on | off`。カメラは自分で動くので、くっつけません。
+- テスト: `node test/carry_test.js`
