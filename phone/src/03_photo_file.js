@@ -229,10 +229,10 @@ function photoFileShow(pid) {
     "1. 下の文字の欄をクリック  2. Ctrl + A で全部選んで Ctrl + C でコピー (Mac は Command)  3. ブラウザの新しいタブのアドレス欄に貼り付けて Enter  4. 出てきた写真を右クリックして「名前を付けて画像を保存」");
   try {
     api.configureShopCategoryForPlayer(pid, PHOTO_FILE_SHOP, { customTitle: tl(pid, "Save photo", "写真の保存"), sortPriority: 90, description: how });
-    api.createShopItemForPlayer(pid, PHOTO_FILE_SHOP, PHOTO_FILE_ITEM, {
+    bigCall("text field", F.url.length, function () { api.createShopItemForPlayer(pid, PHOTO_FILE_SHOP, PHOTO_FILE_ITEM, {
       image: "Paper", cost: 0, canBuy: true, sortPriority: 10, customTitle: tl(pid, "Image file ", "画像ファイル ") + F.w + " x " + F.h,
       description: how, buyButtonText: tl(pid, "DONE (remove it)", "完了 (欄を消す)"), userInput: { type: "text", initialValue: F.url, placeholderText: "data:image/jpeg" }
-    });
+    }); });
     api.openShop(pid, false, PHOTO_FILE_SHOP, false);
     F.shown = true;
     return true;

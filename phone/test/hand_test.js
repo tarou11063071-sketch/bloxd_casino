@@ -28,7 +28,8 @@ const clean = () => !V() && !opt.touchscreenActionButton && !opt.customButtons &
 const norm = (v) => { const l = Math.hypot(...v); return v.map((q) => q / l); }, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 // where a corner of a mesh is on the screen: x, y as tangents (cx = 1: the side toward the left of the player, the front looks at him). The mesh is turned like the game does it: first x, then y (left-handed)
 const seen = (id, cx, cy) => {
-  const m = meshes.get(id), M = ctx.PMESH[id], [a, b] = m.rot, x = cx * m.o.width / 2, y = cy * m.o.height / 2, z = m.o.depth / 2, y1 = y * Math.cos(a) - z * Math.sin(a), z1 = y * Math.sin(a) + z * Math.cos(a);
+  const m = meshes.get(id), M = ctx.PMESH[id], a = -m.rot[0], b = m.rot[1],      // the game turns the other way round x (seen in a picture of the game, 2026-12-23)
+     x = cx * m.o.width / 2, y = cy * m.o.height / 2, z = m.o.depth / 2, y1 = y * Math.cos(a) - z * Math.sin(a), z1 = y * Math.sin(a) + z * Math.cos(a);
   const p = [m.pos[0] + x * Math.cos(b) + z1 * Math.sin(b), m.pos[1] + (M.mid ? 0 : m.o.height / 2) + y1, m.pos[2] - x * Math.sin(b) + z1 * Math.cos(b)], c = ctx.camViewSees(V(), 1).v, o = c.o, f = norm(V().mode === "SELFIE" ? V().stand.dir : facing.p1), r = norm([f[2], 0, -f[0]]), u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]], q = p.map((v, i) => v - o[i]), d = dot(q, f);
   return { x: dot(q, r) / d, y: dot(q, u) / d, d, p, c };
 };
@@ -64,7 +65,7 @@ ctx.camViewClose("p1"); open(); check(/左クリック: 撮影/.test(text()) && 
 pos.p2 = [1.5, 5, 6.5]; tick(500); check(V().face2 && V().face2.id === "p2" && /Hanako/.test(text()), "square on the face " + text());
 { const m = V().g.focus.map((id) => ctx.PMESH[id]).filter((q) => !q.isLabel), x = m.reduce((s, q) => s + q.wx, 0) / m.length, y = m.reduce((s, q) => s + q.wy, 0) / m.length, z = m.reduce((s, q) => s + q.wz, 0) / m.length, a = norm([x - 0.5, y - 6.6, z - 0.5]), b = norm([1, 0, 6]); check(Math.abs(a[0] - b[0]) < 0.02, "at the right place " + a + " / " + b); }
 for (let x = -2; x < 4; x++) for (let y = 5; y < 9; y++) WORLD.set(x + "," + y + ",4", "Stone"); tick(500); check(!V().face2, "not through a wall"); WORLD.clear(); pos.p2 = [40.5, 5, 40.5]; tick(500); check(!V().face2 && !/Hanako/.test(text()), "gone");
-facing.p1 = norm([0.5, 0, 1]); tick(350); check(V().g.focus.length > 4, "focus in the middle"); tick(1500); check(!V().g.focus.length, "disappears"); facing.p1 = [0, 0, 1];
+facing.p1 = norm([0.5, 0, 1]); tick(350); const sq = () => V().sq.filter((id) => !ctx.PMESH[id].hid).length, ids0 = V().sq.join(); check(sq() === 11, "focus in the middle " + sq()); tick(1500); check(!sq() && V().sq.join() === ids0, "disappears, the same meshes stay"); facing.p1 = [0, 0, 1];
 
 // ---- 4) the buttons of the game, timer, selfie, video, menu
 check(opt.customButtons.length === 7 && opt.customButtons.every((b) => /^Key[A-Z]$/.test(b.keycode) && b.description && b.icon) && new Set(opt.customButtons.map((b) => b.keycode)).size === 7, "7 buttons with a text");
@@ -89,7 +90,7 @@ for (const way of ["hurt", "phone", "leave", "close", "reload"]) {
 }
 // ---- 6) refused things: the plain camera instead; other styles; tilt
 refuse = { customButtons: true }; open("without buttons"); click(false); tick(6000); refuse = {}; ctx.camViewClose("p1"); errors = errors.filter((e) => !/refused customButtons/.test(e));
-ctx.playerCommand("p1", "/cam_tilt 0"); open(); facing.p1 = norm([0, 0.5, 1]); tick(100); check(all().every((id) => Math.abs(meshes.get(id).rot[0]) < 1e-9), "/cam_tilt 0: upright"); ctx.playerCommand("p1", "/cam_tilt -1"); open(); check(all().every((id) => Math.abs(meshes.get(id).rot[0] + H().tilt) < 1e-6) && H().tilt > 0.4, "/cam_tilt -1"); ctx.playerCommand("p1", "/cam_tilt 1"); facing.p1 = [0, 0, 1];
+ctx.playerCommand("p1", "/cam_tilt 0"); open(); facing.p1 = norm([0, 0.5, 1]); tick(100); check(all().every((id) => Math.abs(meshes.get(id).rot[0]) < 1e-9), "/cam_tilt 0: upright"); ctx.playerCommand("p1", "/cam_tilt 1"); open(); check(all().every((id) => Math.abs(meshes.get(id).rot[0] - H().tilt) < 1e-6) && H().tilt > 0.4, "/cam_tilt 1"); ctx.playerCommand("p1", "/cam_tilt -1"); facing.p1 = [0, 0, 1];
 ctx.playerCommand("p1", "/phone_turn 90"); ctx.openPhone("p1", "camera"); tick(200); check(V() && !V().ph && !!opt.middleTextLower, "4 directions only: the plain camera"); ctx.camViewClose("p1"); ctx.playerCommand("p1", "/phone_turn 360");
 for (const s of ["view", "phone"]) { ctx.playerCommand("p1", "/cam_style " + s); ctx.openPhone("p1", "camera"); tick(300); check(s === "view" ? V() && !V().ph : ctx.PHONES.p1 && ctx.PHONES.p1.hollow, "/cam_style " + s); ctx.camViewClose("p1"); ctx.closePhone("p1", true); } ctx.playerCommand("p1", "/cam_style hand"); open("again"); ctx.camViewClose("p1"); check(!meshes.size, "nothing left at the end");
 

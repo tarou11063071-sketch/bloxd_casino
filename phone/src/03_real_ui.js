@@ -42,13 +42,13 @@ function realButtons(V) {
   var pid = V.pid, L = [], stop = V.movie && V.pause !== null, p = V.opt.sns ? snsGet(V.opt.sns.id) : null, add = function (id, icon, key, en, jp) { L.push({ id: REAL_BTN + id, icon: icon, keycode: "Key" + key, description: tl(pid, en, en + " " + jp) }); };
   if (V.ph) return shellButtons(V);
   if (V.opt.sky) { add("in", "plus", "J", "ZOOM IN", "拡大"); add("out", "minus", "K", "ZOOM OUT", "縮小"); return L; }
-  if (stop) { add("back1", "backward-step", "J", "FRAME -1", "1コマ戻る"); add("next1", "forward-step", "K", "FRAME +1", "1コマ進む"); }
+  if (stop) { add("back1", "caret-left", "J", "FRAME -1", "1コマ戻る"); add("next1", "caret-right", "K", "FRAME +1", "1コマ進む"); }
   else if (p) { add("prev", "arrow-left", "J", "PREV", "前の投稿"); add("next", "arrow-right", "K", "NEXT", "次の投稿"); }
   if (V.movie) { add("pause", stop ? "play" : "pause", "P", stop ? "PLAY" : "PAUSE", stop ? "再生" : "一時停止"); add("flow", "film", "O", V.frames ? "SMOOTH" : "FRAMES", V.frames ? "なめらかにする" : "コマで見る"); }
   if (p) {
     if (p.likes.indexOf(snsWho(pid)) >= 0) add("like", "heart", "L", "UNLIKE", "いいねを取り消す"); else add("like", "heart", "L", "LIKE", "いいね");
-    add("reply", "comment", "U", "REPLY", "返信");
-  } else if (V.opt.own) add("post", "paper-plane", "L", "POST TO SNS", "SNSに投稿する");
+    add("reply", "comment-dots", "U", "REPLY", "返信");
+  } else if (V.opt.own) add("post", "plus", "L", "POST TO SNS", "SNSに投稿する");
   return L;
 }
 function realTop(V) {                                                // [head, color]

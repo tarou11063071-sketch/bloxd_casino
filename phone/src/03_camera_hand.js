@@ -14,9 +14,9 @@ var CAM_KEY = "phone_cam_";        // ids of the buttons start with this
 var HAND_L = 0.3, HAND_R = 0.36, HAND_EDGE = 0.055, HAND_RIM = 0.03;      // black strips left / right, black edge above / below, metal
 
 function handHalf() { return Math.tan(PHONE_CONFIG.CAM_FOV * Math.PI / 360) * PHONE_CONFIG.CAM_HAND_FILL; }      // half height of the hole
-function camLean(pid) {            // how the boxes lean when you look up or down: 1, -1 = the other way round, 0 = they stay upright (/cam_tilt)
+function camLean(pid) {            // how the boxes lean when you look up or down: -1, 1 = the other way round, 0 = they stay upright (/cam_tilt)
   var v = PD(pid).lean;
-  if (v === undefined) { v = dbGetP(pid, PHONE_CONFIG.DB_CAM_LEAN); v = PD(pid).lean = v === -1 || v === 0 ? v : 1; }
+  if (v === undefined) { v = dbGetP(pid, PHONE_CONFIG.DB_CAM_LEAN); v = PD(pid).lean = v === 1 || v === 0 ? v : -1; }      // -1: measured in a picture of the game
   return v;
 }
 function handSelfieFov() { return 2 * Math.atan(Math.tan(CAM_VIEW_SELFIE_FOV * Math.PI / 360) / PHONE_CONFIG.CAM_HAND_FILL) * 180 / Math.PI; }      // the hole shows CAM_VIEW_SELFIE_FOV of it
@@ -106,6 +106,7 @@ function camHandBody(V) {
   handPart(V, "grid", function (ui) {
     for (i = -1; i <= 1; i += 2) { handSoft(V, ui.part(i * w / 3, 0, 0.0035, h * 2, "#ffffff", 0, 0.002, "#ffffff"), 0.3); handSoft(V, ui.part(0, i * h / 3, w * 2, 0.0035, "#ffffff", 0, 0.002, "#ffffff"), 0.3); }
   });
+  handSquareNew(V);
 }
 function handSoft(V, id, a) { if (id !== null) pEnt(V.pid, id, "opacity", a); }
 function handPart(V, name, draw) {   // one part of the screen, drawn again alone
@@ -143,8 +144,8 @@ function camHandDraw(V, now) {
   handIf(V, "zoom", [V.zoom, selfie].join(), function (ui) {
     if (selfie) return;
     var y = -h + 0.08, n = CAM_ZOOMS.length;
-    handSoft(V, ui.part(0, y, n * 0.16 + 0.02, 0.11, "#101216", 0, 0.004, "#101216"), 0.68);
-    for (i = 0; i < n; i++) { var me = CAM_ZOOMS[i] === V.zoom; ui.line((i - (n - 1) / 2) * 0.16, y, me ? 0.074 : 0.058, me ? camZoomText(V.zoom) : String(CAM_ZOOMS[i]), me ? yellow : white); }
+    handSoft(V, ui.part(0, y, n * 0.19 + 0.01, 0.11, "#101216", 0, 0.004, "#101216"), 0.68);
+    for (i = 0; i < n; i++) { var me = CAM_ZOOMS[i] === V.zoom; ui.line((i - (n - 1) / 2) * 0.19, y, me ? 0.074 : 0.058, me ? camZoomText(V.zoom) : String(CAM_ZOOMS[i]), me ? yellow : white); }
   });
   var L = [[h - 0.02, phoneClock(pid), 0.07, white]], left = camLeftNow(pid), info = function (y, name, value, color) { L.push([y, name, 0.046, soft], [y - 0.068, value, 0.062, color]); };
   info(h - 0.16, T("FLASH", "フラッシュ"), set.flash ? "ON" : "OFF", set.flash ? yellow : white); info(h - 0.36, T("TIMER", "タイマー"), set.timer ? set.timer + T("s", "秒") : "OFF", set.timer ? yellow : white);
@@ -173,8 +174,8 @@ function camHandDraw(V, now) {
 function camHandButtons(V, busy) {
   var pid = V.pid, B = [], video = camVideoOn(pid), add = function (id, icon, key, en, jp) { B.push({ id: CAM_KEY + id, icon: icon, keycode: "Key" + key, description: tl(pid, en, jp) }); }, k;
   if (!busy) {
-    add("kind", video ? "camera" : "video", "J", video ? "PHOTO" : "VIDEO", video ? "写真にする" : "ビデオにする"); add("selfie", "camera-rotate", "K", V.mode === "SELFIE" ? "BACK CAMERA" : "SELFIE", V.mode === "SELFIE" ? "外側カメラ" : "自撮り");
-    add("filter", "palette", "L", "FILTER", "フィルター"); add("flash", "bolt", "U", "FLASH", "フラッシュ"); add("timer", "clock", "O", "TIMER", "タイマー"); add("album", "images", "P", "ALBUM", "アルバム"); add("close", "xmark", "H", "CLOSE", "閉じる");
+    add("kind", video ? "camera-alt" : "video", "J", video ? "PHOTO" : "VIDEO", video ? "写真にする" : "ビデオにする"); add("selfie", "arrows-rotate", "K", V.mode === "SELFIE" ? "BACK CAMERA" : "SELFIE", V.mode === "SELFIE" ? "外側カメラ" : "自撮り");
+    add("filter", "palette", "L", "FILTER", "フィルター"); add("flash", "bolt", "U", "FLASH", "フラッシュ"); add("timer", "stopwatch", "O", "TIMER", "タイマー"); add("album", "image", "P", "ALBUM", "アルバム"); add("close", "xmark", "H", "CLOSE", "閉じる");
   }
   k = JSON.stringify(B);
   if (V.btns === k) return;
@@ -235,12 +236,30 @@ function camHandFocus(V, now) {
     V.face2 = best;
   } else if (V.mode === "SELFIE") V.face2 = null;
   best = V.count ? null : V.face2;                                   // the big number is in front
-  if (best) { handIf(V, "focus", [best.id, Math.round(best.x * 60), Math.round(best.y * 60), Math.round(best.s * 25)].join(), function (ui) { handSquare(ui, best.x, best.y, best.s); ui.line(best.x, best.y - best.s / 2 - 0.045, 0.054, best.name, "#ffd60a"); }); return; }
+  handIf(V, "face", best ? [best.id, Math.round(best.x * 60), Math.round(best.y * 60), Math.round(best.s * 25)].join() : "", function (ui) { if (best) ui.line(best.x, best.y - best.s / 2 - 0.045, 0.054, best.name, "#ffd60a"); });
+  if (best) { handSquare(V, best.s, best.x, best.y); return; }
   if (!V.locked && now - V.rest > 250) V.locked = now;
   s = !V.locked || V.count || now - V.locked > 1300 ? 0 : now - V.locked < 60 ? 0.36 : now - V.locked < 120 ? 0.3 : 0.25;
-  handIf(V, "focus", s, function (ui) { if (s) { handSquare(ui, 0, 0, s); ui.part(s / 2 + 0.03, 0, 0.004, s, "#ffd60a", 0.004, 0.003, "#ffd60a"); handRound(ui, s / 2 + 0.03, 0, 0.03, "#ffd60a", 0.006); } });      // the line with the sun: brightness
+  handSquare(V, s, 0, 0, true);
 }
-function handSquare(ui, x, y, s) {
-  var t = 0.006, c = "#ffd60a", i;
-  for (i = -1; i <= 1; i += 2) { ui.part(x, y + i * s / 2, s + t, t, c, 0.004, 0.003, c); ui.part(x + i * s / 2, y, t, s, c, 0.004, 0.003, c); }
+// Four yellow corners and the line with the sun (brightness). Made once and only moved: a new mesh stands crooked in the game for a moment
+function handSquareNew(V) {
+  handPart(V, "focus", function (ui) {
+    var c = "#ffd60a", i, t = 0.006, l = 0.055, L = V.sq = [];
+    for (i = 0; i < 8; i++) L.push(ui.part(0, 0, i < 4 ? l : t, i < 4 ? t : l, c, 0.004, 0.003, c));
+    L.push(ui.part(0, 0, 0.004, 0.25, c, 0.004, 0.003, c), ui.part(0, 0, 0.03, 0.014, c, 0.006, 0.006, c), ui.part(0, 0, 0.014, 0.03, c, 0.006, 0.006, c));
+  });
+  V.sqKey = ""; V.sqOn = null; handSquare(V, 0, 0, 0);
+}
+function handSquare(V, s, x, y, sun) {                               // s = 0: away
+  var k = s ? [s.toFixed(2), x.toFixed(2), y.toFixed(2), !!sun].join() : "off", i, m, on, a = s / 2, b = a - 0.0275, u, v, S = V.ph.S;
+  if (V.sqKey === k) return;
+  V.sqKey = k;
+  for (i = 0; i < V.sq.length; i++) {
+    m = PMESH[V.sq[i]]; on = !!s && (i < 8 || !!sun);
+    if (!m) continue;
+    u = i & 1 ? 1 : -1; v = i & 2 ? 1 : -1;
+    if (on) pMove(V.ph, m.id, i < 8 ? x + u * (i < 4 ? b : a) : x + a + 0.03, i < 8 ? y + v * (i < 4 ? a : b) : y, m.lz / S);
+    if (m.hid !== !on) { m.hid = !on; bannerSee(V.pid, m.id, on); }
+  }
 }

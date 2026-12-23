@@ -206,10 +206,10 @@ function galWords(V, x, fav, X0, X1, T) {
 }
 function shellButtons(V) {
   var pid = V.pid, gal = V.opt.sns.gal, p = shellPost(pid, V.opt.sns), L = [], add = function (id, icon, key, en, jp) { L.push({ id: REAL_BTN + id, icon: icon, keycode: "Key" + key, description: tl(pid, en, jp) }); };
-  add("next", "arrow-down", "K", "NEXT", gal ? "次の写真" : "次の投稿"); add("prev", "arrow-up", "J", "BACK", gal ? "前の写真" : "前の投稿");
-  if (gal) { if (p && p.photo) add("like", "heart", "L", "FAVORITE", "お気に入り"); add("reply", "camera", "U", "CAMERA", "カメラ"); }
+  add("next", "caret-down", "K", "NEXT", gal ? "次の写真" : "次の投稿"); add("prev", "caret-up", "J", "BACK", gal ? "前の写真" : "前の投稿");
+  if (gal) { if (p && p.photo) add("like", "heart", "L", "FAVORITE", "お気に入り"); add("reply", "camera-alt", "U", "CAMERA", "カメラ"); }
   else if (p && p.likes.indexOf(snsWho(pid)) >= 0) add("like", "heart", "L", "UNLIKE", "いいねを取り消す"); else add("like", "heart", "L", "LIKE", "いいね");
-  if (!gal) add("reply", "comment", "U", "REPLY", "返信");
+  if (!gal) add("reply", "comment-dots", "U", "REPLY", "返信");
   if (V.kind === "video") add("big", "play", "O", "PLAY", "再生"); else if (V.kind === "photo") add("big", "expand", "O", "BIGGER", "大きく見る");
   add("new", "plus", "P", "+ POST", gal ? "SNSに投稿する" : "投稿する"); add("exit", "xmark", "H", "CLOSE", "閉じる");
   return L;

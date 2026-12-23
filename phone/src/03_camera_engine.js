@@ -650,7 +650,7 @@ function photosSave(pid, photo) {
   var L = photosOf(pid), S = PD(pid).photoSlot, key = PHONE_CONFIG.DB_PHOTOS, val = photo;
   if (photo && S[photo.id] !== undefined) key = PHONE_CONFIG.DB_PHOTO + S[photo.id];
   else val = L.filter(function (p) { return S[p.id] === undefined; });
-  try { api.setPlayerDbValue(pid, key, JSON.stringify(val)); return true; }
+  try { dbPut(pid, key, JSON.stringify(val)); return true; }
   catch (e) { PHONE_ERRORS.push("photos: " + String(e && e.message || e)); return false; }
 }
 function photoAdd(pid, photo) {
@@ -661,11 +661,6 @@ function photoAdd(pid, photo) {
   while (used[n]) n++;
   L.unshift(photo); slots[photo.id] = n;
   ok = photosSave(pid, photo);
-  for (k = 48; !ok && k >= 24; k -= 24) if (photo.w > k) {           // too long to save? then with less detail
-    var S = photoSmall(photo, k);
-    photo.w = S.w; photo.h = S.h; photo.pal = S.pal; photo.px = S.px;
-    ok = photosSave(pid, photo);
-  }
   if (!ok) { L.shift(); delete slots[photo.id]; return false; }
   photoCall("saved", pid, photo);
   return true;

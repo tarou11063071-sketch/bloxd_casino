@@ -87,26 +87,6 @@ function vidShrink(rgb, w0, h0, w, h) {
   }
   return out;
 }
-function vidThin(v) {                                                 // every second frame, when the game does not take the whole video
-  var o = vidCopy(v), half = function (q, i) { return i % 2 === 0; };
-  o.frames = o.frames.filter(half); o.spots = o.spots && o.spots.filter(half); o.fps = v.fps / 2;
-  return o;
-}
-// Saves with put(video): true = saved. When it is too long: fewer frames, then less detail. The track for the real video always stays.
-// Returns what was saved, or null
-function vidSaveAny(v, put) {
-  if (put(v)) return v;
-  if (v.frames.length > 8 && put(v = vidThin(v))) return v;
-  if (v.frames.length > 8 && put(v = vidThin(v))) return v;
-  for (var w = 24, q; w >= 12; w -= 12) if (v.w > w && put(q = vidSmaller(v, w))) return q;
-  return null;
-}
-function vidSmaller(v, w) {                                          // less detail, when the game does not take the whole one
-  var h = Math.max(1, Math.round(w * v.h / v.w));
-  var o = vidCopy(v);
-  if (o.spots) o.spots = o.spots.map(function (q) { return (q || []).map(function (n, i) { return i % 2 ? Math.round(n * h / v.h) : Math.round(n * w / v.w); }); });
-  return vidMake(v.frames.map(function (px) { return vidShrink(photoColors({ px: px, pal: v.pal }).map(camRgb), v.w, v.h, w, h); }), w, h, o);
-}
 // 2 to 6 photos -> one video, every photo is one frame. Made like a recorded one: a little with every tick (recStep)
 function vidFromPhotos(pid, photos) {
   var L = photos.slice(0, PHONE_CONFIG.CAM_SLIDE_MAX), who = [], dist = [], i, k, p;
@@ -143,13 +123,11 @@ function vidRoom(pid) {                                              // false: t
   return false;
 }
 function vidAdd(pid, v) {                                            // false: no room, or the game does not save it
-  var L = vidsOf(pid), S = PD(pid).vidSlot, used = {}, n = 0, k, q;
+  var L = vidsOf(pid), S = PD(pid).vidSlot, used = {}, n = 0, k;
   if (L.length >= PHONE_CONFIG.CAM_MAX_VIDEOS) return false;
   for (k in S) used[S[k]] = true;
   while (used[n]) n++;
-  q = vidSaveAny(v, function (x) { try { api.setPlayerDbValue(pid, PHONE_CONFIG.DB_VIDEO + n, JSON.stringify(vidCode(x))); return true; } catch (e) { PHONE_ERRORS.push("video: " + String(e && e.message || e)); return false; } });
-  if (!q) return false;
-  if (q !== v) for (k in q) v[k] = q[k];
+  try { dbPut(pid, PHONE_CONFIG.DB_VIDEO + n, JSON.stringify(vidCode(v))); } catch (e) { PHONE_ERRORS.push("video: " + String(e && e.message || e)); return false; }
   L.unshift(v); S[v.id] = n;
   return true;
 }

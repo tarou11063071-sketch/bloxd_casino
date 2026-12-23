@@ -107,12 +107,12 @@ function mapTick(now) {                              // every tick, a little
   var C = PHONE_CONFIG, k;
   if (!C.MAP_MEMORY) return;
   if (MAPM_TILES === null) {
-    var L = psafe(function () { return api.getLobbyDbValue(C.DB_MAP); }, null);
+    var L = dbGetP(null, C.DB_MAP);
     MAPM_TILES = typeof L === "string" && L ? L.split(";").filter(function (t) { return /^-?\d+,-?\d+$/.test(t); }) : [];
   }
   if (MAPM_LOAD < MAPM_TILES.length && !MAPM_DIRTY[MAPM_TILES[MAPM_LOAD]]) {      // the saved world, one piece per tick
     var t = MAPM_TILES[MAPM_LOAD++], p = t.split(",").map(Number);
-    mapTileRead(p[0], p[1], psafe(function () { return api.getLobbyDbValue(C.DB_MAP + ":" + t); }, null));
+    mapTileRead(p[0], p[1], dbGetP(null, C.DB_MAP + ":" + t));
     return;
   }
   if (MAPM_LOAD < MAPM_TILES.length) MAPM_LOAD++;
@@ -129,8 +129,8 @@ function mapSaveTile() {                             // one piece at a time
   for (var t in MAPM_DIRTY) {
     delete MAPM_DIRTY[t];
     var p = t.split(",").map(Number), old = null;
-    while (MAPM_TILES.length > C.MAP_MEMORY_TILES) { old = MAPM_TILES.shift(); MAPM_LOAD = Math.max(0, MAPM_LOAD - 1); (function (o) { psafe(function () { api.setLobbyDbValue(C.DB_MAP + ":" + o, ""); }, null); })(old); }
-    try { api.setLobbyDbValue(C.DB_MAP + ":" + t, mapTileText(p[0], p[1])); api.setLobbyDbValue(C.DB_MAP, MAPM_TILES.join(";")); }
+    while (MAPM_TILES.length > C.MAP_MEMORY_TILES) { old = MAPM_TILES.shift(); MAPM_LOAD = Math.max(0, MAPM_LOAD - 1); dbSetP(null, C.DB_MAP + ":" + old, ""); }
+    try { dbPut(null, C.DB_MAP + ":" + t, mapTileText(p[0], p[1])); dbPut(null, C.DB_MAP, MAPM_TILES.join(";")); }
     catch (e) { if (MAPM_FAILS++ < 2) PHONE_ERRORS.push("map: " + String(e && e.message || e)); }
     return;
   }

@@ -184,7 +184,7 @@ function movieSend(pid, M, from, rate, lead, o) {
     try {
       var g = { mode: "path", keyframes: movieWay(M, from, rate, lead, MOVIE_PATHS[MOVIE_PATH][0], MOVIE_PATHS[MOVIE_PATH][1]), letterbox: true, hideHud: true };
       for (var k in o) g[k] = o[k];
-      api.setClientOption(pid, "gameCamera", g);
+      bigOpt(pid, "gameCamera", g);
       return;
     } catch (e) { PHONE_ERRORS.push("real video way " + MOVIE_PATH + ": " + String(e && e.message || e)); }
   }

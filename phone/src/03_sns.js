@@ -102,25 +102,15 @@ function snsWho(pid) {
 }
 function snsOnline(who) { var L = onlineIds(); for (var i = 0; i < L.length; i++) if (snsWho(L[i]) === who) return L[i]; return null; }
 function snsRead(key) {
-  var v = psafe(function () { return api.getLobbyDbValue(key); }, null);
+  var v = dbGetP(null, key);
   if (typeof v !== "string" || !v) return null;
   try { return JSON.parse(v); } catch (e) { return null; }
 }
 function snsSave(key, val) {                                 // false = the game did not take it
-  try { api.setLobbyDbValue(key, val ? JSON.stringify(val) : ""); return true; }
+  try { dbPut(null, key, val ? JSON.stringify(val) : ""); return true; }
   catch (e) { if (SNS_FAILS++ < 3) PHONE_ERRORS.push("SNS save: " + String(e && e.message || e)); return false; }      // then the posts live until the code restarts
 }
-function snsSavePhoto(p) {                                   // too long for the game? then a copy with less detail is saved
-  var q = p.photo, key = PHONE_CONFIG.DB_SNS_PHOTO + p.slot;
-  if (p.video) {
-    vidSaveAny(p.video, function (v) { return snsSave(key, snsVideoCode(p, v)); });
-    return;
-  }
-  for (var k = 48; !snsSave(key, q) && k >= 24; k -= 24) if (q.w > k && typeof photoSmall === "function") {
-    var s = photoSmall(p.photo, k);
-    q = snsPhotoCopy(p.photo); q.post = p.id; q.w = s.w; q.h = s.h; q.pal = s.pal; q.px = s.px;
-  }
-}
+function snsSavePhoto(p) { snsSave(PHONE_CONFIG.DB_SNS_PHOTO + p.slot, p.video ? snsVideoCode(p, p.video) : p.photo); }
 function snsVideoCode(p, v) { var o = vidCode(v); o.post = p.id; return o; }
 function snsStore() {
   if (SNS) return SNS;

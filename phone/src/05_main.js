@@ -63,7 +63,7 @@ function phoneCommand(pid, command) {
       if (PHONE_TURNS.indexOf(arg) >= 0) phoneTurnSet(pid, arg);
       var tp = PHONES[pid], tm = tp && tp.free ? tp.chrome[0] : null, tg = tm ? psafe(function () { return api.getEntityRotation(tm); }, null) : null;
       pmsg(pid, "[PHONE] " + tl(pid, "turn ", "向き ") + phoneTurn(pid) + (tg ? "   (" + Math.round(tp.free * tp.yaw * 180 / Math.PI) + " / " + Math.round(tg[1] * 180 / Math.PI) + ")" : "") + (PHONE_TURN_REFUSED ? "   (the game refused it: /phone_errors)" : "") +
-        tl(pid, "   (/phone_turn 360 | 360b | 90)", "   (/phone_turn 360 | 360b | 90   画面の部品がバラバラに見えるときは 360b か 90)"));
+        "   (/phone_turn 360 | 360b | 90)");
       return true;
     }
     case "phone_letters": {             // block letters: /phone_letters (check screen) | off | b1 c1 b2 c2
@@ -94,7 +94,7 @@ function phoneCommand(pid, command) {
     }
     case "cam_tilt": {                  // camera in the hands: how its boxes lean when you look up or down
       if (arg === "1" || arg === "-1" || arg === "0") { PD(pid).lean = Number(arg); dbSetP(pid, PHONE_CONFIG.DB_CAM_LEAN, Number(arg)); if (CAM_VIEW[pid]) camViewClose(pid); }
-      pmsg(pid, "[CAMERA] tilt = " + camLean(pid) + tl(pid, "   /cam_tilt 1 | -1 | 0", "   /cam_tilt 1 | -1 | 0   (上や下を向いたときに枠がバラバラに見えるときは -1 か 0)"));
+      pmsg(pid, "[CAMERA] tilt = " + camLean(pid) + "   /cam_tilt -1 | 1 | 0");
       return true;
     }
     case "cam_style": {                 // hand = a phone around the picture, view = the whole screen, phone = finder in the phone
@@ -315,6 +315,7 @@ PHONE_CB.onPlayerLeave = function (playerId) {
   delete PENDING_REOPEN[playerId];
   delete MAPM_WALK[playerId];
   savePhoneData(playerId);
+  psafe(function () { dbEnd(playerId); }, null);
   delete PPD[playerId];
 };
 
@@ -382,6 +383,7 @@ PHONE_CB.onPlayerBoughtShopItem = function (playerId, categoryKey, itemKey) {
 var _phoneSlowTick = 0, _phoneJackpotAt = 0, _phoneInit = false;
 PHONE_CB.tick = function (ms) {
   var now = Date.now();
+  psafe(dbCheck, null);
   psafe(function () {
     if (!_phoneInit) {
       _phoneInit = true;
@@ -464,6 +466,7 @@ PHONE_CB.tick = function (ms) {
     snsFlush(now);
     mapTick(now);
   }, null);
+  psafe(dbFlush, null);
 };
 
 PHONE_CB.onClose = function () {
@@ -474,4 +477,5 @@ PHONE_CB.onClose = function () {
   for (var q in CAM_REC) recEnd(CAM_REC[q].pid);
   for (var p in PPD) savePhoneData(PPD[p].pid);
   psafe(function () { snsFlush(0); }, null);
+  psafe(dbEnd, null);
 };

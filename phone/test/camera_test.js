@@ -51,7 +51,7 @@ const snap = () => { press("shutter"); let g = 0; while (st().job && !st().job.l
 const rgb = (h) => ctx.camRgb(h), near = (a, b, e) => Math.abs(a - b) <= e;
 const norm = () => { const z = view.zoom[view.zoom.length - 1]; return (!view.cam || view.cam.mode === "default") && z === gameZoom && !db.p1phone_cam_view; };
 const clear = () => { for (const p of ctx.photosOf("p1").slice()) ctx.photoDelete("p1", p.id); };
-const saved = () => Object.keys(db).filter((k) => /^p1phone_photo_\d$/.test(k) && db[k]).map((k) => JSON.parse(db[k])).sort((a, b) => b.time - a.time), size = () => Object.keys(db).filter((k) => /^p1phone_photo_\d$/.test(k)).map((k) => db[k].length);
+const saved = () => Object.keys(db).filter((k) => /^p1phone_photo_\d$/.test(k) && db[k]).map((k) => JSON.parse(ctx.dbGet("p1", k.slice(2)))).sort((a, b) => b.time - a.time), size = () => Object.keys(db).filter((k) => /^p1phone_photo_\d$/.test(k)).map((k) => db[k].length);
 const box = (x0, x1, y0, y1, z0, z1, b) => { for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) WORLD.set(x + "," + y + "," + z, b); };
 const toZoom = (z) => { let g = 0; while (st().zoom !== z && g++ < 6) press("zoom"); tick(1200); };
 
@@ -93,11 +93,11 @@ check(/\[ZOOM: 1\.0x\] \[FILTER: NORMAL\] \[TIMER: OFF\]/.test(hud.p1) && /\[FLA
   check(!st().review && !/\u2588/.test(hud.p1), "back to the finder");
 }
 const P = last();
-{ // an old photo (24 x 16) still works; data that is too long is saved with less detail
+{ // an old photo (24 x 16) still works; data that is too long is saved in parts
   const h = ctx.photoSmall(P, 24), old = { id: "old", w: 24, h: 16, pal: h.pal, px: h.px, filter: "NORMAL", mode: "PHOTO", zoom: 1, subjects: [], dist: [], pos: [0, 5, 0], time: 1, fav: false };
   check(ctx.photoOk(old) && ctx.buildPhotoRichText(old).map((q) => q.str).join("").split("\n")[0].length === 48 && /older|before/.test(ctx.realPhotoWhyNot("p1", old)) === false && ctx.realPhotoWhyNot("p1", old), "old photo");
-  const set = api.setPlayerDbValue, n0 = ctx.photosOf("p1").length; for (const [lim, w] of [[3000, 48], [1500, 24]]) { api.setPlayerDbValue = (p, k, v) => { if (/^phone_photo_\d$/.test(k) && v.length > lim) throw new Error("too long"); set(p, k, v); };
-  const big = JSON.parse(JSON.stringify(P)); big.id = "big" + w; check(ctx.photoAdd("p1", big) && big.w === w && big.px.length === w * w * 2 / 3 && saved().some((q) => q.id === big.id && q.w === w), "too long to save: less detail " + big.w); api.setPlayerDbValue = set; ctx.photoDelete("p1", big.id); }
+  const set = api.setPlayerDbValue, n0 = ctx.photosOf("p1").length; for (const lim of [3000, 400]) { api.setPlayerDbValue = (p, k, v) => { if (/^phone_photo_/.test(k) && v.length > lim) throw new Error("too long"); set(p, k, v); };
+  const big = JSON.parse(JSON.stringify(P)); big.id = "big" + lim; check(ctx.photoAdd("p1", big) && big.w === P.w, "added"); tick(1500); check(!ctx.DB_QUEUE.length && saved().some((q) => q.id === big.id && q.w === P.w && q.px === P.px), "too long to save: in smaller parts, same detail " + lim); api.setPlayerDbValue = set; ctx.photoDelete("p1", big.id); }
   check(ctx.photosOf("p1").length === n0 && saved().length === n0, "deleted again");
   // photos of the version before: one list, still there next to the new ones; deleting one works in both places
   db.p1phone_photos_hd = JSON.stringify([old]); ctx.PPD.p1.photos = null; check(ctx.photosOf("p1").map((q) => q.id).join() === P.id + ",old", "old album is still there"); ctx.photoDelete("p1", "old"); check(db.p1phone_photos_hd === "[]" && saved().length === 1, "old photo deleted"); ctx.PPD.p1.photos = null; check(ctx.photosOf("p1").length === 1, "stays deleted"); ctx.PHONE_ERRORS.length = 0; errors.splice(0, errors.length, ...errors.filter((e) => !/too long/.test(e)));

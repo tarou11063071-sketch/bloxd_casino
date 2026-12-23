@@ -179,7 +179,9 @@ var PHONE_CONFIG = {
   CAM_HAND_LEAD_MS: 100,          // while walking the phone is sent this much ahead
   CAM_HAND_HELP_MS: 6000,         // the controls are shown this long
   DB_CAM_STYLE: "phone_cam_style",
-  DB_CAM_LEAN: "phone_cam_lean",
+  DB_CAM_LEAN: "phone_cam_lean2",
+  DB_PART: 900,                   // longest text (bytes) in one saved value
+  DB_PARTS_PER_TICK: 4,
   DB_CAM_HINT: "phone_cam_hint",
   CAM_LENS: "auto",               // each player: /cam_lens
   CAM_ZOOM_BASE: null,            // normal value for api.setCameraZoom; null = playerZoom of the game, or 1
@@ -368,8 +370,86 @@ function pSound(pid, kind) {
 // ---- Player data -----------------------------------------------------------
 var PPD = {};
 
-function dbGetP(pid, k) { return psafe(function () { return api.getPlayerDbValue(pid, k); }, null); }
-function dbSetP(pid, k, v) { psafe(function () { api.setPlayerDbValue(pid, k, v); }, null); }
+// ---- Saving. The game breaks off the whole tick when a value is too large ("InternalError: Argument too large"; try / catch does not see it).
+// Long texts are cut into parts of DB_PART bytes, written at the end of the ticks. When a tick was broken off all the same, the parts get smaller.
+// First part: "~~<number of parts>|<stamp>|text", the others under key~1, key~2 ...: "<stamp>|text". pid null = saved for the world
+var DB_LIM = 0, DB_NOW = null, DB_QUEUE = [], DB_PARTS = {}, DB_STAMP = 0;
+var BIG_NOW = null, BIG_BAD = {};                             // other long things (text at the side, camera path, text field): name -> size that broke a tick
+function dbRaw(pid, k) { return psafe(function () { return pid === null ? api.getLobbyDbValue(k) : api.getPlayerDbValue(pid, k); }, null); }
+function dbBytes(s) { var n = s.length, i; for (i = 0; i < s.length; i++) if (s.charCodeAt(i) > 127) n += 2; return n; }
+function dbLim() { if (!DB_LIM) { var v = dbRaw(null, "phone_db_part"); DB_LIM = v >= 120 && v < PHONE_CONFIG.DB_PART ? v : PHONE_CONFIG.DB_PART; } return DB_LIM; }
+function dbCall(pid, k, v, J) {                               // DB_NOW is still there in the next tick when this one was broken off
+  DB_NOW = { pid: pid, k: k, v: v, J: J, n: typeof v === "string" ? dbBytes(v) : 0 };
+  try { if (pid === null) api.setLobbyDbValue(k, v); else api.setPlayerDbValue(pid, k, v); }
+  catch (e) { DB_NOW = null; throw e; }
+  DB_NOW = null;
+}
+function dbFind(pid, k) { for (var i = 0; i < DB_QUEUE.length; i++) if (DB_QUEUE[i].k === k && DB_QUEUE[i].pid === pid) return i; return -1; }
+function dbPut(pid, k, v) {                                   // throws like the game when a short value is refused
+  var i = dbFind(pid, k), long = typeof v === "string" && dbBytes(v) > dbLim(), n = DB_PARTS[pid + "|" + k];
+  if (i >= 0) DB_QUEUE.splice(i, 1);
+  if (long) { DB_QUEUE.push({ pid: pid, k: k, v: v }); return; }
+  dbCall(pid, k, v);
+  if (n) { delete DB_PARTS[pid + "|" + k]; for (i = 1; i < n; i++) dbCall(pid, k + "~" + i, ""); }
+}
+function dbGet(pid, k) {
+  var i = dbFind(pid, k), v = i >= 0 ? DB_QUEUE[i].v : dbRaw(pid, k), m, out, q;
+  if (i >= 0 || typeof v !== "string" || v.slice(0, 2) !== "~~") return v;
+  m = v.split("|", 2); out = v.slice(m[0].length + m[1].length + 2);
+  for (i = 1; i < +m[0].slice(2); i++) {
+    q = dbRaw(pid, k + "~" + i);
+    if (typeof q !== "string" || q.indexOf(m[1] + "|") !== 0) return null;      // not written to the end
+    out += q.slice(m[1].length + 1);
+  }
+  DB_PARTS[pid + "|" + k] = i;
+  return out;
+}
+function dbStep() {                                          // writes one part; false = nothing to do
+  var J = DB_QUEUE[0], i, a, n, L, key, lim;
+  if (!J) return false;
+  key = J.pid + "|" + J.k;
+  if (!J.parts) {
+    lim = Math.min(J.lim || 1e9, dbLim()) - 24; L = [];
+    for (i = a = n = 0; i < J.v.length; i++) { n += J.v.charCodeAt(i) > 127 ? 3 : 1; if (n > lim) { L.push(J.v.slice(a, i)); a = i; n = 3; } }
+    L.push(J.v.slice(a)); J.parts = L; J.i = L.length; J.stamp = (Date.now() % 1e8 * 100 + DB_STAMP++ % 100).toString(36);
+  }
+  i = --J.i;
+  try { dbCall(J.pid, i ? J.k + "~" + i : J.k, (i ? "" : "~~" + J.parts.length + "|") + J.stamp + "|" + J.parts[i], J); }
+  catch (e) {                                                // refused, but the code goes on: smaller parts for this one
+    J.lim = Math.min(J.lim || 1e9, dbLim()) * 0.6; J.parts = null;
+    if (J.lim < 120) { DB_QUEUE.shift(); PHONE_ERRORS.push("save " + J.k + ": " + String(e && e.message || e)); }
+    return true;
+  }
+  if (i) return true;
+  DB_QUEUE.shift(); L = J.parts.length; n = DB_PARTS[key] || 0; DB_PARTS[key] = L;
+  for (i = L; i < n; i++) dbSetP(J.pid, J.k + "~" + i, "");
+  return true;
+}
+function dbFlush() { for (var n = 0; n < PHONE_CONFIG.DB_PARTS_PER_TICK && !(n && camNearLimit()) && dbStep(); n++); }
+function dbEnd(pid) {                                         // the player leaves (or the code ends: no pid): everything at once
+  for (var i = DB_QUEUE.length, k = 0; i-- > 0;) { if (pid === undefined || DB_QUEUE[0].pid === pid) { var J = DB_QUEUE[0]; while (DB_QUEUE[0] === J && k++ < 2000) dbStep(); } else DB_QUEUE.push(DB_QUEUE.shift()); }
+}
+function dbCheck() {                                         // first thing in a tick: was the last one broken off?
+  var D = DB_NOW, B = BIG_NOW, k;
+  if (D) {
+    DB_NOW = null;
+    if (D.n > 120) { DB_LIM = Math.max(120, Math.floor(Math.min(dbLim(), D.n) * 0.6)); dbCall(null, "phone_db_part", DB_LIM); }
+    else { if (D.J) DB_QUEUE.shift(); PHONE_ERRORS.push("save " + D.k + ": broken off"); }
+    if (D.J) D.J.parts = null; else if (D.n > 120 && dbFind(D.pid, D.k) < 0) DB_QUEUE.push({ pid: D.pid, k: D.k, v: D.v });
+  }
+  if (B) { BIG_NOW = null; BIG_BAD[B[0]] = B[1]; PHONE_ERRORS.push(B[0] + ": too large " + B[1]); for (k in PPD) { PPD[k].hudDirty = true; PPD[k].hudPhotoKey = null; } }
+}
+// A call with something long. What broke off a tick once is not tried again: it throws instead, and the next best way is taken
+function bigCall(name, size, fn) {
+  if (size >= BIG_BAD[name]) throw new Error("too large for the game: " + size);
+  BIG_NOW = [name, size];
+  try { fn(); } catch (e) { BIG_NOW = null; throw e; }
+  BIG_NOW = null;
+}
+function bigOpt(pid, key, v) { bigCall(key, JSON.stringify(v).length, function () { api.setClientOption(pid, key, v); }); }
+
+function dbGetP(pid, k) { return psafe(function () { return dbGet(pid, k); }, null); }
+function dbSetP(pid, k, v) { psafe(function () { dbPut(pid, k, v); }, null); }
 function dbGetJSON(pid, k, def) {
   var raw = dbGetP(pid, k);
   if (raw && typeof raw === "object") return raw;
@@ -2226,7 +2306,7 @@ function sendPhoneHud(pid, text, photo) {
     try {
       var rows = phoneHudStyled(pid, text), out = [rows[0]].concat(buildPhotoRichText(photo, photoFit(pid)));
       for (var i = 1; i < rows.length; i++) { var s = rows[i].str.slice(0, -1), own = PHONES[pid] && PHONES[pid].hudInk && PHONES[pid].hudInk[s]; out.push(own ? rows[i] : hudLine(s, i === 1 ? "#ffffff" : "#c8d0dc", 15, i === 1)); }
-      api.setClientOption(pid, "RightInfoText", out);
+      bigOpt(pid, "RightInfoText", out);
       d.hudPhotoKey = key;
       return;
     } catch (e) {
@@ -2237,7 +2317,7 @@ function sendPhoneHud(pid, text, photo) {
   }
   PD(pid).hudPhotoKey = null;
   if (PHONE_HUD_STYLED && PHONE_CONFIG.HUD_COLORS) {
-    try { api.setClientOption(pid, "RightInfoText", phoneHudStyled(pid, text)); return; }
+    try { bigOpt(pid, "RightInfoText", phoneHudStyled(pid, text)); return; }
     catch (e) { PHONE_HUD_STYLED = false; PHONE_ERRORS.push("styled HUD: " + String(e && e.message || e)); }
   }
   pOpt(pid, "RightInfoText", text);
@@ -2380,12 +2460,12 @@ function mapTick(now) {                              // every tick, a little
   var C = PHONE_CONFIG, k;
   if (!C.MAP_MEMORY) return;
   if (MAPM_TILES === null) {
-    var L = psafe(function () { return api.getLobbyDbValue(C.DB_MAP); }, null);
+    var L = dbGetP(null, C.DB_MAP);
     MAPM_TILES = typeof L === "string" && L ? L.split(";").filter(function (t) { return /^-?\d+,-?\d+$/.test(t); }) : [];
   }
   if (MAPM_LOAD < MAPM_TILES.length && !MAPM_DIRTY[MAPM_TILES[MAPM_LOAD]]) {      // the saved world, one piece per tick
     var t = MAPM_TILES[MAPM_LOAD++], p = t.split(",").map(Number);
-    mapTileRead(p[0], p[1], psafe(function () { return api.getLobbyDbValue(C.DB_MAP + ":" + t); }, null));
+    mapTileRead(p[0], p[1], dbGetP(null, C.DB_MAP + ":" + t));
     return;
   }
   if (MAPM_LOAD < MAPM_TILES.length) MAPM_LOAD++;
@@ -2402,8 +2482,8 @@ function mapSaveTile() {                             // one piece at a time
   for (var t in MAPM_DIRTY) {
     delete MAPM_DIRTY[t];
     var p = t.split(",").map(Number), old = null;
-    while (MAPM_TILES.length > C.MAP_MEMORY_TILES) { old = MAPM_TILES.shift(); MAPM_LOAD = Math.max(0, MAPM_LOAD - 1); (function (o) { psafe(function () { api.setLobbyDbValue(C.DB_MAP + ":" + o, ""); }, null); })(old); }
-    try { api.setLobbyDbValue(C.DB_MAP + ":" + t, mapTileText(p[0], p[1])); api.setLobbyDbValue(C.DB_MAP, MAPM_TILES.join(";")); }
+    while (MAPM_TILES.length > C.MAP_MEMORY_TILES) { old = MAPM_TILES.shift(); MAPM_LOAD = Math.max(0, MAPM_LOAD - 1); dbSetP(null, C.DB_MAP + ":" + old, ""); }
+    try { dbPut(null, C.DB_MAP + ":" + t, mapTileText(p[0], p[1])); dbPut(null, C.DB_MAP, MAPM_TILES.join(";")); }
     catch (e) { if (MAPM_FAILS++ < 2) PHONE_ERRORS.push("map: " + String(e && e.message || e)); }
     return;
   }
@@ -3998,7 +4078,7 @@ function photosSave(pid, photo) {
   var L = photosOf(pid), S = PD(pid).photoSlot, key = PHONE_CONFIG.DB_PHOTOS, val = photo;
   if (photo && S[photo.id] !== undefined) key = PHONE_CONFIG.DB_PHOTO + S[photo.id];
   else val = L.filter(function (p) { return S[p.id] === undefined; });
-  try { api.setPlayerDbValue(pid, key, JSON.stringify(val)); return true; }
+  try { dbPut(pid, key, JSON.stringify(val)); return true; }
   catch (e) { PHONE_ERRORS.push("photos: " + String(e && e.message || e)); return false; }
 }
 function photoAdd(pid, photo) {
@@ -4009,11 +4089,6 @@ function photoAdd(pid, photo) {
   while (used[n]) n++;
   L.unshift(photo); slots[photo.id] = n;
   ok = photosSave(pid, photo);
-  for (k = 48; !ok && k >= 24; k -= 24) if (photo.w > k) {           // too long to save? then with less detail
-    var S = photoSmall(photo, k);
-    photo.w = S.w; photo.h = S.h; photo.pal = S.pal; photo.px = S.px;
-    ok = photosSave(pid, photo);
-  }
   if (!ok) { L.shift(); delete slots[photo.id]; return false; }
   photoCall("saved", pid, photo);
   return true;
@@ -4149,9 +4224,9 @@ var CAM_KEY = "phone_cam_";        // ids of the buttons start with this
 var HAND_L = 0.3, HAND_R = 0.36, HAND_EDGE = 0.055, HAND_RIM = 0.03;      // black strips left / right, black edge above / below, metal
 
 function handHalf() { return Math.tan(PHONE_CONFIG.CAM_FOV * Math.PI / 360) * PHONE_CONFIG.CAM_HAND_FILL; }      // half height of the hole
-function camLean(pid) {            // how the boxes lean when you look up or down: 1, -1 = the other way round, 0 = they stay upright (/cam_tilt)
+function camLean(pid) {            // how the boxes lean when you look up or down: -1, 1 = the other way round, 0 = they stay upright (/cam_tilt)
   var v = PD(pid).lean;
-  if (v === undefined) { v = dbGetP(pid, PHONE_CONFIG.DB_CAM_LEAN); v = PD(pid).lean = v === -1 || v === 0 ? v : 1; }
+  if (v === undefined) { v = dbGetP(pid, PHONE_CONFIG.DB_CAM_LEAN); v = PD(pid).lean = v === 1 || v === 0 ? v : -1; }      // -1: measured in a picture of the game
   return v;
 }
 function handSelfieFov() { return 2 * Math.atan(Math.tan(CAM_VIEW_SELFIE_FOV * Math.PI / 360) / PHONE_CONFIG.CAM_HAND_FILL) * 180 / Math.PI; }      // the hole shows CAM_VIEW_SELFIE_FOV of it
@@ -4241,6 +4316,7 @@ function camHandBody(V) {
   handPart(V, "grid", function (ui) {
     for (i = -1; i <= 1; i += 2) { handSoft(V, ui.part(i * w / 3, 0, 0.0035, h * 2, "#ffffff", 0, 0.002, "#ffffff"), 0.3); handSoft(V, ui.part(0, i * h / 3, w * 2, 0.0035, "#ffffff", 0, 0.002, "#ffffff"), 0.3); }
   });
+  handSquareNew(V);
 }
 function handSoft(V, id, a) { if (id !== null) pEnt(V.pid, id, "opacity", a); }
 function handPart(V, name, draw) {   // one part of the screen, drawn again alone
@@ -4278,8 +4354,8 @@ function camHandDraw(V, now) {
   handIf(V, "zoom", [V.zoom, selfie].join(), function (ui) {
     if (selfie) return;
     var y = -h + 0.08, n = CAM_ZOOMS.length;
-    handSoft(V, ui.part(0, y, n * 0.16 + 0.02, 0.11, "#101216", 0, 0.004, "#101216"), 0.68);
-    for (i = 0; i < n; i++) { var me = CAM_ZOOMS[i] === V.zoom; ui.line((i - (n - 1) / 2) * 0.16, y, me ? 0.074 : 0.058, me ? camZoomText(V.zoom) : String(CAM_ZOOMS[i]), me ? yellow : white); }
+    handSoft(V, ui.part(0, y, n * 0.19 + 0.01, 0.11, "#101216", 0, 0.004, "#101216"), 0.68);
+    for (i = 0; i < n; i++) { var me = CAM_ZOOMS[i] === V.zoom; ui.line((i - (n - 1) / 2) * 0.19, y, me ? 0.074 : 0.058, me ? camZoomText(V.zoom) : String(CAM_ZOOMS[i]), me ? yellow : white); }
   });
   var L = [[h - 0.02, phoneClock(pid), 0.07, white]], left = camLeftNow(pid), info = function (y, name, value, color) { L.push([y, name, 0.046, soft], [y - 0.068, value, 0.062, color]); };
   info(h - 0.16, T("FLASH", "フラッシュ"), set.flash ? "ON" : "OFF", set.flash ? yellow : white); info(h - 0.36, T("TIMER", "タイマー"), set.timer ? set.timer + T("s", "秒") : "OFF", set.timer ? yellow : white);
@@ -4308,8 +4384,8 @@ function camHandDraw(V, now) {
 function camHandButtons(V, busy) {
   var pid = V.pid, B = [], video = camVideoOn(pid), add = function (id, icon, key, en, jp) { B.push({ id: CAM_KEY + id, icon: icon, keycode: "Key" + key, description: tl(pid, en, jp) }); }, k;
   if (!busy) {
-    add("kind", video ? "camera" : "video", "J", video ? "PHOTO" : "VIDEO", video ? "写真にする" : "ビデオにする"); add("selfie", "camera-rotate", "K", V.mode === "SELFIE" ? "BACK CAMERA" : "SELFIE", V.mode === "SELFIE" ? "外側カメラ" : "自撮り");
-    add("filter", "palette", "L", "FILTER", "フィルター"); add("flash", "bolt", "U", "FLASH", "フラッシュ"); add("timer", "clock", "O", "TIMER", "タイマー"); add("album", "images", "P", "ALBUM", "アルバム"); add("close", "xmark", "H", "CLOSE", "閉じる");
+    add("kind", video ? "camera-alt" : "video", "J", video ? "PHOTO" : "VIDEO", video ? "写真にする" : "ビデオにする"); add("selfie", "arrows-rotate", "K", V.mode === "SELFIE" ? "BACK CAMERA" : "SELFIE", V.mode === "SELFIE" ? "外側カメラ" : "自撮り");
+    add("filter", "palette", "L", "FILTER", "フィルター"); add("flash", "bolt", "U", "FLASH", "フラッシュ"); add("timer", "stopwatch", "O", "TIMER", "タイマー"); add("album", "image", "P", "ALBUM", "アルバム"); add("close", "xmark", "H", "CLOSE", "閉じる");
   }
   k = JSON.stringify(B);
   if (V.btns === k) return;
@@ -4370,14 +4446,32 @@ function camHandFocus(V, now) {
     V.face2 = best;
   } else if (V.mode === "SELFIE") V.face2 = null;
   best = V.count ? null : V.face2;                                   // the big number is in front
-  if (best) { handIf(V, "focus", [best.id, Math.round(best.x * 60), Math.round(best.y * 60), Math.round(best.s * 25)].join(), function (ui) { handSquare(ui, best.x, best.y, best.s); ui.line(best.x, best.y - best.s / 2 - 0.045, 0.054, best.name, "#ffd60a"); }); return; }
+  handIf(V, "face", best ? [best.id, Math.round(best.x * 60), Math.round(best.y * 60), Math.round(best.s * 25)].join() : "", function (ui) { if (best) ui.line(best.x, best.y - best.s / 2 - 0.045, 0.054, best.name, "#ffd60a"); });
+  if (best) { handSquare(V, best.s, best.x, best.y); return; }
   if (!V.locked && now - V.rest > 250) V.locked = now;
   s = !V.locked || V.count || now - V.locked > 1300 ? 0 : now - V.locked < 60 ? 0.36 : now - V.locked < 120 ? 0.3 : 0.25;
-  handIf(V, "focus", s, function (ui) { if (s) { handSquare(ui, 0, 0, s); ui.part(s / 2 + 0.03, 0, 0.004, s, "#ffd60a", 0.004, 0.003, "#ffd60a"); handRound(ui, s / 2 + 0.03, 0, 0.03, "#ffd60a", 0.006); } });      // the line with the sun: brightness
+  handSquare(V, s, 0, 0, true);
 }
-function handSquare(ui, x, y, s) {
-  var t = 0.006, c = "#ffd60a", i;
-  for (i = -1; i <= 1; i += 2) { ui.part(x, y + i * s / 2, s + t, t, c, 0.004, 0.003, c); ui.part(x + i * s / 2, y, t, s, c, 0.004, 0.003, c); }
+// Four yellow corners and the line with the sun (brightness). Made once and only moved: a new mesh stands crooked in the game for a moment
+function handSquareNew(V) {
+  handPart(V, "focus", function (ui) {
+    var c = "#ffd60a", i, t = 0.006, l = 0.055, L = V.sq = [];
+    for (i = 0; i < 8; i++) L.push(ui.part(0, 0, i < 4 ? l : t, i < 4 ? t : l, c, 0.004, 0.003, c));
+    L.push(ui.part(0, 0, 0.004, 0.25, c, 0.004, 0.003, c), ui.part(0, 0, 0.03, 0.014, c, 0.006, 0.006, c), ui.part(0, 0, 0.014, 0.03, c, 0.006, 0.006, c));
+  });
+  V.sqKey = ""; V.sqOn = null; handSquare(V, 0, 0, 0);
+}
+function handSquare(V, s, x, y, sun) {                               // s = 0: away
+  var k = s ? [s.toFixed(2), x.toFixed(2), y.toFixed(2), !!sun].join() : "off", i, m, on, a = s / 2, b = a - 0.0275, u, v, S = V.ph.S;
+  if (V.sqKey === k) return;
+  V.sqKey = k;
+  for (i = 0; i < V.sq.length; i++) {
+    m = PMESH[V.sq[i]]; on = !!s && (i < 8 || !!sun);
+    if (!m) continue;
+    u = i & 1 ? 1 : -1; v = i & 2 ? 1 : -1;
+    if (on) pMove(V.ph, m.id, i < 8 ? x + u * (i < 4 ? b : a) : x + a + 0.03, i < 8 ? y + v * (i < 4 ? a : b) : y, m.lz / S);
+    if (m.hid !== !on) { m.hid = !on; bannerSee(V.pid, m.id, on); }
+  }
 }
 
 // ---------------------------------------------------------------- 03_camera_real.js
@@ -6078,7 +6172,7 @@ function movieSend(pid, M, from, rate, lead, o) {
     try {
       var g = { mode: "path", keyframes: movieWay(M, from, rate, lead, MOVIE_PATHS[MOVIE_PATH][0], MOVIE_PATHS[MOVIE_PATH][1]), letterbox: true, hideHud: true };
       for (var k in o) g[k] = o[k];
-      api.setClientOption(pid, "gameCamera", g);
+      bigOpt(pid, "gameCamera", g);
       return;
     } catch (e) { PHONE_ERRORS.push("real video way " + MOVIE_PATH + ": " + String(e && e.message || e)); }
   }
@@ -6460,10 +6554,10 @@ function photoFileShow(pid) {
     "1. 下の文字の欄をクリック  2. Ctrl + A で全部選んで Ctrl + C でコピー (Mac は Command)  3. ブラウザの新しいタブのアドレス欄に貼り付けて Enter  4. 出てきた写真を右クリックして「名前を付けて画像を保存」");
   try {
     api.configureShopCategoryForPlayer(pid, PHOTO_FILE_SHOP, { customTitle: tl(pid, "Save photo", "写真の保存"), sortPriority: 90, description: how });
-    api.createShopItemForPlayer(pid, PHOTO_FILE_SHOP, PHOTO_FILE_ITEM, {
+    bigCall("text field", F.url.length, function () { api.createShopItemForPlayer(pid, PHOTO_FILE_SHOP, PHOTO_FILE_ITEM, {
       image: "Paper", cost: 0, canBuy: true, sortPriority: 10, customTitle: tl(pid, "Image file ", "画像ファイル ") + F.w + " x " + F.h,
       description: how, buyButtonText: tl(pid, "DONE (remove it)", "完了 (欄を消す)"), userInput: { type: "text", initialValue: F.url, placeholderText: "data:image/jpeg" }
-    });
+    }); });
     api.openShop(pid, false, PHOTO_FILE_SHOP, false);
     F.shown = true;
     return true;
@@ -6688,10 +6782,10 @@ function galWords(V, x, fav, X0, X1, T) {
 }
 function shellButtons(V) {
   var pid = V.pid, gal = V.opt.sns.gal, p = shellPost(pid, V.opt.sns), L = [], add = function (id, icon, key, en, jp) { L.push({ id: REAL_BTN + id, icon: icon, keycode: "Key" + key, description: tl(pid, en, jp) }); };
-  add("next", "arrow-down", "K", "NEXT", gal ? "次の写真" : "次の投稿"); add("prev", "arrow-up", "J", "BACK", gal ? "前の写真" : "前の投稿");
-  if (gal) { if (p && p.photo) add("like", "heart", "L", "FAVORITE", "お気に入り"); add("reply", "camera", "U", "CAMERA", "カメラ"); }
+  add("next", "caret-down", "K", "NEXT", gal ? "次の写真" : "次の投稿"); add("prev", "caret-up", "J", "BACK", gal ? "前の写真" : "前の投稿");
+  if (gal) { if (p && p.photo) add("like", "heart", "L", "FAVORITE", "お気に入り"); add("reply", "camera-alt", "U", "CAMERA", "カメラ"); }
   else if (p && p.likes.indexOf(snsWho(pid)) >= 0) add("like", "heart", "L", "UNLIKE", "いいねを取り消す"); else add("like", "heart", "L", "LIKE", "いいね");
-  if (!gal) add("reply", "comment", "U", "REPLY", "返信");
+  if (!gal) add("reply", "comment-dots", "U", "REPLY", "返信");
   if (V.kind === "video") add("big", "play", "O", "PLAY", "再生"); else if (V.kind === "photo") add("big", "expand", "O", "BIGGER", "大きく見る");
   add("new", "plus", "P", "+ POST", gal ? "SNSに投稿する" : "投稿する"); add("exit", "xmark", "H", "CLOSE", "閉じる");
   return L;
@@ -6758,13 +6852,13 @@ function realButtons(V) {
   var pid = V.pid, L = [], stop = V.movie && V.pause !== null, p = V.opt.sns ? snsGet(V.opt.sns.id) : null, add = function (id, icon, key, en, jp) { L.push({ id: REAL_BTN + id, icon: icon, keycode: "Key" + key, description: tl(pid, en, en + " " + jp) }); };
   if (V.ph) return shellButtons(V);
   if (V.opt.sky) { add("in", "plus", "J", "ZOOM IN", "拡大"); add("out", "minus", "K", "ZOOM OUT", "縮小"); return L; }
-  if (stop) { add("back1", "backward-step", "J", "FRAME -1", "1コマ戻る"); add("next1", "forward-step", "K", "FRAME +1", "1コマ進む"); }
+  if (stop) { add("back1", "caret-left", "J", "FRAME -1", "1コマ戻る"); add("next1", "caret-right", "K", "FRAME +1", "1コマ進む"); }
   else if (p) { add("prev", "arrow-left", "J", "PREV", "前の投稿"); add("next", "arrow-right", "K", "NEXT", "次の投稿"); }
   if (V.movie) { add("pause", stop ? "play" : "pause", "P", stop ? "PLAY" : "PAUSE", stop ? "再生" : "一時停止"); add("flow", "film", "O", V.frames ? "SMOOTH" : "FRAMES", V.frames ? "なめらかにする" : "コマで見る"); }
   if (p) {
     if (p.likes.indexOf(snsWho(pid)) >= 0) add("like", "heart", "L", "UNLIKE", "いいねを取り消す"); else add("like", "heart", "L", "LIKE", "いいね");
-    add("reply", "comment", "U", "REPLY", "返信");
-  } else if (V.opt.own) add("post", "paper-plane", "L", "POST TO SNS", "SNSに投稿する");
+    add("reply", "comment-dots", "U", "REPLY", "返信");
+  } else if (V.opt.own) add("post", "plus", "L", "POST TO SNS", "SNSに投稿する");
   return L;
 }
 function realTop(V) {                                                // [head, color]
@@ -6956,25 +7050,15 @@ function snsWho(pid) {
 }
 function snsOnline(who) { var L = onlineIds(); for (var i = 0; i < L.length; i++) if (snsWho(L[i]) === who) return L[i]; return null; }
 function snsRead(key) {
-  var v = psafe(function () { return api.getLobbyDbValue(key); }, null);
+  var v = dbGetP(null, key);
   if (typeof v !== "string" || !v) return null;
   try { return JSON.parse(v); } catch (e) { return null; }
 }
 function snsSave(key, val) {                                 // false = the game did not take it
-  try { api.setLobbyDbValue(key, val ? JSON.stringify(val) : ""); return true; }
+  try { dbPut(null, key, val ? JSON.stringify(val) : ""); return true; }
   catch (e) { if (SNS_FAILS++ < 3) PHONE_ERRORS.push("SNS save: " + String(e && e.message || e)); return false; }      // then the posts live until the code restarts
 }
-function snsSavePhoto(p) {                                   // too long for the game? then a copy with less detail is saved
-  var q = p.photo, key = PHONE_CONFIG.DB_SNS_PHOTO + p.slot;
-  if (p.video) {
-    vidSaveAny(p.video, function (v) { return snsSave(key, snsVideoCode(p, v)); });
-    return;
-  }
-  for (var k = 48; !snsSave(key, q) && k >= 24; k -= 24) if (q.w > k && typeof photoSmall === "function") {
-    var s = photoSmall(p.photo, k);
-    q = snsPhotoCopy(p.photo); q.post = p.id; q.w = s.w; q.h = s.h; q.pal = s.pal; q.px = s.px;
-  }
-}
+function snsSavePhoto(p) { snsSave(PHONE_CONFIG.DB_SNS_PHOTO + p.slot, p.video ? snsVideoCode(p, p.video) : p.photo); }
 function snsVideoCode(p, v) { var o = vidCode(v); o.post = p.id; return o; }
 function snsStore() {
   if (SNS) return SNS;
@@ -7703,26 +7787,6 @@ function vidShrink(rgb, w0, h0, w, h) {
   }
   return out;
 }
-function vidThin(v) {                                                 // every second frame, when the game does not take the whole video
-  var o = vidCopy(v), half = function (q, i) { return i % 2 === 0; };
-  o.frames = o.frames.filter(half); o.spots = o.spots && o.spots.filter(half); o.fps = v.fps / 2;
-  return o;
-}
-// Saves with put(video): true = saved. When it is too long: fewer frames, then less detail. The track for the real video always stays.
-// Returns what was saved, or null
-function vidSaveAny(v, put) {
-  if (put(v)) return v;
-  if (v.frames.length > 8 && put(v = vidThin(v))) return v;
-  if (v.frames.length > 8 && put(v = vidThin(v))) return v;
-  for (var w = 24, q; w >= 12; w -= 12) if (v.w > w && put(q = vidSmaller(v, w))) return q;
-  return null;
-}
-function vidSmaller(v, w) {                                          // less detail, when the game does not take the whole one
-  var h = Math.max(1, Math.round(w * v.h / v.w));
-  var o = vidCopy(v);
-  if (o.spots) o.spots = o.spots.map(function (q) { return (q || []).map(function (n, i) { return i % 2 ? Math.round(n * h / v.h) : Math.round(n * w / v.w); }); });
-  return vidMake(v.frames.map(function (px) { return vidShrink(photoColors({ px: px, pal: v.pal }).map(camRgb), v.w, v.h, w, h); }), w, h, o);
-}
 // 2 to 6 photos -> one video, every photo is one frame. Made like a recorded one: a little with every tick (recStep)
 function vidFromPhotos(pid, photos) {
   var L = photos.slice(0, PHONE_CONFIG.CAM_SLIDE_MAX), who = [], dist = [], i, k, p;
@@ -7759,13 +7823,11 @@ function vidRoom(pid) {                                              // false: t
   return false;
 }
 function vidAdd(pid, v) {                                            // false: no room, or the game does not save it
-  var L = vidsOf(pid), S = PD(pid).vidSlot, used = {}, n = 0, k, q;
+  var L = vidsOf(pid), S = PD(pid).vidSlot, used = {}, n = 0, k;
   if (L.length >= PHONE_CONFIG.CAM_MAX_VIDEOS) return false;
   for (k in S) used[S[k]] = true;
   while (used[n]) n++;
-  q = vidSaveAny(v, function (x) { try { api.setPlayerDbValue(pid, PHONE_CONFIG.DB_VIDEO + n, JSON.stringify(vidCode(x))); return true; } catch (e) { PHONE_ERRORS.push("video: " + String(e && e.message || e)); return false; } });
-  if (!q) return false;
-  if (q !== v) for (k in q) v[k] = q[k];
+  try { dbPut(pid, PHONE_CONFIG.DB_VIDEO + n, JSON.stringify(vidCode(v))); } catch (e) { PHONE_ERRORS.push("video: " + String(e && e.message || e)); return false; }
   L.unshift(v); S[v.id] = n;
   return true;
 }
@@ -11633,7 +11695,7 @@ function phoneCommand(pid, command) {
       if (PHONE_TURNS.indexOf(arg) >= 0) phoneTurnSet(pid, arg);
       var tp = PHONES[pid], tm = tp && tp.free ? tp.chrome[0] : null, tg = tm ? psafe(function () { return api.getEntityRotation(tm); }, null) : null;
       pmsg(pid, "[PHONE] " + tl(pid, "turn ", "向き ") + phoneTurn(pid) + (tg ? "   (" + Math.round(tp.free * tp.yaw * 180 / Math.PI) + " / " + Math.round(tg[1] * 180 / Math.PI) + ")" : "") + (PHONE_TURN_REFUSED ? "   (the game refused it: /phone_errors)" : "") +
-        tl(pid, "   (/phone_turn 360 | 360b | 90)", "   (/phone_turn 360 | 360b | 90   画面の部品がバラバラに見えるときは 360b か 90)"));
+        "   (/phone_turn 360 | 360b | 90)");
       return true;
     }
     case "phone_letters": {             // block letters: /phone_letters (check screen) | off | b1 c1 b2 c2
@@ -11664,7 +11726,7 @@ function phoneCommand(pid, command) {
     }
     case "cam_tilt": {                  // camera in the hands: how its boxes lean when you look up or down
       if (arg === "1" || arg === "-1" || arg === "0") { PD(pid).lean = Number(arg); dbSetP(pid, PHONE_CONFIG.DB_CAM_LEAN, Number(arg)); if (CAM_VIEW[pid]) camViewClose(pid); }
-      pmsg(pid, "[CAMERA] tilt = " + camLean(pid) + tl(pid, "   /cam_tilt 1 | -1 | 0", "   /cam_tilt 1 | -1 | 0   (上や下を向いたときに枠がバラバラに見えるときは -1 か 0)"));
+      pmsg(pid, "[CAMERA] tilt = " + camLean(pid) + "   /cam_tilt -1 | 1 | 0");
       return true;
     }
     case "cam_style": {                 // hand = a phone around the picture, view = the whole screen, phone = finder in the phone
@@ -11885,6 +11947,7 @@ PHONE_CB.onPlayerLeave = function (playerId) {
   delete PENDING_REOPEN[playerId];
   delete MAPM_WALK[playerId];
   savePhoneData(playerId);
+  psafe(function () { dbEnd(playerId); }, null);
   delete PPD[playerId];
 };
 
@@ -11952,6 +12015,7 @@ PHONE_CB.onPlayerBoughtShopItem = function (playerId, categoryKey, itemKey) {
 var _phoneSlowTick = 0, _phoneJackpotAt = 0, _phoneInit = false;
 PHONE_CB.tick = function (ms) {
   var now = Date.now();
+  psafe(dbCheck, null);
   psafe(function () {
     if (!_phoneInit) {
       _phoneInit = true;
@@ -12034,6 +12098,7 @@ PHONE_CB.tick = function (ms) {
     snsFlush(now);
     mapTick(now);
   }, null);
+  psafe(dbFlush, null);
 };
 
 PHONE_CB.onClose = function () {
@@ -12044,6 +12109,7 @@ PHONE_CB.onClose = function () {
   for (var q in CAM_REC) recEnd(CAM_REC[q].pid);
   for (var p in PPD) savePhoneData(PPD[p].pid);
   psafe(function () { snsFlush(0); }, null);
+  psafe(dbEnd, null);
 };
 
 // ---------------------------------------------------------------- 06_block_slot.js

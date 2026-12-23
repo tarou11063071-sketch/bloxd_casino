@@ -600,7 +600,7 @@ function sendPhoneHud(pid, text, photo) {
     try {
       var rows = phoneHudStyled(pid, text), out = [rows[0]].concat(buildPhotoRichText(photo, photoFit(pid)));
       for (var i = 1; i < rows.length; i++) { var s = rows[i].str.slice(0, -1), own = PHONES[pid] && PHONES[pid].hudInk && PHONES[pid].hudInk[s]; out.push(own ? rows[i] : hudLine(s, i === 1 ? "#ffffff" : "#c8d0dc", 15, i === 1)); }
-      api.setClientOption(pid, "RightInfoText", out);
+      bigOpt(pid, "RightInfoText", out);
       d.hudPhotoKey = key;
       return;
     } catch (e) {
@@ -611,7 +611,7 @@ function sendPhoneHud(pid, text, photo) {
   }
   PD(pid).hudPhotoKey = null;
   if (PHONE_HUD_STYLED && PHONE_CONFIG.HUD_COLORS) {
-    try { api.setClientOption(pid, "RightInfoText", phoneHudStyled(pid, text)); return; }
+    try { bigOpt(pid, "RightInfoText", phoneHudStyled(pid, text)); return; }
     catch (e) { PHONE_HUD_STYLED = false; PHONE_ERRORS.push("styled HUD: " + String(e && e.message || e)); }
   }
   pOpt(pid, "RightInfoText", text);
