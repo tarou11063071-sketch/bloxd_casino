@@ -113,7 +113,7 @@ function bmOneView(ui, G, V, now) {
   for (i = 0; i < 4; i++) {
     m = BM_MOVES[u.m[i]]; x = i % 2 ? 0.148 : -0.148; y = 0.09 - (i >> 1) * 0.1;
     gq(ui, "m" + i, x, y, 0.284, 0.09, m ? BM_TYPES[m.ty][2] : BM_CARD, 0, "moves:" + i, "[" + t("CHANGE MOVES", "技を変更") + "]");
-    bmText(ui, "m" + i, x, y, 0.042, 0.268, m ? bmW(t, m.n) + " " + tagInk("#fff2cc") + u.p[i] + "/" + m.pp : t("(empty)", "(あき)"), "#ffffff");
+    bmText(ui, "m" + i, x, y, 0.042, 0.268, m ? bmW(t, m.n) + " " + tagInk("#fff2cc") + u.p[i] + (snsEm(bmW(t, m.n) + u.p[i] + m.pp) > 9 ? "" : "/" + m.pp) : t("(empty)", "(あき)"), "#ffffff");
   }
   if (V.note) bmText(ui, "nt", 0, -0.085, 0.038, 0.58, V.note, "#ffd860");
   gb(ui, "a", -0.148, -0.175, 0.284, 0.115, "#a83a6a", t("CHANGE NATURE", "性格を変更"), "nature", 0.05); gb(ui, "b", 0.148, -0.175, 0.284, 0.115, BM_BLUE, t("CHANGE MOVES", "技を変更"), "moves", 0.05);
@@ -139,18 +139,23 @@ function bmPages(ui, y, n, all) {                             // the page before
   if (all < 2) return;
   gb(ui, "p1", -0.2, y, 0.18, 0.085, BM_BLUE, ui.t("BEFORE", "まえ"), "page:-1:" + all, 0.046); gb(ui, "p2", 0.097, y, 0.386, 0.085, BM_BLUE, ui.t("NEXT PAGE ", "つぎのページ ") + (n + 1) + "/" + all, "page:1:" + all, 0.046);
 }
-function bmMoveInfo(ui, m) { var t = ui.t; return m.k === "x" ? t("status", "変化") : (m.k === "p" ? t("phys ", "物理 ") : t("spec ", "特殊 ")) + t("pow", "威力") + m.pow; }
+function bmMoveInfo(ui, m) { var t = ui.t; return m.k === "x" ? t("status", "変化") : (m.k === "p" ? t("phys ", "物理 ") : t("spec ", "特殊 ")) + t("pow", "威力") + (m.pow > 1 ? m.pow : "?"); }
 function bmMoveHint(ui, m) {                                 // what a move does besides damage
   var t = ui.t, f = m.fx, c = f.charAt(0), v = f.slice(1), q = f.split(":"), i, out;
   if (!f) return m.k === "x" ? "" : t("damage only", "追加効果なし");
   if ("PZBS".indexOf(c) >= 0) return bmW(t, BM_STATUS["PZBS".indexOf(c) + 1]) + " " + v + "%";
+  if (q[0].indexOf("/") > 0) return t("attacks, SPD+2 defenses-1", "攻撃 特攻 速さ+2 防御 特防-1");
   if (c === "u" || c === "d" || c === "o") { out = ""; for (i = 1; i < q[0].length; i += 2) out += (out ? " " : "") + bmW(t, BM_SHORT[" adces".indexOf(q[0].charAt(i))]) + (c === "u" ? "+" : "-") + q[0].charAt(i + 1); return (c === "d" ? t("foe ", "相手の ") : t("own ", "自分の ")) + out + (q[1] ? " " + q[1] + "%" : ""); }
+  if (f === "w0") return t("cures its status", "状態異常を 治す");
+  i = "RLNsTDMCX".indexOf(c); if (i >= 0) return [t("5 turns: half physical damage", "5ターン 物理ダメージ半分"), t("5 turns: half special damage", "5ターン 特殊ダメージ半分"), t("5 turns: no status", "5ターン 状態異常を 防ぐ"), t("a double takes the hits", "HPを使い みがわりを出す"), t("5 turns: slower acts first", "5ターン おそい方が 先に動く"), t("half HP, ATK to the top", "HPを半分使い 攻撃が最大に"), t("any move at random", "どれかの技が ランダムに出る"), t("copies the foe's changes", "相手の 能力変化を コピー"), t("swaps changes: ", "能力変化を 入れかえ: ") + (v === "13" ? t("ATKs", "攻撃") : v === "24" ? t("DEFs", "防御") : t("all", "全部"))][i];
+  if (c === "t") return v + t(" hits", "回 当たる"); if (c === "j") return t("always ", "いつも ") + v + t(" damage", "ダメージ");
+  i = "vibeaAH".indexOf(c); if (i >= 0) return [t("halves the HP", "相手のHPを 半分にする"), t("strong with few HP", "HPが 少ないほど 強い"), t("rests a turn after it", "つぎのターン 動けない"), t("you faint too", "自分も たおれる"), t("1 turn to gather power", "1ターン ためて 攻撃"), t("hides, then hits", "1ターン かくれて 攻撃"), t("weaker with few HP", "HPが へると 弱くなる")][i];
   if (c === "w") return t("cures, HP +", "状態異常を 治す HP+") + v + "%";
   i = "glnzy".indexOf(c); if (i >= 0) return [t("blocks attacks for a turn", "1ターン 攻撃を 防ぐ"), t("takes HP every turn", "毎ターン HPを うばう"), t("resets all stat changes", "能力の変化を 元に戻す"), t("full HP, sleeps 2 turns", "全回復して 2ターン ねむる"), t("x2 on a sick foe", "状態異常の 相手に 2倍")][i];
   return c === "q" ? t("acts first", "先に 攻撃できる") : c === "c" ? t("many critical hits", "急所に 当たりやすい") : c === "f" ? t("flinch ", "ひるみ ") + v + "%" : c === "r" ? t("hurts itself ", "反動 ") + v + "%" : c === "k" ? t("drains HP", "HPを すいとる") : c === "h" ? t("heals ", "HP回復 ") + v + "%" : t("2-5 hits", "2-5回 当たる");
 }
 function bmMovesView(ui, G, V) {
-  var u = bmHim(G, V), t = ui.t, P = bmPool(u).filter(function (q) { return !V.kind || BM_MOVES[q[0]].k === V.kind; }), per = 4, pages = Math.ceil(P.length / per), i, m, x, y, q, on;
+  var u = bmHim(G, V), t = ui.t, P = bmPool(u).filter(function (q) { q = BM_MOVES[q[0]]; return (!V.kind || q.k === V.kind) && (V.ty === undefined || q.ty === V.ty); }), per = 4, pages = Math.ceil(P.length / per), i, m, x, y, q, on;
   V.page = Math.max(0, Math.min(V.page || 0, pages - 1));
   bmTop(ui, V.note ? tagInk("#ffd860") + V.note : t("Moves of ", "技を変更: ") + tagInk("#ffe25a") + bmMon(ui, u.s));
   for (i = 0; i < 4; i++) {
@@ -158,7 +163,8 @@ function bmMovesView(ui, G, V) {
     if (V.slot === i) gq(ui, "sl", x, y, 0.296, 0.097, "#ffffff", -0.002);
     gq(ui, "m" + i, x, y, 0.28, 0.084, m ? BM_TYPES[m.ty][2] : "#3a3a42", 0, "slot:" + i, "[" + (m ? bmW(t, m.n) : "-") + "]"); bmText(ui, "m" + i, x, y, 0.044, 0.265, m ? bmW(t, m.n) : t("(empty)", "(あき)"), "#ffffff");
   }
-  ["p", "s", "x"].forEach(function (k, i) { gb(ui, "f" + k, -0.197 + i * 0.197, 0.237, 0.185, 0.07, V.kind === k ? BM_GO : BM_GRAY, t(["PHYSICAL", "SPECIAL", "STATUS"][i], ["物理", "特殊", "変化"][i]), "kind:" + i, 0.044); });      // only this kind; once more = all
+  gb(ui, "fk", -0.148, 0.237, 0.284, 0.07, V.kind ? BM_GO : BM_GRAY, t("KIND: ", "種類: ") + (V.kind === "p" ? t("PHYS", "物理") : V.kind === "s" ? t("SPEC", "特殊") : V.kind ? t("STATUS", "変化") : t("ALL", "全部")), "kind", 0.044);      // every click: the next one
+  gb(ui, "ft", 0.148, 0.237, 0.284, 0.07, V.ty === undefined ? BM_GRAY : BM_TYPES[V.ty][2], t("TYPE: ", "タイプ: ") + (V.ty === undefined ? t("ALL", "全部") : bmW(t, BM_TYPES[V.ty])), "kty", 0.044);
   for (i = 0; i < per; i++) {
     q = P[V.page * per + i]; y = 0.127 - i * 0.138;
     if (!q) break;
@@ -391,9 +397,10 @@ function bmClick(pid, btn, ui) {
 function bmOneClick(ui, G, V, k, n, sure) {
   var u = bmHim(G, V), t = ui.t, i;
   if (k === "nature") { V.view = k; V.page = Math.floor(u.n / 5); }
-  else if (k === "moves") { V.view = k; V.page = 0; V.kind = ""; V.slot = Math.min(n || 0, u.m.length); }
+  else if (k === "moves") { V.view = k; V.page = 0; V.kind = ""; V.ty = undefined; V.slot = Math.min(n || 0, u.m.length); }
   else if (k === "nat" && BM_NATURES[n]) { bmKeep(u, function () { u.n = n; }); gSound(ui, "magicAccent1", 0.35); bmSave(ui.pid); }
-  else if (k === "kind") { V.kind = V.kind === "psx".charAt(n) ? "" : "psx".charAt(n); V.page = 0; }
+  else if (k === "kind") { i = ["", "p", "s", "x"]; V.kind = i[(i.indexOf(V.kind || "") + 1) % 4]; V.page = 0; }
+  else if (k === "kty") { i = [undefined]; bmPool(u).forEach(function (q) { q = BM_MOVES[q[0]].ty; if (i.indexOf(q) < 0) i.push(q); }); i.sort(function (a, b) { return a - b; }); i.unshift(i.pop()); V.ty = i[(i.indexOf(V.ty) + 1) % i.length]; V.page = 0; }
   else if (k === "slot") V.slot = Math.min(n, u.m.length);
   else if (k === "learn") {
     if (!bmPool(u).some(function (q) { return q[0] === n; })) return;

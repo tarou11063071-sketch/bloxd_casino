@@ -111,7 +111,7 @@ function bmGrass(ui, G, V) {
   L.forEach(function (q) { sum += q[1]; }); r = Math.random() * sum;
   for (i = 0; i < L.length; i++) if ((r -= L[i][1]) < 0) { s = L[i][0]; break; }
   l = s > 56 ? 65 : A.l[0] + bmRand(A.l[1] - A.l[0] + 1);
-  bmStart(ui, G, V, "wild", [bmMake(s, l)]);
+  bmStart(ui, G, V, "wild", [bmMix(bmMake(s, l))]);
   if (s > 56) V.B.S[1].smart = 0.7;
 }
 function bmTrainer(ui, G, V) {
@@ -119,7 +119,7 @@ function bmTrainer(ui, G, V) {
   if (!bmFit(G)) return bmNo(ui, V);
   if (G.tr[a] < A.t.length - 1) { q = A.t[G.tr[a]].split("|"); bmStart(ui, G, V, "trainer", bmTeam(G, q[2]), { who: [q[0], q[1]], kind: "story", smart: 0.55, say: q[3] && [q[3], q[4]], bye: q[5] && [q[5], q[6]] }); return; }
   W = bmWild(a); n = a ? 2 + bmRand(a > 3 ? 3 : 2) : 1 + bmRand(2);
-  while (T.length < n) { q = W[bmRand(W.length)][0]; T.push(bmMake(bmForm(q, l), l - bmRand(3))); }
+  while (T.length < n) { q = W[bmRand(W.length)][0]; T.push(bmMix(bmMake(bmForm(q, l), l - bmRand(3)))); }
   q = BM_NAMES[bmRand(BM_NAMES.length)]; W = BM_CALLS[bmRand(BM_CALLS.length)];
   bmStart(ui, G, V, "trainer", T, { who: [W[0] + " " + q[0], W[1]  + "の " + q[1]], kind: "any", smart: 0.55 });
 }

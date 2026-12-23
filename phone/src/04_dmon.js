@@ -7,7 +7,7 @@
 //              tr [beaten trainers of every area], lg wins in the league, hf hall of fame, w l wins and losses against players, st starter
 //   creature   { s species 0 - 59, l level, x XP, h HP, n nature, i 6 hidden values (0 - 31), m [4 moves], p [their PP], t status 0 - 4, z turns asleep }
 //   bmV(pid)   what is on the screen (not saved): view, B (battle) ...
-//   move       15 of every type (5 physical, 5 special, 5 status) = 150. Saved by number, so never change the order: 0 - 79 are 8 of every type, 80 - 149 are 7 of every type
+//   move       15 of every type (5 physical, 5 special, 5 status) = 150, then the attacks known from Pokemon (new ones go behind them). Saved by number, so never change the order: 0 - 79 are 8 of every type, 80 - 149 are 7 of every type
 // ============================================================================
 var BM_DB = "phone_blokemon_v1", BM_BOX = 90, BM_TOP = 100, BM_GYMS = 8;
 // name, color of buttons, color of words
@@ -41,9 +41,29 @@ var BM_MOVES = ("Bump|ぶつかる|p|40|100|35||1;Dash Strike|とつげき|p|40|
   "Talon Rush|かぎづめらんぶ|p|95|95|12|c|33;Air Ball|くうきだま|s|45|100|25||7;Storm Wing|あらしのつばさ|s|75|95|15|f20|22;Sky Cannon|てんくうほう|s|120|85|6||46;Shrill Cry|かんだかいこえ|x|0|100|20|da1d1|10;Fair Wind|おいかぜのまい|x|0|0|20|uc1s1|27;Blow Away|ふきはらい|x|0|0|15|n|36;" +
   "Tail Needle|しっぽのはり|p|25|95|20|m|15;Venom Press|もうどくプレス|p|115|85|8|P20|44;Bog Beam|ぬまのこうせん|s|75|100|15|ds1:20|23;Venom Burst|ベノムバースト|s|65|100|15|y|27;Slime Coat|ぬめぬめのまく|x|0|0|20|ud2|17;Sweet Venom|あまいどく|x|0|100|20|de2|30;Old Skin|ぬけがら|x|0|0|10|w30|35;" +
   "Mind Punch|ねんりきパンチ|p|60|100|20|f10|12;Moon Kick|つきのキック|p|85|95|15|dd1:20|30;Comet Crash|すいせいおとし|p|120|85|6||46;Bad Dream|わるいゆめ|s|65|100|15|y|24;Mirror Wall|かがみのかべ|x|0|0|10|g|19;Clean Slate|まっさらにする|x|0|0|15|n|27;Puzzling Eyes|まどわすひとみ|x|0|100|20|da2|33;" +
-  "Dragon Dash|りゅうのとっしん|p|45|100|20|q|20;Dragon Crush|りゅうおうげき|p|130|85|5|r33|47;Dragon Ray|りゅうこうせん|s|65|100|20||15;Dragon Howl|りゅうのさけび|s|100|90|10|da1:20|38;Scale Armor|ウロコのよろい|x|0|0|20|ud1e1|17;Dragon Will|りゅうのこころ|x|0|0|20|uc2|25;Dragon Blood|りゅうのち|x|0|0|10|w40|41;" +
-  "Struggle|わるあがき|p|50|0|1|r25|999").split(";")).map(function (q, i) { q = q.split("|"); return { id: i, n: [q[0], q[1]], ty: i < 80 ? i >> 3 : i < 150 ? Math.floor((i - 80) / 7) : 0, k: q[2], pow: +q[3], acc: +q[4], pp: +q[5], fx: q[6], lv: +q[7] }; });
-var BM_STRUGGLE = 150;
+  "Dragon Dash|りゅうのとっしん|p|45|100|20|q|20;Dragon Crush|りゅうおうげき|p|130|85|5|r33|47;Dragon Ray|りゅうこうせん|s|65|100|20||15;Dragon Howl|りゅうのさけび|s|100|90|10|da1:20|38;Scale Armor|ウロコのよろい|x|0|0|20|ud1e1|17;Dragon Will|りゅうのこころ|x|0|0|20|uc2|25;Dragon Blood|りゅうのち|x|0|0|10|w40|41").split(";")).concat((
+  // The moves known from Pokemon (machines only, not learned by level): 177 attacks, then status moves of the types Normal and Psychic. The last number is the type
+  "Tackle|たいあたり|p|40|100|35||1|0;Pound|はたく|p|40|100|35||1|0;Scratch|ひっかく|p|40|100|35||1|0;Quick Attack|でんこうせっか|p|40|100|30|q|5|0;Double Slap|おうふくビンタ|p|15|85|10|m|6|0;Fury Attack|みだれづき|p|15|85|20|m|7|0;Cut|いあいぎり|p|50|95|30||8|0;Sonic Boom|ソニックブーム|s|1|90|20|j20|8|0;Fury Swipes|みだれひっかき|p|18|80|15|m|9|0;Rapid Spin|こうそくスピン|p|50|100|40|us1|10|0;Swift|スピードスター|s|60|0|20||12|0;Horn Attack|つのでつく|p|65|100|25||12|0;" +
+  "Stomp|ふみつけ|p|65|100|20|f30|14|0;Round|りんしょう|s|60|100|15||15|0;Headbutt|ずつき|p|70|100|15|f30|16|0;Slam|たたきつける|p|80|75|20||18|0;Double Hit|ダブルアタック|p|35|90|10|t2|18|0;Slash|きりさく|p|70|100|20|c|20|0;Mega Punch|メガトンパンチ|p|80|85|20||20|0;Strength|かいりき|p|80|100|15||22|0;Flail|じたばた|p|1|100|15|i|22|0;Take Down|とっしん|p|90|85|20|r25|24|0;Razor Wind|かまいたち|s|80|100|10|a|24|0;Super Fang|いかりのまえば|p|1|90|10|v|25|0;" +
+  "Crush Claw|ブレイククロー|p|75|95|10|dd1:50|25|0;Self-Destruct|じばく|p|200|100|5|e|26|0;Body Slam|のしかかり|p|85|100|15|Z30|28|0;Tri Attack|トライアタック|s|80|100|10|Z20|30|0;Rock Climb|ロッククライム|p|90|85|20||30|0;Relic Song|いにしえのうた|s|75|100|10|S10|30|0;Egg Bomb|タマゴばくだん|p|100|75|10||32|0;Hyper Voice|ハイパーボイス|s|90|100|10||34|0;Thrash|あばれる|p|120|100|10|oa1|36|0;Mega Kick|メガトンキック|p|120|75|5||36|0;Skull Bash|ロケットずつき|p|130|100|10|a|38|0;Double-Edge|すてみタックル|p|120|100|15|r33|40|0;" +
+  "Hyper Drill|ハイパードリル|p|100|100|5||40|0;Extreme Speed|しんそく|p|80|100|5|q|42|0;Head Charge|アフロブレイク|p|120|100|15|r25|42|0;Judgment|さばきのつぶて|s|100|100|10||44|0;Explosion|だいばくはつ|p|250|100|5|e|45|0;Hyper Beam|はかいこうせん|s|150|90|5|b|48|0;Giga Impact|ギガインパクト|p|150|90|5|b|48|0;Boomburst|ばくおんぱ|s|140|100|10||50|0;Confusion|ねんりき|s|50|100|25||5|8;Psybeam|サイケこうせん|s|65|100|20||14|8;Heart Stamp|ハートスタンプ|p|60|100|25|f30|16|8;Psycho Cut|サイコカッター|p|70|100|20|c|22|8;" +
+  "Twin Beam|ツインビーム|s|40|100|10|t2|24|8;Psychic Noise|サイコノイズ|s|75|100|10||24|8;Zen Headbutt|しねんのずつき|p|80|90|15|f20|26|8;Extrasensory|じんつうりき|s|80|100|20|f10|26|8;Mystical Power|しんぴのちから|s|70|90|10|uc1|26|8;Psyshield Bash|バリアーラッシュ|p|70|90|10|ud1|28|8;Hyperspace Hole|いじげんホール|s|80|0|5||28|8;Expanding Force|ワイドフォース|s|80|100|10||29|8;Psychic|サイコキネシス|s|90|100|10|de1:10|30|8;Psyshock|サイコショック|s|80|100|10||30|8;Psychic Fangs|サイコファング|p|85|100|10||32|8;Esper Wing|オーラウイング|s|80|100|10|us1|34|8;" +
+  "Lumina Crash|ルミナコリジョン|s|80|100|10|de2|36|8;Luster Purge|ラスターパージ|s|95|100|5|de1:50|38|8;Mist Ball|ミストボール|s|95|100|5|dc1:50|38|8;Photon Geyser|フォトンゲイザー|s|100|100|5||42|8;Psystrike|サイコブレイク|s|100|100|10||44|8;Psycho Boost|サイコブースト|s|140|90|5|oc2|48|8;Prismatic Laser|プリズムレーザー|s|160|100|10|b|50|8;Vine Whip|つるのムチ|p|45|100|25||3|1;Razor Leaf|はっぱカッター|p|55|95|25|c|10|1;Mega Drain|メガドレイン|s|40|100|15|k50|12|1;Bullet Seed|タネマシンガン|p|25|100|30|m|13|1;Magical Leaf|マジカルリーフ|s|60|0|20||16|1;" +
+  "Seed Bomb|タネばくだん|p|80|100|15||26|1;Giga Drain|ギガドレイン|s|75|100|10|k50|28|1;Horn Leech|ウッドホーン|p|75|100|10|k50|30|1;Energy Ball|エナジーボール|s|90|100|10|de1:10|32|1;Petal Blizzard|はなふぶき|p|90|100|15||34|1;Solar Beam|ソーラービーム|s|120|100|10|a|38|1;Petal Dance|はなびらのまい|s|120|100|10|oc1|40|1;Wood Hammer|ウッドハンマー|p|120|100|15|r33|44|1;Power Whip|パワーウィップ|p|120|85|10||45|1;Leaf Storm|リーフストーム|s|130|90|5|oc2|46|1;Frenzy Plant|ハードプラント|s|150|90|5|b|50|1;Ember|ひのこ|s|40|100|25|B10|2|2").split(";"), (
+  "Flame Charge|ニトロチャージ|p|50|100|20|us1|14|2;Flame Wheel|かえんぐるま|p|60|100|25|B10|15|2;Fire Fang|ほのおのキバ|p|65|95|15|B10|18|2;Fire Punch|ほのおのパンチ|p|75|100|15|B10|24|2;Lava Plume|ふんえん|s|80|100|15|B30|28|2;Flamethrower|かえんほうしゃ|s|90|100|15|B10|32|2;Heat Wave|ねっぷう|s|95|90|10|B10|36|2;Fire Blast|だいもんじ|s|110|85|5|B10|42|2;Sacred Fire|せいなるほのお|p|100|95|5|B50|43|2;Flare Blitz|フレアドライブ|p|120|100|15|r33|44|2;Overheat|オーバーヒート|s|130|90|5|oc2|47|2;Eruption|ふんか|s|150|100|5|H|48|2;" +
+  "Blast Burn|ブラストバーン|s|150|90|5|b|50|2;Blue Flare|あおいほのお|s|130|85|5|B20|50|2;Water Gun|みずでっぽう|s|40|100|25||3|3;Aqua Jet|アクアジェット|p|40|100|20|q|10|3;Water Pulse|みずのはどう|s|60|100|20||12|3;Bubble Beam|バブルこうせん|s|65|100|20|ds1:10|16|3;Dive|ダイビング|p|80|100|10|A|26|3;Waterfall|たきのぼり|p|80|100|15|f20|27|3;Scald|ねっとう|s|80|100|15|B30|28|3;Liquidation|アクアブレイク|p|85|100|10|dd1:20|30|3;Surf|なみのり|s|90|100|15||32|3;Aqua Tail|アクアテール|p|90|90|10||32|3;" +
+  "Crabhammer|クラブハンマー|p|100|90|10|c|40|3;Hydro Pump|ハイドロポンプ|s|110|80|5||42|3;Origin Pulse|こんげんのはどう|s|110|85|10||46|3;Water Spout|しおふき|s|150|100|5|H|48|3;Hydro Cannon|ハイドロカノン|s|150|90|5|b|50|3;Thunder Shock|でんきショック|s|40|100|30|Z10|2|4;Charge Beam|チャージビーム|s|50|90|10|uc1:70|13|4;Electroweb|エレキネット|s|55|95|15|ds1|14|4;Shock Wave|でんげきは|s|60|0|20||16|4;Spark|スパーク|p|65|100|20|Z30|18|4;Thunder Fang|かみなりのキバ|p|65|95|15|Z10|18|4;Thunder Punch|かみなりパンチ|p|75|100|15|Z10|24|4;" +
+  "Discharge|ほうでん|s|80|100|15|Z30|28|4;Thunderbolt|10まんボルト|s|90|100|15|Z10|32|4;Wild Charge|ワイルドボルト|p|90|100|15|r25|34|4;Thunder|かみなり|s|110|70|10|Z30|42|4;Zap Cannon|でんじほう|s|120|50|5|Z100|44|4;Volt Tackle|ボルテッカー|p|120|100|15|r33|45|4;Bolt Strike|らいげき|p|130|85|5|Z20|50|4;Rock Throw|いわおとし|p|50|90|15||6|5;Accelerock|アクセルロック|p|40|100|20|q|12|5;Rock Tomb|がんせきふうじ|p|60|95|15|ds1|14|5;Rock Blast|ロックブラスト|p|25|90|10|m|16|5;Rock Slide|いわなだれ|p|75|90|10|f30|25|5;" +
+  "Power Gem|パワージェム|s|80|100|20||28|5;Stone Edge|ストーンエッジ|p|100|80|5|c|40|5;Meteor Beam|メテオビーム|s|120|90|10|a|42|5;Diamond Storm|ダイヤストーム|p|100|95|5|ud2:50|44|5;Head Smash|もろはのずつき|p|150|80|5|r50|48|5;Rock Wrecker|がんせきほう|p|150|90|5|b|50|5;Beak Poke|つつく|p|35|100|35||1|6;Gust|かぜおこし|s|40|100|35||3|6;Wing Attack|つばさでうつ|p|60|100|35||14|6;Air Cutter|エアカッター|s|60|95|25|c|16|6;Aerial Ace|つばめがえし|p|60|0|20||18|6;Air Slash|エアスラッシュ|s|75|95|15|f30|26|6;" +
+  "Drill Peck|ドリルくちばし|p|80|100|20||26|6;Dual Wingbeat|ダブルウイング|p|40|90|10|t2|28|6;Fly|そらをとぶ|p|90|95|15|A|30|6;Oblivion Wing|デスウイング|s|80|100|10|k75|40|6;Hurricane|ぼうふう|s|110|70|10||42|6;Brave Bird|ブレイブバード|p|120|100|15|r33|44|6;Aeroblast|エアロブラスト|s|100|95|5|c|46|6;Sky Attack|ゴッドバード|p|140|90|5|a|46|6;Poison Sting|どくばり|p|15|100|35|P30|1|7;Smog|スモッグ|s|30|70|20|P40|5|7;Acid Bomb|アシッドボム|s|40|100|20|de2|12|7;Poison Fang|どくどくのキバ|p|50|100|15|P50|16|7;" +
+  "Sludge|ヘドロこうげき|s|65|100|20|P30|18|7;Venoshock|ベノムショック|s|65|100|10|y|22|7;Cross Poison|クロスポイズン|p|70|100|20|c|24|7;Poison Jab|どくづき|p|80|100|20|P30|28|7;Sludge Bomb|ヘドロばくだん|s|90|100|10|P30|33|7;Sludge Wave|ヘドロウェーブ|s|95|100|10|P10|36|7;Gunk Shot|ダストシュート|p|120|80|5|P30|44|7;Belch|ゲップ|s|120|90|10||45|7;Dragon Rage|りゅうのいかり|s|1|100|10|j40|10|9;Dragon Breath|りゅうのいぶき|s|60|100|20|Z30|16|9;Dragon Tail|ドラゴンテール|p|60|90|10||18|9;Dual Chop|ダブルチョップ|p|40|90|15|t2|22|9").split(";"), (
+  "Dragon Claw|ドラゴンクロー|p|80|100|15||26|9;Dragon Pulse|りゅうのはどう|s|85|100|10||30|9;Dragon Darts|ドラゴンアロー|p|50|100|10|t2|34|9;Dragon Rush|ドラゴンダイブ|p|100|75|10|f20|38|9;Clang Scales|スケイルノイズ|s|110|100|5|od1|42|9;Outrage|げきりん|p|120|100|10|oa1|44|9;Spacial Rend|あくうせつだん|s|100|95|5|c|44|9;Draco Meteor|りゅうせいぐん|s|130|90|5|oc2|48|9;Roar of Time|ときのほうこう|s|150|90|5|b|50|9;Growl Cry|なきごえ|x|0|100|40|da1|1|0;Tail Whip|しっぽをふる|x|0|100|30|dd1|1|0;Leer|にらみつける|x|0|100|30|dd1|1|0;" +
+  "Harden|かたくなる|x|0|0|30|ud1|1|0;Howl|とおぼえ|x|0|0|40|ua1|5|0;Growth|せいちょう|x|0|0|20|ua1c1|8|0;Confide|ないしょばなし|x|0|0|20|dc1|10|0;Protect|まもる|x|0|0|10|g|10|0;Sing|うたう|x|0|55|15|S100|10|0;Scary Face|こわいかお|x|0|100|10|ds2|12|0;Work Up|ふるいたてる|x|0|0|30|ua1c1|14|0;Noble Roar|おたけび|x|0|100|30|da1c1|14|0;Screech|いやなおと|x|0|85|40|dd2|15|0;Glare|へびにらみ|x|0|100|30|Z100|16|0;Tickle|くすぐる|x|0|100|20|da1d1|18|0;" +
+  "Sweet Kiss|てんしのキッス|x|0|60|10|S100|18|0;Charm|あまえる|x|0|100|20|da2|18|0;Lovely Kiss|あくまのキッス|x|0|75|10|S100|20|0;Swords Dance|つるぎのまい|x|0|0|20|ua2|20|0;Captivate|ゆうわく|x|0|100|20|dc2|22|0;Slack Off|なまける|x|0|0|5|h50|22|0;Milk Drink|ミルクのみ|x|0|0|5|h50|24|0;Morning Sun|あさのひざし|x|0|0|5|h50|24|0;Recover|じこさいせい|x|0|0|5|h50|25|0;Safeguard|しんぴのまもり|x|0|0|25|N|25|0;Refresh|リフレッシュ|x|0|0|20|w0|26|0;Substitute|みがわり|x|0|0|10|s|28|0;" +
+  "Soft-Boiled|タマゴうみ|x|0|0|5|h50|28|0;Metronome|ゆびをふる|x|0|0|10|M|30|0;Belly Drum|はらだいこ|x|0|0|10|D|34|0;Shell Smash|からをやぶる|x|0|0|15|ua2c2s2/d1e1|38|0;Meditate|ヨガのポーズ|x|0|0|40|ua1|4|8;Hypnosis|さいみんじゅつ|x|0|60|20|S100|12|8;Barrier|バリアー|x|0|0|20|ud2|14|8;Agility|こうそくいどう|x|0|0|30|us2|16|8;Reflect|リフレクター|x|0|0|20|R|18|8;Light Screen|ひかりのかべ|x|0|0|30|L|18|8;Amnesia|ドわすれ|x|0|0|20|ue2|18|8;Rest|ねむる|x|0|0|5|z|20|8;" +
+  "Cosmic Power|コスモパワー|x|0|0|20|ud1e1|22|8;Psych Up|じこあんじ|x|0|0|10|C|24|8;Power Swap|パワースワップ|x|0|0|10|X13|28|8;Guard Swap|ガードスワップ|x|0|0|10|X24|28|8;Trick Room|トリックルーム|x|0|0|5|T|30|8;Heart Swap|ハートスワップ|x|0|0|10|X12345|34|8;Lunar Prayer|みかづきのいのり|x|0|0|5|w25|36|8;" +
+  "Struggle|わるあがき|p|50|0|1|r25|999|0").split(";")).map(function (q, i) { q = q.split("|"); return { id: i, n: [q[0], q[1]], ty: q[8] ? +q[8] : i < 80 ? i >> 3 : Math.floor((i - 80) / 7), k: q[2], pow: +q[3], acc: +q[4], pp: +q[5], fx: q[6], lv: +q[7] }; });
+var BM_STRUGGLE = BM_MOVES.length - 1;
 // name | types | types of the machines it can use too | HP attack defense sp.atk sp.def speed | level of its evolution into the next one, 0 = none | how easy to catch (255 = very) | text
 var BM_DEX = [].concat(("Leaflin|リーフリン|1|5|48,52,50,60,55,45|16|45|The leaves on its head turn to the sun, even indoors.|頭の葉っぱは部屋の中でも太陽の方を向く。;" +
   "Leafgard|リーフガルド|1|5|64,68,70,75,70,60|34|45|It parries blows with the leaves on its arms.|腕の葉っぱを盾にして、仲間を守る。;" +
@@ -124,7 +144,7 @@ function bmNeed(l) { return Math.floor(l * l * l * 0.8); }     // XP of a level
 function bmLearn(s) {                                         // [[level, move] ...] of a species: moves of its own types that suit its stronger attack
   var D = BM_DEX[s], d = D.b[1] - D.b[3], L = [[1, 0], [1, 5]];
   D.ty.forEach(function (ty, i) {
-    BM_MOVES.forEach(function (m) { if (m.id < BM_STRUGGLE && m.ty === ty && (m.k === "x" || (m.k === "p" ? d >= -8 : d <= 8) || m.lv < 2) && (ty || m.id !== 0 && m.id !== 5)) L.push([i && m.lv < 2 ? 5 : m.lv + (i ? 2 : 0), m.id]); });
+    BM_MOVES.forEach(function (m) { if (m.id < 150 && m.ty === ty && (m.k === "x" || (m.k === "p" ? d >= -8 : d <= 8) || m.lv < 2) && (ty || m.id !== 0 && m.id !== 5)) L.push([i && m.lv < 2 ? 5 : m.lv + (i ? 2 : 0), m.id]); });
   });
   return L.sort(function (a, b) { return a[0] - b[0]; });
 }
@@ -137,8 +157,8 @@ function bmPool(u) {                                          // [[move, level o
 }
 function bmBest(s, l, all) {                                  // 4 good moves: two types, something that helps
   var D = BM_DEX[s], K = all ? bmPool({ s: s, l: l }).map(function (q) { return q[0]; }) : bmLearn(s).filter(function (q) { return q[0] <= l; }).map(function (q) { return q[1]; }), out = [], T = {};
-  function v(id) { var m = BM_MOVES[id]; return m.pow * (/m/.test(m.fx) ? 3 : 1) * (m.acc / 100) * (D.ty.indexOf(m.ty) >= 0 ? 1.5 : 1) * (m.k === "p" ? D.b[1] : D.b[3]) * (/^[ro]/.test(m.fx) ? 0.85 : 1); }
-  var H = K.filter(function (id) { return BM_MOVES[id].pow; }).sort(function (a, b) { return v(b) - v(a); }), X = K.filter(function (id) { return !BM_MOVES[id].pow; });
+  function v(id) { var m = BM_MOVES[id]; return m.pow * (/m/.test(m.fx) ? 3 : 1) * (m.acc / 100) * (D.ty.indexOf(m.ty) >= 0 ? 1.5 : 1) * (m.k === "p" ? D.b[1] : D.b[3]) * ({ r: 0.85, o: 0.85, b: 0.6, a: 0.55, A: 0.55, H: 0.7, e: 0.05, t: +m.fx.slice(1) }[m.fx.charAt(0)] || 1); }
+  var H = K.filter(function (id) { return BM_MOVES[id].pow; }).sort(function (a, b) { return v(b) - v(a); }), X = K.filter(function (id) { return !BM_MOVES[id].pow && id < 150; });
   H.forEach(function (id) { if (out.length < 3 && !T[BM_MOVES[id].ty] && v(id) > v(H[0]) * 0.4) { T[BM_MOVES[id].ty] = 1; out.push(id); } });
   if (X.length) out.push(X[X.length - 1]);
   H.concat(X.reverse()).forEach(function (id) { if (out.length < 4 && out.indexOf(id) < 0) out.push(id); });
@@ -147,6 +167,17 @@ function bmBest(s, l, all) {                                  // 4 good moves: t
 function bmMake(s, l, moves) {
   var u = { s: s, l: l, x: bmNeed(l), h: 0, n: bmRand(BM_NATURES.length), i: [0, 0, 0, 0, 0, 0].map(function () { return bmRand(32); }), m: moves || bmBest(s, l), p: [], t: 0, z: 0 };
   bmFull(u);
+  return u;
+}
+function bmMix(u) {                                           // instead of one of its attacks another one that is about as strong
+  var P = bmPool(u).map(function (q) { return BM_MOVES[q[0]]; }), D = BM_DEX[u.s], X = [], i, j, m, L;
+  u.m.forEach(function (id, n) { if (BM_MOVES[id].pow && (i === undefined || Math.random() < 0.5)) i = n; });
+  P.forEach(function (q) { if (!q.pow && q.id >= 150 && D.ty.indexOf(q.ty) >= 0) X.push(q.id); });      // Normal and Psychic: sometimes one of their many status moves
+  j = u.m.map(function (id) { return BM_MOVES[id].k; }).indexOf("x");
+  if (X.length && j >= 0 && Math.random() < 0.6) { u.m[j] = X[bmRand(X.length)]; u.p[j] = BM_MOVES[u.m[j]].pp; }
+  if (i === undefined) return u;
+  m = BM_MOVES[u.m[i]]; L = P.filter(function (q) { return q.id >= 150 && (D.ty.indexOf(q.ty) >= 0 || m.ty === q.ty) && u.m.indexOf(q.id) < 0 && Math.abs(q.pow - m.pow) <= 15 && (q.k === "p" ? D.b[1] - D.b[3] >= -8 : D.b[1] - D.b[3] <= 8); });
+  if (L.length) { u.m[i] = L[bmRand(L.length)].id; u.p[i] = BM_MOVES[u.m[i]].pp; }
   return u;
 }
 function bmFull(u) { u.h = bmMax(u); u.t = u.z = 0; u.p = u.m.map(function (id) { return BM_MOVES[id].pp; }); }

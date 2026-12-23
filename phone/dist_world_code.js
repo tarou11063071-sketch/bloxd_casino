@@ -10221,7 +10221,7 @@ pgame({ id: "guess", en: "Guess", jp: "数当て", color: "#187a7a", medals: [20
 //              tr [beaten trainers of every area], lg wins in the league, hf hall of fame, w l wins and losses against players, st starter
 //   creature   { s species 0 - 59, l level, x XP, h HP, n nature, i 6 hidden values (0 - 31), m [4 moves], p [their PP], t status 0 - 4, z turns asleep }
 //   bmV(pid)   what is on the screen (not saved): view, B (battle) ...
-//   move       15 of every type (5 physical, 5 special, 5 status) = 150. Saved by number, so never change the order: 0 - 79 are 8 of every type, 80 - 149 are 7 of every type
+//   move       15 of every type (5 physical, 5 special, 5 status) = 150, then the attacks known from Pokemon (new ones go behind them). Saved by number, so never change the order: 0 - 79 are 8 of every type, 80 - 149 are 7 of every type
 // ============================================================================
 var BM_DB = "phone_blokemon_v1", BM_BOX = 90, BM_TOP = 100, BM_GYMS = 8;
 // name, color of buttons, color of words
@@ -10255,9 +10255,29 @@ var BM_MOVES = ("Bump|ぶつかる|p|40|100|35||1;Dash Strike|とつげき|p|40|
   "Talon Rush|かぎづめらんぶ|p|95|95|12|c|33;Air Ball|くうきだま|s|45|100|25||7;Storm Wing|あらしのつばさ|s|75|95|15|f20|22;Sky Cannon|てんくうほう|s|120|85|6||46;Shrill Cry|かんだかいこえ|x|0|100|20|da1d1|10;Fair Wind|おいかぜのまい|x|0|0|20|uc1s1|27;Blow Away|ふきはらい|x|0|0|15|n|36;" +
   "Tail Needle|しっぽのはり|p|25|95|20|m|15;Venom Press|もうどくプレス|p|115|85|8|P20|44;Bog Beam|ぬまのこうせん|s|75|100|15|ds1:20|23;Venom Burst|ベノムバースト|s|65|100|15|y|27;Slime Coat|ぬめぬめのまく|x|0|0|20|ud2|17;Sweet Venom|あまいどく|x|0|100|20|de2|30;Old Skin|ぬけがら|x|0|0|10|w30|35;" +
   "Mind Punch|ねんりきパンチ|p|60|100|20|f10|12;Moon Kick|つきのキック|p|85|95|15|dd1:20|30;Comet Crash|すいせいおとし|p|120|85|6||46;Bad Dream|わるいゆめ|s|65|100|15|y|24;Mirror Wall|かがみのかべ|x|0|0|10|g|19;Clean Slate|まっさらにする|x|0|0|15|n|27;Puzzling Eyes|まどわすひとみ|x|0|100|20|da2|33;" +
-  "Dragon Dash|りゅうのとっしん|p|45|100|20|q|20;Dragon Crush|りゅうおうげき|p|130|85|5|r33|47;Dragon Ray|りゅうこうせん|s|65|100|20||15;Dragon Howl|りゅうのさけび|s|100|90|10|da1:20|38;Scale Armor|ウロコのよろい|x|0|0|20|ud1e1|17;Dragon Will|りゅうのこころ|x|0|0|20|uc2|25;Dragon Blood|りゅうのち|x|0|0|10|w40|41;" +
-  "Struggle|わるあがき|p|50|0|1|r25|999").split(";")).map(function (q, i) { q = q.split("|"); return { id: i, n: [q[0], q[1]], ty: i < 80 ? i >> 3 : i < 150 ? Math.floor((i - 80) / 7) : 0, k: q[2], pow: +q[3], acc: +q[4], pp: +q[5], fx: q[6], lv: +q[7] }; });
-var BM_STRUGGLE = 150;
+  "Dragon Dash|りゅうのとっしん|p|45|100|20|q|20;Dragon Crush|りゅうおうげき|p|130|85|5|r33|47;Dragon Ray|りゅうこうせん|s|65|100|20||15;Dragon Howl|りゅうのさけび|s|100|90|10|da1:20|38;Scale Armor|ウロコのよろい|x|0|0|20|ud1e1|17;Dragon Will|りゅうのこころ|x|0|0|20|uc2|25;Dragon Blood|りゅうのち|x|0|0|10|w40|41").split(";")).concat((
+  // The moves known from Pokemon (machines only, not learned by level): 177 attacks, then status moves of the types Normal and Psychic. The last number is the type
+  "Tackle|たいあたり|p|40|100|35||1|0;Pound|はたく|p|40|100|35||1|0;Scratch|ひっかく|p|40|100|35||1|0;Quick Attack|でんこうせっか|p|40|100|30|q|5|0;Double Slap|おうふくビンタ|p|15|85|10|m|6|0;Fury Attack|みだれづき|p|15|85|20|m|7|0;Cut|いあいぎり|p|50|95|30||8|0;Sonic Boom|ソニックブーム|s|1|90|20|j20|8|0;Fury Swipes|みだれひっかき|p|18|80|15|m|9|0;Rapid Spin|こうそくスピン|p|50|100|40|us1|10|0;Swift|スピードスター|s|60|0|20||12|0;Horn Attack|つのでつく|p|65|100|25||12|0;" +
+  "Stomp|ふみつけ|p|65|100|20|f30|14|0;Round|りんしょう|s|60|100|15||15|0;Headbutt|ずつき|p|70|100|15|f30|16|0;Slam|たたきつける|p|80|75|20||18|0;Double Hit|ダブルアタック|p|35|90|10|t2|18|0;Slash|きりさく|p|70|100|20|c|20|0;Mega Punch|メガトンパンチ|p|80|85|20||20|0;Strength|かいりき|p|80|100|15||22|0;Flail|じたばた|p|1|100|15|i|22|0;Take Down|とっしん|p|90|85|20|r25|24|0;Razor Wind|かまいたち|s|80|100|10|a|24|0;Super Fang|いかりのまえば|p|1|90|10|v|25|0;" +
+  "Crush Claw|ブレイククロー|p|75|95|10|dd1:50|25|0;Self-Destruct|じばく|p|200|100|5|e|26|0;Body Slam|のしかかり|p|85|100|15|Z30|28|0;Tri Attack|トライアタック|s|80|100|10|Z20|30|0;Rock Climb|ロッククライム|p|90|85|20||30|0;Relic Song|いにしえのうた|s|75|100|10|S10|30|0;Egg Bomb|タマゴばくだん|p|100|75|10||32|0;Hyper Voice|ハイパーボイス|s|90|100|10||34|0;Thrash|あばれる|p|120|100|10|oa1|36|0;Mega Kick|メガトンキック|p|120|75|5||36|0;Skull Bash|ロケットずつき|p|130|100|10|a|38|0;Double-Edge|すてみタックル|p|120|100|15|r33|40|0;" +
+  "Hyper Drill|ハイパードリル|p|100|100|5||40|0;Extreme Speed|しんそく|p|80|100|5|q|42|0;Head Charge|アフロブレイク|p|120|100|15|r25|42|0;Judgment|さばきのつぶて|s|100|100|10||44|0;Explosion|だいばくはつ|p|250|100|5|e|45|0;Hyper Beam|はかいこうせん|s|150|90|5|b|48|0;Giga Impact|ギガインパクト|p|150|90|5|b|48|0;Boomburst|ばくおんぱ|s|140|100|10||50|0;Confusion|ねんりき|s|50|100|25||5|8;Psybeam|サイケこうせん|s|65|100|20||14|8;Heart Stamp|ハートスタンプ|p|60|100|25|f30|16|8;Psycho Cut|サイコカッター|p|70|100|20|c|22|8;" +
+  "Twin Beam|ツインビーム|s|40|100|10|t2|24|8;Psychic Noise|サイコノイズ|s|75|100|10||24|8;Zen Headbutt|しねんのずつき|p|80|90|15|f20|26|8;Extrasensory|じんつうりき|s|80|100|20|f10|26|8;Mystical Power|しんぴのちから|s|70|90|10|uc1|26|8;Psyshield Bash|バリアーラッシュ|p|70|90|10|ud1|28|8;Hyperspace Hole|いじげんホール|s|80|0|5||28|8;Expanding Force|ワイドフォース|s|80|100|10||29|8;Psychic|サイコキネシス|s|90|100|10|de1:10|30|8;Psyshock|サイコショック|s|80|100|10||30|8;Psychic Fangs|サイコファング|p|85|100|10||32|8;Esper Wing|オーラウイング|s|80|100|10|us1|34|8;" +
+  "Lumina Crash|ルミナコリジョン|s|80|100|10|de2|36|8;Luster Purge|ラスターパージ|s|95|100|5|de1:50|38|8;Mist Ball|ミストボール|s|95|100|5|dc1:50|38|8;Photon Geyser|フォトンゲイザー|s|100|100|5||42|8;Psystrike|サイコブレイク|s|100|100|10||44|8;Psycho Boost|サイコブースト|s|140|90|5|oc2|48|8;Prismatic Laser|プリズムレーザー|s|160|100|10|b|50|8;Vine Whip|つるのムチ|p|45|100|25||3|1;Razor Leaf|はっぱカッター|p|55|95|25|c|10|1;Mega Drain|メガドレイン|s|40|100|15|k50|12|1;Bullet Seed|タネマシンガン|p|25|100|30|m|13|1;Magical Leaf|マジカルリーフ|s|60|0|20||16|1;" +
+  "Seed Bomb|タネばくだん|p|80|100|15||26|1;Giga Drain|ギガドレイン|s|75|100|10|k50|28|1;Horn Leech|ウッドホーン|p|75|100|10|k50|30|1;Energy Ball|エナジーボール|s|90|100|10|de1:10|32|1;Petal Blizzard|はなふぶき|p|90|100|15||34|1;Solar Beam|ソーラービーム|s|120|100|10|a|38|1;Petal Dance|はなびらのまい|s|120|100|10|oc1|40|1;Wood Hammer|ウッドハンマー|p|120|100|15|r33|44|1;Power Whip|パワーウィップ|p|120|85|10||45|1;Leaf Storm|リーフストーム|s|130|90|5|oc2|46|1;Frenzy Plant|ハードプラント|s|150|90|5|b|50|1;Ember|ひのこ|s|40|100|25|B10|2|2").split(";"), (
+  "Flame Charge|ニトロチャージ|p|50|100|20|us1|14|2;Flame Wheel|かえんぐるま|p|60|100|25|B10|15|2;Fire Fang|ほのおのキバ|p|65|95|15|B10|18|2;Fire Punch|ほのおのパンチ|p|75|100|15|B10|24|2;Lava Plume|ふんえん|s|80|100|15|B30|28|2;Flamethrower|かえんほうしゃ|s|90|100|15|B10|32|2;Heat Wave|ねっぷう|s|95|90|10|B10|36|2;Fire Blast|だいもんじ|s|110|85|5|B10|42|2;Sacred Fire|せいなるほのお|p|100|95|5|B50|43|2;Flare Blitz|フレアドライブ|p|120|100|15|r33|44|2;Overheat|オーバーヒート|s|130|90|5|oc2|47|2;Eruption|ふんか|s|150|100|5|H|48|2;" +
+  "Blast Burn|ブラストバーン|s|150|90|5|b|50|2;Blue Flare|あおいほのお|s|130|85|5|B20|50|2;Water Gun|みずでっぽう|s|40|100|25||3|3;Aqua Jet|アクアジェット|p|40|100|20|q|10|3;Water Pulse|みずのはどう|s|60|100|20||12|3;Bubble Beam|バブルこうせん|s|65|100|20|ds1:10|16|3;Dive|ダイビング|p|80|100|10|A|26|3;Waterfall|たきのぼり|p|80|100|15|f20|27|3;Scald|ねっとう|s|80|100|15|B30|28|3;Liquidation|アクアブレイク|p|85|100|10|dd1:20|30|3;Surf|なみのり|s|90|100|15||32|3;Aqua Tail|アクアテール|p|90|90|10||32|3;" +
+  "Crabhammer|クラブハンマー|p|100|90|10|c|40|3;Hydro Pump|ハイドロポンプ|s|110|80|5||42|3;Origin Pulse|こんげんのはどう|s|110|85|10||46|3;Water Spout|しおふき|s|150|100|5|H|48|3;Hydro Cannon|ハイドロカノン|s|150|90|5|b|50|3;Thunder Shock|でんきショック|s|40|100|30|Z10|2|4;Charge Beam|チャージビーム|s|50|90|10|uc1:70|13|4;Electroweb|エレキネット|s|55|95|15|ds1|14|4;Shock Wave|でんげきは|s|60|0|20||16|4;Spark|スパーク|p|65|100|20|Z30|18|4;Thunder Fang|かみなりのキバ|p|65|95|15|Z10|18|4;Thunder Punch|かみなりパンチ|p|75|100|15|Z10|24|4;" +
+  "Discharge|ほうでん|s|80|100|15|Z30|28|4;Thunderbolt|10まんボルト|s|90|100|15|Z10|32|4;Wild Charge|ワイルドボルト|p|90|100|15|r25|34|4;Thunder|かみなり|s|110|70|10|Z30|42|4;Zap Cannon|でんじほう|s|120|50|5|Z100|44|4;Volt Tackle|ボルテッカー|p|120|100|15|r33|45|4;Bolt Strike|らいげき|p|130|85|5|Z20|50|4;Rock Throw|いわおとし|p|50|90|15||6|5;Accelerock|アクセルロック|p|40|100|20|q|12|5;Rock Tomb|がんせきふうじ|p|60|95|15|ds1|14|5;Rock Blast|ロックブラスト|p|25|90|10|m|16|5;Rock Slide|いわなだれ|p|75|90|10|f30|25|5;" +
+  "Power Gem|パワージェム|s|80|100|20||28|5;Stone Edge|ストーンエッジ|p|100|80|5|c|40|5;Meteor Beam|メテオビーム|s|120|90|10|a|42|5;Diamond Storm|ダイヤストーム|p|100|95|5|ud2:50|44|5;Head Smash|もろはのずつき|p|150|80|5|r50|48|5;Rock Wrecker|がんせきほう|p|150|90|5|b|50|5;Beak Poke|つつく|p|35|100|35||1|6;Gust|かぜおこし|s|40|100|35||3|6;Wing Attack|つばさでうつ|p|60|100|35||14|6;Air Cutter|エアカッター|s|60|95|25|c|16|6;Aerial Ace|つばめがえし|p|60|0|20||18|6;Air Slash|エアスラッシュ|s|75|95|15|f30|26|6;" +
+  "Drill Peck|ドリルくちばし|p|80|100|20||26|6;Dual Wingbeat|ダブルウイング|p|40|90|10|t2|28|6;Fly|そらをとぶ|p|90|95|15|A|30|6;Oblivion Wing|デスウイング|s|80|100|10|k75|40|6;Hurricane|ぼうふう|s|110|70|10||42|6;Brave Bird|ブレイブバード|p|120|100|15|r33|44|6;Aeroblast|エアロブラスト|s|100|95|5|c|46|6;Sky Attack|ゴッドバード|p|140|90|5|a|46|6;Poison Sting|どくばり|p|15|100|35|P30|1|7;Smog|スモッグ|s|30|70|20|P40|5|7;Acid Bomb|アシッドボム|s|40|100|20|de2|12|7;Poison Fang|どくどくのキバ|p|50|100|15|P50|16|7;" +
+  "Sludge|ヘドロこうげき|s|65|100|20|P30|18|7;Venoshock|ベノムショック|s|65|100|10|y|22|7;Cross Poison|クロスポイズン|p|70|100|20|c|24|7;Poison Jab|どくづき|p|80|100|20|P30|28|7;Sludge Bomb|ヘドロばくだん|s|90|100|10|P30|33|7;Sludge Wave|ヘドロウェーブ|s|95|100|10|P10|36|7;Gunk Shot|ダストシュート|p|120|80|5|P30|44|7;Belch|ゲップ|s|120|90|10||45|7;Dragon Rage|りゅうのいかり|s|1|100|10|j40|10|9;Dragon Breath|りゅうのいぶき|s|60|100|20|Z30|16|9;Dragon Tail|ドラゴンテール|p|60|90|10||18|9;Dual Chop|ダブルチョップ|p|40|90|15|t2|22|9").split(";"), (
+  "Dragon Claw|ドラゴンクロー|p|80|100|15||26|9;Dragon Pulse|りゅうのはどう|s|85|100|10||30|9;Dragon Darts|ドラゴンアロー|p|50|100|10|t2|34|9;Dragon Rush|ドラゴンダイブ|p|100|75|10|f20|38|9;Clang Scales|スケイルノイズ|s|110|100|5|od1|42|9;Outrage|げきりん|p|120|100|10|oa1|44|9;Spacial Rend|あくうせつだん|s|100|95|5|c|44|9;Draco Meteor|りゅうせいぐん|s|130|90|5|oc2|48|9;Roar of Time|ときのほうこう|s|150|90|5|b|50|9;Growl Cry|なきごえ|x|0|100|40|da1|1|0;Tail Whip|しっぽをふる|x|0|100|30|dd1|1|0;Leer|にらみつける|x|0|100|30|dd1|1|0;" +
+  "Harden|かたくなる|x|0|0|30|ud1|1|0;Howl|とおぼえ|x|0|0|40|ua1|5|0;Growth|せいちょう|x|0|0|20|ua1c1|8|0;Confide|ないしょばなし|x|0|0|20|dc1|10|0;Protect|まもる|x|0|0|10|g|10|0;Sing|うたう|x|0|55|15|S100|10|0;Scary Face|こわいかお|x|0|100|10|ds2|12|0;Work Up|ふるいたてる|x|0|0|30|ua1c1|14|0;Noble Roar|おたけび|x|0|100|30|da1c1|14|0;Screech|いやなおと|x|0|85|40|dd2|15|0;Glare|へびにらみ|x|0|100|30|Z100|16|0;Tickle|くすぐる|x|0|100|20|da1d1|18|0;" +
+  "Sweet Kiss|てんしのキッス|x|0|60|10|S100|18|0;Charm|あまえる|x|0|100|20|da2|18|0;Lovely Kiss|あくまのキッス|x|0|75|10|S100|20|0;Swords Dance|つるぎのまい|x|0|0|20|ua2|20|0;Captivate|ゆうわく|x|0|100|20|dc2|22|0;Slack Off|なまける|x|0|0|5|h50|22|0;Milk Drink|ミルクのみ|x|0|0|5|h50|24|0;Morning Sun|あさのひざし|x|0|0|5|h50|24|0;Recover|じこさいせい|x|0|0|5|h50|25|0;Safeguard|しんぴのまもり|x|0|0|25|N|25|0;Refresh|リフレッシュ|x|0|0|20|w0|26|0;Substitute|みがわり|x|0|0|10|s|28|0;" +
+  "Soft-Boiled|タマゴうみ|x|0|0|5|h50|28|0;Metronome|ゆびをふる|x|0|0|10|M|30|0;Belly Drum|はらだいこ|x|0|0|10|D|34|0;Shell Smash|からをやぶる|x|0|0|15|ua2c2s2/d1e1|38|0;Meditate|ヨガのポーズ|x|0|0|40|ua1|4|8;Hypnosis|さいみんじゅつ|x|0|60|20|S100|12|8;Barrier|バリアー|x|0|0|20|ud2|14|8;Agility|こうそくいどう|x|0|0|30|us2|16|8;Reflect|リフレクター|x|0|0|20|R|18|8;Light Screen|ひかりのかべ|x|0|0|30|L|18|8;Amnesia|ドわすれ|x|0|0|20|ue2|18|8;Rest|ねむる|x|0|0|5|z|20|8;" +
+  "Cosmic Power|コスモパワー|x|0|0|20|ud1e1|22|8;Psych Up|じこあんじ|x|0|0|10|C|24|8;Power Swap|パワースワップ|x|0|0|10|X13|28|8;Guard Swap|ガードスワップ|x|0|0|10|X24|28|8;Trick Room|トリックルーム|x|0|0|5|T|30|8;Heart Swap|ハートスワップ|x|0|0|10|X12345|34|8;Lunar Prayer|みかづきのいのり|x|0|0|5|w25|36|8;" +
+  "Struggle|わるあがき|p|50|0|1|r25|999|0").split(";")).map(function (q, i) { q = q.split("|"); return { id: i, n: [q[0], q[1]], ty: q[8] ? +q[8] : i < 80 ? i >> 3 : Math.floor((i - 80) / 7), k: q[2], pow: +q[3], acc: +q[4], pp: +q[5], fx: q[6], lv: +q[7] }; });
+var BM_STRUGGLE = BM_MOVES.length - 1;
 // name | types | types of the machines it can use too | HP attack defense sp.atk sp.def speed | level of its evolution into the next one, 0 = none | how easy to catch (255 = very) | text
 var BM_DEX = [].concat(("Leaflin|リーフリン|1|5|48,52,50,60,55,45|16|45|The leaves on its head turn to the sun, even indoors.|頭の葉っぱは部屋の中でも太陽の方を向く。;" +
   "Leafgard|リーフガルド|1|5|64,68,70,75,70,60|34|45|It parries blows with the leaves on its arms.|腕の葉っぱを盾にして、仲間を守る。;" +
@@ -10338,7 +10358,7 @@ function bmNeed(l) { return Math.floor(l * l * l * 0.8); }     // XP of a level
 function bmLearn(s) {                                         // [[level, move] ...] of a species: moves of its own types that suit its stronger attack
   var D = BM_DEX[s], d = D.b[1] - D.b[3], L = [[1, 0], [1, 5]];
   D.ty.forEach(function (ty, i) {
-    BM_MOVES.forEach(function (m) { if (m.id < BM_STRUGGLE && m.ty === ty && (m.k === "x" || (m.k === "p" ? d >= -8 : d <= 8) || m.lv < 2) && (ty || m.id !== 0 && m.id !== 5)) L.push([i && m.lv < 2 ? 5 : m.lv + (i ? 2 : 0), m.id]); });
+    BM_MOVES.forEach(function (m) { if (m.id < 150 && m.ty === ty && (m.k === "x" || (m.k === "p" ? d >= -8 : d <= 8) || m.lv < 2) && (ty || m.id !== 0 && m.id !== 5)) L.push([i && m.lv < 2 ? 5 : m.lv + (i ? 2 : 0), m.id]); });
   });
   return L.sort(function (a, b) { return a[0] - b[0]; });
 }
@@ -10351,8 +10371,8 @@ function bmPool(u) {                                          // [[move, level o
 }
 function bmBest(s, l, all) {                                  // 4 good moves: two types, something that helps
   var D = BM_DEX[s], K = all ? bmPool({ s: s, l: l }).map(function (q) { return q[0]; }) : bmLearn(s).filter(function (q) { return q[0] <= l; }).map(function (q) { return q[1]; }), out = [], T = {};
-  function v(id) { var m = BM_MOVES[id]; return m.pow * (/m/.test(m.fx) ? 3 : 1) * (m.acc / 100) * (D.ty.indexOf(m.ty) >= 0 ? 1.5 : 1) * (m.k === "p" ? D.b[1] : D.b[3]) * (/^[ro]/.test(m.fx) ? 0.85 : 1); }
-  var H = K.filter(function (id) { return BM_MOVES[id].pow; }).sort(function (a, b) { return v(b) - v(a); }), X = K.filter(function (id) { return !BM_MOVES[id].pow; });
+  function v(id) { var m = BM_MOVES[id]; return m.pow * (/m/.test(m.fx) ? 3 : 1) * (m.acc / 100) * (D.ty.indexOf(m.ty) >= 0 ? 1.5 : 1) * (m.k === "p" ? D.b[1] : D.b[3]) * ({ r: 0.85, o: 0.85, b: 0.6, a: 0.55, A: 0.55, H: 0.7, e: 0.05, t: +m.fx.slice(1) }[m.fx.charAt(0)] || 1); }
+  var H = K.filter(function (id) { return BM_MOVES[id].pow; }).sort(function (a, b) { return v(b) - v(a); }), X = K.filter(function (id) { return !BM_MOVES[id].pow && id < 150; });
   H.forEach(function (id) { if (out.length < 3 && !T[BM_MOVES[id].ty] && v(id) > v(H[0]) * 0.4) { T[BM_MOVES[id].ty] = 1; out.push(id); } });
   if (X.length) out.push(X[X.length - 1]);
   H.concat(X.reverse()).forEach(function (id) { if (out.length < 4 && out.indexOf(id) < 0) out.push(id); });
@@ -10361,6 +10381,17 @@ function bmBest(s, l, all) {                                  // 4 good moves: t
 function bmMake(s, l, moves) {
   var u = { s: s, l: l, x: bmNeed(l), h: 0, n: bmRand(BM_NATURES.length), i: [0, 0, 0, 0, 0, 0].map(function () { return bmRand(32); }), m: moves || bmBest(s, l), p: [], t: 0, z: 0 };
   bmFull(u);
+  return u;
+}
+function bmMix(u) {                                           // instead of one of its attacks another one that is about as strong
+  var P = bmPool(u).map(function (q) { return BM_MOVES[q[0]]; }), D = BM_DEX[u.s], X = [], i, j, m, L;
+  u.m.forEach(function (id, n) { if (BM_MOVES[id].pow && (i === undefined || Math.random() < 0.5)) i = n; });
+  P.forEach(function (q) { if (!q.pow && q.id >= 150 && D.ty.indexOf(q.ty) >= 0) X.push(q.id); });      // Normal and Psychic: sometimes one of their many status moves
+  j = u.m.map(function (id) { return BM_MOVES[id].k; }).indexOf("x");
+  if (X.length && j >= 0 && Math.random() < 0.6) { u.m[j] = X[bmRand(X.length)]; u.p[j] = BM_MOVES[u.m[j]].pp; }
+  if (i === undefined) return u;
+  m = BM_MOVES[u.m[i]]; L = P.filter(function (q) { return q.id >= 150 && (D.ty.indexOf(q.ty) >= 0 || m.ty === q.ty) && u.m.indexOf(q.id) < 0 && Math.abs(q.pow - m.pow) <= 15 && (q.k === "p" ? D.b[1] - D.b[3] >= -8 : D.b[1] - D.b[3] <= 8); });
+  if (L.length) { u.m[i] = L[bmRand(L.length)].id; u.p[i] = BM_MOVES[u.m[i]].pp; }
   return u;
 }
 function bmFull(u) { u.h = bmMax(u); u.t = u.z = 0; u.p = u.m.map(function (id) { return BM_MOVES[id].pp; }); }
@@ -10498,13 +10529,13 @@ var BM_ART = [
 // 04_dmon_battle.js  -  BLOKEMON: one turn of a battle. Nothing here knows about the screen.
 // ----------------------------------------------------------------------------
 //   B     { k "wild" "trainer" "vs", S [side, side], E [events], need [side 0 has to choose a new one, side 1], over: null | 0 | 1 = who won | 2 = got away | 3 = caught }
-//   side  { T creatures, i who fights, rk [ranks -6 ... 6, places like bmStats], seed 1 = loses HP to the other side every turn, gd how often it guarded in a row, smart 0 - 1, n name (the other trainer, both players) }
+//   side  { T creatures, i who fights, rk [ranks -6 ... 6, places like bmStats], seed 1 = loses HP to the other side every turn, gd how often it guarded in a row, rest 1 = cannot move next time, load place of the move it gathers power for, away 1 = nothing can hit it, sub HP of its double, wr wl wn turns of the walls against physical, special, status moves, smart 0 - 1, n name (the other trainer, both players) }
 //   action  ["mv", place] ["sw", place] ["it", item, place] ["run"]
 //   bmTurn(B, [action, action]) does everything at once and writes down events; every phone shows them at its own speed, in its own language:
 //     m text (x = [en, jp, what {0} {1} mean])   h HP   t status   s another one comes   f falls   a attacks   l level   x XP   b ball   u rank
 // ============================================================================
 function bmBattle(k, T0, T1, more) {
-  function side(T) { for (var i = 0; i < T.length && T[i].h <= 0;) i++; return { T: T, i: Math.min(i, T.length - 1), rk: [0, 0, 0, 0, 0, 0], smart: 0.5, seed: 0, gd: 0 }; }
+  function side(T) { for (var i = 0; i < T.length && T[i].h <= 0;) i++; return { T: T, i: Math.min(i, T.length - 1), rk: [0, 0, 0, 0, 0, 0], smart: 0.5, seed: 0, gd: 0, rest: 0, load: -1, away: 0, sub: 0, wr: 0, wl: 0, wn: 0 }; }
   var B = { k: k, S: [side(T0), side(T1)], E: [], need: [0, 0], over: null, tries: 0, turn: 0, evo: [] }, q;
   for (q in more) B[q] = more[q];
   return B;
@@ -10517,18 +10548,21 @@ function bmSnap(u) { return { s: u.s, h: u.h, H: bmMax(u), t: u.t, l: u.l, x: u.
 function bmHp(B, s, hit) { var u = bmMe(B.S[s]); if (u.h <= 0 && B.first === null) B.first = s; bmEv(B, { k: "h", s: s, v: u.h, H: bmMax(u), hit: hit }); }
 function bmRankK(r) { return r < 0 ? 2 / (2 - r) : (2 + r) / 2; }
 function bmVal(S, k) { var u = bmMe(S); return Math.max(1, bmStats(u)[k] * bmRankK(S.rk[k]) * (k === 5 && u.t === 2 ? 0.5 : 1)); }
+function bmDesperate(u) { var q = u.h / bmMax(u); return q < 0.05 ? 200 : q < 0.1 ? 150 : q < 0.2 ? 100 : q < 0.35 ? 80 : q < 0.7 ? 40 : 20; }      // power of Flail
 function bmHurt(B, s, m, crit, roll) {                        // damage of a move of side s
   var a = B.S[s], d = B.S[1 - s], p = m.k === "p", u = bmMe(a), A = bmVal(a, p ? 1 : 3), D = bmVal(d, p ? 2 : 4), eff = m.id === BM_STRUGGLE ? 1 : bmEff(m.ty, bmMe(d).s);
   if (crit) { A = Math.max(A, bmStats(u)[p ? 1 : 3]); D = Math.min(D, bmStats(bmMe(d))[p ? 2 : 4]); }
   if (!eff) return 0;
-  return Math.max(1, Math.floor(((2 * u.l / 5 + 2) * m.pow * (m.fx === "y" && bmMe(d).t ? 2 : 1) * A / D / 50 + 2) * (BM_DEX[u.s].ty.indexOf(m.ty) >= 0 && m.id !== BM_STRUGGLE ? 1.5 : 1) * eff * (crit ? 1.5 : 1) * roll * (p && u.t === 3 ? 0.5 : 1)));
+  A *= m.fx === "H" ? u.h / bmMax(u) : m.fx === "i" ? bmDesperate(u) : 1;
+  if (m.fx.charAt(0) === "j") return Number(m.fx.slice(1)); if (m.fx === "v") return Math.max(1, bmMe(d).h >> 1);
+  return Math.max(1, Math.floor(((2 * u.l / 5 + 2) * m.pow * (m.fx === "y" && bmMe(d).t ? 2 : 1) * A / D / 50 + 2) * (BM_DEX[u.s].ty.indexOf(m.ty) >= 0 && m.id !== BM_STRUGGLE ? 1.5 : 1) * eff * (crit ? 1.5 : 1) * roll * ((p ? d.wr : d.wl) && !crit ? 0.5 : 1) * (p && u.t === 3 ? 0.5 : 1)));
 }
 function bmMoveOf(u, i) { return BM_MOVES[u.p.some(function (n) { return n > 0; }) ? u.m[i] : BM_STRUGGLE]; }
 function bmTurn(B, A) {
   var n, Q = [0, 1].filter(function (s) { return A[s]; }).map(function (s) {
     var a = A[s], m = a[0] === "mv" && bmMoveOf(bmMe(B.S[s]), a[1]);
     return [s, a, m ? (m.fx === "g" ? 2 : m.fx === "q" ? 1 : 0) : 9, bmVal(B.S[s], 5) + Math.random() * 0.5];
-  }).sort(function (x, y) { return y[2] - x[2] || y[3] - x[3]; });
+  }).sort(function (x, y) { return y[2] - x[2] || (B.room ? x[3] - y[3] : y[3] - x[3]); });
   B.turn++; B.flinch = [0, 0]; B.guard = [0, 0]; B.first = null;      // first: whose HP were gone first in this turn
   Q.forEach(function (q) { if (B.over === null && bmMe(B.S[q[0]]).h > 0) bmAct(B, q[0], q[1]); });
   n = bmRand(2);
@@ -10545,48 +10579,67 @@ function bmTurn(B, A) {
     bmSay(B, "The sprout takes HP from {0}!", "すいとりのめが {0}の HPを うばう!", bmRef(B, s)); bmHp(B, s, 1);
     if (e.h < bmMax(e)) { e.h = Math.min(bmMax(e), e.h + n); bmHp(B, 1 - s); }
   });
+  [0, 1].forEach(function (s) { ["wr", "wl", "wn"].forEach(function (k) { if (B.S[s][k] && !--B.S[s][k]) bmSay(B, "The wall of {0} is gone!", "{0}を 守る力が 消えた!", bmRef(B, s)); }); });
+  if (B.room && !--B.room) bmSay(B, "The room is normal again!", "ふしぎな空間が 元に戻った!");
   if (B.over === null) bmFallen(B);
 }
 function bmAct(B, s, a) {
-  var S = B.S[s], O = B.S[1 - s], u = bmMe(S);
+  var S = B.S[s], O = B.S[1 - s], u = bmMe(S), go = S.load, m;
+  S.load = -1; S.away = 0;
   if (a[0] === "sw") { bmSwap(B, s, a[1]); return; }
   if (a[0] === "it") { bmUse(B, s, a[1], a[2]); return; }
   if (a[0] === "run") {
     if (Math.random() < 0.55 + 0.4 * (bmVal(S, 5) / bmVal(O, 5) - 1) + 0.2 * B.tries++) { bmSay(B, "Got away safely!", "うまく にげきれた!"); B.over = 2; } else bmSay(B, "You cannot get away!", "にげられなかった!");
     return;
   }
+  if (S.rest) { S.rest = 0; bmSay(B, "{0} has to rest!", "{0}は 反動で 動けない!", bmRef(B, s)); return; }
   if (B.flinch[s]) { bmSay(B, "{0} flinched!", "{0}は ひるんで 動けない!", bmRef(B, s)); return; }
   if (u.t === 4) {
     if (--u.z > 0) { bmSay(B, "{0} is fast asleep.", "{0}は ぐうぐう ねむっている。", bmRef(B, s)); return; }
     u.t = 0; bmEv(B, { k: "t", s: s, v: 0 }); bmSay(B, "{0} woke up!", "{0}は 目をさました!", bmRef(B, s));
   }
   if (u.t === 2 && Math.random() < 0.25) { bmSay(B, "{0} is paralyzed! It cannot move!", "{0}は 体がしびれて 動けない!", bmRef(B, s)); return; }
-  bmHit(B, s, bmMoveOf(u, a[1]), a[1]);
+  m = bmHit(B, s, go < 0 ? bmMoveOf(u, a[1]) : BM_MOVES[u.m[go]], go < 0 ? a[1] : go, go >= 0);
+  if (m === "e" && u.h > 0) { u.h = 0; bmHp(B, s, 1); }
 }
-function bmHit(B, s, m, place) {
-  var S = B.S[s], O = B.S[1 - s], u = bmMe(S), e = bmMe(O), c = m.fx.charAt(0), v = Number(m.fx.slice(1)) || 0, eff, crit, n, i, sum = 0, times;
-  if (m.id !== BM_STRUGGLE && !(u.p[place] > 0)) { place = u.p.findIndex(function (q) { return q > 0; }); m = BM_MOVES[u.m[place]]; c = m.fx.charAt(0); v = Number(m.fx.slice(1)) || 0; }
-  if (m.id !== BM_STRUGGLE) u.p[place]--;
+function bmHit(B, s, m, place, go) {                          // -> "e" when it blows itself up. go = the power was gathered in the turn before
+  if (m.id !== BM_STRUGGLE && !go && !(bmMe(B.S[s]).p[place] > 0)) { place = bmMe(B.S[s]).p.findIndex(function (q) { return q > 0; }); m = BM_MOVES[bmMe(B.S[s]).m[place]]; }
+  bmStrike(B, s, m, place, go); return m.fx;
+}
+function bmStrike(B, s, m, place, go) {
+  var S = B.S[s], O = B.S[1 - s], u = bmMe(S), e = bmMe(O), c = m.fx.charAt(0), v = Number(m.fx.slice(1)) || 0, eff, crit, n, i, sum = 0, times, had = O.sub > 0;
+  if (m.id !== BM_STRUGGLE && !go) u.p[place]--;
   bmSay(B, "{0} used {1}!", "{0}の {1}!", bmRef(B, s), m.n);
   if (c !== "g") S.gd = 0;
+  if ((c === "a" || c === "A") && !go) {
+    S.load = place; S.away = c === "A" ? 1 : 0;
+    bmSay(B, S.away ? "{0} went where nothing can hit it!" : "{0} is gathering power!", S.away ? "{0}は 攻撃の とどかない所へ!" : "{0}は 力を ためている!", bmRef(B, s)); return;
+  }
+  if (O.away && (m.pow || c === "d" || c === "l" || "PZBS".indexOf(c) >= 0)) { bmEv(B, { k: "a", s: s, ty: m.ty, miss: 1 }); bmSay(B, "It missed!", "しかし はずれた!"); return; }
   if (B.guard[1 - s] && (m.pow || c === "d" || c === "l" || "PZBS".indexOf(c) >= 0)) { bmEv(B, { k: "a", s: s, ty: m.ty, miss: 1 }); bmSay(B, "{0} blocked it!", "{0}は 攻撃を 防いだ!", bmRef(B, 1 - s)); return; }
+  if (had && !m.pow && (c === "d" || c === "l" || c && "PZBS".indexOf(c) >= 0)) { bmSay(B, "But it failed!", "しかし うまく決まらない!"); return; }
   if (m.acc && Math.random() * 100 >= m.acc) { bmEv(B, { k: "a", s: s, ty: m.ty, miss: 1 }); bmSay(B, "It missed!", "しかし はずれた!"); return; }
   bmEv(B, { k: "a", s: s, ty: m.ty, x: m.k === "x" });
   if (m.pow) {
     eff = m.id === BM_STRUGGLE ? 1 : bmEff(m.ty, e.s);
     if (!eff) { bmSay(B, "It has no effect on {0}...", "{0}には 効果が ない...", bmRef(B, 1 - s)); return; }
-    times = c === "m" ? [2, 2, 3, 3, 4, 5][bmRand(6)] : 1;
+    times = c === "m" ? [2, 2, 3, 3, 4, 5][bmRand(6)] : c === "t" ? v : 1;
     for (i = 0; i < times && e.h > 0; i++) {
-      crit = Math.random() < (c === "c" ? 0.22 : 0.06);
-      n = Math.min(e.h, bmHurt(B, s, m, crit, 0.85 + Math.random() * 0.15)); e.h -= n; sum += n;
+      crit = c !== "j" && c !== "v" && Math.random() < (c === "c" ? 0.22 : 0.06);
+      n = Math.min(e.h, bmHurt(B, s, m, crit, 0.85 + Math.random() * 0.15));
+      if (O.sub > 0) { n = Math.min(n, O.sub); O.sub -= n; sum += n; bmSay(B, O.sub ? "The double took the hit!" : "The double is gone!", O.sub ? "みがわりが 攻撃を 受けた!" : "みがわりは 消えてしまった!"); continue; }
+      e.h -= n; sum += n;
       bmHp(B, 1 - s, eff > 1 ? 2 : 1);
       if (crit) bmSay(B, "A critical hit!", "急所に 命中!");
     }
     if (times > 1) bmSay(B, "Hit " + i + " times!", i + "回 当たった!");
+    if (c === "j" || c === "v") eff = 1;
     if (eff > 1) bmSay(B, "It is super effective!", "効果は バツグンだ!"); else if (eff < 1) bmSay(B, "It is not very effective...", "効果は いまひとつ...");
     if (c === "k" && u.h > 0) { u.h = Math.min(bmMax(u), u.h + Math.max(1, Math.floor(sum * v / 100))); bmHp(B, s); bmSay(B, "{0} drained HP!", "{0}は HPを すいとった!", bmRef(B, s)); }
     if (c === "r") { u.h = Math.max(0, u.h - Math.max(1, Math.floor(sum * v / 100))); bmHp(B, s, 1); bmSay(B, "{0} was hurt too!", "{0}も 反動の ダメージ!", bmRef(B, s)); }
     if (e.h <= 0) return;
+    if (c === "b") S.rest = 1;
+    if (had && (c === "f" || c === "d" || c && "PZBS".indexOf(c) >= 0)) return;
     if (c === "f" && Math.random() * 100 < v) B.flinch[1 - s] = 1;
   }
   if (c === "h") {
@@ -10601,22 +10654,45 @@ function bmHit(B, s, m, place) {
   } else if (c === "l") {
     if (O.seed || BM_DEX[e.s].ty.indexOf(1) >= 0) bmSay(B, "It has no effect on {0}...", "{0}には 効果が ない...", bmRef(B, 1 - s));
     else { O.seed = 1; bmSay(B, "A sprout grows on {0}!", "{0}に すいとりのめが 生えた!", bmRef(B, 1 - s)); }
+  } else if (c === "R" || c === "L" || c === "N") {
+    n = { R: "wr", L: "wl", N: "wn" }[c];
+    if (S[n]) bmSay(B, "But it failed!", "しかし うまく決まらない!");
+    else { S[n] = 5; bmSay(B, c === "R" ? "{0} halves physical damage!" : c === "L" ? "{0} halves special damage!" : "{0} is safe from status!", c === "R" ? "{0}は 物理攻撃に 強くなった!" : c === "L" ? "{0}は 特殊攻撃に 強くなった!" : "{0}は 状態異常に ならなくなった!", bmRef(B, s)); }
+  } else if (c === "T") {
+    B.room = B.room ? 0 : 6; bmSay(B, B.room ? "Now the slower one acts first!" : "The room is normal again!", B.room ? "おそい方が 先に動く 空間になった!" : "ふしぎな空間が 元に戻った!");
+  } else if (c === "X") {                                     // the ranks named by the digits change sides
+    m.fx.slice(1).split("").forEach(function (k) { n = S.rk[k]; S.rk[k] = O.rk[k]; O.rk[k] = n; }); bmSay(B, "The stat changes were swapped!", "能力の変化を 入れかえた!");
+  } else if (c === "C") {
+    S.rk = O.rk.slice(); bmSay(B, "{0} copied the stat changes!", "{0}は 能力の変化を コピーした!", bmRef(B, s));
+  } else if (c === "s") {
+    n = Math.floor(bmMax(u) / 4);
+    if (S.sub || u.h <= n) bmSay(B, "But it failed!", "しかし うまく決まらない!");
+    else { u.h -= n; S.sub = n; bmHp(B, s, 1); bmSay(B, "{0} made a double!", "{0}の みがわりが あらわれた!", bmRef(B, s)); }
+  } else if (c === "D") {
+    n = bmMax(u) >> 1;
+    if (S.rk[1] > 5 || u.h <= n) bmSay(B, "But it failed!", "しかし うまく決まらない!");
+    else { u.h -= n; bmHp(B, s, 1); bmRank(B, s, 1, 12, true); }
+  } else if (c === "M") {                                     // any move; it hits at once
+    do n = bmRand(BM_STRUGGLE); while (/[Me]/.test(BM_MOVES[n].fx));
+    bmStrike(B, s, BM_MOVES[n], place, true);
   } else if (c === "n") {
     S.rk = [0, 0, 0, 0, 0, 0]; O.rk = [0, 0, 0, 0, 0, 0]; bmSay(B, "All stat changes are gone!", "おたがいの 能力の変化が 元に戻った!");
   } else if (c === "z") {
     if (u.h >= bmMax(u)) bmSay(B, "The HP are full already.", "HPは もう まんたんだ。");
     else { u.h = bmMax(u); u.t = 4; u.z = 3; bmEv(B, { k: "t", s: s, v: 4 }); bmHp(B, s); bmSay(B, "{0} sleeps and is well again!", "{0}は ねむって 元気になった!", bmRef(B, s)); }
   } else if (c === "w") {
-    if (!u.t && u.h >= bmMax(u)) bmSay(B, "But it failed!", "しかし うまく決まらない!");
+    if (!u.t && (!v || u.h >= bmMax(u))) bmSay(B, "But it failed!", "しかし うまく決まらない!");
     else { if (u.t) { u.t = 0; bmEv(B, { k: "t", s: s, v: 0 }); } u.h = Math.min(bmMax(u), u.h + Math.ceil(bmMax(u) * v / 100)); bmHp(B, s); bmSay(B, "{0} feels better!", "{0}は 元気を 取りもどした!", bmRef(B, s)); }
   } else if (c === "u" || c === "d" || c === "o") {            // o = its own values go down after a very strong move
-    v = m.fx.split(":");
+    v = m.fx.split("/")[0].split(":");
     if (!v[1] || Math.random() * 100 < v[1]) for (i = 1; i < v[0].length; i += 2) bmRank(B, c === "d" ? 1 - s : s, " adces".indexOf(v[0].charAt(i)), (c === "u" ? 1 : -1) * v[0].charAt(i + 1), !m.pow);
+    v = m.fx.split("/")[1] || ""; for (i = 0; i < v.length; i += 2) bmRank(B, s, " adces".indexOf(v.charAt(i)), -v.charAt(i + 1), true);
   }
 }
 var BM_ILL = [null, ["{0} was poisoned!", "{0}は どくを あびた!"], ["{0} is paralyzed!", "{0}は まひして 動きにくい!"], ["{0} was burned!", "{0}は やけどを した!"], ["{0} fell asleep!", "{0}は ねむってしまった!"]];
 function bmIll(B, s, t, loud) {
   var u = bmMe(B.S[s]), no = BM_DEX[u.s].ty.indexOf([0, 7, 4, 2, -1][t]) >= 0;
+  if (B.S[s].wn) { if (loud) bmSay(B, "{0} is protected!", "{0}は 守られている!", bmRef(B, s)); return; }
   if (u.t || no) { if (loud) bmSay(B, no ? "It has no effect on {0}..." : "But it failed!", no ? "{0}には 効果が ない..." : "しかし うまく決まらない!", bmRef(B, s)); return; }
   u.t = t; u.z = t === 4 ? 2 + bmRand(3) : 0;
   bmEv(B, { k: "t", s: s, v: t }); bmSay(B, BM_ILL[t][0], BM_ILL[t][1], bmRef(B, s));
@@ -10632,7 +10708,7 @@ function bmSwap(B, s, i, first) {
   var S = B.S[s], was = bmMe(S);
   if (!S.T[i] || S.T[i].h <= 0) return;
   if (was.h > 0 && !first) bmSay(B, "{0}, come back!", "{0}は もどった!", bmRef(B, s));
-  S.i = i; S.rk = [0, 0, 0, 0, 0, 0]; S.seed = S.gd = 0; B.need[s] = 0;
+  S.i = i; S.rk = [0, 0, 0, 0, 0, 0]; S.seed = S.gd = S.rest = S.away = S.sub = 0; S.load = -1; B.need[s] = 0;
   bmEv(B, { k: "s", s: s, u: bmSnap(S.T[i]), i: i });
   if (B.k === "wild" && s) bmSay(B, "{0} appeared!", "{0}が あらわれた!", bmRef(B, s));
   else if (S.n) bmSay(B, "{1} sent out {0}!", "{1}は {0}を くり出した!", BM_DEX[S.T[i].s].n, S.n);
@@ -10699,9 +10775,15 @@ function bmAi(B, s) {                                         // the computer ch
   u.m.forEach(function (id, i) {
     var m = BM_MOVES[id], v = 0, c = m.fx.charAt(0), k;
     if (!(u.p[i] > 0)) return;
-    if (m.pow) { v = Math.min(1.1, bmHurt(B, s, m, false, 0.92) * (c === "m" ? 3 : 1) / e.h) * (m.acc || 100) / 100; if (c === "r" && u.h < bmMax(u) / 4) v *= 0.5; }
+    if (m.pow) { v = Math.min(1.1, bmHurt(B, s, m, false, 0.92) * (c === "m" ? 3 : 1) / e.h) * (m.acc || 100) / 100; if (c === "r" && u.h < bmMax(u) / 4) v *= 0.5; if (c === "t") v = Math.min(1.1, v * m.fx.charAt(1)); if (c === "b") v *= v < 0.9 ? 0.6 : 1; if (c === "a" || c === "A") v *= 0.55; if (c === "e") v *= u.h < bmMax(u) * 0.3 ? 0.9 : 0.15; }
     else if (c === "g") v = S.gd ? 0 : O.seed || e.t === 1 || e.t === 3 ? 0.35 : 0.1;
     else if (c === "l") v = O.seed || BM_DEX[e.s].ty.indexOf(1) >= 0 || e.h < bmMax(e) * 0.5 ? 0 : 0.42;
+    else if (c === "R" || c === "L" || c === "N") v = S[{ R: "wr", L: "wl", N: "wn" }[c]] ? 0 : 0.3;
+    else if (c === "s") v = S.sub || u.h < bmMax(u) * 0.6 ? 0 : 0.3;
+    else if (c === "T") v = !B.room && bmVal(S, 5) < bmVal(O, 5) ? 0.35 : 0;
+    else if (c === "D") v = u.h > bmMax(u) * 0.9 && S.rk[1] < 2 ? 0.35 : 0;
+    else if (c === "M") v = 0.3;
+    else if (c === "X" || c === "C") v = O.rk.reduce(function (a, q, j) { return a + q - S.rk[j]; }, 0) > 1 ? 0.45 : 0;
     else if (c === "n") v = O.rk.reduce(function (a, q, j) { return a + q - S.rk[j]; }, 0) > 1 ? 0.45 : 0;
     else if (c === "z") v = u.h < bmMax(u) * 0.3 ? 0.55 : 0;
     else if (c === "w") v = u.t || u.h < bmMax(u) * 0.4 ? 0.5 : 0;
@@ -10965,7 +11047,7 @@ function bmGrass(ui, G, V) {
   L.forEach(function (q) { sum += q[1]; }); r = Math.random() * sum;
   for (i = 0; i < L.length; i++) if ((r -= L[i][1]) < 0) { s = L[i][0]; break; }
   l = s > 56 ? 65 : A.l[0] + bmRand(A.l[1] - A.l[0] + 1);
-  bmStart(ui, G, V, "wild", [bmMake(s, l)]);
+  bmStart(ui, G, V, "wild", [bmMix(bmMake(s, l))]);
   if (s > 56) V.B.S[1].smart = 0.7;
 }
 function bmTrainer(ui, G, V) {
@@ -10973,7 +11055,7 @@ function bmTrainer(ui, G, V) {
   if (!bmFit(G)) return bmNo(ui, V);
   if (G.tr[a] < A.t.length - 1) { q = A.t[G.tr[a]].split("|"); bmStart(ui, G, V, "trainer", bmTeam(G, q[2]), { who: [q[0], q[1]], kind: "story", smart: 0.55, say: q[3] && [q[3], q[4]], bye: q[5] && [q[5], q[6]] }); return; }
   W = bmWild(a); n = a ? 2 + bmRand(a > 3 ? 3 : 2) : 1 + bmRand(2);
-  while (T.length < n) { q = W[bmRand(W.length)][0]; T.push(bmMake(bmForm(q, l), l - bmRand(3))); }
+  while (T.length < n) { q = W[bmRand(W.length)][0]; T.push(bmMix(bmMake(bmForm(q, l), l - bmRand(3)))); }
   q = BM_NAMES[bmRand(BM_NAMES.length)]; W = BM_CALLS[bmRand(BM_CALLS.length)];
   bmStart(ui, G, V, "trainer", T, { who: [W[0] + " " + q[0], W[1]  + "の " + q[1]], kind: "any", smart: 0.55 });
 }
@@ -11118,7 +11200,7 @@ function bmOneView(ui, G, V, now) {
   for (i = 0; i < 4; i++) {
     m = BM_MOVES[u.m[i]]; x = i % 2 ? 0.148 : -0.148; y = 0.09 - (i >> 1) * 0.1;
     gq(ui, "m" + i, x, y, 0.284, 0.09, m ? BM_TYPES[m.ty][2] : BM_CARD, 0, "moves:" + i, "[" + t("CHANGE MOVES", "技を変更") + "]");
-    bmText(ui, "m" + i, x, y, 0.042, 0.268, m ? bmW(t, m.n) + " " + tagInk("#fff2cc") + u.p[i] + "/" + m.pp : t("(empty)", "(あき)"), "#ffffff");
+    bmText(ui, "m" + i, x, y, 0.042, 0.268, m ? bmW(t, m.n) + " " + tagInk("#fff2cc") + u.p[i] + (snsEm(bmW(t, m.n) + u.p[i] + m.pp) > 9 ? "" : "/" + m.pp) : t("(empty)", "(あき)"), "#ffffff");
   }
   if (V.note) bmText(ui, "nt", 0, -0.085, 0.038, 0.58, V.note, "#ffd860");
   gb(ui, "a", -0.148, -0.175, 0.284, 0.115, "#a83a6a", t("CHANGE NATURE", "性格を変更"), "nature", 0.05); gb(ui, "b", 0.148, -0.175, 0.284, 0.115, BM_BLUE, t("CHANGE MOVES", "技を変更"), "moves", 0.05);
@@ -11144,18 +11226,23 @@ function bmPages(ui, y, n, all) {                             // the page before
   if (all < 2) return;
   gb(ui, "p1", -0.2, y, 0.18, 0.085, BM_BLUE, ui.t("BEFORE", "まえ"), "page:-1:" + all, 0.046); gb(ui, "p2", 0.097, y, 0.386, 0.085, BM_BLUE, ui.t("NEXT PAGE ", "つぎのページ ") + (n + 1) + "/" + all, "page:1:" + all, 0.046);
 }
-function bmMoveInfo(ui, m) { var t = ui.t; return m.k === "x" ? t("status", "変化") : (m.k === "p" ? t("phys ", "物理 ") : t("spec ", "特殊 ")) + t("pow", "威力") + m.pow; }
+function bmMoveInfo(ui, m) { var t = ui.t; return m.k === "x" ? t("status", "変化") : (m.k === "p" ? t("phys ", "物理 ") : t("spec ", "特殊 ")) + t("pow", "威力") + (m.pow > 1 ? m.pow : "?"); }
 function bmMoveHint(ui, m) {                                 // what a move does besides damage
   var t = ui.t, f = m.fx, c = f.charAt(0), v = f.slice(1), q = f.split(":"), i, out;
   if (!f) return m.k === "x" ? "" : t("damage only", "追加効果なし");
   if ("PZBS".indexOf(c) >= 0) return bmW(t, BM_STATUS["PZBS".indexOf(c) + 1]) + " " + v + "%";
+  if (q[0].indexOf("/") > 0) return t("attacks, SPD+2 defenses-1", "攻撃 特攻 速さ+2 防御 特防-1");
   if (c === "u" || c === "d" || c === "o") { out = ""; for (i = 1; i < q[0].length; i += 2) out += (out ? " " : "") + bmW(t, BM_SHORT[" adces".indexOf(q[0].charAt(i))]) + (c === "u" ? "+" : "-") + q[0].charAt(i + 1); return (c === "d" ? t("foe ", "相手の ") : t("own ", "自分の ")) + out + (q[1] ? " " + q[1] + "%" : ""); }
+  if (f === "w0") return t("cures its status", "状態異常を 治す");
+  i = "RLNsTDMCX".indexOf(c); if (i >= 0) return [t("5 turns: half physical damage", "5ターン 物理ダメージ半分"), t("5 turns: half special damage", "5ターン 特殊ダメージ半分"), t("5 turns: no status", "5ターン 状態異常を 防ぐ"), t("a double takes the hits", "HPを使い みがわりを出す"), t("5 turns: slower acts first", "5ターン おそい方が 先に動く"), t("half HP, ATK to the top", "HPを半分使い 攻撃が最大に"), t("any move at random", "どれかの技が ランダムに出る"), t("copies the foe's changes", "相手の 能力変化を コピー"), t("swaps changes: ", "能力変化を 入れかえ: ") + (v === "13" ? t("ATKs", "攻撃") : v === "24" ? t("DEFs", "防御") : t("all", "全部"))][i];
+  if (c === "t") return v + t(" hits", "回 当たる"); if (c === "j") return t("always ", "いつも ") + v + t(" damage", "ダメージ");
+  i = "vibeaAH".indexOf(c); if (i >= 0) return [t("halves the HP", "相手のHPを 半分にする"), t("strong with few HP", "HPが 少ないほど 強い"), t("rests a turn after it", "つぎのターン 動けない"), t("you faint too", "自分も たおれる"), t("1 turn to gather power", "1ターン ためて 攻撃"), t("hides, then hits", "1ターン かくれて 攻撃"), t("weaker with few HP", "HPが へると 弱くなる")][i];
   if (c === "w") return t("cures, HP +", "状態異常を 治す HP+") + v + "%";
   i = "glnzy".indexOf(c); if (i >= 0) return [t("blocks attacks for a turn", "1ターン 攻撃を 防ぐ"), t("takes HP every turn", "毎ターン HPを うばう"), t("resets all stat changes", "能力の変化を 元に戻す"), t("full HP, sleeps 2 turns", "全回復して 2ターン ねむる"), t("x2 on a sick foe", "状態異常の 相手に 2倍")][i];
   return c === "q" ? t("acts first", "先に 攻撃できる") : c === "c" ? t("many critical hits", "急所に 当たりやすい") : c === "f" ? t("flinch ", "ひるみ ") + v + "%" : c === "r" ? t("hurts itself ", "反動 ") + v + "%" : c === "k" ? t("drains HP", "HPを すいとる") : c === "h" ? t("heals ", "HP回復 ") + v + "%" : t("2-5 hits", "2-5回 当たる");
 }
 function bmMovesView(ui, G, V) {
-  var u = bmHim(G, V), t = ui.t, P = bmPool(u).filter(function (q) { return !V.kind || BM_MOVES[q[0]].k === V.kind; }), per = 4, pages = Math.ceil(P.length / per), i, m, x, y, q, on;
+  var u = bmHim(G, V), t = ui.t, P = bmPool(u).filter(function (q) { q = BM_MOVES[q[0]]; return (!V.kind || q.k === V.kind) && (V.ty === undefined || q.ty === V.ty); }), per = 4, pages = Math.ceil(P.length / per), i, m, x, y, q, on;
   V.page = Math.max(0, Math.min(V.page || 0, pages - 1));
   bmTop(ui, V.note ? tagInk("#ffd860") + V.note : t("Moves of ", "技を変更: ") + tagInk("#ffe25a") + bmMon(ui, u.s));
   for (i = 0; i < 4; i++) {
@@ -11163,7 +11250,8 @@ function bmMovesView(ui, G, V) {
     if (V.slot === i) gq(ui, "sl", x, y, 0.296, 0.097, "#ffffff", -0.002);
     gq(ui, "m" + i, x, y, 0.28, 0.084, m ? BM_TYPES[m.ty][2] : "#3a3a42", 0, "slot:" + i, "[" + (m ? bmW(t, m.n) : "-") + "]"); bmText(ui, "m" + i, x, y, 0.044, 0.265, m ? bmW(t, m.n) : t("(empty)", "(あき)"), "#ffffff");
   }
-  ["p", "s", "x"].forEach(function (k, i) { gb(ui, "f" + k, -0.197 + i * 0.197, 0.237, 0.185, 0.07, V.kind === k ? BM_GO : BM_GRAY, t(["PHYSICAL", "SPECIAL", "STATUS"][i], ["物理", "特殊", "変化"][i]), "kind:" + i, 0.044); });      // only this kind; once more = all
+  gb(ui, "fk", -0.148, 0.237, 0.284, 0.07, V.kind ? BM_GO : BM_GRAY, t("KIND: ", "種類: ") + (V.kind === "p" ? t("PHYS", "物理") : V.kind === "s" ? t("SPEC", "特殊") : V.kind ? t("STATUS", "変化") : t("ALL", "全部")), "kind", 0.044);      // every click: the next one
+  gb(ui, "ft", 0.148, 0.237, 0.284, 0.07, V.ty === undefined ? BM_GRAY : BM_TYPES[V.ty][2], t("TYPE: ", "タイプ: ") + (V.ty === undefined ? t("ALL", "全部") : bmW(t, BM_TYPES[V.ty])), "kty", 0.044);
   for (i = 0; i < per; i++) {
     q = P[V.page * per + i]; y = 0.127 - i * 0.138;
     if (!q) break;
@@ -11396,9 +11484,10 @@ function bmClick(pid, btn, ui) {
 function bmOneClick(ui, G, V, k, n, sure) {
   var u = bmHim(G, V), t = ui.t, i;
   if (k === "nature") { V.view = k; V.page = Math.floor(u.n / 5); }
-  else if (k === "moves") { V.view = k; V.page = 0; V.kind = ""; V.slot = Math.min(n || 0, u.m.length); }
+  else if (k === "moves") { V.view = k; V.page = 0; V.kind = ""; V.ty = undefined; V.slot = Math.min(n || 0, u.m.length); }
   else if (k === "nat" && BM_NATURES[n]) { bmKeep(u, function () { u.n = n; }); gSound(ui, "magicAccent1", 0.35); bmSave(ui.pid); }
-  else if (k === "kind") { V.kind = V.kind === "psx".charAt(n) ? "" : "psx".charAt(n); V.page = 0; }
+  else if (k === "kind") { i = ["", "p", "s", "x"]; V.kind = i[(i.indexOf(V.kind || "") + 1) % 4]; V.page = 0; }
+  else if (k === "kty") { i = [undefined]; bmPool(u).forEach(function (q) { q = BM_MOVES[q[0]].ty; if (i.indexOf(q) < 0) i.push(q); }); i.sort(function (a, b) { return a - b; }); i.unshift(i.pop()); V.ty = i[(i.indexOf(V.ty) + 1) % i.length]; V.page = 0; }
   else if (k === "slot") V.slot = Math.min(n, u.m.length);
   else if (k === "learn") {
     if (!bmPool(u).some(function (q) { return q[0] === n; })) return;
@@ -11667,7 +11756,7 @@ function bmTeam(G, str) {                                     // "13.10,48.12" o
     l = Number(str.slice(1)); b = [3, 6, 0][G.st];
     return [[bmForm(9, l), l - 2]].concat(l > 30 ? [[bmForm(14, l), l - 1]] : [], l > 50 ? [[49, l - 1], [23, l - 1], [26, l]] : [], [[bmForm(b, l), l + (l > 50 ? 2 : 1)]]).map(function (q) { return bmMake(q[0], q[1], bmBest(q[0], q[1], l > 30)); });
   }
-  return str.split(",").map(function (q) { q = q.split("."); return bmMake(q[0] - 1, Number(q[1]), bmBest(q[0] - 1, Number(q[1]), q[1] > 40)); });
+  return str.split(",").map(function (q) { q = q.split("."); return bmMix(bmMake(q[0] - 1, Number(q[1]), bmBest(q[0] - 1, Number(q[1]), q[1] > 40))); });
 }
 
 // ---------------------------------------------------------------- 04_estock.js

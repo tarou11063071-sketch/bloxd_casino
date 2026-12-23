@@ -65,5 +65,5 @@ function bmTeam(G, str) {                                     // "13.10,48.12" o
     l = Number(str.slice(1)); b = [3, 6, 0][G.st];
     return [[bmForm(9, l), l - 2]].concat(l > 30 ? [[bmForm(14, l), l - 1]] : [], l > 50 ? [[49, l - 1], [23, l - 1], [26, l]] : [], [[bmForm(b, l), l + (l > 50 ? 2 : 1)]]).map(function (q) { return bmMake(q[0], q[1], bmBest(q[0], q[1], l > 30)); });
   }
-  return str.split(",").map(function (q) { q = q.split("."); return bmMake(q[0] - 1, Number(q[1]), bmBest(q[0] - 1, Number(q[1]), q[1] > 40)); });
+  return str.split(",").map(function (q) { q = q.split("."); return bmMix(bmMake(q[0] - 1, Number(q[1]), bmBest(q[0] - 1, Number(q[1]), q[1] > 40))); });
 }
