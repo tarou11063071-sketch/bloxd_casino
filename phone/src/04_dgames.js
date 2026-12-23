@@ -69,7 +69,6 @@ function gLook(pid) { var ph = PHONES[pid], g = ph && phoneGaze(pid); return g ?
 function gIn(h, x, y, w, ht) { return !!h && Math.abs(h[0] - x) <= w / 2 && Math.abs(h[1] - y) <= ht / 2; }
 function gSound(ui, name, vol, rate) { camSound(ui.pid, name, vol || 0.3, rate || 1); }
 function gRnd(n) { return Math.floor(Math.random() * n); }
-function gCopy(b) { return b.slice(); }
 
 // ---- Records -------------------------------------------------------------------------------------------
 function gData(pid) {

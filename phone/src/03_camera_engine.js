@@ -22,7 +22,7 @@
 //     real: { o: [camera], d: [direction], f: height of the view in degrees, who: [{ p, h, c: skin parts | m: mob }] } }
 //
 // For other apps:  getPlayerPhotos(playerId)  buildPhotoRichText(photo)  photoColors(photo)
-//   drawPhoto(ui, photo, x, y, w, opt)  photoCaption(playerId, photo)  openRealPhoto(playerId, photo)
+//   drawPhoto(ui, photo, x, y, w, opt)  openRealPhoto(playerId, photo)
 //   openSnsComposerWithPhoto(playerId, photo)  PHOTO_HOOKS { saved, deleted, share }
 // ============================================================================
 var CAM_FILTERS = ["NORMAL", "MONO", "SEPIA", "VIVID", "SUNSET", "NIGHT"];
@@ -660,9 +660,6 @@ function photoWho(pid, p) {
   var L = [];
   for (var i = 0; i < p.subjects.length; i++) L.push(p.subjects[i] + (p.dist && p.dist[i] > 0 ? " (" + p.dist[i] + "m)" : ""));
   return L.join(", ");
-}
-function photoCaption(pid, p) {
-  return phoneDate(p.time, pid) + "  " + p.mode + "  " + camZoomText(p.zoom) + "  " + p.filter + (p.subjects.length ? "  " + tl(pid, "with ", "被写体: ") + p.subjects.join(", ") : "");
 }
 function camZoomText(z) { return (z % 1 ? z : z + ".0") + "x"; }
 

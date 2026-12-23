@@ -181,7 +181,7 @@ var PHONE_CONFIG = {
   CAM_ZOOM_BASE: null,            // normal value for api.setCameraZoom; null = playerZoom of the game, or 1
   CAM_FOV: 75,                    // normal field of view (degrees), only for the size of the phone in the "fov" lens
   CAM_SOUND_SHUTTER: "cameraShutter",
-  CAM_SOUND_COUNT: "beep",
+  CAM_SOUND_COUNT: "wood1",       // timer, start and end of a video: a soft knock, no beep
   CAM_SOUND_FOCUS: "uiClick",
 
   // ---- Data -----------------------------------------------------------------
@@ -325,6 +325,8 @@ function themeDef(color) { for (var i = 0; i < THEMES.length; i++) if (THEMES[i]
 
 // ---- Safe call (errors are kept for /phone_errors) ---------------------------
 var PHONE_ERRORS = [];
+function pEnt(pid, id, key, v) { psafe(function () { api.setOtherEntitySetting(pid, id, key, v); }, null); }
+function pOpt(pid, key, v) { psafe(function () { api.setClientOption(pid, key, v); }, null); }
 function psafe(fn, fallback) {
   try { return fn(); } catch (e) {
     PHONE_ERRORS.push(String(e && e.message || e));

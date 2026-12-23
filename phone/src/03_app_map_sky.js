@@ -34,7 +34,7 @@ function skyTop(V) {
 function skyCamera(V, ms) {
   var s = V.opt.sky;
   s.shot = skyShot([s.c[0], 0, s.c[1]], s.g, s.zoom);
-  psafe(function () { api.setClientOption(V.pid, "gameCamera", { mode: "fixed", position: s.shot.o.slice(), lookDirection: s.shot.d.slice(), fov: s.shot.f, letterbox: false, hideHud: false, blendInMs: ms }); }, null);
+  pOpt(V.pid, "gameCamera", { mode: "fixed", position: s.shot.o.slice(), lookDirection: s.shot.d.slice(), fov: s.shot.f, letterbox: false, hideHud: false, blendInMs: ms });
 }
 function skyZoom(V, b) {
   var s = V.opt.sky, z = Math.max(0, Math.min(PHONE_CONFIG.MAP_SKY.length - 1, s.zoom + (b === "out" ? 1 : b === "in" ? -1 : 0)));
@@ -53,7 +53,7 @@ function skyTag(V, spot, text, color, size) {               // name tag with a c
   var up = phoneTextCfg(V.pid).up, id = camRealMesh(V, "Box", { width: 0.01, height: 0.01, depth: 0.01, diffuseColor: pColor("#000000") }, [spot.p[0], spot.p[1] - up, spot.p[2]]);
   if (id === null) return null;
   var px = Math.round(size * 2 * Math.tan(SKY_FOV * Math.PI / 360) * SKY_NEAR / phoneTextCfg(V.pid).k);
-  if (phoneTextCfg(V.pid).mode !== 2) psafe(function () { api.setOtherEntitySetting(V.pid, id, "opacity", 0); }, null);      // 2: the text would go too
+  if (phoneTextCfg(V.pid).mode !== 2) pEnt(V.pid, id, "opacity", 0);      // 2: the text would go too
   tagSend(V.pid, id, [{ str: " " + text + " ", style: { color: "#ffffff", fontSize: px + "px", fontWeight: "700" } }], color);
   return id;
 }

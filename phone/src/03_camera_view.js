@@ -39,7 +39,7 @@ function camViewOpen(pid, opt) {
   camViewText(V, now);
   return V;
 }
-function camViewTouch(pid) { psafe(function () { api.setClientOption(pid, "touchscreenActionButton", camVideoOn(pid) ? tl(pid, "RECORD", "録画") : tl(pid, "PHOTO", "撮影")); }, null); }
+function camViewTouch(pid) { pOpt(pid, "touchscreenActionButton", camVideoOn(pid) ? tl(pid, "RECORD", "録画") : tl(pid, "PHOTO", "撮影")); }
 function camCrouch(pid) { return typeof api.isPlayerCrouching === "function" && psafe(function () { return api.isPlayerCrouching(pid); }, false) === true; }
 function camViewClose(pid) {
   var V = CAM_VIEW[pid];
@@ -53,12 +53,12 @@ function camViewClose(pid) {
   dbSetP(pid, PHONE_CONFIG.DB_CAM_HINT, "");
   if (PPD[pid]) PPD[pid].hudDirty = true;
 }
-function camViewOption(pid, key, v) { psafe(function () { api.setClientOption(pid, key, v === null || v === undefined ? (/^middleText/.test(key) ? "" : null) : v); }, null); }
+function camViewOption(pid, key, v) { pOpt(pid, key, v === null || v === undefined ? (/^middleText/.test(key) ? "" : null) : v); }
 // The last run of the code ended while the camera was open
 function camViewRestore(pid) {
   if (!dbGetP(pid, PHONE_CONFIG.DB_CAM_HINT)) return;
   for (var i = 0; i < CAM_VIEW_TEXTS.length; i++) camViewOption(pid, CAM_VIEW_TEXTS[i], null);
-  psafe(function () { api.setClientOption(pid, "cameraTint", null); }, null);
+  pOpt(pid, "cameraTint", null);
   dbSetP(pid, PHONE_CONFIG.DB_CAM_HINT, "");
 }
 function camViewMenu(pid) { var V = CAM_VIEW[pid], z = V ? V.zoom : 1; camViewClose(pid); var ph = openPhone(pid, "cammenu"); if (ph) ph.appState.cammenu.zoom = z; if (ph) phoneRenderApp(ph); }
@@ -79,7 +79,7 @@ function camViewText(V, now) {
   if (V.text === key) return;
   V.text = key;
   try { api.setClientOption(pid, "middleTextLower", [{ str: head + "\n", style: { color: color, fontSize: "22px", fontWeight: "700" } }, { str: help, style: { color: "#ffffff", fontSize: "16px" } }]); }
-  catch (e) { psafe(function () { api.setClientOption(pid, "middleTextLower", head + "\n" + help); }, null); }
+  catch (e) { pOpt(pid, "middleTextLower", head + "\n" + help); }
 }
 // Top of the screen in VIDEO mode: [MODE: VIDEO], while recording REC [3/8] [###-----]
 function camViewTop(V, video, R) {
@@ -87,7 +87,7 @@ function camViewTop(V, video, R) {
   if (V.top === s + bar) return;
   V.top = s + bar;
   try { api.setClientOption(pid, "middleTextTop", s ? [{ str: s, style: { color: on ? "#ff2828" : "#ffffff", fontSize: on ? "28px" : "20px", fontWeight: "700" } }, { str: bar, style: { color: "#ff8080", fontSize: "22px", fontWeight: "700" } }] : ""); }
-  catch (e) { psafe(function () { api.setClientOption(pid, "middleTextTop", s + bar); }, null); }
+  catch (e) { pOpt(pid, "middleTextTop", s + bar); }
 }
 function camViewSay(V, en, jp, color, ms) { V.say = { text: tl(V.pid, en, jp), color: color || "#ffffff", until: Date.now() + (ms || 1800) }; camViewText(V, Date.now()); }
 
@@ -135,7 +135,7 @@ function camViewShoot(V, now) {
   if (CAM_REC[pid]) { recStop(pid, true); camViewText(V, now); return; }
   if (camVideoOn(pid)) { if (!vidLeft(pid)) { vidRoom(pid); camViewSay(V, "VIDEO ALBUM FULL  Crouch > ALBUM > VIDEO > delete one", "動画アルバムがいっぱい  しゃがむ > アルバム > ビデオ で消せます", "#ff8080", 3500); return; } }
   else if (!camLeft(pid)) { camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.6, 0.6); camViewSay(V, "ALBUM FULL " + max + "/" + max + "  Crouch > ALBUM > delete one", "アルバムがいっぱい " + max + "/" + max + "  しゃがむ > アルバム で消せます", "#ff8080", 3500); return; }
-  if (set.timer) { V.count = { end: now + set.timer * 1000, n: set.timer }; camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.7, 1); camViewText(V, now); return; }
+  if (set.timer) { V.count = { end: now + set.timer * 1000, n: set.timer }; camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.25); camViewText(V, now); return; }
   camViewTake(V, now);
 }
 // What the camera sees now: { v, ents, p } or null
@@ -167,10 +167,10 @@ function camViewTake(V, now) {
   camViewSay(V, "PHOTO!  saving ...", "撮影しました  保存中 ...", "#80ff90", 6000);
 }
 function camViewTint(V, on, tint, now) {
-  if (!on) { var was = V.flash.was; V.flash = null; psafe(function () { api.setClientOption(V.pid, "cameraTint", was || null); }, null); return; }
+  if (!on) { var was = V.flash.was; V.flash = null; pOpt(V.pid, "cameraTint", was || null); return; }
   if (!V.flash) V.flash = { was: psafe(function () { return api.getClientOption(V.pid, "cameraTint"); }, null) };
   V.flash.end = now + 100;
-  psafe(function () { api.setClientOption(V.pid, "cameraTint", tint); }, null);
+  pOpt(V.pid, "cameraTint", tint);
 }
 
 // ---- Clicks and tick. camViewClick: true = the click is used up ----
@@ -181,7 +181,7 @@ function camViewClick(pid, alt) {
   if (now - V.at < 400 || now - d.lastClick < PHONE_CONFIG.CLICK_COOLDOWN_MS) return true;      // not the click that opened it
   d.lastClick = now;
   if (!alt) { camViewShoot(V, now); return true; }
-  camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.4, 1.2);
+  camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.3);
   V.say = null;
   if (V.mode === "SELFIE") camViewSelfie(V, false);
   else camViewZoom(V, camNext(CAM_ZOOMS, V.zoom));
@@ -202,7 +202,7 @@ function camViewTick(now) {
     if (V.count) {
       var n = Math.ceil((V.count.end - now) / 1000);
       if (n <= 0) { V.count = null; camViewTake(V, now); }
-      else if (n !== V.count.n) { V.count.n = n; camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.7, n === 1 ? 1.5 : 1); }
+      else if (n !== V.count.n) { V.count.n = n; camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.25); }
     }
     camViewText(V, now);
   })(CAM_VIEW[k]);

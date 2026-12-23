@@ -171,7 +171,7 @@ check(size()[0] < 5000 && saved()[0].id === P.id, "saved with " + size() + " cha
 {
   clear(); press("timer"); press("flash"); press("grid"); check(st().g.finder.length === 12, "3 x 3 guide lines " + st().g.finder.length + " " + JSON.stringify(ctx.camSet("p1"))); sounds.length = 0; tick(300); ctx.phonePressBtn("p1", "shutter");
   const seen = []; for (let i = 0; i < 100 && !ctx.photosOf("p1").length; i++) { tick(50); if (st().count && seen[seen.length - 1] !== st().count.n) seen.push(st().count.n); }
-  check(seen.join() === "3,2,1" && sounds.filter((s) => s === "beep").length === 3 && ctx.photosOf("p1").length === 1, "3, 2, 1, photo: " + seen); check(!st().plate, "no flash when it is off"); tick(5000);
+  check(seen.join() === "3,2,1" && sounds.filter((s) => s === "wood1").length === 3 && !sounds.includes("beep") && ctx.photosOf("p1").length === 1, "3, 2, 1, photo: " + seen); check(!st().plate, "no flash when it is off"); tick(5000);
   press("shutter"); tick(1100); check(st().count && st().count.n === 2, "counting"); press("shutter"); tick(4000); check(!st().count && ctx.photosOf("p1").length === 1 && chat.some((c) => /TIMER CANCELED/.test(c)), "timer canceled");
   press("timer"); press("timer"); press("flash"); press("grid"); check(ctx.camSet("p1").timer === 0, "timer OFF -> 3s -> 5s -> OFF");
 }

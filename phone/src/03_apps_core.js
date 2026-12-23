@@ -17,7 +17,6 @@ function compassIdx(dx, dz) {               // N = +Z, E = +X: who looks along +
   var a = Math.atan2(dx, dz) * 180 / Math.PI;
   return ((Math.round(a / 45) % 8) + 8) % 8;
 }
-function compassDir(dx, dz) { return COMPASS_EN[compassIdx(dx, dz)]; }
 function compassText(pid, dx, dz) { var i = compassIdx(dx, dz); return isJP(pid) ? COMPASS_JP[i] + " (" + COMPASS_EN[i] + ")" : COMPASS_EN[i]; }
 
 function blockAt(x, y, z) {

@@ -107,7 +107,7 @@ function camHandBody(V) {
     for (i = -1; i <= 1; i += 2) { handSoft(V, ui.part(i * w / 3, 0, 0.0035, h * 2, "#ffffff", 0, 0.002, "#ffffff"), 0.3); handSoft(V, ui.part(0, i * h / 3, w * 2, 0.0035, "#ffffff", 0, 0.002, "#ffffff"), 0.3); }
   });
 }
-function handSoft(V, id, a) { if (id !== null) psafe(function () { api.setOtherEntitySetting(V.pid, id, "opacity", a); }, null); }
+function handSoft(V, id, a) { if (id !== null) pEnt(V.pid, id, "opacity", a); }
 function handPart(V, name, draw) {   // one part of the screen, drawn again alone
   var ph = V.ph, ui = makeUI(ph), old = V.g[name] || [], n, i;
   for (i = 0; i < old.length; i++) ui.remove(old[i]);
@@ -179,7 +179,7 @@ function camHandButtons(V, busy) {
   k = JSON.stringify(B);
   if (V.btns === k) return;
   V.btns = k;
-  psafe(function () { api.setClientOption(pid, "customButtons", B.length ? B : null); }, null);
+  pOpt(pid, "customButtons", B.length ? B : null);
 }
 function camHandPress(pid, b, now) {
   var V = CAM_VIEW[pid], set = camSet(pid);
@@ -187,7 +187,7 @@ function camHandPress(pid, b, now) {
   V.key2 = now; V.count = null;
   if (b === "close") { camViewClose(pid); return; }
   if (b === "album") { openPhone(pid, appOwned(pid, "gallery") ? "gallery" : "home"); return; }
-  camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.3, 1.4);
+  camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.3);
   if (b === "kind") { PD(pid).camVideo = !camVideoOn(pid); camViewTouch(pid); }
   else if (b === "selfie") camViewSelfie(V, V.mode !== "SELFIE");
   else if (b === "filter") set.filter = camNext(CAM_FILTERS, set.filter);
@@ -232,7 +232,6 @@ function camHandFocus(V, now) {
       if (!best || Math.abs(q[0]) + Math.abs(q[1]) < best.n) best = { n: Math.abs(q[0]) + Math.abs(q[1]), c: c, id: e.id, name: e.name, x: q[0] * w * 2, y: q[1] * h * 2, s: Math.max(0.09, Math.min(0.5, 0.75 * q[2] * w * 2)), d: camFar(S.v.o, c), o: S.v.o };
     }
     if (best) { job = { cache: {}, ox: Math.floor(best.o[0]), oy: Math.floor(best.o[1]), oz: Math.floor(best.o[2]), reads: 0 }; if (camRay(job, best.o, camDir(best.o, best.c), Math.max(0.1, best.d - 0.4)).block) best = null; }
-    if (best && (!V.face2 || V.face2.id !== best.id)) camSound(V.pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.15, 1.7);
     V.face2 = best;
   } else if (V.mode === "SELFIE") V.face2 = null;
   best = V.count ? null : V.face2;                                   // the big number is in front

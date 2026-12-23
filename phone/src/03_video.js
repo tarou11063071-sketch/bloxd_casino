@@ -177,7 +177,7 @@ function recBarOf(R) { return recBar(recPart(R), PHONE_CONFIG.CAM_VIDEO_SECONDS)
 function recStart(pid, sees, meta, now) {
   if (CAM_REC[pid]) return false;
   CAM_REC[pid] = { pid: pid, sees: sees, meta: meta, at: now, end: now + PHONE_CONFIG.CAM_VIDEO_SECONDS * 1000, n: 0, next: now, look: now, list: [], out: [], spots: [], names: [], dist: [], trk: [], cast: {}, castN: 0, swing: {}, stop: false, over: false, watch: true, sun: null, prev: null };
-  camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.8, 1.5);
+  camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.3);
   return true;
 }
 // watch: the player pressed the button, so the video is shown at once
@@ -204,7 +204,7 @@ function recStep(R, now, players) {
   if (!R.over && (R.stop || now >= R.end)) {                         // the end: watch it at once, the colors for the phone come meanwhile
     R.over = true;
     R.real = psafe(function () { return trkMake(R); }, null); R.trk = [];
-    camSound(R.pid, C.CAM_SOUND_COUNT, 0.8, 0.8);
+    camSound(R.pid, C.CAM_SOUND_COUNT, 0.3, 0.8);
     if (R.watch && R.n > 1) recWatch(R);
   }
   J = R.list[0];

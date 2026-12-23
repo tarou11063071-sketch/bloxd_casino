@@ -190,7 +190,7 @@ function drawItemIcon(ph, x, y, size, item) {
   var id = labelHost(ph, x, y, true, size);
   if (id === null) return null;
   iconWrite(ph, id, item, size);
-  psafe(function () { api.setOtherEntitySetting(ph.pid, id, "opacity", 0); }, null);
+  pEnt(ph.pid, id, "opacity", 0);
   return id;
 }
 function iconWrite(ph, id, item, size) {
@@ -205,7 +205,7 @@ function drawLabel(ph, x, y, w, h, text, bg, color, raw) {      // raw: the text
   var id = labelHost(ph, x, y, false, L.size);
   if (id === null) return null;
   labelWrite(ph, id, L.str, L.size, color);
-  if (cfg.mode !== 2) psafe(function () { api.setOtherEntitySetting(ph.pid, id, "opacity", 0); }, null);   // hides the mesh, not its name tag
+  if (cfg.mode !== 2) pEnt(ph.pid, id, "opacity", 0);   // hides the mesh, not its name tag
   return id;
 }
 // The text of a label, also a new one for a label that is there (size: height of the letters)
@@ -245,7 +245,7 @@ function tagSend(pid, id, content, back) {
     o.minLighting = b;
     try { api.setOtherEntitySetting(pid, id, "nameTagInfo", o); return; } catch (e) { TAG_BRIGHT = false; delete o.minLighting; }
   }
-  psafe(function () { api.setOtherEntitySetting(pid, id, "nameTagInfo", o); }, null);
+  pEnt(pid, id, "nameTagInfo", o);
 }
 // after a screen is drawn: labels for everything that asked for one
 function flushLabels(ph, from) {                             // from: words in line before this one stay as they are
@@ -513,7 +513,7 @@ function letterGive() {                                       // no mesh left fo
 function phoneHudOn(pid) { var d = PD(pid); if (d.hudText === undefined) { var s = dbGetP(pid, PHONE_CONFIG.DB_HUD_TEXT); d.hudText = s === "on" ? true : s === "off" ? false : PHONE_CONFIG.HUD_TEXT; } return d.hudText; }
 function phoneHudSet(pid, on) { PD(pid).hudText = on; PD(pid).hudGone = false; PD(pid).hudPhotoKey = null; dbSetP(pid, PHONE_CONFIG.DB_HUD_TEXT, on ? "on" : "off"); PD(pid).hudDirty = true; if (PHONES[pid]) phoneRenderApp(PHONES[pid]); }
 // The box at the side stays empty: what was there goes once
-function phoneHudGone(pid) { var d = PD(pid); if (d.hudGone) return; d.hudGone = true; psafe(function () { api.setClientOption(pid, "RightInfoText", ""); }, null); }
+function phoneHudGone(pid) { var d = PD(pid); if (d.hudGone) return; d.hudGone = true; pOpt(pid, "RightInfoText", ""); }
 // Without the text at the side: one or two lines at the top of the screen, for the apps whose numbers and results are nowhere else
 var INFO_Y = 0.506;
 function phoneInfo(ph) {
@@ -614,7 +614,7 @@ function sendPhoneHud(pid, text, photo) {
     try { api.setClientOption(pid, "RightInfoText", phoneHudStyled(pid, text)); return; }
     catch (e) { PHONE_HUD_STYLED = false; PHONE_ERRORS.push("styled HUD: " + String(e && e.message || e)); }
   }
-  psafe(function () { api.setClientOption(pid, "RightInfoText", text); }, null);
+  pOpt(pid, "RightInfoText", text);
 }
 
 // ---- App icons: extra parts on top of the base + accent (fractions of the icon size) ----

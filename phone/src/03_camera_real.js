@@ -85,7 +85,7 @@ function openRealPhoto(pid, photo, opt) {
   if (old && old.chunks) { chunks = old.chunks; old.chunks = null; }
   else if (far) {                                                    // the world around the player, 4 chunks wide (default: 2)
     chunks = [psafe(function () { return api.getClientOption(pid, "minChunkAddDist"); }, null)];
-    psafe(function () { api.setClientOption(pid, "minChunkAddDist", [4, 4]); }, null);
+    pOpt(pid, "minChunkAddDist", [4, 4]);
   }
   var fade = { colour: opt.color || "#000000", outMs: CAM_REAL_FADE, holdMs: hold, inMs: 350 };
   try {
@@ -119,7 +119,7 @@ function camRealStage(V) {
   if (V.old) { camRealClean(V.old); V.old = null; dbSetP(pid, "phone_mesh_ids", "[]"); }
   if (tint) {
     V.tint = [psafe(function () { return api.getClientOption(pid, "cameraTint"); }, null)];
-    psafe(function () { api.setClientOption(pid, "cameraTint", tint.slice()); }, null);
+    pOpt(pid, "cameraTint", tint.slice());
   }
   var scene = V.opt.sky ? CAM_SKY_SCENE : CAM_SCENES[V.photo.filter];
   V.scene = [];
@@ -129,7 +129,7 @@ function camRealStage(V) {
   })(key);
   if (PHONE_CONFIG.CAM_REAL_LIGHT) {                                  // light and shadows of the game, also when the player has them off
     V.light = [psafe(function () { return api.getClientOption(pid, "lightingOverride"); }, null)];
-    psafe(function () { api.setClientOption(pid, "lightingOverride", true); }, null);
+    pOpt(pid, "lightingOverride", true);
   }
   // the photographer is not in the photo; later nobody of today is
   if (V.opt.sky) { skyDraw(V); return; }
@@ -172,7 +172,7 @@ function camRealPerson(V, w, p, h) {
   if (id === null) id = camRealMesh(V, "Person", { size: 1, pose: "standing", textures: basic }, p, true);
   if (id === null) id = camRealMesh(V, "Person", { size: 1, pose: "standing" }, p);
   if (id === null) return null;
-  psafe(function () { api.setOtherEntitySetting(V.pid, id, "lockHeadToBody", true); }, null);                    // the body turns too
+  pEnt(V.pid, id, "lockHeadToBody", true);                    // the body turns too
   psafe(function () { api.setEntityRotation(id, 0, h, 0); }, null);
   if (w.i) camRealHand(id, w.i);
   return id;
@@ -189,7 +189,7 @@ function camRealMesh(V, type, opts, p, quiet) {
   PMESH[id] = { id: id, pid: V.pid, btnId: null };
   V.ids.push(id);
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
-  psafe(function () { api.setOtherEntitySetting(V.pid, id, "canSee", true); }, null);
+  pEnt(V.pid, id, "canSee", true);
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
   psafe(function () { api.setPosition(id, p[0], p[1], p[2]); }, null);
   return id;
@@ -208,7 +208,7 @@ function camRealEnd(pid, again) {
   var V = CAM_REAL[pid];
   if (!V) return;
   delete CAM_REAL[pid];
-  if (V.step !== 2) psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
+  if (V.step !== 2) pOpt(pid, "gameCamera", { mode: "default", blendInMs: 0 });
   realUiEnd(V);
   camRealClean(V);
   if (V.old) camRealClean(V.old);
@@ -217,29 +217,29 @@ function camRealEnd(pid, again) {
 }
 function camRealClean(V) {                                           // light, colors, people: as before
   var pid = V.pid;
-  if (V.tint) psafe(function () { api.setClientOption(pid, "cameraTint", V.tint[0] || null); }, null);
+  if (V.tint) pOpt(pid, "cameraTint", V.tint[0] || null);
   for (var s = 0; V.scene && s < V.scene.length; s++) camSceneBack(pid, V.scene[s][0], V.scene[s][1]);
   if (V.chunks) camChunksBack(pid, V.chunks[0]);
-  if (V.light) psafe(function () { api.setClientOption(pid, "lightingOverride", typeof V.light[0] === "boolean" ? V.light[0] : null); }, null);
+  if (V.light) pOpt(pid, "lightingOverride", typeof V.light[0] === "boolean" ? V.light[0] : null);
   var here = {}, L = onlineIds().concat(V.live ? [] : psafe(function () { return api.getMobIds(); }, null) || []), i;
   for (i = 0; i < L.length; i++) here[L[i]] = true;
-  for (i = 0; i < V.hidden.length; i++) if (here[V.hidden[i][0]]) (function (q) { psafe(function () { api.setOtherEntitySetting(pid, q[0], q[1], q[2]); }, null); })(V.hidden[i]);
+  for (i = 0; i < V.hidden.length; i++) if (here[V.hidden[i][0]]) (function (q) { pEnt(pid, q[0], q[1], q[2]); })(V.hidden[i]);
   shellEnd(V);
   if (V.ids.length) { pDeleteList(V.ids); dbSetP(pid, "phone_mesh_ids", "[]"); }
 }
-function camChunksBack(pid, was) { psafe(function () { api.setClientOption(pid, "minChunkAddDist", was && was.length === 2 ? [was[0], was[1]] : [2, 2]); }, null); }
-function camSceneBack(pid, key, was) { psafe(function () { api.setClientOption(pid, key, was === null || was === undefined ? (key === "skyBox" ? "default" : null) : was); }, null); }
+function camChunksBack(pid, was) { pOpt(pid, "minChunkAddDist", was && was.length === 2 ? [was[0], was[1]] : [2, 2]); }
+function camSceneBack(pid, key, was) { pOpt(pid, key, was === null || was === undefined ? (key === "skyBox" ? "default" : null) : was); }
 // The last run of the code ended while a real photo was open: nobody knows who was hidden, so everybody is shown
 function camRealRestore(pid) {
-  psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
-  psafe(function () { api.setClientOption(pid, "cameraTint", null); }, null);
-  if (PHONE_CONFIG.CAM_REAL_LIGHT) psafe(function () { api.setClientOption(pid, "lightingOverride", null); }, null);
+  pOpt(pid, "gameCamera", { mode: "default", blendInMs: 0 });
+  pOpt(pid, "cameraTint", null);
+  if (PHONE_CONFIG.CAM_REAL_LIGHT) pOpt(pid, "lightingOverride", null);
   for (var k in CAM_SCENES.SUNSET) camSceneBack(pid, k, null);
   for (var k2 in CAM_SKY_SCENE) camSceneBack(pid, k2, null);
   camChunksBack(pid, null);
   realUiOff(pid, null, "");
   var L = onlineIds().concat(psafe(function () { return api.getMobIds(); }, null) || []);
-  for (var i = 0; i < L.length; i++) (function (id) { psafe(function () { api.setOtherEntitySetting(pid, id, id === pid ? "opacity" : "canSee", id === pid ? 1 : true); }, null); })(L[i]);
+  for (var i = 0; i < L.length; i++) (function (id) { pEnt(pid, id, id === pid ? "opacity" : "canSee", id === pid ? 1 : true); })(L[i]);
 }
 function camRealBack(pid, opt, photo) {
   if (!opt.back || !appOwned(pid, opt.back)) return;

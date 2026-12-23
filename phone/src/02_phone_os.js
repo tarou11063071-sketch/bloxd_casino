@@ -110,15 +110,15 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
 function privateMesh(pid, id, prompt) {
   if (PHONE_CONFIG.PRIVATE) {
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
-    psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
+    pEnt(pid, id, "canSee", true);
   }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
   if (textTop(pid)) meshTop(pid, id);
   if (!prompt) return;
-  psafe(function () { api.setOtherEntitySetting(pid, id, "interactable", true); }, null);
-  psafe(function () { api.setOtherEntitySetting(pid, id, "interactionPrompt", prompt); }, null);
+  pEnt(pid, id, "interactable", true);
+  pEnt(pid, id, "interactionPrompt", prompt);
 }
-function meshTop(pid, id) { psafe(function () { api.setOtherEntitySetting(pid, id, "zIndex", 1); }, null); }      // drawn over the world
+function meshTop(pid, id) { pEnt(pid, id, "zIndex", 1); }      // drawn over the world
 // The word is on the button already: next to the crosshair only OK, so nothing else gets covered
 function promptShort(ph, m) {
   var s = PHONE_CONFIG.SHORT_PROMPT;
@@ -127,7 +127,7 @@ function promptShort(ph, m) {
     var q = PMESH[id];
     if (!q || q.btnId !== m.btnId || !q.prompt || q.isShort) return;
     q.isShort = true;
-    psafe(function () { api.setOtherEntitySetting(ph.pid, id, "interactionPrompt", s); }, null);
+    pEnt(ph.pid, id, "interactionPrompt", s);
   });
 }
 
@@ -150,7 +150,7 @@ function refreshPhoneVisibility(ph, n) {
     ph.visIdx = ((ph.visIdx || 0) + 1) % all.length;
     var id = all[ph.visIdx], pid = ph.pid;
     if (PMESH[id] && PMESH[id].hid) continue;                // under a banner
-    psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
+    pEnt(pid, id, "canSee", true);
   }
 }
 

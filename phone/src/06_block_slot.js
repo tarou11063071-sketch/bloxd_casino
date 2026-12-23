@@ -116,7 +116,7 @@ function bsInfo(sl, pid, extra) {
   var d = PD(pid);
   var lines = [tl(pid, "CLASSIC SLOT #", "ブロックスロット #") + sl.id, tl(pid, "Bet: ", "ベット: ") + BSLOT_CONFIG.BETS[sl.bet] + "   " + tl(pid, "Coins: ", "コイン: ") + Math.floor(d.coins)];
   if (extra) lines.push(extra);
-  psafe(function () { api.setClientOption(pid, "RightInfoText", lines.join("\n")); }, null);
+  pOpt(pid, "RightInfoText", lines.join("\n"));
 }
 
 function bsPress(pid, sl, role) {

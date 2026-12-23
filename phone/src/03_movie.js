@@ -268,7 +268,7 @@ function moviePut(p, r, h, turn) {
   psafe(function () { api.setPosition(p[0], r[0] + Math.sin(h) * p[1], r[1] + p[2], r[2] + Math.cos(h) * p[1]); }, null);
   if (turn) psafe(function () { api.setEntityRotation(p[0], 0, h, 0); }, null);
 }
-function movieSee(V, id, on) { psafe(function () { api.setOtherEntitySetting(V.pid, id, "canSee", on); }, null); }
+function movieSee(V, id, on) { pEnt(V.pid, id, "canSee", on); }
 function movieHand(V, a, n) {                                        // the block in the hand at the sample n
   var item = a.w.i || null, L = a.w.j || [];
   for (var i = 0; i < L.length; i++) if (L[i][0] <= n) item = L[i][1];

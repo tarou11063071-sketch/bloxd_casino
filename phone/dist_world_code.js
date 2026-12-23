@@ -184,7 +184,7 @@ var PHONE_CONFIG = {
   CAM_ZOOM_BASE: null,            // normal value for api.setCameraZoom; null = playerZoom of the game, or 1
   CAM_FOV: 75,                    // normal field of view (degrees), only for the size of the phone in the "fov" lens
   CAM_SOUND_SHUTTER: "cameraShutter",
-  CAM_SOUND_COUNT: "beep",
+  CAM_SOUND_COUNT: "wood1",       // timer, start and end of a video: a soft knock, no beep
   CAM_SOUND_FOCUS: "uiClick",
 
   // ---- Data -----------------------------------------------------------------
@@ -328,6 +328,8 @@ function themeDef(color) { for (var i = 0; i < THEMES.length; i++) if (THEMES[i]
 
 // ---- Safe call (errors are kept for /phone_errors) ---------------------------
 var PHONE_ERRORS = [];
+function pEnt(pid, id, key, v) { psafe(function () { api.setOtherEntitySetting(pid, id, key, v); }, null); }
+function pOpt(pid, key, v) { psafe(function () { api.setClientOption(pid, key, v); }, null); }
 function psafe(fn, fallback) {
   try { return fn(); } catch (e) {
     PHONE_ERRORS.push(String(e && e.message || e));
@@ -747,15 +749,15 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
 function privateMesh(pid, id, prompt) {
   if (PHONE_CONFIG.PRIVATE) {
     psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
-    psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
+    pEnt(pid, id, "canSee", true);
   }
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
   if (textTop(pid)) meshTop(pid, id);
   if (!prompt) return;
-  psafe(function () { api.setOtherEntitySetting(pid, id, "interactable", true); }, null);
-  psafe(function () { api.setOtherEntitySetting(pid, id, "interactionPrompt", prompt); }, null);
+  pEnt(pid, id, "interactable", true);
+  pEnt(pid, id, "interactionPrompt", prompt);
 }
-function meshTop(pid, id) { psafe(function () { api.setOtherEntitySetting(pid, id, "zIndex", 1); }, null); }      // drawn over the world
+function meshTop(pid, id) { pEnt(pid, id, "zIndex", 1); }      // drawn over the world
 // The word is on the button already: next to the crosshair only OK, so nothing else gets covered
 function promptShort(ph, m) {
   var s = PHONE_CONFIG.SHORT_PROMPT;
@@ -764,7 +766,7 @@ function promptShort(ph, m) {
     var q = PMESH[id];
     if (!q || q.btnId !== m.btnId || !q.prompt || q.isShort) return;
     q.isShort = true;
-    psafe(function () { api.setOtherEntitySetting(ph.pid, id, "interactionPrompt", s); }, null);
+    pEnt(ph.pid, id, "interactionPrompt", s);
   });
 }
 
@@ -787,7 +789,7 @@ function refreshPhoneVisibility(ph, n) {
     ph.visIdx = ((ph.visIdx || 0) + 1) % all.length;
     var id = all[ph.visIdx], pid = ph.pid;
     if (PMESH[id] && PMESH[id].hid) continue;                // under a banner
-    psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", true); }, null);
+    pEnt(pid, id, "canSee", true);
   }
 }
 
@@ -1813,7 +1815,7 @@ function drawItemIcon(ph, x, y, size, item) {
   var id = labelHost(ph, x, y, true, size);
   if (id === null) return null;
   iconWrite(ph, id, item, size);
-  psafe(function () { api.setOtherEntitySetting(ph.pid, id, "opacity", 0); }, null);
+  pEnt(ph.pid, id, "opacity", 0);
   return id;
 }
 function iconWrite(ph, id, item, size) {
@@ -1828,7 +1830,7 @@ function drawLabel(ph, x, y, w, h, text, bg, color, raw) {      // raw: the text
   var id = labelHost(ph, x, y, false, L.size);
   if (id === null) return null;
   labelWrite(ph, id, L.str, L.size, color);
-  if (cfg.mode !== 2) psafe(function () { api.setOtherEntitySetting(ph.pid, id, "opacity", 0); }, null);   // hides the mesh, not its name tag
+  if (cfg.mode !== 2) pEnt(ph.pid, id, "opacity", 0);   // hides the mesh, not its name tag
   return id;
 }
 // The text of a label, also a new one for a label that is there (size: height of the letters)
@@ -1868,7 +1870,7 @@ function tagSend(pid, id, content, back) {
     o.minLighting = b;
     try { api.setOtherEntitySetting(pid, id, "nameTagInfo", o); return; } catch (e) { TAG_BRIGHT = false; delete o.minLighting; }
   }
-  psafe(function () { api.setOtherEntitySetting(pid, id, "nameTagInfo", o); }, null);
+  pEnt(pid, id, "nameTagInfo", o);
 }
 // after a screen is drawn: labels for everything that asked for one
 function flushLabels(ph, from) {                             // from: words in line before this one stay as they are
@@ -2136,7 +2138,7 @@ function letterGive() {                                       // no mesh left fo
 function phoneHudOn(pid) { var d = PD(pid); if (d.hudText === undefined) { var s = dbGetP(pid, PHONE_CONFIG.DB_HUD_TEXT); d.hudText = s === "on" ? true : s === "off" ? false : PHONE_CONFIG.HUD_TEXT; } return d.hudText; }
 function phoneHudSet(pid, on) { PD(pid).hudText = on; PD(pid).hudGone = false; PD(pid).hudPhotoKey = null; dbSetP(pid, PHONE_CONFIG.DB_HUD_TEXT, on ? "on" : "off"); PD(pid).hudDirty = true; if (PHONES[pid]) phoneRenderApp(PHONES[pid]); }
 // The box at the side stays empty: what was there goes once
-function phoneHudGone(pid) { var d = PD(pid); if (d.hudGone) return; d.hudGone = true; psafe(function () { api.setClientOption(pid, "RightInfoText", ""); }, null); }
+function phoneHudGone(pid) { var d = PD(pid); if (d.hudGone) return; d.hudGone = true; pOpt(pid, "RightInfoText", ""); }
 // Without the text at the side: one or two lines at the top of the screen, for the apps whose numbers and results are nowhere else
 var INFO_Y = 0.506;
 function phoneInfo(ph) {
@@ -2237,7 +2239,7 @@ function sendPhoneHud(pid, text, photo) {
     try { api.setClientOption(pid, "RightInfoText", phoneHudStyled(pid, text)); return; }
     catch (e) { PHONE_HUD_STYLED = false; PHONE_ERRORS.push("styled HUD: " + String(e && e.message || e)); }
   }
-  psafe(function () { api.setClientOption(pid, "RightInfoText", text); }, null);
+  pOpt(pid, "RightInfoText", text);
 }
 
 // ---- App icons: extra parts on top of the base + accent (fractions of the icon size) ----
@@ -2858,7 +2860,7 @@ function skyTop(V) {
 function skyCamera(V, ms) {
   var s = V.opt.sky;
   s.shot = skyShot([s.c[0], 0, s.c[1]], s.g, s.zoom);
-  psafe(function () { api.setClientOption(V.pid, "gameCamera", { mode: "fixed", position: s.shot.o.slice(), lookDirection: s.shot.d.slice(), fov: s.shot.f, letterbox: false, hideHud: false, blendInMs: ms }); }, null);
+  pOpt(V.pid, "gameCamera", { mode: "fixed", position: s.shot.o.slice(), lookDirection: s.shot.d.slice(), fov: s.shot.f, letterbox: false, hideHud: false, blendInMs: ms });
 }
 function skyZoom(V, b) {
   var s = V.opt.sky, z = Math.max(0, Math.min(PHONE_CONFIG.MAP_SKY.length - 1, s.zoom + (b === "out" ? 1 : b === "in" ? -1 : 0)));
@@ -2877,7 +2879,7 @@ function skyTag(V, spot, text, color, size) {               // name tag with a c
   var up = phoneTextCfg(V.pid).up, id = camRealMesh(V, "Box", { width: 0.01, height: 0.01, depth: 0.01, diffuseColor: pColor("#000000") }, [spot.p[0], spot.p[1] - up, spot.p[2]]);
   if (id === null) return null;
   var px = Math.round(size * 2 * Math.tan(SKY_FOV * Math.PI / 360) * SKY_NEAR / phoneTextCfg(V.pid).k);
-  if (phoneTextCfg(V.pid).mode !== 2) psafe(function () { api.setOtherEntitySetting(V.pid, id, "opacity", 0); }, null);      // 2: the text would go too
+  if (phoneTextCfg(V.pid).mode !== 2) pEnt(V.pid, id, "opacity", 0);      // 2: the text would go too
   tagSend(V.pid, id, [{ str: " " + text + " ", style: { color: "#ffffff", fontSize: px + "px", fontWeight: "700" } }], color);
   return id;
 }
@@ -2936,7 +2938,6 @@ function compassIdx(dx, dz) {               // N = +Z, E = +X: who looks along +
   var a = Math.atan2(dx, dz) * 180 / Math.PI;
   return ((Math.round(a / 45) % 8) + 8) % 8;
 }
-function compassDir(dx, dz) { return COMPASS_EN[compassIdx(dx, dz)]; }
 function compassText(pid, dx, dz) { var i = compassIdx(dx, dz); return isJP(pid) ? COMPASS_JP[i] + " (" + COMPASS_EN[i] + ")" : COMPASS_EN[i]; }
 
 function blockAt(x, y, z) {
@@ -3188,7 +3189,7 @@ function phoneNotify(pid, appId, title, text) {
   });
   return true;
 }
-function bannerSee(pid, id, on) { psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", on); }, null); }
+function bannerSee(pid, id, on) { pEnt(pid, id, "canSee", on); }
 function bannerEnd(ph) {
   var B = ph.banner, i, m, ui;
   if (!B) return;
@@ -3368,7 +3369,7 @@ function camReflect(job, d, t, c) {
 //     real: { o: [camera], d: [direction], f: height of the view in degrees, who: [{ p, h, c: skin parts | m: mob }] } }
 //
 // For other apps:  getPlayerPhotos(playerId)  buildPhotoRichText(photo)  photoColors(photo)
-//   drawPhoto(ui, photo, x, y, w, opt)  photoCaption(playerId, photo)  openRealPhoto(playerId, photo)
+//   drawPhoto(ui, photo, x, y, w, opt)  openRealPhoto(playerId, photo)
 //   openSnsComposerWithPhoto(playerId, photo)  PHOTO_HOOKS { saved, deleted, share }
 // ============================================================================
 var CAM_FILTERS = ["NORMAL", "MONO", "SEPIA", "VIVID", "SUNSET", "NIGHT"];
@@ -4007,9 +4008,6 @@ function photoWho(pid, p) {
   for (var i = 0; i < p.subjects.length; i++) L.push(p.subjects[i] + (p.dist && p.dist[i] > 0 ? " (" + p.dist[i] + "m)" : ""));
   return L.join(", ");
 }
-function photoCaption(pid, p) {
-  return phoneDate(p.time, pid) + "  " + p.mode + "  " + camZoomText(p.zoom) + "  " + p.filter + (p.subjects.length ? "  " + tl(pid, "with ", "被写体: ") + p.subjects.join(", ") : "");
-}
 function camZoomText(z) { return (z % 1 ? z : z + ".0") + "x"; }
 
 // ---- Drawing a photo with few boxes --------------------------------------------------------------
@@ -4220,7 +4218,7 @@ function camHandBody(V) {
     for (i = -1; i <= 1; i += 2) { handSoft(V, ui.part(i * w / 3, 0, 0.0035, h * 2, "#ffffff", 0, 0.002, "#ffffff"), 0.3); handSoft(V, ui.part(0, i * h / 3, w * 2, 0.0035, "#ffffff", 0, 0.002, "#ffffff"), 0.3); }
   });
 }
-function handSoft(V, id, a) { if (id !== null) psafe(function () { api.setOtherEntitySetting(V.pid, id, "opacity", a); }, null); }
+function handSoft(V, id, a) { if (id !== null) pEnt(V.pid, id, "opacity", a); }
 function handPart(V, name, draw) {   // one part of the screen, drawn again alone
   var ph = V.ph, ui = makeUI(ph), old = V.g[name] || [], n, i;
   for (i = 0; i < old.length; i++) ui.remove(old[i]);
@@ -4292,7 +4290,7 @@ function camHandButtons(V, busy) {
   k = JSON.stringify(B);
   if (V.btns === k) return;
   V.btns = k;
-  psafe(function () { api.setClientOption(pid, "customButtons", B.length ? B : null); }, null);
+  pOpt(pid, "customButtons", B.length ? B : null);
 }
 function camHandPress(pid, b, now) {
   var V = CAM_VIEW[pid], set = camSet(pid);
@@ -4300,7 +4298,7 @@ function camHandPress(pid, b, now) {
   V.key2 = now; V.count = null;
   if (b === "close") { camViewClose(pid); return; }
   if (b === "album") { openPhone(pid, appOwned(pid, "gallery") ? "gallery" : "home"); return; }
-  camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.3, 1.4);
+  camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.3);
   if (b === "kind") { PD(pid).camVideo = !camVideoOn(pid); camViewTouch(pid); }
   else if (b === "selfie") camViewSelfie(V, V.mode !== "SELFIE");
   else if (b === "filter") set.filter = camNext(CAM_FILTERS, set.filter);
@@ -4345,7 +4343,6 @@ function camHandFocus(V, now) {
       if (!best || Math.abs(q[0]) + Math.abs(q[1]) < best.n) best = { n: Math.abs(q[0]) + Math.abs(q[1]), c: c, id: e.id, name: e.name, x: q[0] * w * 2, y: q[1] * h * 2, s: Math.max(0.09, Math.min(0.5, 0.75 * q[2] * w * 2)), d: camFar(S.v.o, c), o: S.v.o };
     }
     if (best) { job = { cache: {}, ox: Math.floor(best.o[0]), oy: Math.floor(best.o[1]), oz: Math.floor(best.o[2]), reads: 0 }; if (camRay(job, best.o, camDir(best.o, best.c), Math.max(0.1, best.d - 0.4)).block) best = null; }
-    if (best && (!V.face2 || V.face2.id !== best.id)) camSound(V.pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.15, 1.7);
     V.face2 = best;
   } else if (V.mode === "SELFIE") V.face2 = null;
   best = V.count ? null : V.face2;                                   // the big number is in front
@@ -4447,7 +4444,7 @@ function openRealPhoto(pid, photo, opt) {
   if (old && old.chunks) { chunks = old.chunks; old.chunks = null; }
   else if (far) {                                                    // the world around the player, 4 chunks wide (default: 2)
     chunks = [psafe(function () { return api.getClientOption(pid, "minChunkAddDist"); }, null)];
-    psafe(function () { api.setClientOption(pid, "minChunkAddDist", [4, 4]); }, null);
+    pOpt(pid, "minChunkAddDist", [4, 4]);
   }
   var fade = { colour: opt.color || "#000000", outMs: CAM_REAL_FADE, holdMs: hold, inMs: 350 };
   try {
@@ -4481,7 +4478,7 @@ function camRealStage(V) {
   if (V.old) { camRealClean(V.old); V.old = null; dbSetP(pid, "phone_mesh_ids", "[]"); }
   if (tint) {
     V.tint = [psafe(function () { return api.getClientOption(pid, "cameraTint"); }, null)];
-    psafe(function () { api.setClientOption(pid, "cameraTint", tint.slice()); }, null);
+    pOpt(pid, "cameraTint", tint.slice());
   }
   var scene = V.opt.sky ? CAM_SKY_SCENE : CAM_SCENES[V.photo.filter];
   V.scene = [];
@@ -4491,7 +4488,7 @@ function camRealStage(V) {
   })(key);
   if (PHONE_CONFIG.CAM_REAL_LIGHT) {                                  // light and shadows of the game, also when the player has them off
     V.light = [psafe(function () { return api.getClientOption(pid, "lightingOverride"); }, null)];
-    psafe(function () { api.setClientOption(pid, "lightingOverride", true); }, null);
+    pOpt(pid, "lightingOverride", true);
   }
   // the photographer is not in the photo; later nobody of today is
   if (V.opt.sky) { skyDraw(V); return; }
@@ -4534,7 +4531,7 @@ function camRealPerson(V, w, p, h) {
   if (id === null) id = camRealMesh(V, "Person", { size: 1, pose: "standing", textures: basic }, p, true);
   if (id === null) id = camRealMesh(V, "Person", { size: 1, pose: "standing" }, p);
   if (id === null) return null;
-  psafe(function () { api.setOtherEntitySetting(V.pid, id, "lockHeadToBody", true); }, null);                    // the body turns too
+  pEnt(V.pid, id, "lockHeadToBody", true);                    // the body turns too
   psafe(function () { api.setEntityRotation(id, 0, h, 0); }, null);
   if (w.i) camRealHand(id, w.i);
   return id;
@@ -4551,7 +4548,7 @@ function camRealMesh(V, type, opts, p, quiet) {
   PMESH[id] = { id: id, pid: V.pid, btnId: null };
   V.ids.push(id);
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
-  psafe(function () { api.setOtherEntitySetting(V.pid, id, "canSee", true); }, null);
+  pEnt(V.pid, id, "canSee", true);
   psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
   psafe(function () { api.setPosition(id, p[0], p[1], p[2]); }, null);
   return id;
@@ -4570,7 +4567,7 @@ function camRealEnd(pid, again) {
   var V = CAM_REAL[pid];
   if (!V) return;
   delete CAM_REAL[pid];
-  if (V.step !== 2) psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
+  if (V.step !== 2) pOpt(pid, "gameCamera", { mode: "default", blendInMs: 0 });
   realUiEnd(V);
   camRealClean(V);
   if (V.old) camRealClean(V.old);
@@ -4579,29 +4576,29 @@ function camRealEnd(pid, again) {
 }
 function camRealClean(V) {                                           // light, colors, people: as before
   var pid = V.pid;
-  if (V.tint) psafe(function () { api.setClientOption(pid, "cameraTint", V.tint[0] || null); }, null);
+  if (V.tint) pOpt(pid, "cameraTint", V.tint[0] || null);
   for (var s = 0; V.scene && s < V.scene.length; s++) camSceneBack(pid, V.scene[s][0], V.scene[s][1]);
   if (V.chunks) camChunksBack(pid, V.chunks[0]);
-  if (V.light) psafe(function () { api.setClientOption(pid, "lightingOverride", typeof V.light[0] === "boolean" ? V.light[0] : null); }, null);
+  if (V.light) pOpt(pid, "lightingOverride", typeof V.light[0] === "boolean" ? V.light[0] : null);
   var here = {}, L = onlineIds().concat(V.live ? [] : psafe(function () { return api.getMobIds(); }, null) || []), i;
   for (i = 0; i < L.length; i++) here[L[i]] = true;
-  for (i = 0; i < V.hidden.length; i++) if (here[V.hidden[i][0]]) (function (q) { psafe(function () { api.setOtherEntitySetting(pid, q[0], q[1], q[2]); }, null); })(V.hidden[i]);
+  for (i = 0; i < V.hidden.length; i++) if (here[V.hidden[i][0]]) (function (q) { pEnt(pid, q[0], q[1], q[2]); })(V.hidden[i]);
   shellEnd(V);
   if (V.ids.length) { pDeleteList(V.ids); dbSetP(pid, "phone_mesh_ids", "[]"); }
 }
-function camChunksBack(pid, was) { psafe(function () { api.setClientOption(pid, "minChunkAddDist", was && was.length === 2 ? [was[0], was[1]] : [2, 2]); }, null); }
-function camSceneBack(pid, key, was) { psafe(function () { api.setClientOption(pid, key, was === null || was === undefined ? (key === "skyBox" ? "default" : null) : was); }, null); }
+function camChunksBack(pid, was) { pOpt(pid, "minChunkAddDist", was && was.length === 2 ? [was[0], was[1]] : [2, 2]); }
+function camSceneBack(pid, key, was) { pOpt(pid, key, was === null || was === undefined ? (key === "skyBox" ? "default" : null) : was); }
 // The last run of the code ended while a real photo was open: nobody knows who was hidden, so everybody is shown
 function camRealRestore(pid) {
-  psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
-  psafe(function () { api.setClientOption(pid, "cameraTint", null); }, null);
-  if (PHONE_CONFIG.CAM_REAL_LIGHT) psafe(function () { api.setClientOption(pid, "lightingOverride", null); }, null);
+  pOpt(pid, "gameCamera", { mode: "default", blendInMs: 0 });
+  pOpt(pid, "cameraTint", null);
+  if (PHONE_CONFIG.CAM_REAL_LIGHT) pOpt(pid, "lightingOverride", null);
   for (var k in CAM_SCENES.SUNSET) camSceneBack(pid, k, null);
   for (var k2 in CAM_SKY_SCENE) camSceneBack(pid, k2, null);
   camChunksBack(pid, null);
   realUiOff(pid, null, "");
   var L = onlineIds().concat(psafe(function () { return api.getMobIds(); }, null) || []);
-  for (var i = 0; i < L.length; i++) (function (id) { psafe(function () { api.setOtherEntitySetting(pid, id, id === pid ? "opacity" : "canSee", id === pid ? 1 : true); }, null); })(L[i]);
+  for (var i = 0; i < L.length; i++) (function (id) { pEnt(pid, id, id === pid ? "opacity" : "canSee", id === pid ? 1 : true); })(L[i]);
 }
 function camRealBack(pid, opt, photo) {
   if (!opt.back || !appOwned(pid, opt.back)) return;
@@ -4760,7 +4757,7 @@ function camResetView(pid) {
   var how = dbGetP(pid, PHONE_CONFIG.DB_CAM_VIEW);
   if (how) {
     if (how === "real") camRealRestore(pid);
-    if (how === "fov") psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
+    if (how === "fov") pOpt(pid, "gameCamera", { mode: "default", blendInMs: 0 });
     dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "");
   }
   psafe(function () { api.setCameraZoom(pid, camZoomBase(pid)); }, null);
@@ -5067,7 +5064,6 @@ function camFocus(pid, ui, now) {
   st.afAt = best ? [Math.max(-m, Math.min(m, best.at[0])), Math.max(-n, Math.min(n, best.at[1]))] : [0, 0];
   if ((was ? was.id : null) !== (best ? best.id : null)) {
     camDrawFocus(pid, ui);
-    if (best && now - (st.beepAt || 0) > 700) { st.beepAt = now; camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.35, 1.6); }
   } else camMoveFocus(ui);
 }
 
@@ -5240,7 +5236,7 @@ registerApp({
       return false;
     }
     if (CAM_REC[pid] || st.job && !st.job.live) return false;         // a photo or video is being made: settings wait
-    camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.4, 1.2);
+    camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.3);
     st.show = null;
     if (st.review) camEndReview(pid, ui);
     if (btn === "kind:photo" || btn === "kind:video") {
@@ -5271,7 +5267,7 @@ registerApp({
     if (st.count) {
       var n = Math.ceil((st.count.end - now) / 1000);
       if (n <= 0) { st.count = null; camDrawShutter(pid, ui); camTake(pid, ui, now); camHud(pid, ui); }
-      else if (n !== st.count.n) { st.count.n = n; camDrawOver(pid, ui); camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.7, n === 1 ? 1.5 : 1); camHud(pid, ui); }
+      else if (n !== st.count.n) { st.count.n = n; camDrawOver(pid, ui); camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.25); camHud(pid, ui); }
     }
     if (st.show && now >= st.show.until) { st.show = null; camHud(pid, ui); }
     if (st.plate) {                                                    // the white flash is over: show the photo
@@ -5352,7 +5348,7 @@ function camViewOpen(pid, opt) {
   camViewText(V, now);
   return V;
 }
-function camViewTouch(pid) { psafe(function () { api.setClientOption(pid, "touchscreenActionButton", camVideoOn(pid) ? tl(pid, "RECORD", "録画") : tl(pid, "PHOTO", "撮影")); }, null); }
+function camViewTouch(pid) { pOpt(pid, "touchscreenActionButton", camVideoOn(pid) ? tl(pid, "RECORD", "録画") : tl(pid, "PHOTO", "撮影")); }
 function camCrouch(pid) { return typeof api.isPlayerCrouching === "function" && psafe(function () { return api.isPlayerCrouching(pid); }, false) === true; }
 function camViewClose(pid) {
   var V = CAM_VIEW[pid];
@@ -5366,12 +5362,12 @@ function camViewClose(pid) {
   dbSetP(pid, PHONE_CONFIG.DB_CAM_HINT, "");
   if (PPD[pid]) PPD[pid].hudDirty = true;
 }
-function camViewOption(pid, key, v) { psafe(function () { api.setClientOption(pid, key, v === null || v === undefined ? (/^middleText/.test(key) ? "" : null) : v); }, null); }
+function camViewOption(pid, key, v) { pOpt(pid, key, v === null || v === undefined ? (/^middleText/.test(key) ? "" : null) : v); }
 // The last run of the code ended while the camera was open
 function camViewRestore(pid) {
   if (!dbGetP(pid, PHONE_CONFIG.DB_CAM_HINT)) return;
   for (var i = 0; i < CAM_VIEW_TEXTS.length; i++) camViewOption(pid, CAM_VIEW_TEXTS[i], null);
-  psafe(function () { api.setClientOption(pid, "cameraTint", null); }, null);
+  pOpt(pid, "cameraTint", null);
   dbSetP(pid, PHONE_CONFIG.DB_CAM_HINT, "");
 }
 function camViewMenu(pid) { var V = CAM_VIEW[pid], z = V ? V.zoom : 1; camViewClose(pid); var ph = openPhone(pid, "cammenu"); if (ph) ph.appState.cammenu.zoom = z; if (ph) phoneRenderApp(ph); }
@@ -5392,7 +5388,7 @@ function camViewText(V, now) {
   if (V.text === key) return;
   V.text = key;
   try { api.setClientOption(pid, "middleTextLower", [{ str: head + "\n", style: { color: color, fontSize: "22px", fontWeight: "700" } }, { str: help, style: { color: "#ffffff", fontSize: "16px" } }]); }
-  catch (e) { psafe(function () { api.setClientOption(pid, "middleTextLower", head + "\n" + help); }, null); }
+  catch (e) { pOpt(pid, "middleTextLower", head + "\n" + help); }
 }
 // Top of the screen in VIDEO mode: [MODE: VIDEO], while recording REC [3/8] [###-----]
 function camViewTop(V, video, R) {
@@ -5400,7 +5396,7 @@ function camViewTop(V, video, R) {
   if (V.top === s + bar) return;
   V.top = s + bar;
   try { api.setClientOption(pid, "middleTextTop", s ? [{ str: s, style: { color: on ? "#ff2828" : "#ffffff", fontSize: on ? "28px" : "20px", fontWeight: "700" } }, { str: bar, style: { color: "#ff8080", fontSize: "22px", fontWeight: "700" } }] : ""); }
-  catch (e) { psafe(function () { api.setClientOption(pid, "middleTextTop", s + bar); }, null); }
+  catch (e) { pOpt(pid, "middleTextTop", s + bar); }
 }
 function camViewSay(V, en, jp, color, ms) { V.say = { text: tl(V.pid, en, jp), color: color || "#ffffff", until: Date.now() + (ms || 1800) }; camViewText(V, Date.now()); }
 
@@ -5448,7 +5444,7 @@ function camViewShoot(V, now) {
   if (CAM_REC[pid]) { recStop(pid, true); camViewText(V, now); return; }
   if (camVideoOn(pid)) { if (!vidLeft(pid)) { vidRoom(pid); camViewSay(V, "VIDEO ALBUM FULL  Crouch > ALBUM > VIDEO > delete one", "動画アルバムがいっぱい  しゃがむ > アルバム > ビデオ で消せます", "#ff8080", 3500); return; } }
   else if (!camLeft(pid)) { camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.6, 0.6); camViewSay(V, "ALBUM FULL " + max + "/" + max + "  Crouch > ALBUM > delete one", "アルバムがいっぱい " + max + "/" + max + "  しゃがむ > アルバム で消せます", "#ff8080", 3500); return; }
-  if (set.timer) { V.count = { end: now + set.timer * 1000, n: set.timer }; camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.7, 1); camViewText(V, now); return; }
+  if (set.timer) { V.count = { end: now + set.timer * 1000, n: set.timer }; camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.25); camViewText(V, now); return; }
   camViewTake(V, now);
 }
 // What the camera sees now: { v, ents, p } or null
@@ -5480,10 +5476,10 @@ function camViewTake(V, now) {
   camViewSay(V, "PHOTO!  saving ...", "撮影しました  保存中 ...", "#80ff90", 6000);
 }
 function camViewTint(V, on, tint, now) {
-  if (!on) { var was = V.flash.was; V.flash = null; psafe(function () { api.setClientOption(V.pid, "cameraTint", was || null); }, null); return; }
+  if (!on) { var was = V.flash.was; V.flash = null; pOpt(V.pid, "cameraTint", was || null); return; }
   if (!V.flash) V.flash = { was: psafe(function () { return api.getClientOption(V.pid, "cameraTint"); }, null) };
   V.flash.end = now + 100;
-  psafe(function () { api.setClientOption(V.pid, "cameraTint", tint); }, null);
+  pOpt(V.pid, "cameraTint", tint);
 }
 
 // ---- Clicks and tick. camViewClick: true = the click is used up ----
@@ -5494,7 +5490,7 @@ function camViewClick(pid, alt) {
   if (now - V.at < 400 || now - d.lastClick < PHONE_CONFIG.CLICK_COOLDOWN_MS) return true;      // not the click that opened it
   d.lastClick = now;
   if (!alt) { camViewShoot(V, now); return true; }
-  camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.4, 1.2);
+  camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.3);
   V.say = null;
   if (V.mode === "SELFIE") camViewSelfie(V, false);
   else camViewZoom(V, camNext(CAM_ZOOMS, V.zoom));
@@ -5515,7 +5511,7 @@ function camViewTick(now) {
     if (V.count) {
       var n = Math.ceil((V.count.end - now) / 1000);
       if (n <= 0) { V.count = null; camViewTake(V, now); }
-      else if (n !== V.count.n) { V.count.n = n; camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.7, n === 1 ? 1.5 : 1); }
+      else if (n !== V.count.n) { V.count.n = n; camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.25); }
     }
     camViewText(V, now);
   })(CAM_VIEW[k]);
@@ -6130,7 +6126,7 @@ function moviePut(p, r, h, turn) {
   psafe(function () { api.setPosition(p[0], r[0] + Math.sin(h) * p[1], r[1] + p[2], r[2] + Math.cos(h) * p[1]); }, null);
   if (turn) psafe(function () { api.setEntityRotation(p[0], 0, h, 0); }, null);
 }
-function movieSee(V, id, on) { psafe(function () { api.setOtherEntitySetting(V.pid, id, "canSee", on); }, null); }
+function movieSee(V, id, on) { pEnt(V.pid, id, "canSee", on); }
 function movieHand(V, a, n) {                                        // the block in the hand at the sample n
   var item = a.w.i || null, L = a.w.j || [];
   for (var i = 0; i < L.length; i++) if (L[i][0] <= n) item = L[i][1];
@@ -6725,7 +6721,7 @@ function realSet(V, key, val, plain) {                               // only wha
   if (V.ui.sent[key] === k) return;
   V.ui.sent[key] = k;
   try { api.setClientOption(pid, key, val); }
-  catch (e) { PHONE_ERRORS.push("real picture " + key + ": " + String(e && e.message || e)); if (plain !== undefined) psafe(function () { api.setClientOption(pid, key, plain); }, null); }
+  catch (e) { PHONE_ERRORS.push("real picture " + key + ": " + String(e && e.message || e)); if (plain !== undefined) pOpt(pid, key, plain); }
 }
 function realUiTick(V, now) {
   var pid = V.pid, s = V.opt.sns, p = s ? snsGet(s.id) : null, T, R;
@@ -6748,8 +6744,8 @@ function realUiEnd(V) {
   realUiOff(pid, U.was[0], U.was[1]);
 }
 function realUiOff(pid, buttons, top) {
-  psafe(function () { api.setClientOption(pid, "customButtons", buttons && buttons.length ? buttons : null); }, null);
-  psafe(function () { api.setClientOption(pid, "middleTextTop", top || ""); }, null);
+  pOpt(pid, "customButtons", buttons && buttons.length ? buttons : null);
+  pOpt(pid, "middleTextTop", top || "");
 }
 
 // ---- Buttons --------------------------------------------------------------------------------------------
@@ -7714,7 +7710,7 @@ function recBarOf(R) { return recBar(recPart(R), PHONE_CONFIG.CAM_VIDEO_SECONDS)
 function recStart(pid, sees, meta, now) {
   if (CAM_REC[pid]) return false;
   CAM_REC[pid] = { pid: pid, sees: sees, meta: meta, at: now, end: now + PHONE_CONFIG.CAM_VIDEO_SECONDS * 1000, n: 0, next: now, look: now, list: [], out: [], spots: [], names: [], dist: [], trk: [], cast: {}, castN: 0, swing: {}, stop: false, over: false, watch: true, sun: null, prev: null };
-  camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.8, 1.5);
+  camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.3);
   return true;
 }
 // watch: the player pressed the button, so the video is shown at once
@@ -7741,7 +7737,7 @@ function recStep(R, now, players) {
   if (!R.over && (R.stop || now >= R.end)) {                         // the end: watch it at once, the colors for the phone come meanwhile
     R.over = true;
     R.real = psafe(function () { return trkMake(R); }, null); R.trk = [];
-    camSound(R.pid, C.CAM_SOUND_COUNT, 0.8, 0.8);
+    camSound(R.pid, C.CAM_SOUND_COUNT, 0.3, 0.8);
     if (R.watch && R.n > 1) recWatch(R);
   }
   J = R.list[0];
@@ -9145,7 +9141,6 @@ function gLook(pid) { var ph = PHONES[pid], g = ph && phoneGaze(pid); return g ?
 function gIn(h, x, y, w, ht) { return !!h && Math.abs(h[0] - x) <= w / 2 && Math.abs(h[1] - y) <= ht / 2; }
 function gSound(ui, name, vol, rate) { camSound(ui.pid, name, vol || 0.3, rate || 1); }
 function gRnd(n) { return Math.floor(Math.random() * n); }
-function gCopy(b) { return b.slice(); }
 
 // ---- Records -------------------------------------------------------------------------------------------
 function gData(pid) {
@@ -12086,7 +12081,7 @@ function bsInfo(sl, pid, extra) {
   var d = PD(pid);
   var lines = [tl(pid, "CLASSIC SLOT #", "ブロックスロット #") + sl.id, tl(pid, "Bet: ", "ベット: ") + BSLOT_CONFIG.BETS[sl.bet] + "   " + tl(pid, "Coins: ", "コイン: ") + Math.floor(d.coins)];
   if (extra) lines.push(extra);
-  psafe(function () { api.setClientOption(pid, "RightInfoText", lines.join("\n")); }, null);
+  pOpt(pid, "RightInfoText", lines.join("\n"));
 }
 
 function bsPress(pid, sl, role) {

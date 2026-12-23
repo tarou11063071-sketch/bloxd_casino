@@ -31,7 +31,7 @@ function phoneNotify(pid, appId, title, text) {
   });
   return true;
 }
-function bannerSee(pid, id, on) { psafe(function () { api.setOtherEntitySetting(pid, id, "canSee", on); }, null); }
+function bannerSee(pid, id, on) { pEnt(pid, id, "canSee", on); }
 function bannerEnd(ph) {
   var B = ph.banner, i, m, ui;
   if (!B) return;

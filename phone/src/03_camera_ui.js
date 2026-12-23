@@ -116,7 +116,7 @@ function camResetView(pid) {
   var how = dbGetP(pid, PHONE_CONFIG.DB_CAM_VIEW);
   if (how) {
     if (how === "real") camRealRestore(pid);
-    if (how === "fov") psafe(function () { api.setClientOption(pid, "gameCamera", { mode: "default", blendInMs: 0 }); }, null);
+    if (how === "fov") pOpt(pid, "gameCamera", { mode: "default", blendInMs: 0 });
     dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "");
   }
   psafe(function () { api.setCameraZoom(pid, camZoomBase(pid)); }, null);
@@ -423,7 +423,6 @@ function camFocus(pid, ui, now) {
   st.afAt = best ? [Math.max(-m, Math.min(m, best.at[0])), Math.max(-n, Math.min(n, best.at[1]))] : [0, 0];
   if ((was ? was.id : null) !== (best ? best.id : null)) {
     camDrawFocus(pid, ui);
-    if (best && now - (st.beepAt || 0) > 700) { st.beepAt = now; camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.35, 1.6); }
   } else camMoveFocus(ui);
 }
 
@@ -596,7 +595,7 @@ registerApp({
       return false;
     }
     if (CAM_REC[pid] || st.job && !st.job.live) return false;         // a photo or video is being made: settings wait
-    camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.4, 1.2);
+    camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.3);
     st.show = null;
     if (st.review) camEndReview(pid, ui);
     if (btn === "kind:photo" || btn === "kind:video") {
@@ -627,7 +626,7 @@ registerApp({
     if (st.count) {
       var n = Math.ceil((st.count.end - now) / 1000);
       if (n <= 0) { st.count = null; camDrawShutter(pid, ui); camTake(pid, ui, now); camHud(pid, ui); }
-      else if (n !== st.count.n) { st.count.n = n; camDrawOver(pid, ui); camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.7, n === 1 ? 1.5 : 1); camHud(pid, ui); }
+      else if (n !== st.count.n) { st.count.n = n; camDrawOver(pid, ui); camSound(pid, PHONE_CONFIG.CAM_SOUND_COUNT, 0.25); camHud(pid, ui); }
     }
     if (st.show && now >= st.show.until) { st.show = null; camHud(pid, ui); }
     if (st.plate) {                                                    // the white flash is over: show the photo

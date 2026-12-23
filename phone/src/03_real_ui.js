@@ -74,7 +74,7 @@ function realSet(V, key, val, plain) {                               // only wha
   if (V.ui.sent[key] === k) return;
   V.ui.sent[key] = k;
   try { api.setClientOption(pid, key, val); }
-  catch (e) { PHONE_ERRORS.push("real picture " + key + ": " + String(e && e.message || e)); if (plain !== undefined) psafe(function () { api.setClientOption(pid, key, plain); }, null); }
+  catch (e) { PHONE_ERRORS.push("real picture " + key + ": " + String(e && e.message || e)); if (plain !== undefined) pOpt(pid, key, plain); }
 }
 function realUiTick(V, now) {
   var pid = V.pid, s = V.opt.sns, p = s ? snsGet(s.id) : null, T, R;
@@ -97,8 +97,8 @@ function realUiEnd(V) {
   realUiOff(pid, U.was[0], U.was[1]);
 }
 function realUiOff(pid, buttons, top) {
-  psafe(function () { api.setClientOption(pid, "customButtons", buttons && buttons.length ? buttons : null); }, null);
-  psafe(function () { api.setClientOption(pid, "middleTextTop", top || ""); }, null);
+  pOpt(pid, "customButtons", buttons && buttons.length ? buttons : null);
+  pOpt(pid, "middleTextTop", top || "");
 }
 
 // ---- Buttons --------------------------------------------------------------------------------------------
