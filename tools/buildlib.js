@@ -39,7 +39,8 @@ function packTexts(list) {                                    // -> [packed text
   W.forEach((c, i) => { code[c] = i < 128 ? [128 + i] : [2 + (i - 128 >> 8), i - 128 & 255]; });
   if (W.length > 128 + 7 * 256) throw new Error("pack: too many different letters");
   for (const c of T.split("")) bytes.push(...(code[c] || [c.charCodeAt(0)]));
-  const read = vm.runInNewContext("(" + UNPACK + ")"), zlib = require("zlib"); let best = null;
+  const zlib = require("zlib"); let best = null;
+  const read = (S, W) => Array.from(vm.runInNewContext("(" + UNPACK + ")(S, W)", { S, W }, { timeout: 1000 }));      // some ways to pack use blocks that UNPACK does not know: it would never end
   for (let memLevel = 7; memLevel < 10; memLevel++) for (const strategy of [0, 1]) {
     const z = zlib.deflateRawSync(Buffer.from(bytes), { level: 9, memLevel, strategy, windowBits: 15 }); let b = 0, n = 0, out = "";
     const put = () => { const v = b & 32767; out += String.fromCharCode(v < 6592 ? v + 13312 : v < 27584 ? v + 13376 : v + 16448); b >>= 15; n -= 15; };

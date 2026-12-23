@@ -1,4 +1,4 @@
-// mon_art.txt -> src/04_dmon_art.js (the pictures of the 60 Blokemon).   node tools/mon_art.js
+// mon_art.txt -> src/04_dmon_art.js (the pictures of the 100 Blokemon).   node tools/mon_art.js
 //   Every part becomes 6 letters: color (big letter = on both sides), x + 18, y, width, height, layer - numbers 0 - 35 as 0-9 a-z.
 const fs = require("fs"), path = require("path"), N = (v, what) => { if (!(v >= 0 && v < 36 && v === Math.round(v))) throw new Error(what + ": " + v); return v.toString(36); };
 const list = []; let most = 0, cur;

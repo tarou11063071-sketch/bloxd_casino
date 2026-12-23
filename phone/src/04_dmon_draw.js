@@ -1,26 +1,42 @@
 // ============================================================================
 // 04_dmon_draw.js  -  BLOKEMON: the creatures, balls, bars, panels (drawn with gq / gt / gb of 04_dgames.js: only what changed is sent)
 // ============================================================================
-var BM_PARTS = {};
-function bmParts(s) {                                         // the picture of a species -> [[key, color, x, y, w, h, layer] ...] in units, 34 = its height
-  var A = BM_PARTS[s], q, p, i, k, c, two, n = function (j) { return parseInt(p.charAt(i + j), 36); };
+var BM_PARTS = {}, BM_FOLK = 100;                             // BM_ART from here on: the people of the story
+function bmParts(s, plain) {                                  // the picture of a species -> [[key, color, x, y, w, h, layer] ...] in units, 34 = its height. plain = only what is in BM_ART
+  var id = s + (plain ? "p" : ""), A = BM_PARTS[id], q, p, i, k, c, two, L, n = function (j) { return parseInt(p.charAt(i + j), 36); };
   if (A) return A;
-  A = BM_PARTS[s] = []; q = BM_ART[s].split("|"); p = q[1];
+  A = BM_PARTS[id] = []; q = BM_ART[s].split("|"); p = q[1];
   for (i = 0; i < p.length; i += 6) {
     c = p.charAt(i).toLowerCase(); two = c !== p.charAt(i);
     c = c === "k" ? "#16161c" : c === "w" ? "#ffffff" : "#" + q[0].substr("abcdef".indexOf(c) * 6, 6);
     for (k = two ? -1 : 1; k < 2; k += 2) A.push([i / 6 + (k < 0 ? "l" : ""), c, (n(1) - 18) * k, n(2), n(3), n(4), n(5)]);
   }
+  if (plain) return A;                                        // head and body: round corners, light from above, shadow below
+  L = A.filter(function (q) { return q[6] > 2 && q[6] < 6 && q[2] < 4 && q[2] > -4 && q[4] > 9 && q[5] > 7; }).sort(function (a, b) { return b[4] * b[5] - a[4] * a[5]; }).slice(0, 2);
+  L.forEach(function (q, i) {
+    var w = q[4], h = q[5];
+    q[5] = h - 3;
+    A.push(["r" + i, q[1], q[2], q[3], w - 3, h, q[6] + 0.02]); if (s >= BM_FOLK) return;
+    A.push(["s" + i, pShade(q[1], 0.76), q[2], q[3] - h / 2 + 1.1, w - 3, 2.2, q[6] + 0.14], ["g" + i, pShade(q[1], 1.32), q[2] - w * 0.18, q[3] + h / 2 - 1.5, w * 0.4, 1.6, q[6] + 0.14]);
+  });
   return A;
 }
+function bmWorth(q) { return q[4] * q[5] * (q[6] % 1 ? 0.4 : 1) + (q[1] === "#16161c" && q[6] > 6 ? 60 : 0) + (q[1] === "#ffffff" && q[6] > 6 ? 16 : 0); }
+function bmUnder(q, E) { return q[4] * q[5] * (E.some(function (e) { return Math.abs(e[2] - q[2]) < q[4] / 2 && Math.abs(e[3] - q[3]) < q[5] / 2; }) ? 50 : 1); }      // how big; the head behind the eyes counts more
 // A creature standing on (cx, cy), scale = how high 34 units are. From behind: no face, tail and shell in front of the body.
 // o: key, tint (one color for everything), up (its upper half is a little higher: it breathes), most (so many of its biggest parts), btn
 function drawBlokemonSprite(t, speciesId, cx, cy, scale, isBackView, o) {
-  var px = scale / 34, L = bmParts(speciesId), i, q, z, x; o = o || {};
+  var px, L, i, q, z, x; o = o || {}; px = scale / 34; L = bmParts(speciesId, !!(o.most || o.tint));
   if (isBackView) L = L.filter(function (q) { return q[6] < 6; });
+  if (o.max && L.length > o.max) {                            // in a battle: at most so many parts, the eyes and the big ones stay
+    x = L.slice().sort(function (a, b) { return bmWorth(b) - bmWorth(a); }).slice(0, o.max);
+    q = x[o.max - 1]; i = String(q[0]); i = i.slice(-1) === "l" ? i.slice(0, -1) : i + "l"; if (L.some(function (p) { return p[0] + "" === i; }) && !x.some(function (p) { return p[0] + "" === i; })) x.pop();      // no half pair
+    L = L.filter(function (q) { return x.indexOf(q) >= 0; });
+  }
   if (o.most) {                                               // small pictures: both eyes and the biggest parts
     x = L.filter(function (q) { return q[1] === "#16161c" && q[6] > 7 && q[2] && q[5] > 1; }).slice(0, 2);
-    L = x.concat(L.filter(function (q) { return x.indexOf(q) < 0 && q[6] < 8; }).sort(function (a, b) { return b[4] * b[5] - a[4] * a[5]; }).slice(0, o.most - x.length));
+    L = x.concat(L.filter(function (q) { return x.indexOf(q) < 0 && q[6] < 8; }).sort(function (a, b) { return bmUnder(b, x) - bmUnder(a, x); }).slice(0, o.most - x.length));
+    if (o.most < 4 && x.length === 2 && (q = L[2])) { px = scale * 0.8 / Math.max(q[4], q[5]); cx -= q[2] * px; cy += scale / 2 - q[3] * px; }      // only three boxes: the face alone, bigger
   }
   for (i = 0; i < L.length; i++) {
     q = L[i]; z = isBackView ? 8 - q[6] : q[6]; x = isBackView ? -q[2] : q[2];
@@ -28,7 +44,7 @@ function drawBlokemonSprite(t, speciesId, cx, cy, scale, isBackView, o) {
   }
 }
 function bmBall(ui, key, n, x, y, s, dz) {                    // a ball: colored half, white half, belt, button
-  var c = BM_ITEMS[n][6]; dz = dz || 0.03;
+  var c = n.charAt ? n : BM_ITEMS[n][6]; dz = dz || 0.03;
   gq(ui, key + "a", x, y, s * 0.72, s, c, dz); gq(ui, key + "b", x, y, s, s * 0.7, c, dz + 0.001);
   gq(ui, key + "c", x, y - s * 0.26, s * 0.84, s * 0.42, "#fff4dc", dz + 0.005); gq(ui, key + "d", x, y, s * 1.02, s * 0.14, "#2a2a34", dz + 0.009); gq(ui, key + "e", x, y, s * 0.26, s * 0.26, "#5ad8ff", dz + 0.013);
 }
@@ -44,7 +60,7 @@ function bmBar(ui, key, x, y, w, h, k, color, dz) {           // in 24 steps: fe
   if (k > 0) gq(ui, key, x - w / 2 + w * k / 2, y, w * k, h, color === "hp" ? k > 0.5 ? "#30d060" : k > 0.21 ? "#f0c020" : "#e03838" : color, dz + 0.005);
 }
 function bmText(ui, key, x, y, size, w, text, color, align) { gt(ui, key, x, y, gFit(text, w, size), text, color, align); }
-function bmLines(ui, key, text, y, dy, size, em, color) {     // a text in the middle, wrapped, | = a new line
+function bmWrap(text, em) {                                   // -> lines, | = a new line
   var L = [], line, put = function (w, fine) {                 // new lines at a space or a comma; inside of long Japanese parts before a new word
     if (snsEm(line + w) <= em) line += w;
     else if (!fine && snsEm(w) > em) w.replace(/([ぁ-えか-こさ-ん])(?=[ァ-ヶ一-龠「])/g, "$1\u200b").split("\u200b").forEach(function (v) { put(v, true); });
@@ -54,6 +70,10 @@ function bmLines(ui, key, text, y, dy, size, em, color) {     // a text in the m
     line = ""; q.replace(/([、。!?])(?=[^ 、。!?」])/g, "$1\u200b").split(/(?= )|\u200b/).forEach(function (w) { put(w); });
     L = L.concat(snsWrap(line.trim(), em, 99));
   });
+  return L;
+}
+function bmLines(ui, key, text, y, dy, size, em, color) {     // a text in the middle
+  var L = bmWrap(text, em);
   L.forEach(function (q, i) { bmText(ui, key + i, 0, y + ((L.length - 1) / 2 - i) * dy, size, 0.57, q, color || "#ffffff"); });
   return L.length;
 }
@@ -87,39 +107,46 @@ function bmEase(q, run) {                                     // HP go down (or 
   var d = q.h - q.y;
   return q.y = !run || !(Math.abs(d) > q.H / 12) ? q.h : Math.round(q.y + d / 2);
 }
-function bmPanels(ui, V, B, me, now) {
-  var D = V.D, f = D[1 - me], u = D[me], t = ui.t, run = V.q < B.E.length || now < V.next, i, n, T, k;
+function bmPlate(ui, key, x, y, w, h, ink, left) {            // a plate with slanted ends: two halves, one a little further, and a colored edge
+  var d = left ? 1 : -1;
+  gq(ui, key + "1", x + 0.007, y + h / 4, w, h / 2, "#141a34", 0.066); gq(ui, key + "2", x - 0.007, y - h / 4, w, h / 2, "#1c2446", 0.0665);
+  gq(ui, key + "3", x - d * (w / 2 + 0.002), y, 0.014, h, ink, 0.0685);
+}
+function bmPanels(ui, V, B, me, now) {                        // the foe: top right, HP in percent. You: bottom left, HP in numbers
+  var D = V.D, f = D[1 - me], u = D[me], t = ui.t, run = V.q < B.E.length || now < V.next, i, n, T, k, p = V.pop;
   if (f && !f.off) {
-    gq(ui, "fp", -0.125, 0.473, 0.35, 0.15, "#141820", 0.066);
-    bmText(ui, "fn", -0.29, 0.522, 0.046, 0.33, bmMon(ui, f.s), "#ffffff", "left"); bmText(ui, "fl", -0.29, 0.476, 0.037, 0.33, "Lv" + f.l + " " + bmTypes(ui, f.s), "#ffffff", "left");
-    if (f.t) bmMark2(ui, "ft", 0.0, 0.376, f.t);
-    bmBar(ui, "fh", -0.125, 0.43, 0.325, 0.022, bmEase(f, run) / f.H, "hp", 0.074);
+    bmPlate(ui, "fp", 0.085, 0.487, 0.41, 0.104, "#ff3a6e", false);
+    bmText(ui, "fn", -0.105, 0.513, 0.044, 0.375, bmMon(ui, f.s) + tagInk("#ffd860") + "  Lv" + f.l, "#ffffff", "left");
+    k = bmEase(f, run); bmBar(ui, "fh", 0.028, 0.462, 0.27, 0.026, k / f.H, "hp", 0.074); gt(ui, "fc", 0.27, 0.462, 0.04, Math.ceil(k / f.H * 100) + "%", "#ffffff", "right");
+    if (f.t) bmMark2(ui, "ft", 0.235, 0.41, f.t);
   }
   if (u && !u.off) {
-    gq(ui, "up", 0.125, -0.017, 0.35, 0.17, "#141820", 0.066);
-    k = bmEase(u, run); bmText(ui, "un", -0.04, 0.041, 0.046, 0.33, bmMon(ui, u.s), "#ffffff", "left"); gt(ui, "ul", -0.04, -0.004, 0.038, "Lv" + u.l, "#ffffff", "left"); gt(ui, "uh", 0.292, -0.004, 0.038, "HP " + k + "/" + u.H, "#ffffff", "right");
-    if (u.t) bmMark2(ui, "ut", 0.248, 0.09, u.t);
-    bmBar(ui, "uh", 0.125, -0.044, 0.325, 0.022, k / u.H, "hp", 0.074);
-    if (B.k !== "vs") { n = bmNeed(u.l); bmBar(ui, "ux", 0.125, -0.074, 0.325, 0.011, (u.x - n) / (bmNeed(u.l + 1) - n), "#38b6ff", 0.074); }
+    bmPlate(ui, "up", -0.085, -0.157, 0.41, 0.104, "#3a9aff", true);
+    k = bmEase(u, run); bmText(ui, "un", -0.265, -0.131, 0.044, 0.375, bmMon(ui, u.s) + tagInk("#ffd860") + "  Lv" + u.l, "#ffffff", "left");
+    bmBar(ui, "uh", -0.153, -0.18, 0.225, 0.026, k / u.H, "hp", 0.074); gt(ui, "uc", 0.107, -0.18, 0.038, k + "/" + u.H, "#ffffff", "right");
+    if (u.t) bmMark2(ui, "ut", -0.235, -0.083, u.t);
+    if (B.k !== "vs") { n = bmNeed(u.l); k = Math.max(1, Math.round((u.x - n) / (bmNeed(u.l + 1) - n) * 24)) / 24; gq(ui, "ux", -0.085 - 0.205 * (1 - k), -0.2145, 0.41 * k, 0.009, "#38c6ff", 0.0685); }
   }
-  for (k = 0; k < (B.k === "wild" ? 0 : B.k === "vs" ? 2 : 1); k++) for (T = B.S[k ? me : 1 - me].T, i = 0; i < T.length; i++) gq(ui, "d" + k + i, (k ? -0.03 : -0.284) + i * 0.032, k ? -0.077 : 0.38, 0.022, 0.022, (T[i].h > 0 ? "#ffcf40" : "#59606c"), 0.074);      // how many are left
+  for (k = 0; k < (B.k === "wild" ? 0 : B.k === "vs" ? 2 : 1); k++) { for (T = B.S[k ? me : 1 - me].T, n = "", i = 0; i < T.length; i++) n += tagInk(T[i].h > 0 ? k ? "#5ab4ff" : "#ff8aa8" : "#5a6078") + "●"; gt(ui, "d" + k, k ? 0.29 : -0.29, k ? -0.125 : 0.49, T.length > 4 ? 0.028 : 0.036, n, "#ffffff", k ? "right" : "left"); }      // how many are left
+  if (p && now - p.at < p.ms && D[p.s]) { k = p.s === me; bmPlate(ui, "ab", k ? -0.13 : 0.13, k ? 0.135 : 0.36, 0.3, 0.056, k ? "#3a9aff" : "#ff3a6e", k); bmText(ui, "ab", k ? -0.13 : 0.13, k ? 0.135 : 0.36, 0.04, 0.27, t("Ability: ", "特性: ") + bmW(t, p.x), "#ffffff"); }      // the name of an ability
 }
 function bmFighters(ui, V, B, me, now) {
   var beat = Math.floor(now / 650) % 2;
   [1 - me, me].forEach(function (s, k) {
-    var u = V.D[s], a = V.an[s], p = a ? (now - a.at) / a.ms : 2, x = k ? -0.145 : 0.155, y = k ? -0.08 : 0.165, key = k ? "me" : "fo", i, c, sc = k ? 0.28 : 0.265, d = k ? 1 : -1, w;
-    gq(ui, "pl" + k, x, y + 0.004, 0.27, 0.03, pShade(BM_LOOK[B.a][1], 0.72), 0.006);
+    var u = V.D[s], a = V.an[s], p = a ? (now - a.at) / a.ms : 2, x = k ? -0.14 : 0.14, y = k ? -0.1 : 0.115, key = k ? "me" : "fo", i, c, sc = k ? 0.29 : 0.275, d = k ? 1 : -1, w;
+    gq(ui, "pl" + k, x, y + 0.004, 0.29, 0.034, pShade(BM_LOOK[B.a][1], 0.72), 0.006);
+    if (B.a > 8) gq(ui, "pm" + k, x, y - 0.014, 0.25, 0.007, k ? "#3ad0ff" : "#ff4a8a", 0.0075);      // the light of the arena
     if (a && a.k === "ball" || u && u.ball !== undefined) {
       c = a && a.k === "ball" ? (now - a.at) : 1e9; w = c > 450 && c < 450 + (a ? a.n : 0) * 550 ? Math.sin((c - 450) / 550 * 6.28) * 0.022 : 0;      // it flies, then it shakes
       bmBall(ui, "ball", u.ball !== undefined ? u.ball : a.it, x + w + (c < 300 ? (c / 300 - 1) * 0.3 : 0), y + 0.045 + (c < 300 ? Math.sin(c / 300 * 3.14) * 0.09 : 0), 0.075);
-      if (c < 250 && u && !u.off) drawBlokemonSprite(ui, u.s, x, y, sc, !!k, { key: key });
+      if (c < 250 && u && !u.off) drawBlokemonSprite(ui, u.s, x, y, sc, !!k, { key: key, max: 18 });
       return;
     }
     if (!u || u.off) { bmBlink(ui, V, key, false); return; }
     if (p < 1) {
       if (a.k === "go") x += Math.sin(p * 3.14) * 0.075 * d, y += Math.sin(p * 3.14) * 0.02 * d; else if (a.k === "in") y -= (1 - p) * 0.05; else if (a.k === "fall") { y -= p * 0.06; }
     }
-    drawBlokemonSprite(ui, u.s, x, y, sc, !!k, { key: key, up: beat === k && !(p < 1) });
+    drawBlokemonSprite(ui, u.s, x, y, sc, !!k, { key: key, max: 18, up: beat === k && !(p < 1) });
     if (p < 1 && a.k === "hit") V.bl[s] = Math.floor((now - a.at) / 100) % 2 === 0; else V.bl[s] = false;
     a = V.fx[s];
     if (a && now >= a.at && now - a.at < a.ms) { p = (now - a.at) / a.ms; for (i = 0; i < 4; i++) { w = 0.03 + p * 0.09; gq(ui, "fx" + k + i, x + (i % 2 ? w : -w), y + 0.13 + (i > 1 ? w : -w) + (a.up || 0) * p * 0.05, 0.034, 0.034, a.c, 0.062); } }

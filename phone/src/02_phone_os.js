@@ -625,17 +625,31 @@ function buildChrome(ph) {
   var few = ph.max < 60 || !phoneAlone(ph);
   roundBox3(ph, add, PH_D / 2 - bd / 2, PH_W, PH_H, bd, 0.085, fr.metal, pShade(fr.metal, fr.glow), few);                   // metal frame
   roundBox3(ph, add, PH_D / 2 + 0.002, PH_W - 0.022, PH_H - 0.022, 0.008, 0.08, "#07080a", "#020203", few);                // glass front
-  roundBox(ph, add, 0, 0, Z_SCREEN, WALL_W, WALL_H, 0.012, WALL_R / 1.1, theme, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT), few);         // wallpaper, almost up to the edge
   add(privateBox(ph, 0, STATUS_Y, Z_UI, 0.17, 0.045, 0.016, PCOL.NOTCH, tl(pid, "Camera", "カメラ"), null, "#000000"));      // dynamic island
   add(privateBox(ph, 0.235, STATUS_Y, Z_UI, 0.07, 0.03, 0.012, "#40e070", tl(pid, "Battery 100%", "バッテリー 100%"), null, "#30c060"));
   add(privateBox(ph, PH_W / 2 + 0.01, 0.22, 0, 0.022, 0.16, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));           // side button
   buildNav(ph, add);
+  buildFine(ph);
+  ph.inChrome = false;
+}
+
+// What an app may do without: the wallpaper (hidden behind an app), signal bars, battery case, volume button. phoneSlim(ph, true) takes them away while an app needs the room
+function buildFine(ph) {
+  var fr = frameDef(PD(ph.pid).frame), theme = PD(ph.pid).theme, was = ph.inChrome, add = function (id) { if (id !== null) { ph.chrome.push(id); ph.fine.push(id); } return id; }, sb;
+  ph.fine = []; ph.inChrome = true;
+  roundBox(ph, add, 0, 0, Z_SCREEN, WALL_W, WALL_H, 0.012, WALL_R / 1.1, theme, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT), ph.max < 60 || !phoneAlone(ph));         // wallpaper, almost up to the edge
   if (ph.max >= 60) {
-    for (var sb = 0; sb < 3; sb++) add(privateBox(ph, 0.125 + sb * 0.019, STATUS_Y - 0.012 + sb * 0.005, Z_UI, 0.012, 0.012 + sb * 0.01, 0.012, "#f0f0f4", null, null, "#e0e0e4"));   // signal
+    for (sb = 0; sb < 3; sb++) add(privateBox(ph, 0.125 + sb * 0.019, STATUS_Y - 0.012 + sb * 0.005, Z_UI, 0.012, 0.012 + sb * 0.01, 0.012, "#f0f0f4", null, null, "#e0e0e4"));   // signal
     add(privateBox(ph, 0.235, STATUS_Y, Z_UI - 0.004, 0.084, 0.042, 0.012, "#e8e8ec", null, null, "#c8c8cc"));                    // battery case
     add(privateBox(ph, -PH_W / 2 - 0.01, 0.2, 0, 0.022, 0.24, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));             // volume button
   }
-  ph.inChrome = false;
+  ph.inChrome = was;
+}
+function phoneSlim(ph, on) {
+  if (!ph.fine || ph.hollow || !!ph.slim === !!on) return;
+  ph.slim = !!on;
+  if (!on) { buildFine(ph); return; }
+  ph.chrome = ph.chrome.filter(function (id) { return ph.fine.indexOf(id) < 0; }); pDeleteList(ph.fine); ph.fine = [];
 }
 
 // Camera body: 4 metal bars and 4 black glass bars around a real hole (the finder)

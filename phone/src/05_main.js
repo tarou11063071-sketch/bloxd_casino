@@ -364,6 +364,12 @@ PHONE_CB.onTouchscreenActionButton = function (playerId, touchDown) {
   if (touchDown && CAM_VIEW[playerId]) phoneHandleClick(playerId, null, false);
 };
 
+// An app that is played with the keys: a jump is its button
+PHONE_CB.onPlayerJump = function (playerId) {
+  var ph = PHONES[playerId], app = ph && APP_REGISTRY[ph.app];
+  if (app && app.onJump) psafe(function () { app.onJump(ph); }, null);
+};
+
 // Buttons on a real picture (03_real_ui.js)
 PHONE_CB.onPlayerPressedButton = function (playerId, buttonId) {
   if (String(buttonId).indexOf(REAL_BTN) === 0) psafe(function () { realPress(playerId, String(buttonId).slice(REAL_BTN.length), Date.now()); }, null);

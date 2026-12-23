@@ -24,7 +24,7 @@ boot(); tick(200); for (const p of ["p1", "p2"]) ctx.phoneTextCfg(p).seen = true
 // ---- 1) the game says "nearly out of time" at every question: slower, but everything arrives
 near = 1; shot(false); check(wait(() => ctx.photosOf("p1").length === 1, 90000), "a photo is saved"); check(asked > 100, "asks the game for the time that is left " + asked);
 tick(500); check(chat.some((c) => /写真を保存しました/.test(c)) && db.p1phone_photo_0 && ctx.photoOk(JSON.parse(ctx.dbGet("p1", "phone_photo_0"))), "told and written");
-near = 0; shot(true); tick(3000); if (ctx.CAM_VIEW.p1) ctx.onPlayerClick("p1", false); near = 1; check(wait(() => ctx.vidsOf("p1").length === 1, 400000), "a video is saved"); check(db.p1phone_video_0 && ctx.vidOk(JSON.parse(ctx.dbGet("p1", "phone_video_0"))), "and can be read again");
+near = 0; shot(true); tick(3000); if (ctx.CAM_VIEW.p1) ctx.onPlayerClick("p1", false); near = 1; check(wait(() => ctx.vidsOf("p1").length === 1, 400000), "a video is saved"); tick(500); check(db.p1phone_video_0 && ctx.vidOk(JSON.parse(ctx.dbGet("p1", "phone_video_0"))), "and can be read again");
 near = 0; shot(false); check(wait(() => ctx.photosOf("p1").length === 2, 90000), "second photo");
 { // slices: the same result as all at once
   const c = []; for (let i = 0; i < 3000; i++) c.push([(i * 37) % 256, (i * 11) % 256, (i * 5) % 200]); const A = ctx.camPack(c), B = ctx.camPackNew(c); let n = 0; while (!ctx.camPackStep(B, () => true) && n < 9999) n++; check(n > 100 && A.px === B.px && A.pal === B.pal, "in small parts: the same picture " + n);

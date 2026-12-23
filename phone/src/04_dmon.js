@@ -1,11 +1,11 @@
 // ============================================================================
-// 04_dmon.js  -  BLOKEMON: collect, raise and battle 60 creatures (data and rules of one creature)
+// 04_dmon.js  -  BLOKEMON: collect, raise and battle 100 creatures (data and rules of one creature)
 //   04_dmon_art.js the pictures   04_dmon_battle.js one turn of a battle   04_dmon_go.js the way through the game   04_dmon_ui.js screens
 //   04_dmon_vs.js battles between two players   04_dmon_world.js areas, trainers, story
 // ----------------------------------------------------------------------------
 //   bmG(pid)   everything that is saved (BM_DB, the boxes in BM_DB_box): a area, b badges, m money, P party (6 at most), X boxes, dx seen / caught, it items,
 //              tr [beaten trainers of every area], lg wins in the league, hf hall of fame, w l wins and losses against players, st starter
-//   creature   { s species 0 - 59, l level, x XP, h HP, n nature, i 6 hidden values (0 - 31), m [4 moves], p [their PP], t status 0 - 4, z turns asleep }
+//   creature   { s species 0 - 99, l level, x XP, h HP, n nature, i 6 hidden values (0 - 31), m [4 moves], p [their PP], t status 0 - 4, z turns asleep }
 //   bmV(pid)   what is on the screen (not saved): view, B (battle) ...
 //   move       15 of every type (5 physical, 5 special, 5 status) = 150, then the attacks known from Pokemon (new ones go behind them). Saved by number, so never change the order: 0 - 79 are 8 of every type, 80 - 149 are 7 of every type
 // ============================================================================
@@ -65,6 +65,91 @@ var BM_MOVES = ("Bump|ぶつかる|p|40|100|35||1;Dash Strike|とつげき|p|40|
   "Struggle|わるあがき|p|50|0|1|r25|999|0").split(";")).map(function (q, i) { q = q.split("|"); return { id: i, n: [q[0], q[1]], ty: q[8] ? +q[8] : i < 80 ? i >> 3 : Math.floor((i - 80) / 7), k: q[2], pow: +q[3], acc: +q[4], pp: +q[5], fx: q[6], lv: +q[7] }; });
 var BM_STRUGGLE = BM_MOVES.length - 1;
 // name | types | types of the machines it can use too | HP attack defense sp.atk sp.def speed | level of its evolution into the next one, 0 = none | how easy to catch (255 = very) | text
+// abilities: name | code | what it does. BM_HAS: the two abilities a species can have (the player chooses one)
+var BM_ABI = ("Overgrow|しんりょく|t1|Low HP: Grass moves x1.5|HPが 1/3以下で くさ技 1.5倍;" +
+  "Blaze|もうか|t2|Low HP: Fire moves x1.5|HPが 1/3以下で ほのお技 1.5倍;" +
+  "Torrent|げきりゅう|t3|Low HP: Water moves x1.5|HPが 1/3以下で みず技 1.5倍;" +
+  "Intimidate|いかく|I|Lowers the foe's Attack at the start|登場すると 相手の攻撃を 下げる;" +
+  "Sturdy|がんじょう|S|Survives any hit from full HP|HP満タンなら 一撃で たおれない;" +
+  "Static|せいでんき|cZ|Physical hits may paralyze the attacker|物理技を 受けると 相手が まひ;" +
+  "Flame Body|ほのおのからだ|cB|Physical hits may burn the attacker|物理技を 受けると 相手が やけど;" +
+  "Poison Point|どくのトゲ|cP|Physical hits may poison the attacker|物理技を 受けると 相手が どく;" +
+  "Rough Skin|さめはだ|cr|Physical hits hurt the attacker|物理技を 受けると 相手に 1/8;" +
+  "Huge Power|ちからもち|H|Attack x1.5|攻撃が 1.5倍;" +
+  "Speed Boost|かそく|v|Gets faster every turn|毎ターン 素早さが 上がる;" +
+  "Regenerator|さいせいりょく|R|Going back heals 1/3 HP|引っこむと HPを 1/3 回復;" +
+  "Natural Cure|しぜんかいふく|N|Going back cures its status|引っこむと 状態異常が 治る;" +
+  "Flash Fire|もらいび|a2|Fire does nothing, Sp. Atk rises|ほのおを 受けず 特攻が 上がる;" +
+  "Water Absorb|ちょすい|a3|Water heals it|みず技で HPを 回復する;" +
+  "Volt Absorb|ちくでん|a4|Electricity heals it|でんき技で HPを 回復する;" +
+  "Sap Sipper|そうしょく|a1|Grass does nothing, Attack rises|くさを 受けず 攻撃が 上がる;" +
+  "Thick Fat|あついしぼう|d|Fire and Water do half damage|ほのおと みずの ダメージ 半分;" +
+  "Filter|フィルター|F|Super effective hits do less|効果バツグンの ダメージを へらす;" +
+  "Tinted Lens|いろめがね|L|Weak hits do double damage|いまひとつの 技が 2倍に なる;" +
+  "Sniper|スナイパー|X|Critical hits are stronger|急所の ダメージが さらに 1.5倍;" +
+  "Super Luck|きょううん|K|Many critical hits|技が 急所に 当たりやすい;" +
+  "Battle Armor|カブトアーマー|A|No critical hits against it|急所に 当たらない;" +
+  "Inner Focus|せいしんりょく|i|Never flinches|ぜったいに ひるまない;" +
+  "Insomnia|ふみん|n4|Never falls asleep|ねむり状態に ならない;" +
+  "Immunity|めんえき|n1|Is never poisoned|どく状態に ならない;" +
+  "Limber|じゅうなん|n2|Is never paralyzed|まひ状態に ならない;" +
+  "Clear Body|クリアボディ|C|The foe cannot lower its stats|相手に 能力を 下げられない;" +
+  "Defiant|まけんき|D|Lowered by the foe: Attack +2|能力を 下げられると 攻撃+2;" +
+  "Moxie|じしんかじょう|M|A K.O. raises its Attack|相手を たおすと 攻撃が 上がる;" +
+  "Guts|こんじょう|G|Attack x1.5 while it is sick|状態異常の とき 攻撃 1.5倍;" +
+  "Prankster|いたずらごころ|P|Its status moves come first|変化技を 先に 出せる;" +
+  "Adaptability|てきおうりょく|T|Moves of its own type x2|自分と 同じタイプの技が 2倍;" +
+  "Technician|テクニシャン|w|Moves up to 60 power x1.5|威力60以下の 技が 1.5倍;" +
+  "Multiscale|マルチスケイル|m|Half damage at full HP|HP満タンの とき ダメージ半分;" +
+  "Rock Head|いしあたま|r|Its moves do not hurt itself|技の 反動を 受けない;" +
+  "Poison Heal|ポイズンヒール|q|Poison heals it|どく状態で HPを 回復する;" +
+  "Serene Grace|てんのめぐみ|g|Extra effects happen twice as often|追加効果が 2倍 出やすい;" +
+  "Magic Guard|マジックガード|x|Only attacks hurt it|攻撃技でしか ダメージを 受けない;" +
+  "Shed Skin|だっぴ|e|Often cures itself|状態異常が 治ることが ある;" +
+  "Unaware|てんねん|U|Ignores the foe's stat changes|相手の 能力変化を 無視する;" +
+  "Compound Eyes|ふくがん|y|Its moves hit more often|技の 命中率が 1.3倍;" +
+  "Stamina|じきゅうりょく|s|Every hit raises its Defense|攻撃を 受けると 防御が 上がる;" +
+  "Pressure|プレッシャー|p|The foe uses 2 PP for a move|相手の PPを 2ずつ へらす;" +
+  "Creation|そうぞうのちから|O|All its moves x1.2|すべての 技が 1.2倍;" +
+  "Void Aura|ヴォイドオーラ|V|The foe loses 1/16 HP every turn|毎ターン 相手のHPを 1/16 うばう").split(";").map(function (q) { q = q.split("|"); return { n: [q[0], q[1]], c: q[2], d: [q[3], q[4]] }; });
+var BM_HAS = "0.12;0.12;0.17;1.23;1.23;1.10;2.14;2.22;2.27;23.28;28.10;28.15;30.33;30.9;5.33;5.10;4.35;4.35;4.6;7.11;7.11;37.12;37.38;38.31;39.23;39.8;3.34;36.12;36.30;12.16;37.16;13.23;13.38;6.13;6.4;7.14;7.3;14.15;26.33;9.26;23.19;19.20;39.3;3.39;15.27;27.18;15.21;3.23;3.28;17.40;22.9;22.42;27.12;24.41;24.19;11.6;34.14;1.43;38.43;44.43;16.17;16.9;41.5;41.20;35.9;29.35;26.14;29.3;13.6;13.38;17.28;28.17;8.14;8.14;30.22;29.30;14.7;14.33;4.31;31.26;31.33;30.17;9.17;8.10;8.10;10.43;31.38;19.31;16.12;12.37;35.4;4.15;39.23;39.34;34.3;6.41;6.19;22.42;45.43;37.11".split(";");
+// things to hold (number 1 ...): price | name | code | what it does | color. What works once is there again after the battle
+var BM_HELD = [null].concat(("2000|Leftovers|たべのこし|l|HP +1/16 every turn|毎ターン HPを 1/16 回復|#c98a4a;" +
+  "4000|Choice Band|こだわりハチマキ|b1|Attack x1.5, only one move|攻撃1.5倍 同じ技しか 出せない|#e05a4a;" +
+  "4000|Choice Specs|こだわりメガネ|b3|Sp. Atk x1.5, only one move|特攻1.5倍 同じ技しか 出せない|#5a9af0;" +
+  "4000|Choice Scarf|こだわりスカーフ|b5|Speed x1.5, only one move|素早さ1.5倍 同じ技しか 出せない|#6ad0c0;" +
+  "5000|Life Orb|いのちのたま|o|Damage x1.3, costs 1/10 HP|威力1.3倍 攻撃すると HP-1/10|#c050c0;" +
+  "2500|Focus Sash|きあいのタスキ|f|Survives one hit from full HP|HP満タンなら 1回だけ たえる|#f06a6a;" +
+  "800|Sitrus Berry|オボンのみ|s|Heals 1/4 HP once at half HP|HPが半分で 1/4 回復 (1回)|#f0c040;" +
+  "800|Lum Berry|ラムのみ|m|Cures a status once|状態異常を 治す (1回)|#7ac06a;" +
+  "3500|Assault Vest|とつげきチョッキ|v|Sp. Def x1.5, only attacks|特防1.5倍 変化技が 出せない|#d06a3a;" +
+  "2500|Expert Belt|たつじんのおび|e|Super effective hits x1.2|効果バツグンの 技が 1.2倍|#3a3a48;" +
+  "3000|Rocky Helmet|ゴツゴツメット|r|Physical hits cost the attacker 1/6|物理技を 受けると 相手に 1/6|#a08a5a;" +
+  "1800|Scope Lens|ピントレンズ|c|More critical hits|急所に 当たりやすい|#8ac0e0;" +
+  "1500|Bright Powder|ひかりのこな|d|The foe misses more often|相手の 命中率を 下げる|#f4f0c0;" +
+  "1500|Wide Lens|こうかくレンズ|w|Hits more often|命中率が 1.1倍|#9aa0c0;" +
+  "2500|Weakness Policy|じゃくてんほけん|p|Super effective hit: attacks +2 once|弱点を つかれると 攻撃 特攻+2|#f0f0f4;" +
+  "1200|White Herb|しろいハーブ|h|Restores lowered stats once|下がった能力を 戻す (1回)|#dcf0d0;" +
+  "2500|Eviolite|しんかのきせき|y|Can still evolve: defenses x1.5|進化前なら 防御 特防 1.5倍|#b08ae0;" +
+  "2000|Shell Bell|かいがらのすず|k|Heals 1/8 of the damage it does|与えた ダメージの 1/8 回復|#f0a0b0;" +
+  "1800|Quick Claw|せんせいのツメ|q|Sometimes acts first|ときどき 先に 動ける|#e0e4ea;" +
+  "1800|King's Rock|おうじゃのしるし|g|Attacks may make the foe flinch|攻撃で ときどき ひるませる|#f0c83a;" +
+  "1500|Flame Orb|かえんだま|B|Burns its holder|持ち主が やけどする|#ff6a2a;" +
+  "1500|Toxic Orb|どくどくだま|P|Poisons its holder|持ち主が どくに なる|#9a4ac0;" +
+  "1000|Silk Scarf|シルクのスカーフ|t0|Normal moves x1.2|ノーマル技が 1.2倍|#ece6da;" +
+  "1000|Miracle Seed|きせきのタネ|t1|Grass moves x1.2|くさ技が 1.2倍|#5ab04a;" +
+  "1000|Charcoal|もくたん|t2|Fire moves x1.2|ほのお技が 1.2倍|#4a3a36;" +
+  "1000|Mystic Water|しんぴのしずく|t3|Water moves x1.2|みず技が 1.2倍|#3a8af0;" +
+  "1000|Magnet|じしゃく|t4|Electric moves x1.2|でんき技が 1.2倍|#e04040;" +
+  "1000|Hard Stone|かたいいし|t5|Rock moves x1.2|いわ技が 1.2倍|#8a8278;" +
+  "1000|Sharp Beak|するどいくちばし|t6|Flying moves x1.2|ひこう技が 1.2倍|#f0b040;" +
+  "1000|Poison Barb|どくバリ|t7|Poison moves x1.2|どく技が 1.2倍|#a05ad0;" +
+  "1000|Twisted Spoon|まがったスプーン|t8|Psychic moves x1.2|エスパー技が 1.2倍|#c8ced8;" +
+  "1000|Dragon Fang|りゅうのキバ|t9|Dragon moves x1.2|ドラゴン技が 1.2倍|#f0ead0;" +
+  "1200|Muscle Band|ちからのハチマキ|1|Physical moves x1.1|物理技が 1.1倍|#e08a3a;" +
+  "1200|Wise Glasses|ものしりメガネ|3|Special moves x1.1|特殊技が 1.1倍|#4a5a9a;" +
+  "3000|Lucky Egg|しあわせタマゴ|E|XP x1.5|もらえる 経験値が 1.5倍|#fff0e0;" +
+  "3000|Amulet Coin|おまもりこばん|M|Money x2 after a battle|もらえる 賞金が 2倍|#ffd84a").split(";").map(function (q) { q = q.split("|"); return { g: +q[0], n: [q[1], q[2]], c: q[3], d: [q[4], q[5]], ink: q[6] }; }));
 var BM_DEX = [].concat(("Leaflin|リーフリン|1|5|48,52,50,60,55,45|16|45|The leaves on its head turn to the sun, even indoors.|頭の葉っぱは部屋の中でも太陽の方を向く。;" +
   "Leafgard|リーフガルド|1|5|64,68,70,75,70,60|34|45|It parries blows with the leaves on its arms.|腕の葉っぱを盾にして、仲間を守る。;" +
   "Forestrex|フォレストレックス|15|9|88,95,95,95,85,72|0|45|A small forest with its own birds grows on its back.|背中の森には鳥が巣を作って暮らしている。;" +
@@ -124,13 +209,56 @@ var BM_DEX = [].concat(("Leaflin|リーフリン|1|5|48,52,50,60,55,45|16|45|The
   "Seadrake|タツノオー|39|4|82,95,82,98,82,86|0|40|Ships follow it, because it knows the way.|海の道を知るので、船があとについていく。;" +
   "Solarion|アマテリオン|28|905|100,105,90,130,95,100|0|8|Legend: the first morning began when it opened its eyes.|伝説。目を開けたとき、最初の朝が来た。;" +
   "Lunaris|ツクヨミル|38|74|105,85,100,125,120,85|0|8|Legend: it pulls the moon across the sky.|伝説。夜空の月を引いてめぐらせる。;" +
-  "Blozeus|ブロゼウス|98|1234567|110,120,105,125,105,105|0|5|Legend: it built the world, one block at a time.|伝説。ブロックを積んで世界を作った。").split(";")).map(function (q, i) {
+  "Blozeus|ブロゼウス|98|1234567|110,120,105,125,105,105|0|5|Legend: it built the world, one block at a time.|伝説。ブロックを積んで世界を作った。;" +
+  "Mossmoo|コケモー|15|0|62,56,60,38,50,34|28|190|Moss grows on its back. Small birds love it.|背中のコケの上で、小鳥が昼寝をする。;" +
+  "Mossbull|モリノブル|15|09|98,102,92,50,74,64|0|75|Flowers come up where it stamps its hoof.|ひづめをふみ鳴らすと、花がさく。;" +
+  "Buzzbit|ビリバチ|46|7|38,46,40,55,42,72|26|200|It makes sweet honey that tingles.|ピリピリする、あまいハチミツを作る。;" +
+  "Voltwasp|ライジンバチ|46|7|68,82,64,94,70,108|0|75|Its sting is as fast as lightning.|いなずまの速さで、針をさす。;" +
+  "Sandmole|スナモグ|5|0|48,60,50,30,42,52|25|220|It digs all day and forgets the way home.|一日中ほって、帰り道をわすれてしまう。;" +
+  "Drillmole|ドリモグラ|5|07|82,112,78,45,66,92|0|90|It drills through a mountain in an hour.|山のトンネルを、1時間でほりぬく。;" +
+  "Snowpup|ユキワンコ|3|0|46,50,44,52,46,62|27|200|Snow falls wherever it wags its tail.|しっぽをふると、まわりに雪がふる。;" +
+  "Blizzwolf|フブキオオカミ|3|08|76,90,70,88,72,104|0|75|Its howl calls the blizzard.|遠ぼえで、ふぶきをよびよせる。;" +
+  "Candlit|トモシビン|28|0|44,30,48,68,58,40|30|190|It lights the way of lost children.|迷子の足もとを、そっと照らす。;" +
+  "Lanternox|ランタンマ|28|7|70,50,78,112,92,68|0|75|Its flame burns only bad dreams.|こわい夢だけを、ほのおでもやす。;" +
+  "Penguwee|ペンプク|36|0|52,50,54,50,52,42|24|220|When it is late, it slides on its belly.|遅刻しそうになると、おなかですべる。;" +
+  "Emperuin|コウテイペン|36|49|92,84,88,92,86,62|0|75|Thousands follow it across the ice.|何千羽もの仲間をひきいて歩く。;" +
+  "Cactling|サボテット|17|5|50,58,54,48,50,38|30|190|The drier the day, the happier its dance.|雨がふらない日ほど、元気におどる。;" +
+  "Cactusaur|サボサウルス|19|57|88,108,88,72,76,70|0|60|Lost needles grow back overnight.|ぬけたトゲは、一晩ではえかわる。;" +
+  "Beetlit|カブトン|06|5|46,60,56,28,42,48|26|220|It practises with a twig as its sword.|小枝を刀にして、素振りをする。;" +
+  "Samurhorn|ムシャカブト|56|0|78,116,98,45,72,84|0|60|It bows before and after every battle.|勝負の前と後に、かならずおじぎする。;" +
+  "Toadlet|ゲコタマ|37|0|50,52,46,56,50,54|28|200|It sings loudly before the rain.|雨がふる前に、大きな声で歌う。;" +
+  "Shogunfrog|ガマショウグン|37|58|86,94,78,92,76,82|0|70|It commands all frogs of the swamp.|沼じゅうのカエルをしたがえる。;" +
+  "Mimibox|ミミバコン|08|6437|70,96,92,70,84,58|0|60|It looks like a treasure. Look twice!|宝箱そっくり。よく見てあけよう。;" +
+  "Meowgic|マジカニャン|8|0|44,40,42,62,50,70|28|200|The coins it shows were in your pocket.|見せてくれる金貨は、きみの財布の物。;" +
+  "Magicat|ニャジシャン|80|42|70,60,64,108,82,110|0|75|It vanishes in its own hat.|自分のぼうしの中に消えてしまう。;" +
+  "Bamboop|パンダルマ|01|0|64,62,54,36,50,34|30|190|It rolls down hills, again and again.|坂を転がって遊ぶのがだいすき。;" +
+  "Pandaxe|パンダイショウ|01|57|112,114,88,52,76,58|0|60|It eats bamboo and steel pipes.|竹も鉄パイプも、バリバリ食べる。;" +
+  "Sharkit|コザメン|3|9|46,64,46,44,42,64|32|190|It bites first and says sorry later.|とりあえずかんでから、あやまる。;" +
+  "Megashark|ギガシャーク|39|75|88,120,80,64,70,98|0|50|It leaps over ships.|大きな船も、ひと飛びでこえる。;" +
+  "Clocktick|カチコチロ|48|0|66,58,90,98,88,80|0|60|It is never late. It stops time a little.|少しだけ時をとめるので、遅刻しない。;" +
+  "Ghostling|ユラリン|87|0|40,36,42,66,56,58|30|190|It plays hide and seek with its shadow.|自分の影と、かくれんぼをする。;" +
+  "Phantomask|ファントマスク|87|24|68,62,66,112,86,102|0|70|Nobody has seen the face behind the mask.|仮面の下の顔は、だれも見ていない。;" +
+  "Fawnleaf|メバエジカ|1|0|50,52,46,54,50,64|30|200|A bud on its head opens in spring.|春になると、頭の芽がひらく。;" +
+  "Floradeer|モリノオウ|18|2|84,80,74,98,88,94|0|60|A new forest grows where it walks.|歩いた所から、新しい森がはじまる。;" +
+  "Rhinorock|イワサイ|5|0|70,72,74,28,38,30|34|180|It runs into walls to feel strong.|強さをたしかめたくて、壁にぶつかる。;" +
+  "Rhinotank|センシャサイ|54|02|108,122,112,50,62,44|0|50|It breaks through the walls of castles.|城の壁も、いっきにつきやぶる。;" +
+  "Wyrmlet|コリュウ|9|3|48,62,48,54,50,50|30|45|It dreams of clouds under the waterfall.|滝つぼで眠り、空を飛ぶ夢を見る。;" +
+  "Wyrmguard|リュウジン|96|3|68,84,68,72,70,70|55|45|It carries rain to dry villages.|日照りの村に、雨をとどける。;" +
+  "Wyrmperor|テンリュウオウ|96|234|98,128,92,104,92,90|0|45|It circles the world in a single night.|一晩で、世界をひとまわりする。;" +
+  "Emberling|ヒノコムシ|26|0|42,38,42,58,50,50|28|200|It glows because it fears the dark.|夜がこわいので、自分で光る。;" +
+  "Solmoth|タイヨウガ|26|8|78,60,70,116,92,98|0|60|The dust of its wings is warm like the sun.|羽の粉は、太陽のようにあたたかい。;" +
+  "Knightron|ヨロイナイト|58|09|74,104,110,60,92,60|0|50|Empty armor that still keeps its promise.|中はからっぽ。でも約束はわすれない。;" +
+  "Voidra|ヴォイドラ|97|58|110,125,95,125,95,100|0|5|Legend: what it swallows was never there.|伝説。のみこまれた物は、無かったことになる。;" +
+  "Lumiel|ルミエル|08|129|105,80,100,130,125,110|0|5|Legend: its light brings back what was lost.|伝説。その光は、うしなった物を思い出させる。").split(";")).map(function (q, i) {
   q = q.split("|");
-  return { id: i, n: [q[0], q[1]], ty: q[2].split("").map(Number), more: q[3].split("").map(Number), b: q[4].split(",").map(Number), ev: +q[5], c: +q[6], d: [q[7], q[8]] };
+  return { id: i, ab: BM_HAS[i].split(".").map(Number), n: [q[0], q[1]], ty: q[2].split("").map(Number), more: q[3].split("").map(Number), b: q[4].split(",").map(Number), ev: +q[5], c: +q[6], d: [q[7], q[8]] };
 });
 // price, name, what it does (kind + strength): o ball, h HP, c status, r back from K.O.
 var BM_ITEMS = [[200, "Blo Ball", "ブロボール", "o1", "Catches wild Blokemon", "野生のブロモンをつかまえる", "#e07a24"], [500, "Silver Ball", "シルバーボール", "o1.6", "Catches better", "ブロボールよりつかまえやすい", "#c3ccd8"], [1000, "Gold Ball", "ゴールドボール", "o2.5", "Catches best", "いちばんつかまえやすい", "#ffd23a"], [150, "Potion", "ヒールポーション", "h40", "HP +40", "HPを40回復", "#ff6a9a"], [500, "Hi Potion", "ハイポーション", "h120", "HP +120", "HPを120回復", "#5ab0ff"], [1200, "Full Potion", "フルポーション", "h999", "All HP", "HPをぜんぶ回復", "#b07aff"], [250, "Cure", "ばんのう薬", "c", "Heals poison, paralysis, burn, sleep", "どく・まひ・やけど・ねむりを治す", "#5ad07a"], [900, "Life Stone", "いのちの石", "r", "Wakes up a K.O. Blokemon", "たおれたブロモンを復活させる", "#ffb03a"]];
 
+var BM_ALL = BM_DEX.length;
+function bmLegend(s) { return s > 56 && s < 60 || s > 97; }
+function bmAbi(u) { return BM_ABI[BM_DEX[u.s].ab[u.a ? 1 : 0]]; }
 function bmW(t, a) { return t(a[0], a[1]); }
 function bmRand(n) { return Math.floor(Math.random() * n); }
 // ---- One creature ------------------------------------------------------------------------------------------
@@ -165,7 +293,7 @@ function bmBest(s, l, all) {                                  // 4 good moves: t
   return out;
 }
 function bmMake(s, l, moves) {
-  var u = { s: s, l: l, x: bmNeed(l), h: 0, n: bmRand(BM_NATURES.length), i: [0, 0, 0, 0, 0, 0].map(function () { return bmRand(32); }), m: moves || bmBest(s, l), p: [], t: 0, z: 0 };
+  var u = { s: s, l: l, x: bmNeed(l), h: 0, n: bmRand(BM_NATURES.length), i: [0, 0, 0, 0, 0, 0].map(function () { return bmRand(32); }), m: moves || bmBest(s, l), p: [], t: 0, z: 0, a: bmRand(2), o: 0 };
   bmFull(u);
   return u;
 }
@@ -188,7 +316,7 @@ function bmXpGive(e, own) { var b = BM_DEX[e.s].b.reduce(function (a, q) { retur
 function bmTotal(D) { return D.b.reduce(function (a, q) { return a + q; }, 0); }
 
 // ---- The saved game ----------------------------------------------------------------------------------------
-var BM_KEYS = ["s", "l", "x", "h", "n", "i", "m", "p", "t", "z"];
+var BM_KEYS = ["s", "l", "x", "h", "n", "i", "m", "p", "t", "z", "a", "o"];      // a = which of its two abilities, o = what it holds
 function bmPack(u) { return BM_KEYS.map(function (k) { return u[k]; }); }
 function bmOpen(a) {                                          // null when it is broken
   if (!a || !BM_DEX[a[0]] || !(a[1] > 0)) return null;
@@ -197,6 +325,7 @@ function bmOpen(a) {                                          // null when it is
   u.m = (u.m || []).filter(function (id) { return id >= 0 && id < BM_STRUGGLE; }); if (!u.m.length) u.m = bmBest(u.s, u.l);
   u.p = u.m.map(function (id, i) { return u.p && u.p[i] >= 0 ? u.p[i] : BM_MOVES[id].pp; });
   if (!BM_NATURES[u.n]) u.n = 0;
+  u.a = u.a ? 1 : 0; if (!BM_HELD[u.o]) u.o = 0;
   if (!Array.isArray(u.i)) u.i = [15, 15, 15, 15, 15, 15];
   u.h = Math.max(0, Math.min(bmMax(u), u.h || 0));
   return u;
@@ -205,9 +334,11 @@ function bmG(pid) {                                           // null = no game 
   var d = PD(pid), G, s;
   if (d.bm === undefined) {
     G = dbGetJSON(pid, BM_DB, null);
-    if (G && Array.isArray(G.P)) {
+    if (G && Array.isArray(G.P) && Array.isArray(G.it) && Array.isArray(G.tr) && typeof G.dx === "string") {
       s = dbGetJSON(pid, BM_DB + "_box", []);
       G.P = G.P.map(bmOpen).filter(Boolean); G.X = (Array.isArray(s) ? s : []).map(bmOpen).filter(Boolean);
+      while (G.dx.length < BM_ALL) G.dx += "0";               // saved when there were 60
+      if (G.P.length) bmFields(G);
       if (!G.P.length) G = null; else { s = bmTexts(G); d.bms = s[0]; d.bmx = s[1]; }
     } else G = null;
     d.bm = G;
@@ -229,13 +360,14 @@ function bmSave(pid) {
 }
 function bmNew(pid, starter) {                                // starter 0 grass, 1 fire, 2 water. Wins against players stay
   var old = bmG(pid), dx = "", i;
-  for (i = 0; i < 60; i++) dx += "0";
-  var G = PD(pid).bm = { a: 0, b: 0, m: 1500, P: [bmMake(starter * 3, 5)], X: [], dx: dx, it: [5, 0, 0, 3, 0, 0, 0, 0], tr: [0, 0, 0, 0, 0, 0, 0, 0, 0], lg: 0, hf: [], w: old ? old.w : 0, l: old ? old.l : 0, st: starter, mu: 1 };
+  for (i = 0; i < BM_ALL; i++) dx += "0";
+  var G = PD(pid).bm = { a: 0, b: 0, m: 1500, P: [bmMake(starter * 3, 5)], X: [], dx: dx, it: [5, 0, 0, 3, 0, 0, 0, 0], tr: [0, 0, 0, 0, 0, 0, 0, 0, 0], lg: 0, hf: [], w: old ? old.w : 0, l: old ? old.l : 0, st: starter, mu: 1, at: [27, 5, 5, 0], rt: [0, 5, 3], fl: [], q: 1, fa: 0, hi: {}, rk: old ? old.rk : undefined };
+  bmFields(G);
   bmMark(G, starter * 3, 2);
   return G;
 }
 function bmMark(G, s, v) { if (Number(G.dx.charAt(s)) < v) G.dx = G.dx.slice(0, s) + v + G.dx.slice(s + 1); }      // 1 seen, 2 caught
-function bmCount(G, v) { var n = 0; for (var i = 0; i < 60; i++) if (Number(G.dx.charAt(i)) >= v) n++; return n; }
+function bmCount(G, v) { var n = 0; for (var i = 0; i < BM_ALL; i++) if (Number(G.dx.charAt(i)) >= v) n++; return n; }
 function bmGet(G, u) {                                        // a new one: "party", "box" or null = no room
   if (G.P.length < 6) { G.P.push(u); return "party"; }
   if (G.X.length < BM_BOX) { G.X.push(u); return "box"; }

@@ -1283,17 +1283,31 @@ function buildChrome(ph) {
   var few = ph.max < 60 || !phoneAlone(ph);
   roundBox3(ph, add, PH_D / 2 - bd / 2, PH_W, PH_H, bd, 0.085, fr.metal, pShade(fr.metal, fr.glow), few);                   // metal frame
   roundBox3(ph, add, PH_D / 2 + 0.002, PH_W - 0.022, PH_H - 0.022, 0.008, 0.08, "#07080a", "#020203", few);                // glass front
-  roundBox(ph, add, 0, 0, Z_SCREEN, WALL_W, WALL_H, 0.012, WALL_R / 1.1, theme, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT), few);         // wallpaper, almost up to the edge
   add(privateBox(ph, 0, STATUS_Y, Z_UI, 0.17, 0.045, 0.016, PCOL.NOTCH, tl(pid, "Camera", "カメラ"), null, "#000000"));      // dynamic island
   add(privateBox(ph, 0.235, STATUS_Y, Z_UI, 0.07, 0.03, 0.012, "#40e070", tl(pid, "Battery 100%", "バッテリー 100%"), null, "#30c060"));
   add(privateBox(ph, PH_W / 2 + 0.01, 0.22, 0, 0.022, 0.16, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));           // side button
   buildNav(ph, add);
+  buildFine(ph);
+  ph.inChrome = false;
+}
+
+// What an app may do without: the wallpaper (hidden behind an app), signal bars, battery case, volume button. phoneSlim(ph, true) takes them away while an app needs the room
+function buildFine(ph) {
+  var fr = frameDef(PD(ph.pid).frame), theme = PD(ph.pid).theme, was = ph.inChrome, add = function (id) { if (id !== null) { ph.chrome.push(id); ph.fine.push(id); } return id; }, sb;
+  ph.fine = []; ph.inChrome = true;
+  roundBox(ph, add, 0, 0, Z_SCREEN, WALL_W, WALL_H, 0.012, WALL_R / 1.1, theme, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT), ph.max < 60 || !phoneAlone(ph));         // wallpaper, almost up to the edge
   if (ph.max >= 60) {
-    for (var sb = 0; sb < 3; sb++) add(privateBox(ph, 0.125 + sb * 0.019, STATUS_Y - 0.012 + sb * 0.005, Z_UI, 0.012, 0.012 + sb * 0.01, 0.012, "#f0f0f4", null, null, "#e0e0e4"));   // signal
+    for (sb = 0; sb < 3; sb++) add(privateBox(ph, 0.125 + sb * 0.019, STATUS_Y - 0.012 + sb * 0.005, Z_UI, 0.012, 0.012 + sb * 0.01, 0.012, "#f0f0f4", null, null, "#e0e0e4"));   // signal
     add(privateBox(ph, 0.235, STATUS_Y, Z_UI - 0.004, 0.084, 0.042, 0.012, "#e8e8ec", null, null, "#c8c8cc"));                    // battery case
     add(privateBox(ph, -PH_W / 2 - 0.01, 0.2, 0, 0.022, 0.24, 0.035, fr.edge, null, null, pShade(fr.edge, fr.glow)));             // volume button
   }
-  ph.inChrome = false;
+  ph.inChrome = was;
+}
+function phoneSlim(ph, on) {
+  if (!ph.fine || ph.hollow || !!ph.slim === !!on) return;
+  ph.slim = !!on;
+  if (!on) { buildFine(ph); return; }
+  ph.chrome = ph.chrome.filter(function (id) { return ph.fine.indexOf(id) < 0; }); pDeleteList(ph.fine); ph.fine = [];
 }
 
 // Camera body: 4 metal bars and 4 black glass bars around a real hole (the finder)
@@ -10303,13 +10317,13 @@ pgame({ id: "guess", en: "Guess", jp: "数当て", color: "#187a7a", medals: [20
 
 // ---------------------------------------------------------------- 04_dmon.js
 // ============================================================================
-// 04_dmon.js  -  BLOKEMON: collect, raise and battle 60 creatures (data and rules of one creature)
+// 04_dmon.js  -  BLOKEMON: collect, raise and battle 100 creatures (data and rules of one creature)
 //   04_dmon_art.js the pictures   04_dmon_battle.js one turn of a battle   04_dmon_go.js the way through the game   04_dmon_ui.js screens
 //   04_dmon_vs.js battles between two players   04_dmon_world.js areas, trainers, story
 // ----------------------------------------------------------------------------
 //   bmG(pid)   everything that is saved (BM_DB, the boxes in BM_DB_box): a area, b badges, m money, P party (6 at most), X boxes, dx seen / caught, it items,
 //              tr [beaten trainers of every area], lg wins in the league, hf hall of fame, w l wins and losses against players, st starter
-//   creature   { s species 0 - 59, l level, x XP, h HP, n nature, i 6 hidden values (0 - 31), m [4 moves], p [their PP], t status 0 - 4, z turns asleep }
+//   creature   { s species 0 - 99, l level, x XP, h HP, n nature, i 6 hidden values (0 - 31), m [4 moves], p [their PP], t status 0 - 4, z turns asleep }
 //   bmV(pid)   what is on the screen (not saved): view, B (battle) ...
 //   move       15 of every type (5 physical, 5 special, 5 status) = 150, then the attacks known from Pokemon (new ones go behind them). Saved by number, so never change the order: 0 - 79 are 8 of every type, 80 - 149 are 7 of every type
 // ============================================================================
@@ -10369,6 +10383,91 @@ var BM_MOVES = ("Bump|ぶつかる|p|40|100|35||1;Dash Strike|とつげき|p|40|
   "Struggle|わるあがき|p|50|0|1|r25|999|0").split(";")).map(function (q, i) { q = q.split("|"); return { id: i, n: [q[0], q[1]], ty: q[8] ? +q[8] : i < 80 ? i >> 3 : Math.floor((i - 80) / 7), k: q[2], pow: +q[3], acc: +q[4], pp: +q[5], fx: q[6], lv: +q[7] }; });
 var BM_STRUGGLE = BM_MOVES.length - 1;
 // name | types | types of the machines it can use too | HP attack defense sp.atk sp.def speed | level of its evolution into the next one, 0 = none | how easy to catch (255 = very) | text
+// abilities: name | code | what it does. BM_HAS: the two abilities a species can have (the player chooses one)
+var BM_ABI = ("Overgrow|しんりょく|t1|Low HP: Grass moves x1.5|HPが 1/3以下で くさ技 1.5倍;" +
+  "Blaze|もうか|t2|Low HP: Fire moves x1.5|HPが 1/3以下で ほのお技 1.5倍;" +
+  "Torrent|げきりゅう|t3|Low HP: Water moves x1.5|HPが 1/3以下で みず技 1.5倍;" +
+  "Intimidate|いかく|I|Lowers the foe's Attack at the start|登場すると 相手の攻撃を 下げる;" +
+  "Sturdy|がんじょう|S|Survives any hit from full HP|HP満タンなら 一撃で たおれない;" +
+  "Static|せいでんき|cZ|Physical hits may paralyze the attacker|物理技を 受けると 相手が まひ;" +
+  "Flame Body|ほのおのからだ|cB|Physical hits may burn the attacker|物理技を 受けると 相手が やけど;" +
+  "Poison Point|どくのトゲ|cP|Physical hits may poison the attacker|物理技を 受けると 相手が どく;" +
+  "Rough Skin|さめはだ|cr|Physical hits hurt the attacker|物理技を 受けると 相手に 1/8;" +
+  "Huge Power|ちからもち|H|Attack x1.5|攻撃が 1.5倍;" +
+  "Speed Boost|かそく|v|Gets faster every turn|毎ターン 素早さが 上がる;" +
+  "Regenerator|さいせいりょく|R|Going back heals 1/3 HP|引っこむと HPを 1/3 回復;" +
+  "Natural Cure|しぜんかいふく|N|Going back cures its status|引っこむと 状態異常が 治る;" +
+  "Flash Fire|もらいび|a2|Fire does nothing, Sp. Atk rises|ほのおを 受けず 特攻が 上がる;" +
+  "Water Absorb|ちょすい|a3|Water heals it|みず技で HPを 回復する;" +
+  "Volt Absorb|ちくでん|a4|Electricity heals it|でんき技で HPを 回復する;" +
+  "Sap Sipper|そうしょく|a1|Grass does nothing, Attack rises|くさを 受けず 攻撃が 上がる;" +
+  "Thick Fat|あついしぼう|d|Fire and Water do half damage|ほのおと みずの ダメージ 半分;" +
+  "Filter|フィルター|F|Super effective hits do less|効果バツグンの ダメージを へらす;" +
+  "Tinted Lens|いろめがね|L|Weak hits do double damage|いまひとつの 技が 2倍に なる;" +
+  "Sniper|スナイパー|X|Critical hits are stronger|急所の ダメージが さらに 1.5倍;" +
+  "Super Luck|きょううん|K|Many critical hits|技が 急所に 当たりやすい;" +
+  "Battle Armor|カブトアーマー|A|No critical hits against it|急所に 当たらない;" +
+  "Inner Focus|せいしんりょく|i|Never flinches|ぜったいに ひるまない;" +
+  "Insomnia|ふみん|n4|Never falls asleep|ねむり状態に ならない;" +
+  "Immunity|めんえき|n1|Is never poisoned|どく状態に ならない;" +
+  "Limber|じゅうなん|n2|Is never paralyzed|まひ状態に ならない;" +
+  "Clear Body|クリアボディ|C|The foe cannot lower its stats|相手に 能力を 下げられない;" +
+  "Defiant|まけんき|D|Lowered by the foe: Attack +2|能力を 下げられると 攻撃+2;" +
+  "Moxie|じしんかじょう|M|A K.O. raises its Attack|相手を たおすと 攻撃が 上がる;" +
+  "Guts|こんじょう|G|Attack x1.5 while it is sick|状態異常の とき 攻撃 1.5倍;" +
+  "Prankster|いたずらごころ|P|Its status moves come first|変化技を 先に 出せる;" +
+  "Adaptability|てきおうりょく|T|Moves of its own type x2|自分と 同じタイプの技が 2倍;" +
+  "Technician|テクニシャン|w|Moves up to 60 power x1.5|威力60以下の 技が 1.5倍;" +
+  "Multiscale|マルチスケイル|m|Half damage at full HP|HP満タンの とき ダメージ半分;" +
+  "Rock Head|いしあたま|r|Its moves do not hurt itself|技の 反動を 受けない;" +
+  "Poison Heal|ポイズンヒール|q|Poison heals it|どく状態で HPを 回復する;" +
+  "Serene Grace|てんのめぐみ|g|Extra effects happen twice as often|追加効果が 2倍 出やすい;" +
+  "Magic Guard|マジックガード|x|Only attacks hurt it|攻撃技でしか ダメージを 受けない;" +
+  "Shed Skin|だっぴ|e|Often cures itself|状態異常が 治ることが ある;" +
+  "Unaware|てんねん|U|Ignores the foe's stat changes|相手の 能力変化を 無視する;" +
+  "Compound Eyes|ふくがん|y|Its moves hit more often|技の 命中率が 1.3倍;" +
+  "Stamina|じきゅうりょく|s|Every hit raises its Defense|攻撃を 受けると 防御が 上がる;" +
+  "Pressure|プレッシャー|p|The foe uses 2 PP for a move|相手の PPを 2ずつ へらす;" +
+  "Creation|そうぞうのちから|O|All its moves x1.2|すべての 技が 1.2倍;" +
+  "Void Aura|ヴォイドオーラ|V|The foe loses 1/16 HP every turn|毎ターン 相手のHPを 1/16 うばう").split(";").map(function (q) { q = q.split("|"); return { n: [q[0], q[1]], c: q[2], d: [q[3], q[4]] }; });
+var BM_HAS = "0.12;0.12;0.17;1.23;1.23;1.10;2.14;2.22;2.27;23.28;28.10;28.15;30.33;30.9;5.33;5.10;4.35;4.35;4.6;7.11;7.11;37.12;37.38;38.31;39.23;39.8;3.34;36.12;36.30;12.16;37.16;13.23;13.38;6.13;6.4;7.14;7.3;14.15;26.33;9.26;23.19;19.20;39.3;3.39;15.27;27.18;15.21;3.23;3.28;17.40;22.9;22.42;27.12;24.41;24.19;11.6;34.14;1.43;38.43;44.43;16.17;16.9;41.5;41.20;35.9;29.35;26.14;29.3;13.6;13.38;17.28;28.17;8.14;8.14;30.22;29.30;14.7;14.33;4.31;31.26;31.33;30.17;9.17;8.10;8.10;10.43;31.38;19.31;16.12;12.37;35.4;4.15;39.23;39.34;34.3;6.41;6.19;22.42;45.43;37.11".split(";");
+// things to hold (number 1 ...): price | name | code | what it does | color. What works once is there again after the battle
+var BM_HELD = [null].concat(("2000|Leftovers|たべのこし|l|HP +1/16 every turn|毎ターン HPを 1/16 回復|#c98a4a;" +
+  "4000|Choice Band|こだわりハチマキ|b1|Attack x1.5, only one move|攻撃1.5倍 同じ技しか 出せない|#e05a4a;" +
+  "4000|Choice Specs|こだわりメガネ|b3|Sp. Atk x1.5, only one move|特攻1.5倍 同じ技しか 出せない|#5a9af0;" +
+  "4000|Choice Scarf|こだわりスカーフ|b5|Speed x1.5, only one move|素早さ1.5倍 同じ技しか 出せない|#6ad0c0;" +
+  "5000|Life Orb|いのちのたま|o|Damage x1.3, costs 1/10 HP|威力1.3倍 攻撃すると HP-1/10|#c050c0;" +
+  "2500|Focus Sash|きあいのタスキ|f|Survives one hit from full HP|HP満タンなら 1回だけ たえる|#f06a6a;" +
+  "800|Sitrus Berry|オボンのみ|s|Heals 1/4 HP once at half HP|HPが半分で 1/4 回復 (1回)|#f0c040;" +
+  "800|Lum Berry|ラムのみ|m|Cures a status once|状態異常を 治す (1回)|#7ac06a;" +
+  "3500|Assault Vest|とつげきチョッキ|v|Sp. Def x1.5, only attacks|特防1.5倍 変化技が 出せない|#d06a3a;" +
+  "2500|Expert Belt|たつじんのおび|e|Super effective hits x1.2|効果バツグンの 技が 1.2倍|#3a3a48;" +
+  "3000|Rocky Helmet|ゴツゴツメット|r|Physical hits cost the attacker 1/6|物理技を 受けると 相手に 1/6|#a08a5a;" +
+  "1800|Scope Lens|ピントレンズ|c|More critical hits|急所に 当たりやすい|#8ac0e0;" +
+  "1500|Bright Powder|ひかりのこな|d|The foe misses more often|相手の 命中率を 下げる|#f4f0c0;" +
+  "1500|Wide Lens|こうかくレンズ|w|Hits more often|命中率が 1.1倍|#9aa0c0;" +
+  "2500|Weakness Policy|じゃくてんほけん|p|Super effective hit: attacks +2 once|弱点を つかれると 攻撃 特攻+2|#f0f0f4;" +
+  "1200|White Herb|しろいハーブ|h|Restores lowered stats once|下がった能力を 戻す (1回)|#dcf0d0;" +
+  "2500|Eviolite|しんかのきせき|y|Can still evolve: defenses x1.5|進化前なら 防御 特防 1.5倍|#b08ae0;" +
+  "2000|Shell Bell|かいがらのすず|k|Heals 1/8 of the damage it does|与えた ダメージの 1/8 回復|#f0a0b0;" +
+  "1800|Quick Claw|せんせいのツメ|q|Sometimes acts first|ときどき 先に 動ける|#e0e4ea;" +
+  "1800|King's Rock|おうじゃのしるし|g|Attacks may make the foe flinch|攻撃で ときどき ひるませる|#f0c83a;" +
+  "1500|Flame Orb|かえんだま|B|Burns its holder|持ち主が やけどする|#ff6a2a;" +
+  "1500|Toxic Orb|どくどくだま|P|Poisons its holder|持ち主が どくに なる|#9a4ac0;" +
+  "1000|Silk Scarf|シルクのスカーフ|t0|Normal moves x1.2|ノーマル技が 1.2倍|#ece6da;" +
+  "1000|Miracle Seed|きせきのタネ|t1|Grass moves x1.2|くさ技が 1.2倍|#5ab04a;" +
+  "1000|Charcoal|もくたん|t2|Fire moves x1.2|ほのお技が 1.2倍|#4a3a36;" +
+  "1000|Mystic Water|しんぴのしずく|t3|Water moves x1.2|みず技が 1.2倍|#3a8af0;" +
+  "1000|Magnet|じしゃく|t4|Electric moves x1.2|でんき技が 1.2倍|#e04040;" +
+  "1000|Hard Stone|かたいいし|t5|Rock moves x1.2|いわ技が 1.2倍|#8a8278;" +
+  "1000|Sharp Beak|するどいくちばし|t6|Flying moves x1.2|ひこう技が 1.2倍|#f0b040;" +
+  "1000|Poison Barb|どくバリ|t7|Poison moves x1.2|どく技が 1.2倍|#a05ad0;" +
+  "1000|Twisted Spoon|まがったスプーン|t8|Psychic moves x1.2|エスパー技が 1.2倍|#c8ced8;" +
+  "1000|Dragon Fang|りゅうのキバ|t9|Dragon moves x1.2|ドラゴン技が 1.2倍|#f0ead0;" +
+  "1200|Muscle Band|ちからのハチマキ|1|Physical moves x1.1|物理技が 1.1倍|#e08a3a;" +
+  "1200|Wise Glasses|ものしりメガネ|3|Special moves x1.1|特殊技が 1.1倍|#4a5a9a;" +
+  "3000|Lucky Egg|しあわせタマゴ|E|XP x1.5|もらえる 経験値が 1.5倍|#fff0e0;" +
+  "3000|Amulet Coin|おまもりこばん|M|Money x2 after a battle|もらえる 賞金が 2倍|#ffd84a").split(";").map(function (q) { q = q.split("|"); return { g: +q[0], n: [q[1], q[2]], c: q[3], d: [q[4], q[5]], ink: q[6] }; }));
 var BM_DEX = [].concat(("Leaflin|リーフリン|1|5|48,52,50,60,55,45|16|45|The leaves on its head turn to the sun, even indoors.|頭の葉っぱは部屋の中でも太陽の方を向く。;" +
   "Leafgard|リーフガルド|1|5|64,68,70,75,70,60|34|45|It parries blows with the leaves on its arms.|腕の葉っぱを盾にして、仲間を守る。;" +
   "Forestrex|フォレストレックス|15|9|88,95,95,95,85,72|0|45|A small forest with its own birds grows on its back.|背中の森には鳥が巣を作って暮らしている。;" +
@@ -10428,13 +10527,56 @@ var BM_DEX = [].concat(("Leaflin|リーフリン|1|5|48,52,50,60,55,45|16|45|The
   "Seadrake|タツノオー|39|4|82,95,82,98,82,86|0|40|Ships follow it, because it knows the way.|海の道を知るので、船があとについていく。;" +
   "Solarion|アマテリオン|28|905|100,105,90,130,95,100|0|8|Legend: the first morning began when it opened its eyes.|伝説。目を開けたとき、最初の朝が来た。;" +
   "Lunaris|ツクヨミル|38|74|105,85,100,125,120,85|0|8|Legend: it pulls the moon across the sky.|伝説。夜空の月を引いてめぐらせる。;" +
-  "Blozeus|ブロゼウス|98|1234567|110,120,105,125,105,105|0|5|Legend: it built the world, one block at a time.|伝説。ブロックを積んで世界を作った。").split(";")).map(function (q, i) {
+  "Blozeus|ブロゼウス|98|1234567|110,120,105,125,105,105|0|5|Legend: it built the world, one block at a time.|伝説。ブロックを積んで世界を作った。;" +
+  "Mossmoo|コケモー|15|0|62,56,60,38,50,34|28|190|Moss grows on its back. Small birds love it.|背中のコケの上で、小鳥が昼寝をする。;" +
+  "Mossbull|モリノブル|15|09|98,102,92,50,74,64|0|75|Flowers come up where it stamps its hoof.|ひづめをふみ鳴らすと、花がさく。;" +
+  "Buzzbit|ビリバチ|46|7|38,46,40,55,42,72|26|200|It makes sweet honey that tingles.|ピリピリする、あまいハチミツを作る。;" +
+  "Voltwasp|ライジンバチ|46|7|68,82,64,94,70,108|0|75|Its sting is as fast as lightning.|いなずまの速さで、針をさす。;" +
+  "Sandmole|スナモグ|5|0|48,60,50,30,42,52|25|220|It digs all day and forgets the way home.|一日中ほって、帰り道をわすれてしまう。;" +
+  "Drillmole|ドリモグラ|5|07|82,112,78,45,66,92|0|90|It drills through a mountain in an hour.|山のトンネルを、1時間でほりぬく。;" +
+  "Snowpup|ユキワンコ|3|0|46,50,44,52,46,62|27|200|Snow falls wherever it wags its tail.|しっぽをふると、まわりに雪がふる。;" +
+  "Blizzwolf|フブキオオカミ|3|08|76,90,70,88,72,104|0|75|Its howl calls the blizzard.|遠ぼえで、ふぶきをよびよせる。;" +
+  "Candlit|トモシビン|28|0|44,30,48,68,58,40|30|190|It lights the way of lost children.|迷子の足もとを、そっと照らす。;" +
+  "Lanternox|ランタンマ|28|7|70,50,78,112,92,68|0|75|Its flame burns only bad dreams.|こわい夢だけを、ほのおでもやす。;" +
+  "Penguwee|ペンプク|36|0|52,50,54,50,52,42|24|220|When it is late, it slides on its belly.|遅刻しそうになると、おなかですべる。;" +
+  "Emperuin|コウテイペン|36|49|92,84,88,92,86,62|0|75|Thousands follow it across the ice.|何千羽もの仲間をひきいて歩く。;" +
+  "Cactling|サボテット|17|5|50,58,54,48,50,38|30|190|The drier the day, the happier its dance.|雨がふらない日ほど、元気におどる。;" +
+  "Cactusaur|サボサウルス|19|57|88,108,88,72,76,70|0|60|Lost needles grow back overnight.|ぬけたトゲは、一晩ではえかわる。;" +
+  "Beetlit|カブトン|06|5|46,60,56,28,42,48|26|220|It practises with a twig as its sword.|小枝を刀にして、素振りをする。;" +
+  "Samurhorn|ムシャカブト|56|0|78,116,98,45,72,84|0|60|It bows before and after every battle.|勝負の前と後に、かならずおじぎする。;" +
+  "Toadlet|ゲコタマ|37|0|50,52,46,56,50,54|28|200|It sings loudly before the rain.|雨がふる前に、大きな声で歌う。;" +
+  "Shogunfrog|ガマショウグン|37|58|86,94,78,92,76,82|0|70|It commands all frogs of the swamp.|沼じゅうのカエルをしたがえる。;" +
+  "Mimibox|ミミバコン|08|6437|70,96,92,70,84,58|0|60|It looks like a treasure. Look twice!|宝箱そっくり。よく見てあけよう。;" +
+  "Meowgic|マジカニャン|8|0|44,40,42,62,50,70|28|200|The coins it shows were in your pocket.|見せてくれる金貨は、きみの財布の物。;" +
+  "Magicat|ニャジシャン|80|42|70,60,64,108,82,110|0|75|It vanishes in its own hat.|自分のぼうしの中に消えてしまう。;" +
+  "Bamboop|パンダルマ|01|0|64,62,54,36,50,34|30|190|It rolls down hills, again and again.|坂を転がって遊ぶのがだいすき。;" +
+  "Pandaxe|パンダイショウ|01|57|112,114,88,52,76,58|0|60|It eats bamboo and steel pipes.|竹も鉄パイプも、バリバリ食べる。;" +
+  "Sharkit|コザメン|3|9|46,64,46,44,42,64|32|190|It bites first and says sorry later.|とりあえずかんでから、あやまる。;" +
+  "Megashark|ギガシャーク|39|75|88,120,80,64,70,98|0|50|It leaps over ships.|大きな船も、ひと飛びでこえる。;" +
+  "Clocktick|カチコチロ|48|0|66,58,90,98,88,80|0|60|It is never late. It stops time a little.|少しだけ時をとめるので、遅刻しない。;" +
+  "Ghostling|ユラリン|87|0|40,36,42,66,56,58|30|190|It plays hide and seek with its shadow.|自分の影と、かくれんぼをする。;" +
+  "Phantomask|ファントマスク|87|24|68,62,66,112,86,102|0|70|Nobody has seen the face behind the mask.|仮面の下の顔は、だれも見ていない。;" +
+  "Fawnleaf|メバエジカ|1|0|50,52,46,54,50,64|30|200|A bud on its head opens in spring.|春になると、頭の芽がひらく。;" +
+  "Floradeer|モリノオウ|18|2|84,80,74,98,88,94|0|60|A new forest grows where it walks.|歩いた所から、新しい森がはじまる。;" +
+  "Rhinorock|イワサイ|5|0|70,72,74,28,38,30|34|180|It runs into walls to feel strong.|強さをたしかめたくて、壁にぶつかる。;" +
+  "Rhinotank|センシャサイ|54|02|108,122,112,50,62,44|0|50|It breaks through the walls of castles.|城の壁も、いっきにつきやぶる。;" +
+  "Wyrmlet|コリュウ|9|3|48,62,48,54,50,50|30|45|It dreams of clouds under the waterfall.|滝つぼで眠り、空を飛ぶ夢を見る。;" +
+  "Wyrmguard|リュウジン|96|3|68,84,68,72,70,70|55|45|It carries rain to dry villages.|日照りの村に、雨をとどける。;" +
+  "Wyrmperor|テンリュウオウ|96|234|98,128,92,104,92,90|0|45|It circles the world in a single night.|一晩で、世界をひとまわりする。;" +
+  "Emberling|ヒノコムシ|26|0|42,38,42,58,50,50|28|200|It glows because it fears the dark.|夜がこわいので、自分で光る。;" +
+  "Solmoth|タイヨウガ|26|8|78,60,70,116,92,98|0|60|The dust of its wings is warm like the sun.|羽の粉は、太陽のようにあたたかい。;" +
+  "Knightron|ヨロイナイト|58|09|74,104,110,60,92,60|0|50|Empty armor that still keeps its promise.|中はからっぽ。でも約束はわすれない。;" +
+  "Voidra|ヴォイドラ|97|58|110,125,95,125,95,100|0|5|Legend: what it swallows was never there.|伝説。のみこまれた物は、無かったことになる。;" +
+  "Lumiel|ルミエル|08|129|105,80,100,130,125,110|0|5|Legend: its light brings back what was lost.|伝説。その光は、うしなった物を思い出させる。").split(";")).map(function (q, i) {
   q = q.split("|");
-  return { id: i, n: [q[0], q[1]], ty: q[2].split("").map(Number), more: q[3].split("").map(Number), b: q[4].split(",").map(Number), ev: +q[5], c: +q[6], d: [q[7], q[8]] };
+  return { id: i, ab: BM_HAS[i].split(".").map(Number), n: [q[0], q[1]], ty: q[2].split("").map(Number), more: q[3].split("").map(Number), b: q[4].split(",").map(Number), ev: +q[5], c: +q[6], d: [q[7], q[8]] };
 });
 // price, name, what it does (kind + strength): o ball, h HP, c status, r back from K.O.
 var BM_ITEMS = [[200, "Blo Ball", "ブロボール", "o1", "Catches wild Blokemon", "野生のブロモンをつかまえる", "#e07a24"], [500, "Silver Ball", "シルバーボール", "o1.6", "Catches better", "ブロボールよりつかまえやすい", "#c3ccd8"], [1000, "Gold Ball", "ゴールドボール", "o2.5", "Catches best", "いちばんつかまえやすい", "#ffd23a"], [150, "Potion", "ヒールポーション", "h40", "HP +40", "HPを40回復", "#ff6a9a"], [500, "Hi Potion", "ハイポーション", "h120", "HP +120", "HPを120回復", "#5ab0ff"], [1200, "Full Potion", "フルポーション", "h999", "All HP", "HPをぜんぶ回復", "#b07aff"], [250, "Cure", "ばんのう薬", "c", "Heals poison, paralysis, burn, sleep", "どく・まひ・やけど・ねむりを治す", "#5ad07a"], [900, "Life Stone", "いのちの石", "r", "Wakes up a K.O. Blokemon", "たおれたブロモンを復活させる", "#ffb03a"]];
 
+var BM_ALL = BM_DEX.length;
+function bmLegend(s) { return s > 56 && s < 60 || s > 97; }
+function bmAbi(u) { return BM_ABI[BM_DEX[u.s].ab[u.a ? 1 : 0]]; }
 function bmW(t, a) { return t(a[0], a[1]); }
 function bmRand(n) { return Math.floor(Math.random() * n); }
 // ---- One creature ------------------------------------------------------------------------------------------
@@ -10469,7 +10611,7 @@ function bmBest(s, l, all) {                                  // 4 good moves: t
   return out;
 }
 function bmMake(s, l, moves) {
-  var u = { s: s, l: l, x: bmNeed(l), h: 0, n: bmRand(BM_NATURES.length), i: [0, 0, 0, 0, 0, 0].map(function () { return bmRand(32); }), m: moves || bmBest(s, l), p: [], t: 0, z: 0 };
+  var u = { s: s, l: l, x: bmNeed(l), h: 0, n: bmRand(BM_NATURES.length), i: [0, 0, 0, 0, 0, 0].map(function () { return bmRand(32); }), m: moves || bmBest(s, l), p: [], t: 0, z: 0, a: bmRand(2), o: 0 };
   bmFull(u);
   return u;
 }
@@ -10492,7 +10634,7 @@ function bmXpGive(e, own) { var b = BM_DEX[e.s].b.reduce(function (a, q) { retur
 function bmTotal(D) { return D.b.reduce(function (a, q) { return a + q; }, 0); }
 
 // ---- The saved game ----------------------------------------------------------------------------------------
-var BM_KEYS = ["s", "l", "x", "h", "n", "i", "m", "p", "t", "z"];
+var BM_KEYS = ["s", "l", "x", "h", "n", "i", "m", "p", "t", "z", "a", "o"];      // a = which of its two abilities, o = what it holds
 function bmPack(u) { return BM_KEYS.map(function (k) { return u[k]; }); }
 function bmOpen(a) {                                          // null when it is broken
   if (!a || !BM_DEX[a[0]] || !(a[1] > 0)) return null;
@@ -10501,6 +10643,7 @@ function bmOpen(a) {                                          // null when it is
   u.m = (u.m || []).filter(function (id) { return id >= 0 && id < BM_STRUGGLE; }); if (!u.m.length) u.m = bmBest(u.s, u.l);
   u.p = u.m.map(function (id, i) { return u.p && u.p[i] >= 0 ? u.p[i] : BM_MOVES[id].pp; });
   if (!BM_NATURES[u.n]) u.n = 0;
+  u.a = u.a ? 1 : 0; if (!BM_HELD[u.o]) u.o = 0;
   if (!Array.isArray(u.i)) u.i = [15, 15, 15, 15, 15, 15];
   u.h = Math.max(0, Math.min(bmMax(u), u.h || 0));
   return u;
@@ -10509,9 +10652,11 @@ function bmG(pid) {                                           // null = no game 
   var d = PD(pid), G, s;
   if (d.bm === undefined) {
     G = dbGetJSON(pid, BM_DB, null);
-    if (G && Array.isArray(G.P)) {
+    if (G && Array.isArray(G.P) && Array.isArray(G.it) && Array.isArray(G.tr) && typeof G.dx === "string") {
       s = dbGetJSON(pid, BM_DB + "_box", []);
       G.P = G.P.map(bmOpen).filter(Boolean); G.X = (Array.isArray(s) ? s : []).map(bmOpen).filter(Boolean);
+      while (G.dx.length < BM_ALL) G.dx += "0";               // saved when there were 60
+      if (G.P.length) bmFields(G);
       if (!G.P.length) G = null; else { s = bmTexts(G); d.bms = s[0]; d.bmx = s[1]; }
     } else G = null;
     d.bm = G;
@@ -10533,13 +10678,14 @@ function bmSave(pid) {
 }
 function bmNew(pid, starter) {                                // starter 0 grass, 1 fire, 2 water. Wins against players stay
   var old = bmG(pid), dx = "", i;
-  for (i = 0; i < 60; i++) dx += "0";
-  var G = PD(pid).bm = { a: 0, b: 0, m: 1500, P: [bmMake(starter * 3, 5)], X: [], dx: dx, it: [5, 0, 0, 3, 0, 0, 0, 0], tr: [0, 0, 0, 0, 0, 0, 0, 0, 0], lg: 0, hf: [], w: old ? old.w : 0, l: old ? old.l : 0, st: starter, mu: 1 };
+  for (i = 0; i < BM_ALL; i++) dx += "0";
+  var G = PD(pid).bm = { a: 0, b: 0, m: 1500, P: [bmMake(starter * 3, 5)], X: [], dx: dx, it: [5, 0, 0, 3, 0, 0, 0, 0], tr: [0, 0, 0, 0, 0, 0, 0, 0, 0], lg: 0, hf: [], w: old ? old.w : 0, l: old ? old.l : 0, st: starter, mu: 1, at: [27, 5, 5, 0], rt: [0, 5, 3], fl: [], q: 1, fa: 0, hi: {}, rk: old ? old.rk : undefined };
+  bmFields(G);
   bmMark(G, starter * 3, 2);
   return G;
 }
 function bmMark(G, s, v) { if (Number(G.dx.charAt(s)) < v) G.dx = G.dx.slice(0, s) + v + G.dx.slice(s + 1); }      // 1 seen, 2 caught
-function bmCount(G, v) { var n = 0; for (var i = 0; i < 60; i++) if (Number(G.dx.charAt(i)) >= v) n++; return n; }
+function bmCount(G, v) { var n = 0; for (var i = 0; i < BM_ALL; i++) if (Number(G.dx.charAt(i)) >= v) n++; return n; }
 function bmGet(G, u) {                                        // a new one: "party", "box" or null = no room
   if (G.P.length < 6) { G.P.push(u); return "party"; }
   if (G.X.length < BM_BOX) { G.X.push(u); return "box"; }
@@ -10610,8 +10756,51 @@ var BM_ART = [
   "ffb634dc5418fff6d0ffec78|ai8ge4ci88a6biloj3dilv92dimbr2ailfd5cii967Wmn438Kmn239kik328dit456Bo1645",
   "6080e82c3284f2f6ffffec94|bi3p55ai8j94aig9b4aipeb5Cve7d3cif5b6Kmp348weq129wmq129diu336d8q4d2dcx732dcj732Bv6453",
   "f6f6ff2c2254ff64d464e4ffffe464|biehk4aiqda5eixk23Atm865Dxd4c3Cxr483eif886cif447Dlq438An2663Erv264",
+  "f0ead87a5a40f4b8b06cb04ae8d8a0|ai9ic4bca566aikfb5ciga56Kkg128diqg45Dos435Eqs343Asl543Bn2543Knl348wdm129wnm129div343",
+  "8a6a484a3626e8c8a84f9a3cf0e6c8ff8ac0|aicoh4dilq63aijfc5ciea66Kke228Eso733Evs373diqf45Bq3663Wmk438Kmk239fnt446Due385",
+  "ffd23c3a3030dff4ff|aibed4bi8e35bide35ailea5Kml348wem129wmm129Cuk982Csc652Bms153Amv333bi3443kih417",
+  "ffb81e2a2438bfe8fffff06a|aicbf4bi8b35bidb35biih54aipea5Wmq548Kmq249Cvmaa2Cud872Bnw253Dpy423di3453Brd383Ds8433",
+  "b08a5c7a5a38f2d8b4f0a0a0e6e6ea|aiajh4ci7ca6aikf85dih548Knl338wdm129wnm129Bt8565Eu5736Bn1633bip533",
+  "8a6848553c26e8cca4aeb8c46a7684|aicmi4ci9dc6ainga5dil768eil439ditb35diw735diy325Wnq438Knq239Dwc775Ex6565Bo1733",
+  "f4f8ff9ac4eadcecfb3a5a8a|ai8ec4ci8986aikgc5Bps564Dpr245bip846Kmk348wel129wml129kih328Bm2443asa761bvd441",
+  "e6f0fc5a8eccffffff2a4a7a8af0ff|aicgg4cidcc6aiofb5Bow464bis946Csj693Wmo438Kmo239kil328dii517Bn3573bvf6e1ewo471Euc352",
+  "fff2d8e8c890ff8a2affe05a8a5ac0|aiach4bi3h45aije45bde376ciq893dip464ciw443Klc348wfd129wld129ki8318ei1d25",
+  "3a2a5affd86aff7a2afff2b08a6ae0|bieff4ainj45ai5j45Are3g5cid9b6dib557Wlg448Klg249airb44aiv553Cxl462Dxk233Ewa632ai2934",
+  "3a6ab0ffffffffb43a7ab4f0|aibhj4bi9cd6aikf85Bmj666Kmj348wek129wmk129cig538Asb4a3Cm1635diq453",
+  "1c3a6af4f8ffffc83a3a7ad0|aidjm4bibdh6aire95cild37Wms438Kms239cip538Dud5f3Cn1735cix344Cmw334aie357",
+  "58b0502f7a3aff7ab0f4f0d0c88a4a|aifdj4Bse533Aui483ciq935cis545ei3e65ei6i35Kmh348wei129wmi129kid418Dom126dil126",
+  "3f8a4a22583adce8a8fff4d8ff5a9a|aicji4ciabd6aioga5Dlj227Wnp438Knp239Duk523Dvf523Dsr523eiu934eiw544Bp3763Bta475av6861dxa231",
+  "a86a305a3818f0d8a03a2a1ad89a4c|aiajg4bia2g5Ene435bike95dir374div934Kmk348wel129wml129Bt6433Btb423Bn1533cig627",
+  "2a3a6ac83a3affd24ae8eef414203c|aicih4bici26bi7i26aine95cish26Cqv354eiv455eixa35Wmn438Kmn239Auh785Cud826En2653dxf2h7bx5537",
+  "5ab0a02f7a74e8f4c8b06ad0|ai9ke4ci7e96aihh85Aon665Kon348wco129woo129kif917Bq2745dcj326dpc336",
+  "2f7f6a1c4c48e6dca88a3ac0ffd24ad03a3a|aiboh4ci9fc6ailj95Apr765Wpr548Kpr249kijb17fieh37eie558Bs2955diu464eix824Bwc5a5",
+  "b8742f6a3c18ffd24a2a1420ff5a7a|ai7qd4diho83aipqa4Ct73d6Ctp3a6cikq26edb696Wlf236Wqf237cm8667km8238Wnp558Knp259bi1o25",
+  "b49ae87a5ac0f6ecffffd24a3a2a6a|ai8dc4ci8786aiihc5App554Cpp235Kni348wdj129wnj129kif318dib437eiqc26eit866dis817Bm1433bs9381bue351",
+  "6a4ac02a1c5af4e8ffffd24aff5aa8|bibnj2aibdh4cia7b6aimga5Wmm448Kmm249kij318birk26bivc76eitc27eig737Cqb446dwh2b7wwo337Am1533",
+  "ffffff2a2a347ac85affb0b0|aicmk4Bqn663Bng556Wng238kid328Drc327Bs8475Bo2745cvh2e6cxn426",
+  "f4f4f420202a5aa840c83a3ae8c85a|bicnj4ai9fd6aiohc5Bqu554Bmp556Wmp238kil428Bvc6c5Bo2853dihh37cyh3u7ey8428eyq428",
+  "6a9ac83a6a9af0f6fcff8a9a|aidig4ci8e96Knh348wdi129wni129dib937Wkc218bio573bks343Bub743Bn2543Bpl226",
+  "2f5a8a1c3450e8f0f8c83a4a|aifmj4ci8i96diee57Wkg328Wog228Wmc328Wpl438Kpl239ais883ajw553Bxd653By9453Bo2653wep146",
+  "c89a4a7a5420fff6dc4a8af0ffe45a|aiekn4aieqe4ciehh6kil137ki7137Kpe317Kmf348weg129wmg129dkb618dic148Ers753bit343Bo1533Exe433",
+  "cfc4f48a78d0ffffffff9ad0|aihgh4aiqa44Ao6564ai5454Kmj458wek229wmk229kid438Ate553Doe327bnu353cep426",
+  "2c1c4c6a3ab0f4f0e8ff3a6affd24a|aidmk4Aq2554ai2544bi6i35bipje3biwa43cinde6Klo438Dlo229kij718dmk148Cwe565eiu437Ewj624",
+  "c8a06a8a6a40f8ecd06cc04aff9ac0|aiadb4cia786aileb5cih746kii328Kmm348wen129wmn129Asn633dis354Dlu534eix335Bm3363Cmq216dqb441",
+  "a87a485a4028f4e6c83f9a3cff8ac88af0a0|aidff4cie9b6ainca5cij646kik328Wmo438Kmo239Bot253Drv944Dvr544Erx325di7h45Bn3373fit436Arn433",
+  "9a948c6a645cd8d2c8f4eedc|ai9ke4aihgc5cicc66dii457dim247Knj348wdk129wnk129Bqo444Bp2653Klc128ben526",
+  "66717f343c48aab4c0ffd83af8f2e0|aieqh4aikid5ciee76dim477dis267Wom438Kom239Cvg6a5Dvg266bi3s63Cs3335Cm3335Brs454Emc238",
+  "5ac0d82f86a8f4fbe8ffd24a|ai4i74aoaa73aidaa4cib6c6aimfb5Kmm348wen129wmn129cii736Dmu253Brp353bu4741diq326",
+  "3a98c01f5c84eef8e4ffd24a9ae8ff|ai4n74abba73akfbc4cke6d6aiofb5cik836Wmp438Kmp239Dnw253Dqu243Bsp573Evh842Exk442bw6581",
+  "2878b8163e6cf8f4dcffcf3ab8f0ffe04848|ai4r84apbc83aggdd4cge7e6aipgb5cil946Wmq438Kmq239Dnx243Drv263Bsp593Ewk7a2Dyq362frh556diu526bw6691",
+  "ff9a4a8a3a1cffe49affd23a|bi7b94di6755aijfd5cif846Kmk348wel129wml129kig318Ctg7a2Bms153Dmv333",
+  "ffb43ac8401cfff2c0ff6a2affe66a|aic9h4cije55aipb85Wlp448Klp249Dunbd2Euo663Dsa9a2Bs9443Bnw253Bpy323bi8925bid925",
+  "8a96a84a5468c8d2e03af0ffc83a5a|aidhf4cie996bi6d44aioeb5bioc46Dlo328eiw354elx534Cti675Bub483Bn2553cxg2j7ex6527c5a9b6b5a467",
+  "241a3c5a34a0c03affff3a8a0a0814|aicjj4eicbd6cic577aipfa5Dmq528cil818Bow363Bst353Bwk7f2Cxq383Bv9652Bo2753ciu336",
+  "fff8e8ffd86a8ae4ffffb0dcfffbd0|aicdi4bi5h43aioec5Kmo348wep129wmp129Dol327Cuk972Cwq762Euc762bixh23cie556bis536Ard473ei2933",
   "f4f6faf0c8a0b8bec84a5a78c83a48|ai5gd3Dm1553di66c4eid356As75a3Bs5434biheb5ciqg44Cqk384cii827Wml558Kml259din219",
-  "d83a3af4cca46a3a202a3a5affffff|ai6fc3Dm1563ei75a4As8593Bs6434biheb5ciqh54Cqm364ceu634clu544Cnp436Kml348wem129wmm129kii418"
+  "d83a3af4cca46a3a202a3a5affffff|ai6fc3Dm1563ei75a4As8593Bs6434biheb5ciqh54Cqm364ceu634clu544Cnp436Kml348wem129wmm129kii418",
+  "1c1a2aecc8a8e8ecf47a3ad0c03aff|ai6hd3Km1533di63c4At85b3Bt3434dicj33biidb5cirg54Cql3a4cep646cmo636Wmk438Kmk239ei9435kif418",
+  "2a2438f4ccac9a4ac8e04a8affd24a|ai6ec3di64a4Ar8593Br4434Km1433bihdb5ciqh54Cqj4d4Ctd4b2cioc36Kmi348wej129wmj129die418Eqe226",
+  "3a3a4ad8a8845a8ac8c83a3a8a8a9a|ai7le3ei79b4Av86c3Bv2534Kn1633bijeb5circ54civ554Cpo266Wml438Kml239digc48"
 ];
 
 // ---------------------------------------------------------------- 04_dmon_battle.js
@@ -10619,13 +10808,13 @@ var BM_ART = [
 // 04_dmon_battle.js  -  BLOKEMON: one turn of a battle. Nothing here knows about the screen.
 // ----------------------------------------------------------------------------
 //   B     { k "wild" "trainer" "vs", S [side, side], E [events], need [side 0 has to choose a new one, side 1], over: null | 0 | 1 = who won | 2 = got away | 3 = caught }
-//   side  { T creatures, i who fights, rk [ranks -6 ... 6, places like bmStats], seed 1 = loses HP to the other side every turn, gd how often it guarded in a row, rest 1 = cannot move next time, load place of the move it gathers power for, away 1 = nothing can hit it, sub HP of its double, wr wl wn turns of the walls against physical, special, status moves, smart 0 - 1, n name (the other trainer, both players) }
+//   side  { T creatures, i who fights, rk [ranks -6 ... 6, places like bmStats], seed 1 = loses HP to the other side every turn, gd how often it guarded in a row, rest 1 = cannot move next time, load place of the move it gathers power for, away 1 = nothing can hit it, sub HP of its double, lock the only move it may use (choice items), ate {place: 1} whose item is used up in this battle, wr wl wn turns of the walls against physical, special, status moves, smart 0 - 1, n name (the other trainer, both players) }
 //   action  ["mv", place] ["sw", place] ["it", item, place] ["run"]
 //   bmTurn(B, [action, action]) does everything at once and writes down events; every phone shows them at its own speed, in its own language:
-//     m text (x = [en, jp, what {0} {1} mean])   h HP   t status   s another one comes   f falls   a attacks   l level   x XP   b ball   u rank
+//     m text (x = [en, jp, what {0} {1} mean])   p the name of an ability pops up   h HP   t status   s another one comes   f falls   a attacks   l level   x XP   b ball   u rank
 // ============================================================================
 function bmBattle(k, T0, T1, more) {
-  function side(T) { for (var i = 0; i < T.length && T[i].h <= 0;) i++; return { T: T, i: Math.min(i, T.length - 1), rk: [0, 0, 0, 0, 0, 0], smart: 0.5, seed: 0, gd: 0, rest: 0, load: -1, away: 0, sub: 0, wr: 0, wl: 0, wn: 0 }; }
+  function side(T) { for (var i = 0; i < T.length && T[i].h <= 0;) i++; return { T: T, i: Math.min(i, T.length - 1), rk: [0, 0, 0, 0, 0, 0], smart: 0.5, seed: 0, gd: 0, rest: 0, load: -1, lock: -1, ate: {}, away: 0, sub: 0, wr: 0, wl: 0, wn: 0 }; }
   var B = { k: k, S: [side(T0), side(T1)], E: [], need: [0, 0], over: null, tries: 0, turn: 0, evo: [] }, q;
   for (q in more) B[q] = more[q];
   return B;
@@ -10637,42 +10826,82 @@ function bmRef(B, s) { return { side: s, s: bmMe(B.S[s]).s }; }
 function bmSnap(u) { return { s: u.s, h: u.h, H: bmMax(u), t: u.t, l: u.l, x: u.x }; }
 function bmHp(B, s, hit) { var u = bmMe(B.S[s]); if (u.h <= 0 && B.first === null) B.first = s; bmEv(B, { k: "h", s: s, v: u.h, H: bmMax(u), hit: hit }); }
 function bmRankK(r) { return r < 0 ? 2 / (2 - r) : (2 + r) / 2; }
-function bmVal(S, k) { var u = bmMe(S); return Math.max(1, bmStats(u)[k] * bmRankK(S.rk[k]) * (k === 5 && u.t === 2 ? 0.5 : 1)); }
+function bmCode(S) { return bmAbi(bmMe(S)).c; }                // code of the ability of who fights
+function bmHold(S) { var o = bmMe(S).o; return o && !S.ate[S.i] ? BM_HELD[o].c : ""; }      // code of what it holds
+function bmEat(B, s) { B.S[s].ate[B.S[s].i] = 1; }            // used up, until the battle is over
+function bmTell(B, s) { bmEv(B, { k: "p", s: s, x: bmAbi(bmMe(B.S[s])).n }); }      // the name of its ability pops up
+function bmVal(S, k, r) {                                     // a value in the battle. r = the rank, if it is not the usual one
+  var u = bmMe(S), a = bmCode(S), o = bmHold(S), q = bmRankK(r === undefined ? S.rk[k] : r);
+  if (k === 1) q *= (a === "H" ? 1.5 : a === "G" && u.t ? 1.5 : 1) * (o === "b1" ? 1.5 : 1);
+  if (k === 3 && o === "b3" || k === 5 && o === "b5" || k === 4 && o === "v" || (k === 2 || k === 4) && o === "y" && BM_DEX[u.s].ev) q *= 1.5;
+  return Math.max(1, bmStats(u)[k] * q * (k === 5 && u.t === 2 ? 0.5 : 1));
+}
+function bmCan(S, i) {                                        // may it use the move at this place?
+  var u = bmMe(S), m = BM_MOVES[u.m[i]];
+  return !!m && u.p[i] > 0 && !(S.lock >= 0 && S.lock !== i && u.p[S.lock] > 0) && !(m.k === "x" && bmHold(S) === "v");
+}
+function bmSoak(B, s, m) { var c = bmCode(B.S[1 - s]); return c.charAt(0) === "a" && Number(c.charAt(1)) === m.ty && m.id !== BM_STRUGGLE; }      // the ability of the other one swallows this type
+function bmLose(B, s, n) { var u = bmMe(B.S[s]); u.h = Math.max(0, u.h - Math.max(1, Math.floor(n))); bmHp(B, s, 1); bmSnack(B, s); }
+function bmGain(B, s, n) { var u = bmMe(B.S[s]), H = bmMax(u); if (u.h <= 0 || u.h >= H) return false; u.h = Math.min(H, u.h + Math.max(1, Math.floor(n))); bmHp(B, s); return true; }
+function bmSnack(B, s) {                                      // the berry that is eaten at half HP
+  var u = bmMe(B.S[s]), H = bmMax(u);
+  if (u.h > 0 && u.h <= H / 2 && bmHold(B.S[s]) === "s") { bmGain(B, s, H / 4); bmSay(B, "{0} ate its berry!", "{0}は オボンのみを 食べた!", bmRef(B, s)); bmEat(B, s); }
+}
 function bmDesperate(u) { var q = u.h / bmMax(u); return q < 0.05 ? 200 : q < 0.1 ? 150 : q < 0.2 ? 100 : q < 0.35 ? 80 : q < 0.7 ? 40 : 20; }      // power of Flail
 function bmHurt(B, s, m, crit, roll) {                        // damage of a move of side s
-  var a = B.S[s], d = B.S[1 - s], p = m.k === "p", u = bmMe(a), A = bmVal(a, p ? 1 : 3), D = bmVal(d, p ? 2 : 4), eff = m.id === BM_STRUGGLE ? 1 : bmEff(m.ty, bmMe(d).s);
-  if (crit) { A = Math.max(A, bmStats(u)[p ? 1 : 3]); D = Math.min(D, bmStats(bmMe(d))[p ? 2 : 4]); }
-  if (!eff) return 0;
+  var a = B.S[s], d = B.S[1 - s], p = m.k === "p", u = bmMe(a), e = bmMe(d), ca = bmCode(a), cd = bmCode(d), o = bmHold(a), own = BM_DEX[u.s].ty.indexOf(m.ty) >= 0 && m.id !== BM_STRUGGLE,
+    ra = cd === "U" ? 0 : a.rk[p ? 1 : 3], rd = ca === "U" ? 0 : d.rk[p ? 2 : 4], A = bmVal(a, p ? 1 : 3, crit ? Math.max(0, ra) : ra), D = bmVal(d, p ? 2 : 4, crit ? Math.min(0, rd) : rd), eff = m.id === BM_STRUGGLE ? 1 : bmEff(m.ty, e.s), k = 1;
+  if (!eff || bmSoak(B, s, m)) return 0;
   A *= m.fx === "H" ? u.h / bmMax(u) : m.fx === "i" ? bmDesperate(u) : 1;
-  if (m.fx.charAt(0) === "j") return Number(m.fx.slice(1)); if (m.fx === "v") return Math.max(1, bmMe(d).h >> 1);
-  return Math.max(1, Math.floor(((2 * u.l / 5 + 2) * m.pow * (m.fx === "y" && bmMe(d).t ? 2 : 1) * A / D / 50 + 2) * (BM_DEX[u.s].ty.indexOf(m.ty) >= 0 && m.id !== BM_STRUGGLE ? 1.5 : 1) * eff * (crit ? 1.5 : 1) * roll * ((p ? d.wr : d.wl) && !crit ? 0.5 : 1) * (p && u.t === 3 ? 0.5 : 1)));
+  if (m.fx.charAt(0) === "j") return Number(m.fx.slice(1)); if (m.fx === "v") return Math.max(1, e.h >> 1);
+  if (ca.charAt(0) === "t" && Number(ca.charAt(1)) === m.ty && u.h <= bmMax(u) / 3) k *= 1.5;
+  k *= (ca === "w" && m.pow <= 60 ? 1.5 : 1) * (ca === "L" && eff < 1 ? 2 : 1) * (ca === "X" && crit ? 1.5 : 1) * (ca === "O" ? 1.2 : 1) * (own ? ca === "T" ? 2 : 1.5 : 1);
+  k *= (o === "o" ? 1.3 : 1) * (o === "e" && eff > 1 ? 1.2 : 1) * (o.charAt(0) === "t" && Number(o.charAt(1)) === m.ty ? 1.2 : 1) * (o === (p ? "1" : "3") ? 1.1 : 1);
+  k *= (cd === "d" && (m.ty === 2 || m.ty === 3) ? 0.5 : 1) * (cd === "F" && eff > 1 ? 0.75 : 1) * (cd === "m" && e.h >= bmMax(e) ? 0.5 : 1);
+  return Math.max(1, Math.floor(((2 * u.l / 5 + 2) * m.pow * (m.fx === "y" && e.t ? 2 : 1) * A / D / 50 + 2) * k * eff * (crit ? 1.5 : 1) * roll * ((p ? d.wr : d.wl) && !crit ? 0.5 : 1) * (p && u.t === 3 && ca !== "G" ? 0.5 : 1)));
 }
-function bmMoveOf(u, i) { return BM_MOVES[u.p.some(function (n) { return n > 0; }) ? u.m[i] : BM_STRUGGLE]; }
+function bmMoveOf(S, i) { return BM_MOVES[bmMe(S).m.some(function (m, j) { return bmCan(S, j); }) ? bmMe(S).m[i] : BM_STRUGGLE]; }
 function bmTurn(B, A) {
   var n, Q = [0, 1].filter(function (s) { return A[s]; }).map(function (s) {
-    var a = A[s], m = a[0] === "mv" && bmMoveOf(bmMe(B.S[s]), a[1]);
-    return [s, a, m ? (m.fx === "g" ? 2 : m.fx === "q" ? 1 : 0) : 9, bmVal(B.S[s], 5) + Math.random() * 0.5];
+    var a = A[s], S = B.S[s], m = a[0] === "mv" && bmMoveOf(S, a[1]);
+    return [s, a, m ? (m.fx === "g" ? 2 : m.fx === "q" ? 1 : 0) + (m.k === "x" && bmCode(S) === "P" ? 1 : 0) + (bmHold(S) === "q" && Math.random() < 0.2 ? 0.5 : 0) : 9, bmVal(S, 5) + Math.random() * 0.5];
   }).sort(function (x, y) { return y[2] - x[2] || (B.room ? x[3] - y[3] : y[3] - x[3]); });
   B.turn++; B.flinch = [0, 0]; B.guard = [0, 0]; B.first = null;      // first: whose HP were gone first in this turn
   Q.forEach(function (q) { if (B.over === null && bmMe(B.S[q[0]]).h > 0) bmAct(B, q[0], q[1]); });
   n = bmRand(2);
   [n, 1 - n].forEach(function (s) {                           // poison and burn
     var u = bmMe(B.S[s]), n;
-    if (B.over !== null || u.h <= 0 || u.t !== 1 && u.t !== 3) return;
+    if (B.over !== null || u.h <= 0 || u.t !== 1 && u.t !== 3 || bmCode(B.S[s]) === "x") return;
+    if (u.t === 1 && bmCode(B.S[s]) === "q") { if (bmGain(B, s, bmMax(u) / 8)) bmTell(B, s); return; }
     n = Math.max(1, Math.floor(bmMax(u) / (u.t === 1 ? 8 : 12))); u.h = Math.max(0, u.h - n);
-    bmSay(B, u.t === 1 ? "{0} is hurt by poison!" : "{0} is hurt by its burn!", u.t === 1 ? "{0}は どくの ダメージを受けた!" : "{0}は やけどの ダメージを受けた!", bmRef(B, s)); bmHp(B, s, 1);
+    bmSay(B, u.t === 1 ? "{0} is hurt by poison!" : "{0} is hurt by its burn!", u.t === 1 ? "{0}は どくの ダメージを受けた!" : "{0}は やけどの ダメージを受けた!", bmRef(B, s)); bmHp(B, s, 1); bmSnack(B, s);
   });
   [n, 1 - n].forEach(function (s) {                           // the sprout takes HP for the other side
     var u = bmMe(B.S[s]), e = bmMe(B.S[1 - s]), n;
-    if (B.over !== null || !B.S[s].seed || u.h <= 0 || e.h <= 0) return;
+    if (B.over !== null || !B.S[s].seed || u.h <= 0 || e.h <= 0 || bmCode(B.S[s]) === "x") return;
     n = Math.min(u.h, Math.max(1, Math.floor(bmMax(u) / 10))); u.h -= n;
     bmSay(B, "The sprout takes HP from {0}!", "すいとりのめが {0}の HPを うばう!", bmRef(B, s)); bmHp(B, s, 1);
     if (e.h < bmMax(e)) { e.h = Math.min(bmMax(e), e.h + n); bmHp(B, 1 - s); }
   });
+  [n, 1 - n].forEach(function (s) { if (B.over === null && bmMe(B.S[s]).h > 0) bmRound(B, s); });
   [0, 1].forEach(function (s) { ["wr", "wl", "wn"].forEach(function (k) { if (B.S[s][k] && !--B.S[s][k]) bmSay(B, "The wall of {0} is gone!", "{0}を 守る力が 消えた!", bmRef(B, s)); }); });
   if (B.room && !--B.room) bmSay(B, "The room is normal again!", "ふしぎな空間が 元に戻った!");
   if (B.over === null) bmFallen(B);
 }
+function bmRound(B, s) {                                      // what abilities and items do at the end of a turn
+  var S = B.S[s], u = bmMe(S), c = bmCode(S), o = bmHold(S), H = bmMax(u);
+  if (o === "l" && bmGain(B, s, H / 16)) bmSay(B, "{0} eats its leftovers.", "{0}は たべのこしで 少し 回復した。", bmRef(B, s));
+  if (c === "e" && u.t && Math.random() < 0.34) { bmTell(B, s); u.t = 0; bmEv(B, { k: "t", s: s, v: 0 }); bmSay(B, "{0} is healthy again!", "{0}の 状態異常が 治った!", bmRef(B, s)); }
+  if (c === "v" && S.rk[5] < 6) { bmTell(B, s); bmRank(B, s, 5, 1); }
+  if (c === "V" && bmMe(B.S[1 - s]).h > 0 && bmCode(B.S[1 - s]) !== "x") { bmTell(B, s); bmLose(B, 1 - s, bmMax(bmMe(B.S[1 - s])) / 16); bmSay(B, "The void takes HP from {0}!", "ヴォイドが {0}の HPを のみこむ!", bmRef(B, 1 - s)); }
+  if ((o === "B" || o === "P") && !u.t && u.h > 0) bmIll(B, s, o === "B" ? 3 : 1);
+}
+function bmEnter(B, s) {                                      // an ability that works when its owner comes in
+  var S = B.S[s], O = B.S[1 - s];
+  if (B.over !== null || bmMe(S).h <= 0 || bmMe(O).h <= 0 || bmCode(S) !== "I") return;
+  bmTell(B, s); bmRank(B, 1 - s, 1, -1, true, true);
+}
+function bmBegin(B) { var s = bmVal(B.S[0], 5) >= bmVal(B.S[1], 5) ? 0 : 1; bmEnter(B, s); bmEnter(B, 1 - s); }      // both are there: the faster one first
 function bmAct(B, s, a) {
   var S = B.S[s], O = B.S[1 - s], u = bmMe(S), go = S.load, m;
   S.load = -1; S.away = 0;
@@ -10683,22 +10912,24 @@ function bmAct(B, s, a) {
     return;
   }
   if (S.rest) { S.rest = 0; bmSay(B, "{0} has to rest!", "{0}は 反動で 動けない!", bmRef(B, s)); return; }
-  if (B.flinch[s]) { bmSay(B, "{0} flinched!", "{0}は ひるんで 動けない!", bmRef(B, s)); return; }
+  if (B.flinch[s] && bmCode(S) !== "i") { bmSay(B, "{0} flinched!", "{0}は ひるんで 動けない!", bmRef(B, s)); return; }
   if (u.t === 4) {
     if (--u.z > 0) { bmSay(B, "{0} is fast asleep.", "{0}は ぐうぐう ねむっている。", bmRef(B, s)); return; }
     u.t = 0; bmEv(B, { k: "t", s: s, v: 0 }); bmSay(B, "{0} woke up!", "{0}は 目をさました!", bmRef(B, s));
   }
   if (u.t === 2 && Math.random() < 0.25) { bmSay(B, "{0} is paralyzed! It cannot move!", "{0}は 体がしびれて 動けない!", bmRef(B, s)); return; }
-  m = bmHit(B, s, go < 0 ? bmMoveOf(u, a[1]) : BM_MOVES[u.m[go]], go < 0 ? a[1] : go, go >= 0);
+  m = bmHit(B, s, go < 0 ? bmMoveOf(S, a[1]) : BM_MOVES[u.m[go]], go < 0 ? a[1] : go, go >= 0);
   if (m === "e" && u.h > 0) { u.h = 0; bmHp(B, s, 1); }
 }
 function bmHit(B, s, m, place, go) {                          // -> "e" when it blows itself up. go = the power was gathered in the turn before
-  if (m.id !== BM_STRUGGLE && !go && !(bmMe(B.S[s]).p[place] > 0)) { place = bmMe(B.S[s]).p.findIndex(function (q) { return q > 0; }); m = BM_MOVES[bmMe(B.S[s]).m[place]]; }
+  var S = B.S[s];
+  if (m.id !== BM_STRUGGLE && !go && !bmCan(S, place)) { place = bmMe(S).m.findIndex(function (q, i) { return bmCan(S, i); }); m = BM_MOVES[bmMe(S).m[place]]; }
+  if (m.id !== BM_STRUGGLE && bmHold(S).charAt(0) === "b") S.lock = place;
   bmStrike(B, s, m, place, go); return m.fx;
 }
 function bmStrike(B, s, m, place, go) {
-  var S = B.S[s], O = B.S[1 - s], u = bmMe(S), e = bmMe(O), c = m.fx.charAt(0), v = Number(m.fx.slice(1)) || 0, eff, crit, n, i, sum = 0, times, had = O.sub > 0;
-  if (m.id !== BM_STRUGGLE && !go) u.p[place]--;
+  var S = B.S[s], O = B.S[1 - s], u = bmMe(S), e = bmMe(O), c = m.fx.charAt(0), v = Number(m.fx.slice(1)) || 0, eff, crit, n, i, sum = 0, times, had = O.sub > 0, ca = bmCode(S), cd = bmCode(O), luck = ca === "g" ? 2 : 1, full;
+  if (m.id !== BM_STRUGGLE && !go) u.p[place] = Math.max(0, u.p[place] - (cd === "p" ? 2 : 1));
   bmSay(B, "{0} used {1}!", "{0}の {1}!", bmRef(B, s), m.n);
   if (c !== "g") S.gd = 0;
   if ((c === "a" || c === "A") && !go) {
@@ -10708,35 +10939,42 @@ function bmStrike(B, s, m, place, go) {
   if (O.away && (m.pow || c === "d" || c === "l" || "PZBS".indexOf(c) >= 0)) { bmEv(B, { k: "a", s: s, ty: m.ty, miss: 1 }); bmSay(B, "It missed!", "しかし はずれた!"); return; }
   if (B.guard[1 - s] && (m.pow || c === "d" || c === "l" || "PZBS".indexOf(c) >= 0)) { bmEv(B, { k: "a", s: s, ty: m.ty, miss: 1 }); bmSay(B, "{0} blocked it!", "{0}は 攻撃を 防いだ!", bmRef(B, 1 - s)); return; }
   if (had && !m.pow && (c === "d" || c === "l" || c && "PZBS".indexOf(c) >= 0)) { bmSay(B, "But it failed!", "しかし うまく決まらない!"); return; }
-  if (m.acc && Math.random() * 100 >= m.acc) { bmEv(B, { k: "a", s: s, ty: m.ty, miss: 1 }); bmSay(B, "It missed!", "しかし はずれた!"); return; }
+  if (m.acc && Math.random() * 100 >= m.acc * (ca === "y" ? 1.3 : 1) * (bmHold(S) === "w" ? 1.1 : 1) * (bmHold(O) === "d" ? 0.9 : 1)) { bmEv(B, { k: "a", s: s, ty: m.ty, miss: 1 }); bmSay(B, "It missed!", "しかし はずれた!"); return; }
   bmEv(B, { k: "a", s: s, ty: m.ty, x: m.k === "x" });
   if (m.pow) {
     eff = m.id === BM_STRUGGLE ? 1 : bmEff(m.ty, e.s);
+    if (bmSoak(B, s, m)) {                                    // it likes this type
+      bmTell(B, 1 - s); if (m.ty < 3) bmRank(B, 1 - s, m.ty === 1 ? 1 : 3, 1, true); else if (!bmGain(B, 1 - s, bmMax(e) / 4)) bmSay(B, "It has no effect on {0}...", "{0}には 効果が ない...", bmRef(B, 1 - s)); else bmSay(B, "{0} feels better!", "{0}は HPを 回復した!", bmRef(B, 1 - s));
+      return;
+    }
     if (!eff) { bmSay(B, "It has no effect on {0}...", "{0}には 効果が ない...", bmRef(B, 1 - s)); return; }
     times = c === "m" ? [2, 2, 3, 3, 4, 5][bmRand(6)] : c === "t" ? v : 1;
     for (i = 0; i < times && e.h > 0; i++) {
-      crit = c !== "j" && c !== "v" && Math.random() < (c === "c" ? 0.22 : 0.06);
-      n = Math.min(e.h, bmHurt(B, s, m, crit, 0.85 + Math.random() * 0.15));
+      crit = c !== "j" && c !== "v" && cd !== "A" && Math.random() < (c === "c" ? 0.22 : 0.06) * (ca === "K" ? 3 : 1) * (bmHold(S) === "c" ? 2.5 : 1);
+      n = Math.min(e.h, bmHurt(B, s, m, crit, 0.85 + Math.random() * 0.15)); full = e.h >= bmMax(e);
       if (O.sub > 0) { n = Math.min(n, O.sub); O.sub -= n; sum += n; bmSay(B, O.sub ? "The double took the hit!" : "The double is gone!", O.sub ? "みがわりが 攻撃を 受けた!" : "みがわりは 消えてしまった!"); continue; }
+      if (n >= e.h && full && e.h > 1 && (cd === "S" || bmHold(O) === "f")) { n = e.h - 1; full = 2; }
       e.h -= n; sum += n;
       bmHp(B, 1 - s, eff > 1 ? 2 : 1);
+      if (full === 2) { if (cd === "S") bmTell(B, 1 - s); else bmEat(B, 1 - s); bmSay(B, "{0} held on!", "{0}は こらえた!", bmRef(B, 1 - s)); }
       if (crit) bmSay(B, "A critical hit!", "急所に 命中!");
     }
     if (times > 1) bmSay(B, "Hit " + i + " times!", i + "回 当たった!");
     if (c === "j" || c === "v") eff = 1;
     if (eff > 1) bmSay(B, "It is super effective!", "効果は バツグンだ!"); else if (eff < 1) bmSay(B, "It is not very effective...", "効果は いまひとつ...");
     if (c === "k" && u.h > 0) { u.h = Math.min(bmMax(u), u.h + Math.max(1, Math.floor(sum * v / 100))); bmHp(B, s); bmSay(B, "{0} drained HP!", "{0}は HPを すいとった!", bmRef(B, s)); }
-    if (c === "r") { u.h = Math.max(0, u.h - Math.max(1, Math.floor(sum * v / 100))); bmHp(B, s, 1); bmSay(B, "{0} was hurt too!", "{0}も 反動の ダメージ!", bmRef(B, s)); }
-    if (e.h <= 0) return;
+    if (c === "r" && ca !== "r" && ca !== "x") { u.h = Math.max(0, u.h - Math.max(1, Math.floor(sum * v / 100))); bmHp(B, s, 1); bmSay(B, "{0} was hurt too!", "{0}も 反動の ダメージ!", bmRef(B, s)); }
+    bmAfter(B, s, m, sum, eff, had);
+    if (e.h <= 0) { if (c === "b") S.rest = 1; return; }
     if (c === "b") S.rest = 1;
     if (had && (c === "f" || c === "d" || c && "PZBS".indexOf(c) >= 0)) return;
-    if (c === "f" && Math.random() * 100 < v) B.flinch[1 - s] = 1;
+    if (c === "f" && Math.random() * 100 < v * luck || bmHold(S) === "g" && Math.random() < 0.1) B.flinch[1 - s] = 1;
   }
   if (c === "h") {
     if (u.h >= bmMax(u)) bmSay(B, "The HP are full already.", "HPは もう まんたんだ。");
     else { u.h = Math.min(bmMax(u), u.h + Math.ceil(bmMax(u) * v / 100)); bmHp(B, s); bmSay(B, "{0} feels better!", "{0}は HPを 回復した!", bmRef(B, s)); }
   } else if ("PZBS".indexOf(c) >= 0 && c) {
-    if (Math.random() * 100 < v) bmIll(B, 1 - s, "PZBS".indexOf(c) + 1, !m.pow);
+    if (Math.random() * 100 < v * luck) bmIll(B, 1 - s, "PZBS".indexOf(c) + 1, !m.pow);
     else if (!m.pow) bmSay(B, "But it failed!", "しかし うまく決まらない!");
   } else if (c === "g") {                                     // twice in a row works less often
     if (Math.random() < Math.pow(0.35, S.gd)) { B.guard[s] = 1; S.gd++; bmSay(B, "{0} is on guard!", "{0}は 守りの かまえを とった!", bmRef(B, s)); }
@@ -10775,34 +11013,58 @@ function bmStrike(B, s, m, place, go) {
     else { if (u.t) { u.t = 0; bmEv(B, { k: "t", s: s, v: 0 }); } u.h = Math.min(bmMax(u), u.h + Math.ceil(bmMax(u) * v / 100)); bmHp(B, s); bmSay(B, "{0} feels better!", "{0}は 元気を 取りもどした!", bmRef(B, s)); }
   } else if (c === "u" || c === "d" || c === "o") {            // o = its own values go down after a very strong move
     v = m.fx.split("/")[0].split(":");
-    if (!v[1] || Math.random() * 100 < v[1]) for (i = 1; i < v[0].length; i += 2) bmRank(B, c === "d" ? 1 - s : s, " adces".indexOf(v[0].charAt(i)), (c === "u" ? 1 : -1) * v[0].charAt(i + 1), !m.pow);
+    if (!v[1] || Math.random() * 100 < v[1] * luck) for (i = 1; i < v[0].length; i += 2) bmRank(B, c === "d" ? 1 - s : s, " adces".indexOf(v[0].charAt(i)), (c === "u" ? 1 : -1) * v[0].charAt(i + 1), !m.pow, c === "d");
     v = m.fx.split("/")[1] || ""; for (i = 0; i < v.length; i += 2) bmRank(B, s, " adces".indexOf(v.charAt(i)), -v.charAt(i + 1), true);
   }
+}
+function bmAfter(B, s, m, sum, eff, had) {                    // after a hit: what both hold, abilities that answer to a touch
+  var S = B.S[s], O = B.S[1 - s], u = bmMe(S), e = bmMe(O), ca = bmCode(S), cd = bmCode(O), H = bmMax(u);
+  if (sum && !had) {
+    bmSnack(B, 1 - s);
+    if (e.h > 0 && cd === "s") { bmTell(B, 1 - s); bmRank(B, 1 - s, 2, 1); }
+    if (e.h > 0 && eff > 1 && bmHold(O) === "p") { bmEat(B, 1 - s); bmSay(B, "{0} uses its Weakness Policy!", "{0}の じゃくてんほけんが 発動!", bmRef(B, 1 - s)); bmRank(B, 1 - s, 1, 2); bmRank(B, 1 - s, 3, 2); }
+    if (m.k === "p" && u.h > 0) {                             // it was touched
+      if (cd === "cr" && ca !== "x") { bmTell(B, 1 - s); bmLose(B, s, H / 8); bmSay(B, "{0} was hurt too!", "{0}も ダメージを 受けた!", bmRef(B, s)); }
+      else if (cd.charAt(0) === "c" && cd !== "cr" && !u.t && Math.random() < 0.3) { bmTell(B, 1 - s); bmIll(B, s, "PZB".indexOf(cd.charAt(1)) + 1); }
+      if (bmHold(O) === "r" && ca !== "x" && u.h > 0) { bmSay(B, "The helmet hurts {0}!", "ゴツゴツメットが {0}を きずつけた!", bmRef(B, s)); bmLose(B, s, H / 6); }
+    }
+  }
+  if (u.h <= 0) return;
+  if (sum && bmHold(S) === "k") bmGain(B, s, sum / 8);
+  if (sum && bmHold(S) === "o" && ca !== "x") { bmLose(B, s, H / 10); bmSay(B, "{0} pays with some HP.", "{0}は 命を 少し けずった。", bmRef(B, s)); }
+  if (e.h <= 0 && ca === "M" && u.h > 0) { bmTell(B, s); bmRank(B, s, 1, 1); }
 }
 var BM_ILL = [null, ["{0} was poisoned!", "{0}は どくを あびた!"], ["{0} is paralyzed!", "{0}は まひして 動きにくい!"], ["{0} was burned!", "{0}は やけどを した!"], ["{0} fell asleep!", "{0}は ねむってしまった!"]];
 function bmIll(B, s, t, loud) {
   var u = bmMe(B.S[s]), no = BM_DEX[u.s].ty.indexOf([0, 7, 4, 2, -1][t]) >= 0;
+  if (bmCode(B.S[s]) === "n" + (t === 1 ? 1 : t === 2 ? 2 : t === 4 ? 4 : 3)) { if (loud) { bmTell(B, s); bmSay(B, "It has no effect on {0}...", "{0}には 効果が ない...", bmRef(B, s)); } return; }
   if (B.S[s].wn) { if (loud) bmSay(B, "{0} is protected!", "{0}は 守られている!", bmRef(B, s)); return; }
   if (u.t || no) { if (loud) bmSay(B, no ? "It has no effect on {0}..." : "But it failed!", no ? "{0}には 効果が ない..." : "しかし うまく決まらない!", bmRef(B, s)); return; }
   u.t = t; u.z = t === 4 ? 2 + bmRand(3) : 0;
   bmEv(B, { k: "t", s: s, v: t }); bmSay(B, BM_ILL[t][0], BM_ILL[t][1], bmRef(B, s));
+  if (bmHold(B.S[s]) === "m") { bmEat(B, s); u.t = 0; bmEv(B, { k: "t", s: s, v: 0 }); bmSay(B, "{0} ate its Lum Berry!", "{0}は ラムのみで 治った!", bmRef(B, s)); }
 }
-function bmRank(B, s, k, n, loud) {
+function bmRank(B, s, k, n, loud, foe) {                      // foe = the other side does it
   var R = B.S[s].rk, was = R[k];
+  if (foe && n < 0 && bmCode(B.S[s]) === "C") { if (loud) { bmTell(B, s); bmSay(B, "{0} does not get weaker!", "{0}の 能力は 下がらない!", bmRef(B, s)); } return; }
   R[k] = Math.max(-6, Math.min(6, was + n));
   if (R[k] === was) { if (loud) bmSay(B, n > 0 ? "It cannot go higher!" : "It cannot go lower!", n > 0 ? "これ以上 上がらない!" : "これ以上 下がらない!"); return; }
   bmEv(B, { k: "u", s: s, n: n });
   bmSay(B, "{1} of {0} " + (n > 1 ? "rose a lot!" : n > 0 ? "rose!" : n < -1 ? "fell a lot!" : "fell!"), "{0}の {1}が " + (n > 1 ? "ぐーんと 上がった!" : n > 0 ? "上がった!" : n < -1 ? "がくっと 下がった!" : "下がった!"), bmRef(B, s), BM_STATS[k]);
+  if (n < 0 && bmHold(B.S[s]) === "h") { bmEat(B, s); B.S[s].rk = R.map(function (q) { return Math.max(0, q); }); bmSay(B, "{0} uses its White Herb!", "{0}は しろいハーブで 元に戻った!", bmRef(B, s)); }
+  if (foe && n < 0 && bmCode(B.S[s]) === "D") { bmTell(B, s); bmRank(B, s, 1, 2); }
 }
 function bmSwap(B, s, i, first) {
   var S = B.S[s], was = bmMe(S);
   if (!S.T[i] || S.T[i].h <= 0) return;
   if (was.h > 0 && !first) bmSay(B, "{0}, come back!", "{0}は もどった!", bmRef(B, s));
-  S.i = i; S.rk = [0, 0, 0, 0, 0, 0]; S.seed = S.gd = S.rest = S.away = S.sub = 0; S.load = -1; B.need[s] = 0;
+  if (was.h > 0 && !first) { if (bmCode(S) === "R") was.h = Math.min(bmMax(was), was.h + Math.floor(bmMax(was) / 3)); if (bmCode(S) === "N") was.t = 0; }
+  S.i = i; S.lock = -1; S.rk = [0, 0, 0, 0, 0, 0]; S.seed = S.gd = S.rest = S.away = S.sub = 0; S.load = -1; B.need[s] = 0;
   bmEv(B, { k: "s", s: s, u: bmSnap(S.T[i]), i: i });
   if (B.k === "wild" && s) bmSay(B, "{0} appeared!", "{0}が あらわれた!", bmRef(B, s));
   else if (S.n) bmSay(B, "{1} sent out {0}!", "{1}は {0}を くり出した!", BM_DEX[S.T[i].s].n, S.n);
   else bmSay(B, "Go, {0}!", "ゆけっ! {0}!", bmRef(B, s));
+  if (!B.wait) bmEnter(B, s);
 }
 function bmUse(B, s, n, i) {                                  // an item in a battle (only side 0 has a bag)
   var it = BM_ITEMS[n], c = it[3].charAt(0), v = Number(it[3].slice(1)), S = B.S[s], u = S.T[i], e = bmMe(B.S[1]), H, r, k;
@@ -10837,11 +11099,11 @@ function bmFallen(B) {                                        // who has no HP l
     if (s && B.k !== "vs") bmXp(B, u);
     if (!bmAlive(S.T)) { if (B.over === null) B.over = 1 - s; return; }
     if (s && B.k !== "vs") { for (i = 0; S.T[i].h <= 0;) i++; n = 1; B.later = i; } else B.need[s] = 1;
-    if (n) { bmSwap(B, 1, B.later); }
+    if (n) bmSwap(B, 1, B.later);
   });
 }
 function bmXp(B, e) {                                         // who fought gets all of it, the others half
-  var S = B.S[0], all = bmXpGive(e, B.k !== "wild"), first = S.i;
+  var S = B.S[0], all = Math.floor(bmXpGive(e, B.k !== "wild") * (S.T.some(function (u) { return u.o && BM_HELD[u.o].c === "E"; }) ? 1.5 : 1)), first = S.i;
   if (!bmAlive(S.T)) return;
   S.T.forEach(function (u, i) {
     var l = u.l, was;
@@ -10864,7 +11126,7 @@ function bmAi(B, s) {                                         // the computer ch
   var S = B.S[s], O = B.S[1 - s], u = bmMe(S), e = bmMe(O), top = -1, best = 0;
   u.m.forEach(function (id, i) {
     var m = BM_MOVES[id], v = 0, c = m.fx.charAt(0), k;
-    if (!(u.p[i] > 0)) return;
+    if (!bmCan(S, i)) return;
     if (m.pow) { v = Math.min(1.1, bmHurt(B, s, m, false, 0.92) * (c === "m" ? 3 : 1) / e.h) * (m.acc || 100) / 100; if (c === "r" && u.h < bmMax(u) / 4) v *= 0.5; if (c === "t") v = Math.min(1.1, v * m.fx.charAt(1)); if (c === "b") v *= v < 0.9 ? 0.6 : 1; if (c === "a" || c === "A") v *= 0.55; if (c === "e") v *= u.h < bmMax(u) * 0.3 ? 0.9 : 0.15; }
     else if (c === "g") v = S.gd ? 0 : O.seed || e.t === 1 || e.t === 3 ? 0.35 : 0.1;
     else if (c === "l") v = O.seed || BM_DEX[e.s].ty.indexOf(1) >= 0 || e.h < bmMax(e) * 0.5 ? 0 : 0.42;
@@ -10890,26 +11152,42 @@ function bmAi(B, s) {                                         // the computer ch
 // ============================================================================
 // 04_dmon_draw.js  -  BLOKEMON: the creatures, balls, bars, panels (drawn with gq / gt / gb of 04_dgames.js: only what changed is sent)
 // ============================================================================
-var BM_PARTS = {};
-function bmParts(s) {                                         // the picture of a species -> [[key, color, x, y, w, h, layer] ...] in units, 34 = its height
-  var A = BM_PARTS[s], q, p, i, k, c, two, n = function (j) { return parseInt(p.charAt(i + j), 36); };
+var BM_PARTS = {}, BM_FOLK = 100;                             // BM_ART from here on: the people of the story
+function bmParts(s, plain) {                                  // the picture of a species -> [[key, color, x, y, w, h, layer] ...] in units, 34 = its height. plain = only what is in BM_ART
+  var id = s + (plain ? "p" : ""), A = BM_PARTS[id], q, p, i, k, c, two, L, n = function (j) { return parseInt(p.charAt(i + j), 36); };
   if (A) return A;
-  A = BM_PARTS[s] = []; q = BM_ART[s].split("|"); p = q[1];
+  A = BM_PARTS[id] = []; q = BM_ART[s].split("|"); p = q[1];
   for (i = 0; i < p.length; i += 6) {
     c = p.charAt(i).toLowerCase(); two = c !== p.charAt(i);
     c = c === "k" ? "#16161c" : c === "w" ? "#ffffff" : "#" + q[0].substr("abcdef".indexOf(c) * 6, 6);
     for (k = two ? -1 : 1; k < 2; k += 2) A.push([i / 6 + (k < 0 ? "l" : ""), c, (n(1) - 18) * k, n(2), n(3), n(4), n(5)]);
   }
+  if (plain) return A;                                        // head and body: round corners, light from above, shadow below
+  L = A.filter(function (q) { return q[6] > 2 && q[6] < 6 && q[2] < 4 && q[2] > -4 && q[4] > 9 && q[5] > 7; }).sort(function (a, b) { return b[4] * b[5] - a[4] * a[5]; }).slice(0, 2);
+  L.forEach(function (q, i) {
+    var w = q[4], h = q[5];
+    q[5] = h - 3;
+    A.push(["r" + i, q[1], q[2], q[3], w - 3, h, q[6] + 0.02]); if (s >= BM_FOLK) return;
+    A.push(["s" + i, pShade(q[1], 0.76), q[2], q[3] - h / 2 + 1.1, w - 3, 2.2, q[6] + 0.14], ["g" + i, pShade(q[1], 1.32), q[2] - w * 0.18, q[3] + h / 2 - 1.5, w * 0.4, 1.6, q[6] + 0.14]);
+  });
   return A;
 }
+function bmWorth(q) { return q[4] * q[5] * (q[6] % 1 ? 0.4 : 1) + (q[1] === "#16161c" && q[6] > 6 ? 60 : 0) + (q[1] === "#ffffff" && q[6] > 6 ? 16 : 0); }
+function bmUnder(q, E) { return q[4] * q[5] * (E.some(function (e) { return Math.abs(e[2] - q[2]) < q[4] / 2 && Math.abs(e[3] - q[3]) < q[5] / 2; }) ? 50 : 1); }      // how big; the head behind the eyes counts more
 // A creature standing on (cx, cy), scale = how high 34 units are. From behind: no face, tail and shell in front of the body.
 // o: key, tint (one color for everything), up (its upper half is a little higher: it breathes), most (so many of its biggest parts), btn
 function drawBlokemonSprite(t, speciesId, cx, cy, scale, isBackView, o) {
-  var px = scale / 34, L = bmParts(speciesId), i, q, z, x; o = o || {};
+  var px, L, i, q, z, x; o = o || {}; px = scale / 34; L = bmParts(speciesId, !!(o.most || o.tint));
   if (isBackView) L = L.filter(function (q) { return q[6] < 6; });
+  if (o.max && L.length > o.max) {                            // in a battle: at most so many parts, the eyes and the big ones stay
+    x = L.slice().sort(function (a, b) { return bmWorth(b) - bmWorth(a); }).slice(0, o.max);
+    q = x[o.max - 1]; i = String(q[0]); i = i.slice(-1) === "l" ? i.slice(0, -1) : i + "l"; if (L.some(function (p) { return p[0] + "" === i; }) && !x.some(function (p) { return p[0] + "" === i; })) x.pop();      // no half pair
+    L = L.filter(function (q) { return x.indexOf(q) >= 0; });
+  }
   if (o.most) {                                               // small pictures: both eyes and the biggest parts
     x = L.filter(function (q) { return q[1] === "#16161c" && q[6] > 7 && q[2] && q[5] > 1; }).slice(0, 2);
-    L = x.concat(L.filter(function (q) { return x.indexOf(q) < 0 && q[6] < 8; }).sort(function (a, b) { return b[4] * b[5] - a[4] * a[5]; }).slice(0, o.most - x.length));
+    L = x.concat(L.filter(function (q) { return x.indexOf(q) < 0 && q[6] < 8; }).sort(function (a, b) { return bmUnder(b, x) - bmUnder(a, x); }).slice(0, o.most - x.length));
+    if (o.most < 4 && x.length === 2 && (q = L[2])) { px = scale * 0.8 / Math.max(q[4], q[5]); cx -= q[2] * px; cy += scale / 2 - q[3] * px; }      // only three boxes: the face alone, bigger
   }
   for (i = 0; i < L.length; i++) {
     q = L[i]; z = isBackView ? 8 - q[6] : q[6]; x = isBackView ? -q[2] : q[2];
@@ -10917,7 +11195,7 @@ function drawBlokemonSprite(t, speciesId, cx, cy, scale, isBackView, o) {
   }
 }
 function bmBall(ui, key, n, x, y, s, dz) {                    // a ball: colored half, white half, belt, button
-  var c = BM_ITEMS[n][6]; dz = dz || 0.03;
+  var c = n.charAt ? n : BM_ITEMS[n][6]; dz = dz || 0.03;
   gq(ui, key + "a", x, y, s * 0.72, s, c, dz); gq(ui, key + "b", x, y, s, s * 0.7, c, dz + 0.001);
   gq(ui, key + "c", x, y - s * 0.26, s * 0.84, s * 0.42, "#fff4dc", dz + 0.005); gq(ui, key + "d", x, y, s * 1.02, s * 0.14, "#2a2a34", dz + 0.009); gq(ui, key + "e", x, y, s * 0.26, s * 0.26, "#5ad8ff", dz + 0.013);
 }
@@ -10933,7 +11211,7 @@ function bmBar(ui, key, x, y, w, h, k, color, dz) {           // in 24 steps: fe
   if (k > 0) gq(ui, key, x - w / 2 + w * k / 2, y, w * k, h, color === "hp" ? k > 0.5 ? "#30d060" : k > 0.21 ? "#f0c020" : "#e03838" : color, dz + 0.005);
 }
 function bmText(ui, key, x, y, size, w, text, color, align) { gt(ui, key, x, y, gFit(text, w, size), text, color, align); }
-function bmLines(ui, key, text, y, dy, size, em, color) {     // a text in the middle, wrapped, | = a new line
+function bmWrap(text, em) {                                   // -> lines, | = a new line
   var L = [], line, put = function (w, fine) {                 // new lines at a space or a comma; inside of long Japanese parts before a new word
     if (snsEm(line + w) <= em) line += w;
     else if (!fine && snsEm(w) > em) w.replace(/([ぁ-えか-こさ-ん])(?=[ァ-ヶ一-龠「])/g, "$1\u200b").split("\u200b").forEach(function (v) { put(v, true); });
@@ -10943,6 +11221,10 @@ function bmLines(ui, key, text, y, dy, size, em, color) {     // a text in the m
     line = ""; q.replace(/([、。!?])(?=[^ 、。!?」])/g, "$1\u200b").split(/(?= )|\u200b/).forEach(function (w) { put(w); });
     L = L.concat(snsWrap(line.trim(), em, 99));
   });
+  return L;
+}
+function bmLines(ui, key, text, y, dy, size, em, color) {     // a text in the middle
+  var L = bmWrap(text, em);
   L.forEach(function (q, i) { bmText(ui, key + i, 0, y + ((L.length - 1) / 2 - i) * dy, size, 0.57, q, color || "#ffffff"); });
   return L.length;
 }
@@ -10976,39 +11258,46 @@ function bmEase(q, run) {                                     // HP go down (or 
   var d = q.h - q.y;
   return q.y = !run || !(Math.abs(d) > q.H / 12) ? q.h : Math.round(q.y + d / 2);
 }
-function bmPanels(ui, V, B, me, now) {
-  var D = V.D, f = D[1 - me], u = D[me], t = ui.t, run = V.q < B.E.length || now < V.next, i, n, T, k;
+function bmPlate(ui, key, x, y, w, h, ink, left) {            // a plate with slanted ends: two halves, one a little further, and a colored edge
+  var d = left ? 1 : -1;
+  gq(ui, key + "1", x + 0.007, y + h / 4, w, h / 2, "#141a34", 0.066); gq(ui, key + "2", x - 0.007, y - h / 4, w, h / 2, "#1c2446", 0.0665);
+  gq(ui, key + "3", x - d * (w / 2 + 0.002), y, 0.014, h, ink, 0.0685);
+}
+function bmPanels(ui, V, B, me, now) {                        // the foe: top right, HP in percent. You: bottom left, HP in numbers
+  var D = V.D, f = D[1 - me], u = D[me], t = ui.t, run = V.q < B.E.length || now < V.next, i, n, T, k, p = V.pop;
   if (f && !f.off) {
-    gq(ui, "fp", -0.125, 0.473, 0.35, 0.15, "#141820", 0.066);
-    bmText(ui, "fn", -0.29, 0.522, 0.046, 0.33, bmMon(ui, f.s), "#ffffff", "left"); bmText(ui, "fl", -0.29, 0.476, 0.037, 0.33, "Lv" + f.l + " " + bmTypes(ui, f.s), "#ffffff", "left");
-    if (f.t) bmMark2(ui, "ft", 0.0, 0.376, f.t);
-    bmBar(ui, "fh", -0.125, 0.43, 0.325, 0.022, bmEase(f, run) / f.H, "hp", 0.074);
+    bmPlate(ui, "fp", 0.085, 0.487, 0.41, 0.104, "#ff3a6e", false);
+    bmText(ui, "fn", -0.105, 0.513, 0.044, 0.375, bmMon(ui, f.s) + tagInk("#ffd860") + "  Lv" + f.l, "#ffffff", "left");
+    k = bmEase(f, run); bmBar(ui, "fh", 0.028, 0.462, 0.27, 0.026, k / f.H, "hp", 0.074); gt(ui, "fc", 0.27, 0.462, 0.04, Math.ceil(k / f.H * 100) + "%", "#ffffff", "right");
+    if (f.t) bmMark2(ui, "ft", 0.235, 0.41, f.t);
   }
   if (u && !u.off) {
-    gq(ui, "up", 0.125, -0.017, 0.35, 0.17, "#141820", 0.066);
-    k = bmEase(u, run); bmText(ui, "un", -0.04, 0.041, 0.046, 0.33, bmMon(ui, u.s), "#ffffff", "left"); gt(ui, "ul", -0.04, -0.004, 0.038, "Lv" + u.l, "#ffffff", "left"); gt(ui, "uh", 0.292, -0.004, 0.038, "HP " + k + "/" + u.H, "#ffffff", "right");
-    if (u.t) bmMark2(ui, "ut", 0.248, 0.09, u.t);
-    bmBar(ui, "uh", 0.125, -0.044, 0.325, 0.022, k / u.H, "hp", 0.074);
-    if (B.k !== "vs") { n = bmNeed(u.l); bmBar(ui, "ux", 0.125, -0.074, 0.325, 0.011, (u.x - n) / (bmNeed(u.l + 1) - n), "#38b6ff", 0.074); }
+    bmPlate(ui, "up", -0.085, -0.157, 0.41, 0.104, "#3a9aff", true);
+    k = bmEase(u, run); bmText(ui, "un", -0.265, -0.131, 0.044, 0.375, bmMon(ui, u.s) + tagInk("#ffd860") + "  Lv" + u.l, "#ffffff", "left");
+    bmBar(ui, "uh", -0.153, -0.18, 0.225, 0.026, k / u.H, "hp", 0.074); gt(ui, "uc", 0.107, -0.18, 0.038, k + "/" + u.H, "#ffffff", "right");
+    if (u.t) bmMark2(ui, "ut", -0.235, -0.083, u.t);
+    if (B.k !== "vs") { n = bmNeed(u.l); k = Math.max(1, Math.round((u.x - n) / (bmNeed(u.l + 1) - n) * 24)) / 24; gq(ui, "ux", -0.085 - 0.205 * (1 - k), -0.2145, 0.41 * k, 0.009, "#38c6ff", 0.0685); }
   }
-  for (k = 0; k < (B.k === "wild" ? 0 : B.k === "vs" ? 2 : 1); k++) for (T = B.S[k ? me : 1 - me].T, i = 0; i < T.length; i++) gq(ui, "d" + k + i, (k ? -0.03 : -0.284) + i * 0.032, k ? -0.077 : 0.38, 0.022, 0.022, (T[i].h > 0 ? "#ffcf40" : "#59606c"), 0.074);      // how many are left
+  for (k = 0; k < (B.k === "wild" ? 0 : B.k === "vs" ? 2 : 1); k++) { for (T = B.S[k ? me : 1 - me].T, n = "", i = 0; i < T.length; i++) n += tagInk(T[i].h > 0 ? k ? "#5ab4ff" : "#ff8aa8" : "#5a6078") + "●"; gt(ui, "d" + k, k ? 0.29 : -0.29, k ? -0.125 : 0.49, T.length > 4 ? 0.028 : 0.036, n, "#ffffff", k ? "right" : "left"); }      // how many are left
+  if (p && now - p.at < p.ms && D[p.s]) { k = p.s === me; bmPlate(ui, "ab", k ? -0.13 : 0.13, k ? 0.135 : 0.36, 0.3, 0.056, k ? "#3a9aff" : "#ff3a6e", k); bmText(ui, "ab", k ? -0.13 : 0.13, k ? 0.135 : 0.36, 0.04, 0.27, t("Ability: ", "特性: ") + bmW(t, p.x), "#ffffff"); }      // the name of an ability
 }
 function bmFighters(ui, V, B, me, now) {
   var beat = Math.floor(now / 650) % 2;
   [1 - me, me].forEach(function (s, k) {
-    var u = V.D[s], a = V.an[s], p = a ? (now - a.at) / a.ms : 2, x = k ? -0.145 : 0.155, y = k ? -0.08 : 0.165, key = k ? "me" : "fo", i, c, sc = k ? 0.28 : 0.265, d = k ? 1 : -1, w;
-    gq(ui, "pl" + k, x, y + 0.004, 0.27, 0.03, pShade(BM_LOOK[B.a][1], 0.72), 0.006);
+    var u = V.D[s], a = V.an[s], p = a ? (now - a.at) / a.ms : 2, x = k ? -0.14 : 0.14, y = k ? -0.1 : 0.115, key = k ? "me" : "fo", i, c, sc = k ? 0.29 : 0.275, d = k ? 1 : -1, w;
+    gq(ui, "pl" + k, x, y + 0.004, 0.29, 0.034, pShade(BM_LOOK[B.a][1], 0.72), 0.006);
+    if (B.a > 8) gq(ui, "pm" + k, x, y - 0.014, 0.25, 0.007, k ? "#3ad0ff" : "#ff4a8a", 0.0075);      // the light of the arena
     if (a && a.k === "ball" || u && u.ball !== undefined) {
       c = a && a.k === "ball" ? (now - a.at) : 1e9; w = c > 450 && c < 450 + (a ? a.n : 0) * 550 ? Math.sin((c - 450) / 550 * 6.28) * 0.022 : 0;      // it flies, then it shakes
       bmBall(ui, "ball", u.ball !== undefined ? u.ball : a.it, x + w + (c < 300 ? (c / 300 - 1) * 0.3 : 0), y + 0.045 + (c < 300 ? Math.sin(c / 300 * 3.14) * 0.09 : 0), 0.075);
-      if (c < 250 && u && !u.off) drawBlokemonSprite(ui, u.s, x, y, sc, !!k, { key: key });
+      if (c < 250 && u && !u.off) drawBlokemonSprite(ui, u.s, x, y, sc, !!k, { key: key, max: 18 });
       return;
     }
     if (!u || u.off) { bmBlink(ui, V, key, false); return; }
     if (p < 1) {
       if (a.k === "go") x += Math.sin(p * 3.14) * 0.075 * d, y += Math.sin(p * 3.14) * 0.02 * d; else if (a.k === "in") y -= (1 - p) * 0.05; else if (a.k === "fall") { y -= p * 0.06; }
     }
-    drawBlokemonSprite(ui, u.s, x, y, sc, !!k, { key: key, up: beat === k && !(p < 1) });
+    drawBlokemonSprite(ui, u.s, x, y, sc, !!k, { key: key, max: 18, up: beat === k && !(p < 1) });
     if (p < 1 && a.k === "hit") V.bl[s] = Math.floor((now - a.at) / 100) % 2 === 0; else V.bl[s] = false;
     a = V.fx[s];
     if (a && now >= a.at && now - a.at < a.ms) { p = (now - a.at) / a.ms; for (i = 0; i < 4; i++) { w = 0.03 + p * 0.09; gq(ui, "fx" + k + i, x + (i % 2 ? w : -w), y + 0.13 + (i > 1 ? w : -w) + (a.up || 0) * p * 0.05, 0.034, 0.034, a.c, 0.062); } }
@@ -11023,6 +11312,418 @@ function bmTxt(ui, B, e, me) {
   }).replace(/^[a-z]/, function (c) { return c.toUpperCase(); });
 }
 
+// ---------------------------------------------------------------- 04_dmon_field.js
+// ============================================================================
+// 04_dmon_field.js  -  BLOKEMON: walking through the world, talking, trainers who see you, things to find, story
+// ----------------------------------------------------------------------------
+//   Saved: G.at [map, x, y, looks to 0 up 1 down 2 left 3 right], G.rt [map, x, y] in front of the door it went in, G.fl one number for every map (bit n = person n is beaten,
+//          bit 12 13 = thing a b was taken), G.q step of the story (1 = start), G.fa the farthest area it was in, G.hi {number: how many} things to hold
+//   On the screen: V.go direction it walks on, V.path fields still to walk (after a click on the map), V.say { who, L pages, i, then }, V.run { person that comes, ... }
+// ============================================================================
+var BM_TILE = 0.055, BM_TOPY = 0.458, BM_STEP = 170, BM_DIR = { u: 0, d: 1, l: 2, r: 3 }, BM_DX = [0, 0, -1, 1], BM_DY = [-1, 1, 0, 0], BM_BOXES = {}, BM_LINK = null;
+function bmGrid(m) { return BM_MAPS[m].split("/"); }
+function bmCh(m, x, y) { var r = BM_MAPS[m].split("/")[y]; return r && r.charAt(x) || ""; }
+function bmTx(x) { return (x - 5) * BM_TILE; }
+function bmTy(y) { return BM_TOPY - y * BM_TILE; }
+function bmFl(G, m, i) { return !!(G.fl[m] >> i & 1); }
+function bmSet(G, m, i) { G.fl[m] |= 1 << i; }
+function bmAreaOf(m) { return m > 24 ? 8 : Math.floor(m / 3); }
+function bmTurnTo(d) { return [1, 0, 3, 2][d]; }
+function bmWay(m, d) {                                        // the map on the other side of an edge, -1 = none
+  var i, q;
+  if (!BM_LINK) { BM_LINK = {}; BM_WAYS.split(",").forEach(function (w) { var q = w.match(/(\d+)(\w)(\d+)/), k = BM_DIR[q[2]]; BM_LINK[q[1] + "_" + k] = Number(q[3]); BM_LINK[q[3] + "_" + bmTurnTo(k)] = Number(q[1]); }); }
+  q = BM_LINK[m + "_" + d]; return q === undefined ? -1 : q;
+}
+function bmFields(G) {                                        // an older saved game gets its place in the world
+  var a, i;
+  if (Array.isArray(G.at) && BM_MAPS[G.at[0]] && Array.isArray(G.fl)) { while (G.fl.length < BM_MAPS.length) G.fl.push(0); return; }
+  G.fl = BM_MAPS.map(function () { return 0; }); G.q = Math.min(8, G.b + 1); G.fa = G.a; G.hi = G.hi || {};
+  for (a = 0; a < 8; a++) {
+    if (a < G.b) bmSet(G, a * 3 + 2, 1);
+    for (i = 0; i < Math.min(3, G.tr[a]); i++) bmWho(a, i, G);
+  }
+  bmPut(G, Math.min(8, G.a));
+}
+function bmWho(a, n, G) {                                     // trainer n of an area: is marked as beaten, or (without G) how many there are
+  var m, i, q;
+  for (m = a * 3; m < a * 3 + 3; m++) for (i = 0; i < (BM_PEOPLE[m] || []).length; i++) { q = (BM_PEOPLE[m][i] || "").split("|"); if (q[2] === "t" && Number(q[3]) === n) bmSet(G, m, i); }
+}
+function bmDoor(m, c) {                                       // the field in front of the door of a building, [x, y] or null
+  var R = bmGrid(m), y, x;
+  for (y = 0; y < 11; y++) for (x = 1; x < 10; x++) if (R[y].substr(x - 1, 3) === c + c + c && (R[y + 1] || "").charAt(x) !== c) return [x, y + 1];
+  return null;
+}
+function bmPut(G, a) { var q = a > 7 ? [5, 9] : bmDoor(a * 3, "C"); G.at = [a * 3, q[0], q[1], 1]; G.rt = null; G.a = a; G.fa = Math.max(G.fa || 0, a); }      // in front of the Center
+function bmGone(G, m, i) {                                    // people who are not there (any more)
+  var p = BM_PEOPLE[m] && BM_PEOPLE[m][i], q;
+  if (!p) return true;
+  q = p.split("|");
+  if (q[2] === "e") return bmFl(G, m, i) && !(m === 34 && G.q < 9) || G.q >= 9 && m > 31;
+  if (q[2] === "g") return q[3] === "L" ? G.lg > 0 : G.b > bmAreaOf(m);
+  if (q[2] === "m") return bmFl(G, m, i) || G.dx.charAt(q[0]) === "2" || Number(q[0]) > 97 && Number(q[0]) < 99 && G.q < 9;
+  if (q[2] === "l") return G.a === 7 && G.q < 9;
+  return false;
+}
+function bmHere(G, x, y) {                                    // number of the person on this field, -1 = nobody
+  var m = G.at[0], k = bmCh(m, x, y);
+  return k >= "0" && k <= "9" && !bmGone(G, m, Number(k)) ? Number(k) : -1;
+}
+function bmLies(G, x, y) { var k = "ab".indexOf(bmCh(G.at[0], x, y) || "-"); return k >= 0 && !bmFl(G, G.at[0], 12 + k) && BM_FINDS[G.at[0]] ? k : -1; }
+function bmFree(G, x, y) {
+  var c = bmCh(G.at[0], x, y);
+  return !!c && !/[TRW#=BPNsCSGHMLVX]/.test(c) && bmHere(G, x, y) < 0 && bmLies(G, x, y) < 0;
+}
+function bmDoorAt(G, x, y) {                                  // the letter of the building whose door is here
+  var m = G.at[0], c = bmCh(m, x, y);
+  return BM_DOORS[c] && bmCh(m, x - 1, y) === c && bmCh(m, x + 1, y) === c && bmCh(m, x, y + 1) !== c ? c : "";
+}
+// ---- Walking ----------------------------------------------------------------------------------------------------------------
+function bmStep(ui, G, V, d) {                                // one field. false = something is in the way
+  var P = G.at, x = P[1] + BM_DX[d], y = P[2] + BM_DY[d], c, m, i, k, best;
+  P[3] = d; V.half = null;
+  if (x < 0 || y < 0 || x > 10 || y > 10) {                   // to the next map: on the nearest free field of its edge
+    m = bmWay(P[0], d); if (m < 0) return false;
+    k = d < 2 ? P[1] : P[2]; best = -1;
+    for (i = 0; i < 11; i++) if (!/[TRW#]/.test(bmCh(m, d < 2 ? i : d === 2 ? 10 : 0, d < 2 ? d ? 0 : 10 : i)) && (best < 0 || Math.abs(i - k) < Math.abs(best - k))) best = i;
+    if (best < 0) return false;
+    P[0] = m; P[1] = d < 2 ? best : d === 2 ? 10 : 0; P[2] = d < 2 ? d ? 0 : 10 : best;
+    bmArrive(ui, G, V); return true;
+  }
+  c = d === 0 && bmDoorAt(G, x, y);
+  if (c) { V.go = -1; V.path = null; bmInto(ui, G, V, c); return true; }
+  if (!bmFree(G, x, y)) return false;
+  P[1] = x; P[2] = y; V.steps = (V.steps || 0) + 1; V.half = [-BM_DX[d] / 2, -BM_DY[d] / 2];
+  if (bmCh(P[0], x, y) === "x") { V.go = -1; V.path = null; bmOut(ui, G, V); }
+  return true;
+}
+function bmArrive(ui, G, V) {                                 // on another map
+  var m = G.at[0], a;
+  V.quiet = 3; if (m > 25) return;
+  a = bmAreaOf(m);
+  if (a !== G.a || V.name === undefined) { G.a = a; V.go = -1; G.fa = Math.max(G.fa || 0, a); V.toast = { x: BM_AREAS[a].n, at: Date.now() }; }
+  V.name = a; bmSave(ui.pid);
+}
+function bmInto(ui, G, V, c) {
+  var m = BM_DOORS[c][0];
+  if (c === "V") { if (G.b < BM_GYMS) bmTalk(V, null, [["The door is closed. A sign says: only with 8 badges!", "とびらは しまっている。「バッジ 8つを 集めた者だけが 入れます」"]]); else { bmHeal(G); V.view = "league"; } return; }
+  if (c === "X" && G.q < 8) { bmTalk(V, null, [["It is much too hot in there.", "中は 熱すぎて 入れない..."]]); return; }
+  G.rt = [G.at[0], G.at[1], G.at[2]]; G.at = [m, 5, 7, 0]; gSound(ui, "chestOpen", 0.25); V.quiet = 2; bmSave(ui.pid);
+}
+function bmOut(ui, G, V) { var r = G.rt || [G.a * 3, 5, 5]; G.at = [r[0], r[1], r[2], 1]; G.rt = null; gSound(ui, "chestClose", 0.25); V.quiet = 2; bmSave(ui.pid); }
+function bmRoute(G, x, y) {                                   // the shortest way to a field, or beside it: [directions]
+  var S = {}, Q = [[G.at[1], G.at[2]]], i, d, p, a, b, k, end = null, near = null, L = [];
+  S[G.at[1] + "," + G.at[2]] = -1;
+  for (i = 0; i < Q.length && !end; i++) {
+    p = Q[i];
+    if (p[0] === x && p[1] === y) { end = p; break; }
+    k = Math.abs(p[0] - x) + Math.abs(p[1] - y); if (!near && (k === 1 || k === 2 && (p[0] === x || p[1] === y) && bmCh(G.at[0], (p[0] + x) / 2, (p[1] + y) / 2) === "=")) near = p;      // also over a counter
+    for (d = 0; d < 4; d++) { a = p[0] + BM_DX[d]; b = p[1] + BM_DY[d]; k = a + "," + b; if (S[k] === undefined && (bmFree(G, a, b) || a === x && b === y && !d && bmDoorAt(G, a, b))) { S[k] = d; Q.push([a, b]); } }
+  }
+  if (!end && near) { end = near; L.push(x > near[0] ? 3 : x < near[0] ? 2 : y > near[1] ? 1 : 0); }
+  if (!end) return null;
+  p = end; while ((d = S[p[0] + "," + p[1]]) >= 0) { L.unshift(d); p = [p[0] - BM_DX[d], p[1] - BM_DY[d]]; }
+  return L;
+}
+function bmHeal(G) { G.P.forEach(bmFull); }
+function bmGo(ui, G, V, now) {                                // every tick while the field is on the screen: the next step
+  var d, ok, P = G.at, r;
+  if (V.keys) bmKeys(ui, G, V);
+  if (V.say || V.come) { V.go = -1; V.path = null; if (V.come && now >= V.come.next) { bmComes(ui, G, V, now); return true; } return false; }
+  if (V.half && now >= V.stepAt - BM_STEP * 0.55) { V.half = null; return true; }
+  if (now < (V.stepAt || 0)) return false;
+  d = V.path && V.path.length ? V.path.shift() : V.go;
+  if (!(d >= 0)) { V.path = null; if (V.walk) { V.walk = false; return true; } return false; }
+  r = P[0]; ok = bmStep(ui, G, V, d); V.stepAt = now + BM_STEP; V.walk = true;
+  if (!ok) {
+    if (V.path && !V.path.length && V.hit) { V.hit = false; V.path = null; V.go = -1; bmLook(ui, G, V); return true; }      // it went to somebody to talk
+    V.go = -1; V.path = null; return true;
+  }
+  if (V.view !== "field" || V.say) return true;
+  if (r !== G.at[0]) { if (V.path) V.path = null; bmSeen(ui, G, V, now); return true; }
+  if (V.steps % 2) gSound(ui, bmCh(P[0], P[1], P[2]) === "w" ? "grass1" : "rpgFootstep02", 0.12);
+  if (bmSeen(ui, G, V, now)) return true;
+  if (V.quiet > 0) V.quiet--;
+  else if (bmCh(P[0], P[1], P[2]) === "w" && Math.random() < 0.13) { V.go = -1; V.path = null; V.quiet = 4; bmGrass(ui, G, V); }
+  return true;
+}
+function bmKeys(ui, G, V) {                                   // the player walks with the keys: the body moves a little, that is the direction
+  var p = psafe(function () { return api.getPosition(ui.pid); }, null), f = psafe(function () { return api.getPlayerFacingInfo(ui.pid); }, null), o = V.keyAt, dx, dz, D, a, b;
+  if (!p || !f || !f.dir) return;
+  V.keyAt = p; if (!o) return;
+  dx = p[0] - o[0]; dz = p[2] - o[2];
+  if (dx * dx + dz * dz < 0.00002) { if (V.byKey) { V.byKey = false; V.go = -1; } return; }
+  D = Math.sqrt(f.dir[0] * f.dir[0] + f.dir[2] * f.dir[2]) || 1; a = (dx * f.dir[0] + dz * f.dir[2]) / D; b = (dx * f.dir[2] - dz * f.dir[0]) / D;
+  V.go = Math.abs(a) > Math.abs(b) ? a > 0 ? 0 : 1 : b > 0 ? 3 : 2; V.path = null; V.byKey = true;
+}
+function bmKeysOn(pid, on) {                                  // slow feet while the keys move the hero on the screen
+  var V = bmV(pid);
+  if (!!V.keys === !!on) return;
+  psafe(function () { if (on) { V.speed = api.getClientOption(pid, "speedMultiplier"); if (!(V.speed > 0.1)) V.speed = 1; api.setClientOption(pid, "speedMultiplier", 0.1); } else api.setClientOption(pid, "speedMultiplier", V.speed || 1); }, null);
+  V.keys = !!on; V.keyAt = null;
+}
+function bmJump(ph) { var V = bmV(ph.pid); if (V.keys && V.view === "field" && !V.come) { bmClick(ph.pid, V.say ? "said" : "look", makeUI(ph)); ph.appState.rpg.dirty = true; } }      // a jump = TALK
+// ---- Somebody sees you ----------------------------------------------------------------------------------------------------------
+function bmSeen(ui, G, V, now) {                              // trainers and Team Void look 4 fields far
+  var P = G.at, m = P[0], L = BM_PEOPLE[m] || [], i, q, d, x, y, k, R = bmGrid(m), at;
+  if (!bmAlive(G.P)) return false;
+  for (i = 0; i < L.length; i++) {
+    q = (L[i] || "").split("|");
+    if (q[2] !== "t" && q[2] !== "e" || bmFl(G, m, i) || bmGone(G, m, i)) continue;
+    at = bmSpot(R, i); d = BM_DIR[q[1]]; x = at[0]; y = at[1];
+    for (k = 0; k < 4; k++) {
+      x += BM_DX[d]; y += BM_DY[d];
+      if (x === P[1] && y === P[2]) { V.go = -1; V.path = null; V.come = { i: i, x: at[0], y: at[1], d: d, n: k, next: now + 650, mark: true }; gSound(ui, "trumpetFlare", 0.18, 1.6); return true; }
+      if (!bmFree(G, x, y)) break;
+    }
+  }
+  return false;
+}
+function bmSpot(R, i) { for (var y = 0, x; y < 11; y++) if ((x = R[y].indexOf(String(i))) >= 0) return [x, y]; return [0, 0]; }
+function bmComes(ui, G, V, now) {                             // it walks up to you, then it talks
+  var c = V.come;
+  c.mark = false;
+  if (c.n > 0) { c.n--; c.x += BM_DX[c.d]; c.y += BM_DY[c.d]; c.next = now + BM_STEP; return; }
+  G.at[3] = bmTurnTo(c.d); c.next = 1e15; bmFace(ui, G, V, c.i);
+}
+function bmTalk(V, who, L, then) { V.say = { who: who, L: L, i: 0, then: then || null }; }
+function bmSplit(en, jp) { jp = jp.split("/"); return en.split("/").map(function (q, i) { return [q, jp[i] || ""]; }); }
+function bmLook(ui, G, V) {                                   // the TALK button: what is in front?
+  var P = G.at, x = P[1] + BM_DX[P[3]], y = P[2] + BM_DY[P[3]], c = bmCh(P[0], x, y), i, k, q;
+  if (c === "=") { x += BM_DX[P[3]]; y += BM_DY[P[3]]; }      // over the counter
+  i = bmHere(G, x, y);
+  if (i >= 0) { bmFace(ui, G, V, i); return; }
+  k = bmLies(G, x, y);
+  if (k >= 0) {
+    q = BM_FINDS[P[0]].split(",")[k]; bmSet(G, P[0], 12 + k); i = Number(q.slice(1));
+    if (q.charAt(0) === "b") G.it[i] = Math.min(99, G.it[i] + 3); else G.hi[i] = (G.hi[i] || 0) + 1;
+    gSound(ui, "jobComplete", 0.35); bmSave(ui.pid);
+    bmTalk(V, null, [q.charAt(0) === "b" ? ["You found: " + BM_ITEMS[i][1] + " x3!", BM_ITEMS[i][2] + " x3 を 見つけた!"] : ["You found: " + BM_HELD[i].n[0] + "! A Blokemon can hold it.", BM_HELD[i].n[1] + " を 見つけた! ブロモンに 持たせられるよ。"]]);
+    return;
+  }
+  if (c === "s") { q = BM_AREAS[G.a]; bmTalk(V, ["Sign", "かんばん"], [[q.n[0] + " - Gym: " + BM_TYPES[q.ty][0] + " type. The road leads to " + BM_AREAS[Math.min(8, G.a + 1)].n[0] + ".", q.n[1] + "  ジムは " + BM_TYPES[q.ty][1] + "タイプ。この道の 先は " + BM_AREAS[Math.min(8, G.a + 1)].n[1] + "。"]]); return; }
+  if (c === "P" && P[0] !== 26) { V.view = "box"; V.page = 0; V.box = V.pc = true; return; }
+  if (c === "P") { V.view = "dex"; if (V.dex === undefined) V.dex = G.P[0].s; return; }
+  if (c === "B") bmTalk(V, null, [P[0] === 26 || P[0] === 31 ? ["It looks cosy here.", "いごこちの よさそうな 部屋だ。"] : ["Many books about Blokemon!", "ブロモンの 本が ぎっしり ならんでいる!"]]);
+  else if (c === "N") bmTalk(V, null, [P[0] > 31 ? ["The statue seems to swallow the light...", "光を のみこむような 像だ..."] : ["A proud Blokemon statue.", "りっぱな ブロモンの 像だ。"]]);
+  else if (c === "W") bmTalk(V, null, [G.a === 7 ? ["The lava glows hot!", "マグマが ぐつぐつ 光っている!"] : ["The water is deep and clear.", "水が きらきら 光っている。"]]);
+  else V.note = ui.t("Nothing is there", "とくに 何も ない");
+}
+function bmNear(G) {                                          // is there something to talk to or look at?
+  var P = G.at, x = P[1] + BM_DX[P[3]], y = P[2] + BM_DY[P[3]], c = bmCh(P[0], x, y);
+  if (c === "=" ) { x += BM_DX[P[3]]; y += BM_DY[P[3]]; }
+  return bmHere(G, x, y) >= 0 ? 2 : bmLies(G, x, y) >= 0 || /[sPN]/.test(c) ? 1 : 0;
+}
+function bmFace(ui, G, V, i) {                                // somebody talks to you
+  var m = G.at[0], q = BM_PEOPLE[m][i].split("|"), k = q[2], n = Number(q[3]), a = G.a, A = BM_AREAS[a], t, T;
+  V.turn = { m: m, i: i, d: bmTurnTo(G.at[3]) };
+  if (k === "n") {
+    if (m === 26) { bmHeal(G); gSound(ui, "magicAccent1", 0.4); bmSave(ui.pid); }
+    bmTalk(V, null, bmSplit(q[4], q[5]));
+  } else if (k === "o") { t = BM_HOMES[a] || BM_HOMES[1]; bmTalk(V, null, [t[0] ? t : BM_HOMES[1]]); }
+  else if (k === "k") { t = BM_TYPES.filter(function (_, j) { return BM_CHART[j].charAt(A.ty) === "2"; }); bmTalk(V, null, [["This gym uses the " + BM_TYPES[A.ty][0] + " type. Good against it: " + t.map(function (z) { return z[0]; }).join(", ") + "!", "この ジムは " + BM_TYPES[A.ty][1] + "タイプ。" + t.map(function (z) { return z[1]; }).join("、") + "の 技が よく きくよ!"]]); }
+  else if (k === "p") bmTalk(V, BM_SPEAK.P[0], bmProfSays(G));
+  else if (k === "h") bmTalk(V, ["Nurse Lin", "ナースの リン"], [["Welcome to the Blokemon Center! What can I do for you?", "ブロモンセンターへ ようこそ! ご用は なんですか?"]], "center");
+  else if (k === "s") bmTalk(V, ["Shopkeeper", "店員"], [["Welcome! Take your time and look around.", "いらっしゃいませ! ゆっくり 見ていってね。"]], "shop");
+  else if (k === "v") bmTalk(V, ["Battle desk", "対戦受付"], [["Here you battle with players of the whole server. Climb the ranks!", "ここでは サーバーの みんなと 対戦できます。ランクを めざしましょう!"]], "vs");
+  else if (k === "g") bmTalk(V, ["Guard", "見はりの人"], [n !== n || q[3] === "L" ? ["Only a Champion may enter the sanctuary.", "この先は 聖地。チャンピオンだけが 通れます。"] : ["The road is dangerous. Show me the " + BM_BADGES[a][0] + " Badge of this area first!", "この先は 危険だ。通りたければ、この町の ジムで「" + BM_BADGES[a][1] + "バッジ」を 取って おいで!"]]);
+  else if (k === "r") bmTalk(V, ["Battle fan", "バトル好き"], [["I love to battle! How about it?", "バトルが 大すきなんだ! 1回 どう?"]], "any");
+  else if (k === "t") {
+    T = A.t[n].split("|");
+    if (bmFl(G, m, i)) bmTalk(V, [T[0], T[1]], [T[5] ? [T[5], T[6]] : ["You are strong! I learned a lot.", "きみは 強いね! 勉強になったよ。"]]);
+    else bmTalk(V, [T[0], T[1]], [T[3] ? [T[3], T[4]] : BM_HELLO[(a * 3 + n) % BM_HELLO.length]], "t" + n + "." + i);
+  } else if (k === "e") {
+    T = BM_PLOT[n];
+    if (n === 7 && bmFl(G, m, i)) { bmHeal(G); bmTale(V, "w7", "void"); }
+    else if (T[2]) bmTale(V, T[2], "e" + n + "." + i); else bmTalk(V, T[0], [BM_CRY2[n - 8] || BM_CRY2[0]], "e" + n + "." + i);
+  } else if (k === "l") {
+    T = A.t[3].split("|");
+    if (!bmGymOpen(G)) bmTalk(V, [T[0], T[1]], [["Show me first what you can do: win against the 3 trainers on the road outside! " + (3 - G.tr[a]) + " left.", "まずは 町の外の 道にいる トレーナー 3人に 勝って おいで! あと " + (3 - G.tr[a]) + "人だ。"]]);
+    else bmTalk(V, [T[0], T[1]], [a < G.b ? ["Do you want another battle? Gladly!", "もう一度 戦いたい? よろこんで!"] : [T[3], T[4]]], "gym");
+  } else if (k === "m") bmTalk(V, null, [["...! " + BM_DEX[q[0]].n[0] + " looks at you.", "...! " + BM_DEX[q[0]].n[1] + "が こちらを 見ている。"]], "m" + q[0] + "." + i);
+}
+var BM_HELLO = [["Our eyes met! That means: battle!", "目が 合ったら バトルの 合図だ!"], ["Look how well I trained them!", "ぼくの じまんの ブロモンを 見てくれ!"], ["You will not get past me so easily!", "そう かんたんには 通さないぞ!"], ["I need a partner to train with. You!", "練習相手を さがしてたの。あなたに 決めた!"]];
+function bmProfSays(G) {
+  var n = bmCount(G, 2);
+  return [["You have caught " + n + " of " + BM_ALL + " Blokemon. " + (n < 10 ? "Have a look into the tall grass everywhere!" : n < 40 ? "Good! Some evolve when they grow." : n < BM_ALL ? "Wonderful! Not many are missing." : "All of them! I am so proud of you!"), "つかまえたのは " + n + "種類、ぜんぶで " + BM_ALL + "種類じゃ。" + (n < 10 ? "いろいろな 草むらを しらべておくれ!" : n < 40 ? "いい ちょうしじゃ! 育てると 進化する ものも いるぞ。" : n < BM_ALL ? "すばらしい! のこりは わずかじゃ。" : "ついに ぜんぶ そろった! きみは わしの ほこりじゃ!")], bmGoal(G)];
+}
+function bmGoal(G) {                                          // what to do next, [en, jp]
+  var a = G.b, q = G.q - 2;                                   // q = the last area where Team Void was beaten
+  if (G.b < BM_GYMS && a <= q || a === 0 && G.tr[0] >= 3 && q < 0 && G.b < 1) return a === 7 ? ["Homura is back: win the last badge", "ジムに もどった ホムラに 勝とう"] : G.tr[a] < 3 ? ["Beat " + (3 - G.tr[a]) + " trainers: " + BM_AREAS[a].n[0], BM_AREAS[a].n[1] + "で あと" + (3 - G.tr[a]) + "人に 勝とう"] : ["Win the gym badge: " + BM_AREAS[a].n[0], BM_AREAS[a].n[1] + "の ジムに 挑戦しよう"];
+  if (G.q < 2) return ["Go east and train in the tall grass", "町の 東へ 出て、草むらで 仲間を 集めよう"];
+  if (G.q === 8 && G.a >= 7) return ["Go into the crater and stop Null", "火口へ 入って ヌルを 止めよう"];
+  if (G.q < 9) return G.a <= q ? BM_GOALS[G.q - 1] : ["Look for Team Void on the road", "道の 先で ヴォイド団を さがそう"];
+  return G.b < 8 ? ["Win the last badge from Homura", "ジムの ホムラに 勝とう"] : !G.lg ? ["Win the League beside the crater", "火口の となりの リーグで 優勝しよう"] : ["Find the legends in the sanctuary", "聖地で 伝説の ブロモンに 会おう"];
+}
+function bmWide(ui) { return ui.t(14, 13); }                  // how many letters fit into a line of the words
+function bmTale(V, id, then) { V.view = "tale"; V.tale = id; V.page = 0; V.then = then || null; V.say = null; }
+function bmSaid(ui, G, V) {                                   // the next page, or what comes after the words
+  var s = V.say, then;
+  s.k = (s.k || 0) + 4; if (bmWrap(bmW(ui.t, s.L[s.i]), bmWide(ui)).length > s.k) return;
+  s.k = 0; if (++s.i < s.L.length) return;
+  then = s.then; V.say = null; V.quiet = 2;
+  if (then) bmThen(ui, G, V, then); else V.come = null;
+}
+function bmThen(ui, G, V, k) {
+  var q = k.slice(1).split("."), n = Number(q[0]), i = Number(q[1]), m = G.at[0], T, A = BM_AREAS[G.a];
+  if (k === "center" || k === "shop" || k === "vs") { V.come = null; if (k === "vs") bmVsOpen(ui, G, V); else { V.view = k; V.page = 0; } return; }
+  if (!bmAlive(G.P)) { V.come = null; bmNo(ui, V); return; }
+  if (k === "any") bmTrainer(ui, G, V, true);
+  else if (k === "gym") bmGym(ui, G, V);
+  else if (k === "void") bmVoid(ui, G, V);
+  else if (k.charAt(0) === "t") { T = A.t[n].split("|"); bmStart(ui, G, V, "trainer", bmTeam(G, T[2]), { who: [T[0], T[1]], kind: "story", smart: 0.55, bye: T[5] && [T[5], T[6]], at: [m, i] }); }
+  else if (k.charAt(0) === "e") { T = BM_PLOT[n]; bmStart(ui, G, V, "trainer", bmTeam(G, T[1]), { who: T[0], kind: "plot", smart: n > 5 ? 0.9 : 0.7, bye: T[3], at: [m, i], plot: n, prize: 600 + n * 500 }); }
+  else if (k.charAt(0) === "m") { bmStart(ui, G, V, "wild", [bmMix(bmMake(n, n === 97 || n > 97 ? 65 : 60))]); V.B.S[1].smart = 0.7; V.B.o.at = [m, i]; }
+  V.come = null;
+}
+function bmVoid(ui, G, V) { bmStart(ui, G, V, "wild", [bmMix(bmMake(98, 55))]); V.B.S[1].smart = 0.8; V.B.o.kind = "void"; }
+function bmWonAt(ui, G, V, B, T) {                            // after a win: the story goes on. T = screens that wait
+  var o = B.o, q;
+  if (o.at && B.k !== "wild") bmSet(G, o.at[0], o.at[1]);      // a legend that fainted comes back, only a caught one is gone
+  if (o.kind === "story" && G.tr[G.a] < 3) G.tr[G.a]++;
+  if (o.kind === "plot") {
+    q = BM_PLOT[o.plot];
+    if (q[5]) G.q = Math.max(G.q, q[5]);
+    if (q[4]) T.push(["tale", q[4]]);
+    if (o.plot === 7) { bmHeal(G); T.push(["void"]); }
+  }
+  if (o.kind === "void") { G.q = 9; bmHeal(G); T.push(["tale", "w8"]); }
+}
+// ---- What it looks like ---------------------------------------------------------------------------------------------------------------
+function bmMerge(R, re, under) {                              // fields of one kind -> few big rectangles [x, y, w, h]. They may lie over each other, and reach under what is drawn on top (under)
+  var L = [], U = [], n = 0, x, y, w, h, i, best, q, a, b, S;
+  function sum(f) { var T = [], x, y; for (y = 0; y < 12; y++) for (x = 0; x < 12; x++) T[y * 12 + x] = x && y ? T[y * 12 + x - 1] + T[y * 12 + x - 12] - T[y * 12 + x - 13] + (f(x - 1, y - 1) ? 1 : 0) : 0; return T; }
+  function area(T, x, y, w, h) { a = (y + h) * 12 + x; b = y * 12 + x; return T[a + w] - T[a] - T[b + w] + T[b]; }
+  for (y = 0; y < 11; y++) for (x = 0; x < 11; x++) if (U[y * 11 + x] = re.test(R[y].charAt(x))) n++;
+  S = sum(function (x, y) { var c = R[y].charAt(x); return re.test(c) || under && under.test(c); });
+  while (n > 0 && L.length < 24) {
+    q = sum(function (x, y) { return U[y * 11 + x]; }); best = 0;
+    for (y = 0; y < 11; y++) for (x = 0; x < 11; x++) for (h = 1; y + h < 12; h++) { if (area(S, x, y, 1, h) < h) break; for (w = 1; x + w < 12; w++) { if (area(S, x, y, w, h) < w * h) break; i = area(q, x, y, w, h) - w * h * 0.001; if (i > best) { best = i; L.at0 = [x, y, w, h]; } } }
+    q = L.at0; if (!q || !best) break;
+    for (y = q[1]; y < q[1] + q[3]; y++) for (x = q[0]; x < q[0] + q[2]; x++) if (U[y * 11 + x]) { U[y * 11 + x] = false; n--; }
+    L.push(q);
+  }
+  return L;
+}
+function bmRect(L, key, q, c, dz, in0, up) { var w = q[2] * BM_TILE - (in0 || 0) * 2, h = q[3] * BM_TILE - (in0 || 0) * 2; L.push([key, bmTx(q[0]) + (q[2] - 1) * BM_TILE / 2, bmTy(q[1]) - (q[3] - 1) * BM_TILE / 2 + (up || 0), w, h, c, dz]); }
+function bmMapBoxes(m, a) {                                   // everything that does not move: [[key, x, y, w, h, color, layer] ...], and the words on the buildings. Made once for every map
+  var id = m + "_" + a, S = BM_BOXES[id], R, L, C, k, room = m > 25, W = [], y, x, c, D, X, Y, all;
+  if (S) return S;
+  R = bmGrid(m); L = []; all = [0, 0, 11, 11];
+  if (room) {
+    C = m > 31 ? ["#3a3450", "#241c3a", "#0e0b18", "#6a4aa8", "#8a2ad8"] : BM_ROOMS[m]; if (m === 30) C = [C[0], BM_TYPES[BM_AREAS[a].ty][2], C[2], C[3], BM_TYPES[BM_AREAS[a].ty][3]];
+    bmRect(L, "gr", all, C[2], -0.004);
+    y = m > 31 ? [2, 0, 7, m === 33 ? 11 : m === 34 ? 11 : 9] : m === 30 ? [2, 1, 7, 7] : [2, 2, 7, 6]; bmRect(L, "fl", y, C[0], 0);
+    bmRect(L, "wl", [y[0], y[1], 7, 1], C[1], 0.001, 0, m > 31 ? 0 : BM_TILE * 0.7);
+    if (m > 31) { bmMerge(R, /#/).forEach(function (q, i) { if (q[0] > 1 && q[0] < 9 || q[2] > 7) bmRect(L, "w" + i, q, C[1], 0.002); }); W = []; }
+    bmMerge(R, /,/).forEach(function (q, i) { bmRect(L, "cp" + i, q, C[4], 0.002); });
+    bmMerge(R, /=/).forEach(function (q, i) { bmRect(L, "co" + i, q, C[3], 0.006); bmRect(L, "ct" + i, q, "#ffffff", 0.009, 0.012, 0.012); });
+    bmMerge(R, /B/).forEach(function (q, i) { bmRect(L, "b" + i, q, C[3], 0.006, 0.003); bmRect(L, "bt" + i, [q[0], q[1], q[2], 1], m === 26 || m === 31 ? "#fff4e0" : ["#e8b04a", "#6ac0f0", "#f07a8a"][i % 3], 0.009, 0.014); });
+    bmMerge(R, /P/).forEach(function (q, i) { bmRect(L, "pc" + i, q, "#5a6472", 0.006, 0.004); bmRect(L, "ps" + i, q, "#7ae0ff", 0.009, 0.013, 0.006); });
+    bmMerge(R, /N/).forEach(function (q, i) { bmRect(L, "n" + i, q, C[3], 0.006, 0.008); bmRect(L, "nn" + i, q, m > 31 ? "#c080ff" : m === 27 ? "#7ae08a" : pShade(C[3], 1.3), 0.009, 0.016, 0.014); });
+    bmMerge(R, /x/).forEach(function (q, i) { bmRect(L, "x" + i, q, "#ff9a40", 0.002, 0.008); });
+    if (m === 28) { L.push(["h1", 0, bmTy(1.7), 0.05, 0.016, "#ffffff", 0.006], ["h2", 0, bmTy(1.7), 0.016, 0.05, "#ffffff", 0.007]); }
+    return BM_BOXES[id] = { L: L, W: W };
+  }
+  C = BM_SKIN[a];
+  bmRect(L, "gr", all, C[0], -0.004);
+  bmMerge(R, /w/, /[TRW,CSGHMLVX]/).forEach(function (q, i) { bmRect(L, "gg" + i, q, C[2], -0.002); if (q[2] * q[3] > 1) bmRect(L, "gh" + i, q, C[3], -0.0005, 0.009); });
+  bmMerge(R, /,/, /[TRWCSGHMLVX]/).forEach(function (q, i) { bmRect(L, "pa" + i, q, C[1], 0.001); });
+  bmMerge(R, /W/, /[TRCSGHMLVX]/).forEach(function (q, i) { bmRect(L, "wa" + i, q, C[6], 0.0025); if (q[2] * q[3] > 2) bmRect(L, "wb" + i, q, C[7], 0.004, 0.012, 0.004); });
+  bmMerge(R, /f/).slice(0, 2).forEach(function (q, i) { bmRect(L, "f" + i, q, i ? "#ffe25a" : "#ff8ab0", 0.001, 0.017); });
+  bmMerge(R, /[TR]/, /[CSGHMLVX]/).forEach(function (q, i) { bmRect(L, "t" + i, q, C[4], 0.008); if (q[2] * q[3] > 2) bmRect(L, "u" + i, q, C[5], 0.012, 0.01, 0.006); });
+  bmMerge(R, /s/).forEach(function (q, i) { bmRect(L, "s" + i, q, "#b9853f", 0.006, 0.011, 0.004); });
+  for (y = 0; y < 11; y++) for (x = 1; x < 10; x++) {
+    c = R[y].charAt(x); D = BM_DOORS[c];
+    if (!D || R[y].substr(x - 1, 3) !== c + c + c || (R[y + 1] || "").charAt(x) === c) continue;
+    X = bmTx(x); Y = bmTy(y - 1); k = D[1] || BM_TYPES[BM_AREAS[a].ty][2]; W.push([c, X, Y + 0.036, D[2], D[3]]);
+    if (c === "X") { L.push([c + "a", X, Y, 0.165, 0.16, "#3a2a2a", 0.008], [c + "b", X, Y, 0.125, 0.12, "#ff7a24", 0.012], [c + "c", X, Y - 0.05, 0.05, 0.06, "#120a1c", 0.016]); continue; }
+    L.push([c + "a", X, Y - 0.036, 0.15, 0.09, "#f6efe0", 0.008], [c + "b", X, Y + 0.036, 0.164, 0.088, k, 0.012], [c + "d", X, Y - 0.06, 0.036, 0.044, "#4a3020", 0.012]);
+  }
+  return BM_BOXES[id] = { L: L, W: W };
+}
+function bmMan(ui, key, look, x, y, d, step, o) {             // a person of 3 boxes, the hero 6, seen from above and in front
+  var C = look < 0 ? BM_HERO : BM_FOLKS[look] || look, z = o || 0, l = step ? 0.006 : 0;
+  if (look < 0) gq(ui, key + "l", x + (step ? 0.004 : 0), y - 0.017 + l * 0.3, 0.024, 0.014, C[2], 0.02 + z);
+  gq(ui, key + "b", x, y - (look < 0 ? 0.003 : 0.008), 0.034, look < 0 ? 0.024 : 0.034, C[1], 0.024 + z);
+  gq(ui, key + "h", x, y + 0.02, 0.034, 0.03, C[0], 0.028 + z);
+  if (d !== 0) gq(ui, key + "f", x + (d === 2 ? -0.005 : d === 3 ? 0.005 : 0), y + 0.015, d === 1 ? 0.026 : 0.022, 0.016, "#ffd9b8", 0.032 + z);
+  if (look < 0) { if (d !== 0) gq(ui, key + "e", x + (d === 2 ? -0.009 : d === 3 ? 0.009 : 0), y + 0.015, d === 1 ? 0.014 : 0.005, 0.005, "#1c1c24", 0.036 + z); gq(ui, key + "c", x, y + 0.028, 0.037, 0.009, "#ffffff", 0.034 + z); }
+}
+var BM_HERO = ["#e03a3a", "#2f6fd0", "#2a3040"];
+function bmMini(ui, key, s, x, y) { drawBlokemonSprite(ui, s, x, y - 0.026, 0.06, false, { key: key, most: 6 }); }      // a creature on the map
+function bmFieldView(ui, G, V, now) {
+  var t = ui.t, P = G.at, m = P[0], a = G.a, S = bmMapBoxes(m, a), i, q, L = BM_PEOPLE[m] || [], R = bmGrid(m), at, d, c = V.come, x, y, k, s = V.say, near, st = ui.state, T;
+  for (i = 0; i < S.L.length; i++) { q = S.L[i]; st.L.push(["q", "q" + q[0], q[1], q[2], q[3], q[4], q[5], q[6], null, null, 0.008]); }
+  T = !s && V.toast && now - V.toast.at < 2600 ? V.toast : null;
+  S.W.forEach(function (w) { if (!T || Math.abs(w[2] - 0.41) > 0.055) bmText(ui, "w" + w[0], w[1], w[2], 0.032, 0.155, t(w[3], w[4]), "#ffffff"); });
+  for (i = 0; i < L.length; i++) {
+    if (bmGone(G, m, i)) continue;
+    q = L[i].split("|"); at = c && c.i === i ? [c.x, c.y] : bmSpot(R, i); d = V.turn && V.turn.m === m && V.turn.i === i && (s || c) ? V.turn.d : BM_DIR[q[1]];
+    if (q[2] === "m") bmMini(ui, "p" + i, Number(q[0]), bmTx(at[0]), bmTy(at[1]));
+    else bmMan(ui, "p" + i, q[2] === "l" ? ["#3a2a2a", BM_TYPES[BM_AREAS[a].ty][3], BM_TYPES[BM_AREAS[a].ty][2]] : Number(q[0]), bmTx(at[0]), bmTy(at[1]), d, 0, at[1] * 0.0004);
+    if (c && c.i === i && c.mark) { gq(ui, "mk", bmTx(at[0]), bmTy(at[1]) + 0.052, 0.034, 0.036, "#ffffff", 0.05); gt(ui, "mk", bmTx(at[0]), bmTy(at[1]) + 0.052, 0.036, "!", "#ff4a4a"); }
+  }
+  for (y = 0; y < 11; y++) for (x = 0; x < 11; x++) if ((i = bmLies(G, x, y)) >= 0) { gq(ui, "i" + i, bmTx(x), bmTy(y), 0.03, 0.03, "#e03a3a", 0.02); gq(ui, "j" + i, bmTx(x), bmTy(y) - 0.007, 0.03, 0.014, "#ffffff", 0.023); }
+  d = V.half || [0, 0]; bmMan(ui, "me", -1, bmTx(P[1] + d[0]), bmTy(P[2] + d[1]), P[3], V.walk && V.steps % 2, 0.004 + P[2] * 0.0004);
+  if (bmCh(m, P[1], P[2]) === "w") gq(ui, "tip", bmTx(P[1] + d[0]), bmTy(P[2] + d[1]) - 0.017, 0.044, 0.014, BM_SKIN[a][3], 0.045);      // the grass reaches up to the knees
+  bmTop(ui, bmW(t, m > 25 ? BM_ROOMNAMES[m - 26] || BM_ROOMNAMES[6] : BM_AREAS[a].n), bmG0(G.m), "#ffe25a");
+  if (s) {
+    y = s.who ? -0.29 : -0.265; q = bmWrap(bmW(t, s.L[s.i]), bmWide(ui)); k = q.slice(s.k || 0, (s.k || 0) + 4);
+    if (s.who) bmText(ui, "tw", -0.28, -0.155, 0.044, 0.56, bmW(t, s.who), "#ffd860", "left");
+    bmBox(ui, "tb", 0, y, 0.59, s.who ? 0.215 : 0.24); k.forEach(function (l, i) { bmText(ui, "tl" + i, -0.28, y + 0.078 - i * 0.052, t(0.04, 0.043), 0.565, l, "#ffffff", "left"); });
+    gb(ui, "ok", 0, -0.475, 0.59, 0.11, BM_GO, s.i < s.L.length - 1 || q.length > (s.k || 0) + 4 ? t("NEXT", "つぎへ") : "OK", "said", 0.06);
+    return;
+  }
+  gz(ui, 0, bmTy(5), 0.61, 0.605, "z:map");
+  if (T) { gq(ui, "to", 0, 0.41, 0.42, 0.07, "#141820", 0.055); bmText(ui, "to", 0, 0.41, 0.048, 0.4, bmW(t, T.x), "#ffffff"); }
+  near = bmNear(G);
+  bmText(ui, "nt", 0, -0.15, 0.036, 0.59, V.note || t("Goal: ", "目的: ") + bmW(t, bmGoal(G)), V.note ? "#ffd860" : "#9ad8ff");
+  gb(ui, "au", -0.175, -0.223, 0.122, 0.095, V.go === 0 ? BM_GO : BM_BLUE, t("UP", "上"), "go:0", 0.05); gb(ui, "ad", -0.175, -0.433, 0.122, 0.095, V.go === 1 ? BM_GO : BM_BLUE, t("DOWN", "下"), "go:1", 0.05);
+  gb(ui, "al", -0.24, -0.328, 0.122, 0.095, V.go === 2 ? BM_GO : BM_BLUE, t("LEFT", "左"), "go:2", 0.05); gb(ui, "ar", -0.11, -0.328, 0.122, 0.095, V.go === 3 ? BM_GO : BM_BLUE, t("RIGHT", "右"), "go:3", 0.05);
+  gb(ui, "ac", 0.13, -0.245, 0.32, 0.135, near ? "#b0541a" : BM_GRAY, near === 2 ? t("TALK", "話す") : t("LOOK", "しらべる"), "look", 0.062);
+  gb(ui, "am", 0.13, -0.405, 0.32, 0.135, BM_TEAL, t("MENU", "メニュー"), "menu", 0.062);
+  if (!(V.steps > 25)) bmText(ui, "hp", 0, -0.52, 0.034, 0.59, t("Click the map to walk there", "地図を クリックすると そこへ 歩きます"), "#c3c8d2");
+}
+var BM_ROOMNAMES = [["Home", "わが家"], ["Prof. Cube's lab", "キューブ研究所"], ["Blokemon Center", "ブロモンセンター"], ["Shop", "ショップ"], ["Gym", "ジム"], ["House", "民家"], ["Base of Team Void", "ヴォイド団の アジト"]];
+function bmFieldClick(ui, G, V, k, p, h) {                    // true = it was a button of the field
+  var x, y, L;
+  if (k === "said") { if (V.say) bmSaid(ui, G, V); return true; }
+  if (V.say || V.come) return true;
+  if (k === "go") { x = Number(p[1]); V.path = null; V.hit = false; V.byKey = false; if (V.go === x) V.go = -1; else { V.go = x; } return true; }
+  if (k === "look") { V.go = -1; V.path = null; bmLook(ui, G, V); return true; }
+  if (k === "menu") { V.go = -1; V.path = null; V.view = "menu"; return true; }
+  if (k === "z" && p[1] === "map") {
+    h = h || gLook(ui.pid); if (!h) return true;
+    x = Math.round(h[0] / BM_TILE + 5); y = Math.round((BM_TOPY - h[1]) / BM_TILE);
+    if (x < 0 || y < 0 || x > 10 || y > 10) return true;
+    V.go = -1; L = x === G.at[1] && y === G.at[2] ? null : bmRoute(G, x, y); V.path = L; V.hit = !!L;
+    if (L && (x === 0 || x === 10 || y === 0 || y === 10) && bmFree(G, x, y)) { p = x === 10 ? 3 : x === 0 ? 2 : y === 0 ? 0 : 1; if (bmWay(G.at[0], p) >= 0) { L.push(p); V.hit = false; } }      // on to the next map
+    if (!L) V.note = ui.t("There is no way to that place", "そこへは 行けません");
+    return true;
+  }
+  return false;
+}
+// ---- Menu of the field, world map -----------------------------------------------------------------------------------------------------------
+function bmMenuView(ui, G, V) {
+  var t = ui.t, L = [["team", BM_GO, "MY TEAM", "手持ち"], ["bag", "#8a5a00", "BAG", "バッグ"], ["dex", BM_PLUM, "BOOK", "図鑑"], ["held", BM_BLUE, "HELD ITEMS", "持ち物"], ["map", BM_TEAL, "WORLD MAP", "地図 / 移動"], ["vs", BM_RED, "ONLINE BATTLE", "通信対戦"], ["other", BM_GRAY, "OTHER", "その他"], ["keys", BM_GRAY, "KEYS: " + (V.keys ? "ON" : "OFF"), "WASDで歩く: " + (V.keys ? "ON" : "OFF")]];
+  bmTop(ui, t("Menu", "メニュー"), bmG0(G.m), "#ffe25a");
+  bmText(ui, "g1", -0.285, 0.46, 0.038, 0.5, t("What to do next", "つぎの 目的"), "#ffd860", "left"); bmBox(ui, "go", 0, 0.385, 0.58, 0.095); bmLines(ui, "g2", bmW(t, bmGoal(G)), 0.385, 0.042, 0.036, 15.2, "#ffffff");
+  L.forEach(function (q, i) { gb(ui, "m" + i, i % 2 ? 0.148 : -0.148, 0.25 - (i >> 1) * 0.15, 0.284, 0.138, q[1], t(q[2], q[3]), q[0], 0.05); });
+  bmText(ui, "b", 0, -0.33, 0.042, 0.58, t("Badges ", "バッジ ") + G.b + "/8   " + t("Book ", "図鑑 ") + bmCount(G, 2) + "/" + BM_ALL, "#ffd860"); bmText(ui, "n", 0, -0.4, 0.036, 0.58, V.note || t("KEYS: walk with W A S D, jump = TALK", "WASDで歩く: ジャンプで 話す"), V.note ? "#7be495" : "#c3c8d2");
+  bmBack(ui, t("BACK TO THE FIELD", "フィールドへ戻る"));
+}
+function bmMapView(ui, G, V) {                                // the areas one after another; a town that was visited can be chosen
+  var t = ui.t, i, y, x, on, here = G.a;
+  bmTop(ui, t("World map", "ワールドマップ"), t("Badges ", "バッジ ") + G.b + "/8");
+  for (i = 0; i < 9; i++) {
+    on = i <= (G.fa || 0); y = 0.43 - i * 0.095;
+    gb(ui, "a" + i, 0.03, y, 0.53, 0.085, i === here ? BM_GO : on ? BM_TEAL : "#26282e", on || i <= (G.fa || 0) + 1 && i < 8 ? (i === here ? t("Here: ", "いまここ: ") : "") + bmW(t, BM_AREAS[i].n) : "???", "warp:" + i, 0.046);
+    gq(ui, "d" + i, -0.27, y, 0.034, 0.034, i < G.b ? BM_TYPES[BM_AREAS[i].ty][3] : on ? "#59606c" : "#26282e", 0.012);
+    if (i) gq(ui, "l" + i, -0.27, y + 0.047, 0.01, 0.06, on ? "#ffd860" : "#33343a", 0.004);
+  }
+  bmText(ui, "n", 0, -0.43, 0.038, 0.58, V.note || t("Click a town: you fly to its Center", "町を 選ぶと センター前へ 飛びます"), V.note ? "#ffd860" : "#dbe5ec"); bmBack(ui);
+}
+
 // ---------------------------------------------------------------- 04_dmon_go.js
 // ============================================================================
 // 04_dmon_go.js  -  BLOKEMON: the way through the game: finding, fighting, winning, evolving, badges, league
@@ -11034,14 +11735,14 @@ function bmStart(ui, G, V, k, T, o) {                         // o: who, say (be
   B.S[1].n = o && o.who; B.S[1].smart = o && o.smart || 0.15;
   T.forEach(function (u) { bmMark(G, u.s, 1); });
   if (o && o.say) bmSay(B, "{0}: {1}", "{0}「{1}」", o.who, o.say);
-  bmSwap(B, 1, B.S[1].i, true); bmSwap(B, 0, B.S[0].i, true);
+  B.wait = 1; bmSwap(B, 1, B.S[1].i, true); bmSwap(B, 0, B.S[0].i, true); B.wait = 0; bmBegin(B);
   bmShow(V, B, 0);
 }
 function bmShow(V, B, me) { V.B = B; V.me = me; V.q = 0; V.D = [null, null]; V.an = [null, null]; V.fx = [null, null]; V.bl = [false, false]; V.msg = null; V.next = 0; V.view = "fight"; V.sub = "cmd"; V.page = 0; }
-function bmMs(e) { return e.k === "m" ? Math.max(850, Math.min(1700, 420 + (e.x[1].length + 8) * 38)) : { h: 420, s: 380, f: 460, a: 330, x: 380, u: 250 }[e.k] || (e.k === "b" ? 700 + e.n * 550 : 0); }
+function bmMs(e) { return e.k === "m" ? Math.max(850, Math.min(1700, 420 + (e.x[1].length + 8) * 38)) : { h: 420, s: 380, f: 460, a: 330, x: 380, u: 250, p: 900 }[e.k] || (e.k === "b" ? 700 + e.n * 550 : 0); }
 var BM_HITS = ["hit2", "grass1", "fireBurn", "splash1", "stunZap", "stone1", "drumSwish1", "waterBubble1", "magicAccent1", "bassattack"];
 // The voice of each line and how high the first stage sounds; later stages are deeper
-var BM_CRIES = "stagGrunt1 1.5,reaverGrunt1 1.6,warperGrunt1 1.4,fennecYip1 1.5,fennecYip2 1.7,fennecYip3 1.4,golemGrunt1 1.3,lavaPop1 1.3,magicAccent2 1.3,bearRoar1 1.6,gorillaIdle1 1.5,sheepBaa1 1.5,fennecYip1 1.2,lavaPop2 1,waterBubble2 1.2,waterSwim1 1.1,pigOink1 1.4,wraithGrunt1 1.4,catHiss1 1.1,rpgMetalClick 1,stalkerIdle1 1.2,dogBark1 1.4,bearRoar2 0.9,skeletonRattle1 1.2,harp_pling 1,deerGrunt1 1.4,fennecYip2 0.9,cowMoo1 0.7,bearRoar3 0.8,horseIdle1 0.7,golemGrunt2 0.7".split(",");
+var BM_CRIES = "stagGrunt1 1.5,reaverGrunt1 1.6,warperGrunt1 1.4,fennecYip1 1.5,fennecYip2 1.7,fennecYip3 1.4,golemGrunt1 1.3,lavaPop1 1.3,magicAccent2 1.3,bearRoar1 1.6,gorillaIdle1 1.5,sheepBaa1 1.5,fennecYip1 1.2,lavaPop2 1,waterBubble2 1.2,waterSwim1 1.1,pigOink1 1.4,wraithGrunt1 1.4,catHiss1 1.1,rpgMetalClick 1,stalkerIdle1 1.2,dogBark1 1.4,bearRoar2 0.9,skeletonRattle1 1.2,harp_pling 1,deerGrunt1 1.4,fennecYip2 0.9,cowMoo1 0.7,bearRoar3 0.8,horseIdle1 0.7,golemGrunt2 0.7,cowMoo1 1.2,stunZap 1.4,golemGrunt1 1.5,dogBark1 1.7,lavaPop1 0.8,fennecYip3 1.1,stagGrunt1 1.2,rpgMetalClick 1.4,pigOink1 0.9,golemGrunt2 1.4,catHiss1 1.5,bearRoar1 1.7,bearRoar2 1.4,harp_pling 0.7,wraithGrunt1 1.7,deerGrunt1 1.7,gorillaIdle1 1.1,stalkerIdle1 1.5,warperGrunt1 1.7,skeletonRattle1 0.8,bearRoar3 0.5,harp_pling 1.3".split(",");
 function bmCry(ui, s, k) {
   var b = s, n = 0, i, q;
   while (b && BM_DEX[b - 1].ev) b--;
@@ -11055,6 +11756,7 @@ function bmEvent(ui, V, B, e, now) {                          // shows one event
   else if (!D[s] && e.k !== "x" && e.k !== "b") return 0;
   else if (e.k === "h") { D[s].h = e.v; D[s].H = e.H; if (e.hit) { V.an[s] = { k: "hit", at: now, ms: 400 }; snd(ui, e.hit > 1 ? "hit3" : "hit1", e.hit > 1 ? 0.5 : 0.3); } }
   else if (e.k === "t") D[s].t = e.v;
+  else if (e.k === "p") V.pop = { s: s, x: e.x, at: now, ms: 1500 };
   else if (e.k === "f") { D[s].off = true; D[s].t = 0; if (!V.mute) bmCry(ui, D[s].s, 0.7); }
   else if (e.k === "a") { V.an[s] = { k: "go", at: now, ms: ms }; if (!e.miss) V.fx[e.x ? s : 1 - s] = { at: now + 120, ms: 330, c: BM_TYPES[e.ty][3] }; snd(ui, BM_HITS[e.ty], 0.3); }
   else if (e.k === "u") { V.fx[s] = { at: now, ms: 330, c: e.n > 0 ? "#ff9a50" : "#6aa8ff", up: e.n > 0 ? 1 : -1 }; snd(ui, "magicAccent1", 0.25, e.n > 0 ? 1.1 : 0.8); }
@@ -11074,7 +11776,7 @@ function bmPlay(ui, G, V, now) {                              // shows what happ
   while (V.q < B.E.length && now >= V.next && n++ < 9) V.next = now + bmEvent(ui, V, B, B.E[V.q++], now);
   if (V.q < B.E.length || now < V.next) return;
   V.an[0] = V.an[1] = null;
-  if (B.k === "vs") { if (B.over !== null) { V.last = B; V.B = null; V.view = "vend"; V.off = {}; gSound(ui, B.over === V.me ? "levelup" : "bassattack", 0.4); } else if (B.need[V.me] && !B.act[V.me]) V.sub = "sw"; return; }
+  if (B.k === "vs") { if (B.over !== null) { V.last = B; V.at = now; V.B = null; V.view = "vend"; V.off = {}; gSound(ui, B.over === V.me ? "levelup" : "bassattack", 0.4); } else if (B.need[V.me] && !B.act[V.me]) V.sub = "sw"; return; }
   if (B.over !== null) { bmDone(ui, G, V); return; }
   if (B.need[0] && V.sub !== "sw") { V.sub = "sw"; V.page = 0; }
 }
@@ -11089,21 +11791,24 @@ function bmDone(ui, G, V) {                                   // a battle is ove
   var B = V.B, o = B.o, T = V.todo = V.todo || [], w = B.over, n, a = G.a, prize;
   V.B = null; V.view = "field"; V.off = {};
   B.evo.forEach(function (u) { var was = u.s, l = u.l; if (!BM_DEX[was].ev || l < BM_DEX[was].ev) return; bmKeep(u, function () { u.s++; }); bmMark(G, u.s, 2); T.push(["evo", was, u.s]); });
-  if (w === 1) { bmLost(ui, G, V); return; }
+  V.come = V.say = V.turn = V.path = null; V.go = -1; V.quiet = 4;
+  if (o.kind === "rival") { bmHeal(G); T.push(["tale", "go"]); }      // the first battle: the story goes on also after a loss
+  else if (w === 1) { bmLost(ui, G, V); return; }
+  if (w === 0 || w === 3) bmWonAt(ui, G, V, B, T);
   if (w === 3) {
     n = bmMe(B.S[1]); prize = G.dx.charAt(n.s) !== "2"; bmMark(G, n.s, 2);
     T.unshift(["caught", n.s, bmGet(G, n), prize]); gSound(ui, "jobComplete", 0.45);
   } else if (w === 0 && B.k === "trainer") {
-    n = B.S[1].T; prize = bmMoney(G, o.prize || n[n.length - 1].l * 40); T.unshift(["won", o.who, o.bye || ["What a battle!", "いい勝負だった!"], prize]); gSound(ui, "levelup", 0.4);
-    if (o.kind === "story" && G.tr[a] < 3) G.tr[a]++;
-    if (o.kind === "gym" && a === G.b) { G.b++; T.push(["badge", a]); if (G.b === BM_GYMS) T.push(["tale", "league"]); }
+    n = B.S[1].T; prize = bmMoney(G, (o.prize || n[n.length - 1].l * 40) * (G.P.some(function (u) { return u.o && BM_HELD[u.o].c === "M"; }) ? 2 : 1)); T.unshift(["won", o.who, o.bye || ["What a battle!", "いい勝負だった!"], prize]); gSound(ui, "levelup", 0.4);
+    if (o.kind === "gym" && a === G.b) { G.b++; T.push(["badge", a]); G.hi[BM_PRIZE[a]] = (G.hi[BM_PRIZE[a]] || 0) + 1; if (G.b === BM_GYMS) T.push(["tale", "league"]); }
     if (o.kind === "league") bmLeagueWon(ui, G, V, T);
   }
   bmSave(ui.pid); bmNext(ui, G, V);
+  if (w === 0 && o.at && B.k === "wild") bmTalk(V, null, [["It vanished... But it will be here again! Weaken it, then throw a ball.", "すがたを 消した...。でも また ここに もどってくる! 弱らせて ボールを 投げよう。"]]);
 }
 function bmLost(ui, G, V) {
   var n = Math.floor(G.m / 5);
-  G.m -= n; G.le = 0; V.lea = false; G.P.forEach(bmFull);
+  G.m -= n; G.le = 0; V.lea = false; bmHeal(G); bmPut(G, G.a); V.name = G.a;
   V.todo = [["lost", n]].concat((V.todo || []).filter(function (q) { return q[0] === "evo"; })); gSound(ui, "bassattack", 0.35); bmSave(ui.pid); bmNext(ui, G, V);
 }
 function bmLeagueWon(ui, G, V, T) {
@@ -11116,48 +11821,40 @@ function bmNext(ui, G, V) {                                   // the next screen
   var q = (V.todo || []).shift();
   V.note = ""; V.sure = null;
   if (!q) { V.view = V.lea ? "league" : "field"; return; }
+  if (q[0] === "void") { bmVoid(ui, G, V); return; }
   V.item = q; V.at = Date.now(); V.view = q[0]; V.page = 0;
-  if (q[0] === "tale") V.tale = q[1];
+  if (q[0] === "tale") { V.tale = q[1]; V.then = null; }
   if (q[0] === "evo") bmCry(ui, q[1]);
   if (q[0] === "hall") gSound(ui, "trumpetFlare", 0.4);
   if (q[0] === "badge") gSound(ui, "jobComplete", 0.5);
 }
+var BM_PRIZE = [11, 5, 6, 9, 3, 1, 4, 2];                      // a thing to hold for every badge
 function bmFit(G) { return bmAlive(G.P); }
 function bmNo(ui, V) { V.note = ui.t("Your team is exhausted. Go to the Center!", "手持ちが全員たおれています。センターへ!"); }
 
-// ---- Buttons of an area ---------------------------------------------------------------------------------------
-function bmGrass(ui, G, V) {
-  var a = G.a, A = BM_AREAS[a], L = bmWild(a), sum = 0, r, i, s = 0, n, l;
+// ---- What the field starts ---------------------------------------------------------------------------------------
+function bmGrass(ui, G, V) {                                  // a wild one jumps out of the grass
+  var A = BM_AREAS[G.a], L = bmWild(G.a), sum = 0, r, i, s = 0;
   if (!bmFit(G)) return bmNo(ui, V);
-  if (Math.random() < 0.1) {
-    n = [0, 0, 3, 3, 6, 1, 4, 7][bmRand(8)]; G.it[n] = Math.min(99, G.it[n] + 1); V.note = ui.t("Found: ", "見つけた: ") + ui.t(BM_ITEMS[n][1], BM_ITEMS[n][2]) + "!"; gSound(ui, "coinsDrop", 0.3); bmSave(ui.pid);
-    return;
-  }
-  if (a === 8) L = [57, 58, 59].filter(function (k) { return G.dx.charAt(k) !== "2"; }).map(function (k) { return [k, 5]; }).concat(L);
   L.forEach(function (q) { sum += q[1]; }); r = Math.random() * sum;
   for (i = 0; i < L.length; i++) if ((r -= L[i][1]) < 0) { s = L[i][0]; break; }
-  l = s > 56 ? 65 : A.l[0] + bmRand(A.l[1] - A.l[0] + 1);
-  bmStart(ui, G, V, "wild", [bmMix(bmMake(s, l))]);
-  if (s > 56) V.B.S[1].smart = 0.7;
+  bmStart(ui, G, V, "wild", [bmMix(bmMake(s, A.l[0] + bmRand(A.l[1] - A.l[0] + 1)))]);
 }
-function bmTrainer(ui, G, V) {
+function bmTrainer(ui, G, V) {                                // somebody who likes to battle: always another team
   var a = G.a, A = BM_AREAS[a], q, n, W, T = [], l = Math.max(A.l[1], G.lg ? Math.min(75, A.l[1] + 6 + G.lg * 2) : 0);
   if (!bmFit(G)) return bmNo(ui, V);
-  if (G.tr[a] < A.t.length - 1) { q = A.t[G.tr[a]].split("|"); bmStart(ui, G, V, "trainer", bmTeam(G, q[2]), { who: [q[0], q[1]], kind: "story", smart: 0.55, say: q[3] && [q[3], q[4]], bye: q[5] && [q[5], q[6]] }); return; }
   W = bmWild(a); n = a ? 2 + bmRand(a > 3 ? 3 : 2) : 1 + bmRand(2);
   while (T.length < n) { q = W[bmRand(W.length)][0]; T.push(bmMix(bmMake(bmForm(q, l), l - bmRand(3)))); }
+  if (a > 2) T.forEach(function (u) { if (Math.random() < 0.4) u.o = 1 + bmRand(BM_HELD.length - 1); });
   q = BM_NAMES[bmRand(BM_NAMES.length)]; W = BM_CALLS[bmRand(BM_CALLS.length)];
   bmStart(ui, G, V, "trainer", T, { who: [W[0] + " " + q[0], W[1]  + "の " + q[1]], kind: "any", smart: 0.55 });
 }
 function bmGymOpen(G) { return G.tr[G.a] >= 3; }
-function bmLeagueHere(G) { return G.b >= BM_GYMS && G.a >= 7; }
 function bmGym(ui, G, V) {
   var a = G.a, q;
   if (!bmFit(G)) return bmNo(ui, V);
-  if (bmLeagueHere(G)) { V.view = "league"; return; }
-  if (!bmGymOpen(G)) { V.note = ui.t("First win against " + (3 - G.tr[a]) + " more trainer(s) here", "あと" + (3 - G.tr[a]) + "人 トレーナーに勝つと挑戦できます"); return; }
   q = BM_AREAS[a].t[3].split("|");
-  bmStart(ui, G, V, "trainer", bmTeam(G, q[2]), { who: [q[0], q[1]], kind: "gym", smart: 0.85, say: [q[3], q[4]], bye: [q[5], q[6]], prize: a < G.b ? 500 : 1500 + a * 800 });
+  bmStart(ui, G, V, "trainer", bmTeam(G, q[2]), { who: [q[0], q[1]], kind: "gym", smart: 0.85, bye: [q[5], q[6]], prize: a < G.b ? 500 : 1500 + a * 800 });
 }
 function bmLeague(ui, G, V) {
   var q;
@@ -11166,13 +11863,139 @@ function bmLeague(ui, G, V) {
   V.lea = true; q = BM_LEAGUE[G.le - 1].split("|");
   bmStart(ui, G, V, "trainer", bmTeam(G, q[2]), { who: [q[0], q[1]], kind: "league", smart: 0.92, say: [q[3], q[4]], bye: [q[5], q[6]], prize: 4000 + G.le * 1000 });
 }
-function bmOpenTo(G) { return G.lg ? 8 : Math.min(7, G.b); }      // the last area that can be entered
-function bmWalk(ui, G, V, d) {
-  var n = G.a + d;
-  if (n < 0) return;
-  if (n > bmOpenTo(G)) { V.note = n > 8 ? ui.t("This is the end of the world", "ここが 世界の はてです") : n === 8 ? ui.t("Win the Blokemon League to go on", "ブロモンリーグに勝つと 進めます") : ui.t("Win the badge of this area to go on", "このエリアの バッジを取ると 進めます"); return; }
-  G.a = n; gSound(ui, "rpgFootstep02", 0.4); bmSave(ui.pid);
+function bmOpenTo(G) { return Math.max(G.fa || 0, G.lg ? 8 : 0); }      // the farthest area it knows
+function bmWarp(ui, G, V, a) {                                // from the world map to a town
+  if (!(a >= 0 && a <= 8) || a > (G.fa || 0)) { V.note = ui.t("You have not been there yet", "まだ 行ったことが ありません"); return; }
+  bmPut(G, a); V.view = "field"; V.come = V.say = V.turn = V.path = null; V.go = -1; V.toast = { x: BM_AREAS[a].n, at: Date.now() }; V.name = a; gSound(ui, "warperGrunt1", 0.25, 1.4); bmSave(ui.pid);
 }
+
+// ---------------------------------------------------------------- 04_dmon_map.js
+// ============================================================================
+// 04_dmon_map.js  -  BLOKEMON: the maps of the world, 11 x 11 fields each, and who stands there
+// ----------------------------------------------------------------------------
+//   0 - 25   area a: town 3a, field 3a + 1, field 3a + 2 (the way out); 24 25 = hidden sanctuary      26 home  27 lab  28 center  29 shop  30 gym  31 house  32 - 34 base of Team Void
+//   T R trees, rocks   W water (lava, mud)   w tall grass: wild ones   f flowers   , path   . ground   # wall   _ floor   = counter   B P N furniture, computer, statue   x way out   s sign
+//   C S G H M L V X  a building of 3 x 3 (center shop gym house home lab league base), its door is in the middle below
+//   0 - 9    somebody of BM_PEOPLE[map]      a b  a thing to pick up (BM_FINDS)
+// ============================================================================
+var BM_MAPS = [
+  "MMMTLLLTGGG/MMM.LLL.GGG/MMM.LLL.GGG/T,,,,,,,,,T/Tf..,..f.2T/CCC.,SSS..T/CCC.,SSS.sT/CCC.,SSS..T/T,,,,,,,,,,/Tf.0..1.f.T/TTTTTTTTTTT",
+  "TTTTT,TTTTT/Twww.,.wwwT/Twww.,.wwwT/Twww.,.wwwT/T....,..0.T/TTT..,..TTT/Twwf.,.fwwT/Twww.,.wwaT/,,,,,,.wwwT/T..1...wwwT/TTTTTTTTTTT",
+  "TTTTT,TTTTT/TTTTT0TTTTT/TTTTT,TTTTT/Twww.1.wwwT/Twww.,.wwwT/T....,....T/TTT..,..2.T/Tfff.,.wwwT/Twww.,.wwwT/Twwwa,.wwwT/TTTTT,TTTTT",
+  "TTTTTTTTTTT/CCC.GGG.SSS/CCC.GGG.SSS/CCC.GGG.SSS/T,,,,,,,,,T/Tf.0.,.HHHT/TT..s,.HHHT/T.f..,.HHHT/T.1..,,,,,,/T..2.,..f.T/TTTTT,TTTTT",
+  "TTTTTTTTTTT/TawwwTwwwwT/TwwwwTwwwwT/Twww.T.wwwT/T.....0...T/TTT,,,,,,,,/TTT,..wwwwT/TTT,1.wwwwT/,,,,..wwwwT/Twwww.TTTTT/TTTTTTTTTTT",
+  "TTTTT,TTTTT/TTTTT0TTTTT/TTTTT,TTTTT/Tww..1..wwT/Twww.,.w2wT/,,,,,,.wwwT/Twww....wwT/TwwwwTTwwwT/TwwwwTTwwwT/Tfff.TT..aT/TTTTTTTTTTT",
+  "RRRRRRRRRRR/GGG.CCC.SSS/GGG.CCC.SSS/GGG.CCC.SSS/R,,,,,,,,,R/R.0..,.HHHR/R...s,.HHHR/R....,.HHHR/,,,,,,,,,,R/R.1..,..2.R/RRRRR,RRRRR",
+  "RRRRR,RRRRR/Rwww.,.wwwR/Rwww.,.wwwR/Rwww.,.wwwR/R.0..,..RRR/RRRR.,.RRaR/Rwww.,.wwwR/Rwww.,.1..R/Rwww.,,,,,,/Rww......wR/RRRRRRRRRRR",
+  "RRRRRRRRRRR/RRRRRRRRRRR/RRRRRRwwwwR/,0,1,,wwwwR/RRRRR,..wwR/Rwww.,.2..R/Rwww.,.RRRR/Rwww.,.wwwR/RRR..,.wwwR/Ra...,.wwwR/RRRRR,RRRRR",
+  "WWWWWWWWHHH/WWWWWWWWHHH/WWWsf..fHHH/T,,,,,,,,,,/CCC.GGG.SSS/CCC.GGG.SSS/CCC.GGG.SSS/T,,,,,,,,,T/T.0..,..1.T/T..f.,2.f.T/WWWWW,WWWWW",
+  "WWWWW,WWWWW/W....,.wwwT/Wwww.,.wwwT/Wwww.,.wwwT/Www0.,....T/W....,,,,,,/W......1..T/Wwwww.wwwwT/Wwwww.wwwwT/Wa.......TT/WWWWWWWWWWW",
+  "WWWWWWWWWWW/WWWWWWWWWWW/WwwwwWWWWWW/WwwwwWWWWWW/W....WWWWWW/,,,,.WWWWWW/W..,.2.WWWW/Wwa,...WWWW/Www,,,,1,0,/Wwww...WWWW/WWWWWWWWWWW",
+  "TTTTT,TTTTT/CCC..,..SSS/CCC..,..SSS/CCC.s,..SSS/T,,,,,,,,,T/GGG.0,..HHH/GGG..,..HHH/GGG..,1.HHH/,,,,,,,,,,T/T.f....2.fT/TTTTTTTTTTT",
+  "TTTTTTTTTTT/TwwwTwwwwaT/TwwwTwwwwwT/Tww...wwwwT/T........TT/T.0..,,,,,,/TTT..,..1.T/Twww.,.TTTT/Twww.,.wwwT/Twww.,.wwwT/TTTTT,TTTTT",
+  "TTTTT,TTTTT/TTTTT0TTTTT/TTTTT,TTTTT/Twww.1.wwwT/Twww.,.wwwT/,,,,,,..2.T/Twww...wwwT/TTTT.TTwwwT/Twww.wwwwwT/Tawww.wwwwT/TTTTTTTTTTT",
+  "TTTTTTTTTTT/SSS.GGG.CCC/SSS.GGG.CCC/SSS.GGG.CCC/T,,,,,,,,,T/WWW.0,.HHHW/WWW.s,.HHHW/WW...,.HHHW/,,,,,,,,,.W/T.1..,.2..T/TTTTT,TTTTT",
+  "TTTTTTTTTTT/TwwwwWWWWaT/TwwwwWWWW.T/Twwww..wwwT/T.0....wwwT/,,,,,,.wwwT/TWWWW,.WWWT/TWWWW,.1..T/Twwww,,,,,,/Twwwww..wwT/TTTTTTTTTTT",
+  "TTTTT,TTTTT/TTTTT0TTTTT/TTTTT,TTTTT/Twww.1.WWWT/Twww.,.WWWT/T.2..,,,,,,/TWWW...wwwT/TWWW.wwwwwT/TWWW.wwwwwT/Ta....wwwwT/TTTTTTTTTTT",
+  "TTTTT,TTTTT/CCC..,..GGG/CCC..,..GGG/CCC.s,..GGG/T,,,,,,,,,T/SSS.0,..HHH/SSS..,..HHH/SSS..,1.HHH/T,,,,,,,,,T/T.f..,.2.fT/TTTTT,TTTTT",
+  "TTTTT,TTTTT/Twwww,wwwwT/Tw.ww,ww.wT/T..0.,....T/TTT.T,T.TTT/Twww.,.wwwT/Twww.,.wwwT/T....,.1..T/TT.TT,TT.TT/Twww.,.wwaT/TTTTT,TTTTT",
+  "TTTTTTTTTTT/TwwwwwwwwaT/TwwwwwwwwwT/T.........T/TTTT.TTTTTT/Twww.wwwwTT/Twww.wwwwTT/Twww...TTTT/Twww.,,1,0,/T.2..,.TTTT/TTTTT,TTTTT",
+  "RRRRR,RRRRR/GGG..,..CCC/GGG..,..CCC/GGG.s,..CCC/R,,,,,,,,,R/HHH.0,..SSS/HHH..,..SSS/HHH..,1.SSS/,,,,,,,,,,R/R..W.2.WW.R/RRWWWWWWWRR",
+  "RRRRRRRRRRR/RwwwwRwwwaR/RwwwwRwwwwR/Rww....wwwR/R..0......R/,,,,,,.WWWR/RWWW.,.WWWR/RWWW.,.1..R/Rwww.,.wwwR/Rwww.,.wwwR/RRRRR,RRRRR",
+  "RRRRR,RRRRR/XXX.R0R.VVV/XXX.R,R.VVV/XXX..,..VVV/R,,,,,,,,,R/RWW..,,,,,,/RWW.2,.wwwR/Rwww...wwwR/Rwww.R.wwwR/Ra...R.wwwR/RRRRRRRRRRR",
+  "TTTTTTTTTTT/Twww.0.wwwT/Twww...wwwT/TWWW.,.WWWT/TWWW.,.WWWT/Twww.,,,,,,/Twww.,.wwwT/TWWW.,.WWWT/TWWW.,.WWWT/Tawww,wwwbT/TTTTT,TTTTT",
+  "TTTTTTTTTTT/T.0.www.1.T/T...www...T/TWW.www.WWT/TWW..,..WWT/,,,,,,,.wwT/TWW..,..WWT/TWW.www.WWT/T...www...T/T.2.www.3.T/TTTTTTTTTTT",
+  "###########/###########/##BB___PB##/##_______##/##_0_____##/##___BB__##/##___BB__##/##_______##/#####x#####/###########/###########",
+  "###########/###########/##BB_0_BB##/##_______##/##BB___1B##/##_______##/##N_____N##/##_______##/#####x#####/###########/###########",
+  "###########/###########/##P__0__B##/##_=====_##/##_______##/##_______##/##1_____2##/##_______##/#####x#####/###########/###########",
+  "###########/###########/##BB0BBBB##/##===___B##/##_____1_##/##B_____B##/##B_____B##/##_______##/#####x#####/###########/###########",
+  "###########/##N__0__N##/##__,,,__##/##__,,,__##/##N_,,,_N##/##__,,,__##/##__,,,__##/##N1,,,_N##/#####x#####/###########/###########",
+  "###########/###########/##BBB__BB##/##___0___##/##_______##/##_BB____##/##_BB____##/##_______##/#####x#####/###########/###########",
+  "#####_#####/##_______##/##_______##/##N_0___N##/##_______##/##_______##/##N___1_N##/##_______##/##_______##/#####x#####/###########",
+  "#####_#####/##_______##/##N__0__N##/#####_#####/##_______##/##N__1__N##/#####_#####/##_______##/##_______##/##a____b_##/#####_#####",
+  "###########/##N_____N##/##_______##/##N__0__N##/##_______##/##_______##/##N_____N##/##_______##/##_______##/#####_#####/#####_#####"];
+// which edge leads to which map (the way back is the opposite edge)
+var BM_WAYS = "0r1,1u2,2u3,3r4,4r5,5u6,6l7,7u8,8l9,9d10,10r11,11r12,12u13,13r14,14u15,15l16,16l17,17u18,18u19,19u20,20r21,21u22,22l23,23u24,24r25,32u33,33u34";
+var BM_DOORS = { C: [28, "#e0507a", "CENTER", "センター"], S: [29, "#2f6fd0", "SHOP", "ショップ"], G: [30, "", "GYM", "ジム"], H: [31, "#a8623a", "HOUSE", "民家"], M: [26, "#c8743a", "HOME", "わが家"], L: [27, "#5a7a94", "LAB", "研究所"], V: [-1, "#b8860a", "LEAGUE", "リーグ"], X: [32, "#4a2a8a", "CRATER", "火口"] };
+// things that lie around: a, b of a map. b + number = bag item, h + number = something to hold
+var BM_FINDS = { 1: "b3", 2: "b0", 4: "h24", 5: "h35", 7: "h28", 8: "h7", 10: "h26", 11: "h8", 13: "h27", 14: "h36", 16: "h22", 17: "h30", 19: "h31", 20: "h6", 22: "h25", 23: "h21", 24: "h32,h5", 33: "h1,b5" };
+// ground, path, grass, its tips, trees, their light side, water, its light
+var BM_SKIN = ["7cc060e6d6a02f8a3c62c4583070403f9a4c3a86d87ab8f4", "5fa050cdbb881f6e3445a8461c502e33783f3a86d87ab8f4", "b9a688dccdab8c7b58b8a272665e52989082000000000000", "ecdca8cdb67e4ca04684cc6a2c7a3c58b0583a8ae08ac8ff", "8a929eb8c0ca4f6040869a50363e4a606c7a000000000000",
+  "6c7a5a9c9c725a4480926cc0283a2c4a6246485a344868725c80", "6a5a94a898cc3e2c70967ae0291e4c6252960000008ac8ff", "644c44927260a83c1cf0823434232060423aff5a1cffb43a", "6a8cb0c8dcf0385a9c86bcf0283a705ab0d84a7ad88ad0ff"].map(function (q) { return q.match(/.{6}/g).map(function (c) { return "#" + c; }); });
+BM_SKIN[5] = ["#6c7a5a", "#9c9c72", "#5a4480", "#926cc0", "#283a2c", "#4a6246", "#485a34", "#68725c"];
+// rooms: floor, wall, what stands around the room, furniture, carpet
+var BM_ROOMS = { 26: ["#e2c89a", "#8a5a34", "#2a1c14", "#a8683c", "#c84a4a"], 27: ["#dfe6ec", "#7a8a9a", "#1c242e", "#8aa0b4", "#5a8ac0"], 28: ["#fbe6ee", "#e0507a", "#3a1626", "#d88aa4", "#e03a5a"], 29: ["#e4ecf8", "#2f6fd0", "#142240", "#7a9ad0", "#2f6fd0"], 30: ["#d8d4cc", "", "#1c1c24", "#8a8a94", ""], 31: ["#e8d4ac", "#a8623a", "#2a1c14", "#b07a4a", "#5a9a5a"] };
+// looks: hair (or cap), clothes, legs
+var BM_FOLKS = "c832322f6fd02a3450 c8ccd4f4f6fa4a5a78 6a3a20d83a3a2a3a5a 8a4a2af0a0b87a5a8a 3a2a1a4aa84a5a4a3a f0b040f07090e0e0f0 e0e0e08a6a4a4a4a4a ffd23ce08a2c3a4a6a ff9ab8ffffffffb8cc 3a6ad0e8f0ff3a4a6a 1c1a2a5a3a9a1c1a2a 9a4ac82a24381c1a2a 5a8ac83a3a4a1c1a2a e8ecf41c1a2a2a2438 ffffff2f6fd0f0f0f0 7a5230b8803c5a4a3a 4a4a5aeef2f64a5a78 c86ae0f0d0ff8a5ac0 e8c8a0e08a3ca05a2a 2a4a7a3a6ab02a3450 3a2a2affffff2a2a34".split(" ").map(function (q) { return q.match(/.{6}/g).map(function (c) { return "#" + c; }); });
+// ---- Who stands where -------------------------------------------------------------------------------------------------
+//   look | looks to u d l r | what | number | words en | words jp      ("/" = the next page)
+//   n talks   t trainer number of the area   e story fight number of BM_PLOT   g guard of the way out   r likes to battle   h nurse   s shop   v online   p professor   l leader of the gym   k tips of the gym   o who lives in the house   m a legend, look = its number
+var BM_PEOPLE = {
+  0: ["3|d|n||Look at somebody and press TALK. You can also click a place on the map to walk there.|人の 前で「話す」を 押してね。地図の 行きたい場所を クリックしても 歩けるわよ。", "4|d|n||In the tall grass, wild Blokemon jump out! Have a partner with you.|草むらに 入ると、野生の ブロモンが 飛びだすよ! 相棒を わすれずにね。", "5|l|r|"],
+  1: ["4|l|t|0", "5|u|t|1"], 2: ["19|d|g|", "10|d|e|0", "15|l|t|2"],
+  3: ["6|d|n||The trees over there lost their color. In all my years I never saw that...|むこうの 木の色が 消えたんじゃ。長く 生きてきたが、こんなことは はじめてじゃ...。", "5|r|n||Every Blokemon has an ability. Look at it in MY TEAM!|ブロモンには みんな「特性」が あるの。手持ちの 画面で 見てみて!", "4|u|r|"],
+  4: ["4|d|t|0", "5|l|t|1"], 5: ["19|d|g|", "10|d|e|1", "15|l|t|2"],
+  6: ["15|r|n||Someone in black went into the mine. They were looking for a very old block.|黒い服の やつらが 鉱山に 入っていったぞ。古い ブロックを さがしていた。", "7|r|n||A Blokemon can hold one thing. The shop has many of them!|ブロモンには 持ち物を 1つ 持たせられるんだ。ショップに たくさん あるよ!", "15|l|r|"],
+  7: ["15|r|t|0", "7|d|t|1"], 8: ["19|r|g|", "11|r|e|2", "15|l|t|2"],
+  9: ["14|r|n||A black ship lies at the pier. Its people do not talk to anybody.|さんばしに 黒い船が 泊まってる。乗ってる連中は だれとも 話さないんだ。", "5|l|n||Rain, waves, wind... my Penguwee likes everything!|雨も 波も 風も、うちの ペンプクは ぜんぶ だいすき!", "14|u|r|"],
+  10: ["14|r|t|0", "15|u|t|1"], 11: ["19|l|g|", "12|l|e|3", "2|l|t|2"],
+  12: ["16|r|n||The lights go out again and again. Somebody steals our electricity!|何度も 停電するんだ。だれかが 電気を ぬすんでいる!", "7|l|n||Same type as the move? Then it is 1.5 times as strong.|技と 自分の タイプが 同じだと、威力が 1.5倍に なるぞ。", "7|u|r|"],
+  13: ["7|r|t|0", "19|u|t|1"], 14: ["19|d|g|", "11|d|e|4", "16|l|t|2"],
+  15: ["6|r|n||This fog is not natural. It smells of machines.|この きりは 自然の物じゃない。機械の においが する。", "17|r|n||They say that Lumiel shines where somebody remembers.|だれかが 思い出を 大切にすると、ルミエルが 光るんですって。", "18|l|r|"],
+  16: ["17|d|t|0", "19|l|t|1"], 17: ["19|d|g|", "12|d|e|5", "2|r|t|2"],
+  18: ["18|r|n||A man with white hair went up the tower. His eyes were very sad.|白い髪の 人が 塔を のぼっていった。とても 悲しい 目を していた。", "17|l|n||Press SAVE any time? No need: everything is saved by itself.|セーブは いつでも 自動よ。安心して 冒険してね。", "18|u|r|"],
+  19: ["17|r|t|0", "18|l|t|1"], 20: ["19|l|g|", "13|l|e|6", "17|r|t|2"],
+  21: ["7|r|n||The crater swallows stones, trees, light... It gets bigger every day.|火口が 石も 木も 光も のみこんで、毎日 大きくなってるんだ。", "15|l|n||Homura, our leader, went to the crater to stop it.|リーダーの ホムラさんは、それを 止めに 火口へ 行ったよ。", "15|u|r|"],
+  22: ["7|d|t|0", "15|l|t|1"], 23: ["19|d|g|L", null, "6|u|t|2"],
+  24: ["57|d|m|"], 25: ["58|d|m|", "59|d|m|", "98|d|m|", "99|d|m|"],
+  26: ["3|r|n||Good morning! Your bed and hot soup are always here for you./There, your team is fit again. Take care of yourself!|おはよう! ベッドも あったかい スープも、いつでも あるからね。/はい、みんな 元気に なったわ。気をつけて いってらっしゃい!"],
+  27: ["1|d|p|", "16|l|n||The computer in every CENTER keeps up to 90 Blokemon for you.|センターの パソコンは、ブロモンを 90体まで あずかってくれるよ。"],
+  28: ["8|d|h|", "9|r|v|", "5|l|n||At the counter on the left you can battle with other players and climb the ranks!|左の 受付では、ほかの プレイヤーと 対戦できるよ。勝って ランクを 上げよう!"],
+  29: ["9|d|s|", "4|u|n||Things to hold get better with every badge you win.|バッジを 取るほど、いい 持ち物が 売られるんだって。"],
+  30: ["20|d|l|", "4|r|k|"], 31: ["5|d|o|"],
+  32: ["10|r|e|8", "10|l|e|9"], 33: ["11|d|e|10", "12|d|e|11"], 34: ["13|d|e|7"]
+};
+var BM_HOMES = [["", ""], ["My grandma says: the world stands on three Prime Blocks.", "おばあちゃんが 言ってた。世界は 3つの「原初のブロック」の 上に あるんだって。"],
+  ["Rock beats fire and birds, but it is afraid of water and grass.", "いわは ほのおと ひこうに 強い。でも みずと くさは 苦手なんだ。"], ["Team Void took my Toadlet... Please get it back!", "ヴォイド団に うちの ゲコタマを 取られたの...。おねがい、取り返して!"],
+  ["A Focus Sash saves your Blokemon from one hit. I love it!", "きあいのタスキは、一撃を たえてくれるんだ。おれの お気に入りさ!"], ["In old books, Voidra eats what nobody needs any more.", "古い本には、ヴォイドラは「いらなくなった物」を 食べると 書いてある。"],
+  ["The professor had two students: Zero and me. Zero was the kinder one.", "キューブ博士には 教え子が 2人 いた。ゼロと わたし。ゼロは とても やさしい 人だったわ。"], ["Beyond the crater is a gate. It opens only for a Champion.", "火口の むこうに 門が ある。チャンピオンにしか 開かないそうだ。"]];
+// story fights: who, looks, team, tale before, words after the win, tale after, story step after it (0 = none)
+var BM_VOID = ["Void Grunt", "ヴォイド団員"], BM_IOTA = ["Iota", "イオタ"], BM_SIGMA = ["Sigma", "シグマ"], BM_NULL = ["Null", "ヌル"];
+var BM_PLOT = [[BM_VOID, "41.9,20.10", "v0", ["What?!", "なにっ!?"], "w0", 2], [BM_VOID, "41.13,20.14,15.14", "v1", ["Our machine!", "機械が!"], "w1", 3], [BM_IOTA, "41.20,43.21,79.22", "v2", ["Hm, not bad.", "ふうん、やるわね。"], "w2", 4], [BM_SIGMA, "43.26,84.27,51.27", "v3", ["Grr...", "ぐぬぬ..."], "w3", 5],
+  [BM_IOTA, "42.32,79.33,86.33", "v4", ["You again won!", "また 負けた!?"], "w4", 6], [BM_SIGMA, "44.38,85.38,52.39", "v5", ["Strong...", "強いな..."], "w5", 7], [BM_NULL, "88.43,98.43,44.44,79.44", "v6", ["I see.", "...そうか。"], "w6", 8], [BM_NULL, "98.49,88.49,44.50,94.50,27.51", "v7", ["Moko...", "モコ..."], "w7", 0],
+  [BM_VOID, "42.45,21.46", "", ["Go on, if you can...", "行けるものなら 行ってみろ..."], "", 0], [BM_VOID, "44.46,88.46", "", ["The boss will stop you!", "ボスが おまえを 止める!"], "", 0], [BM_IOTA, "88.47,79.47,42.48", "v8", ["Maybe you can save Null.", "あなたなら... ヌルを 救えるかもね。"], "", 0], [BM_SIGMA, "85.48,92.48,52.49", "v9", ["Go. And stop Null... please.", "行け。そして あの人を... 止めてくれ。"], "", 0]];
+var BM_CRY2 = [["Hey! Nobody goes in here!", "おい! ここは 立ち入り禁止だ!"], ["An intruder! Halt!", "しんにゅう者だ! とまれ!"]];
+// tales: scene, creature (one for all pages or one for each), then the pages, english and japanese in turn. First letter = who speaks
+var BM_SPEAK = { P: [["Prof. Cube", "キューブ博士"], 100], R: [["Ren", "レン"], 101], N: [BM_NULL, 102], I: [BM_IOTA, 103], S: [BM_SIGMA, 104], G: [BM_VOID, -1], E: [["Old healer", "薬草の おばば"], -1], X: [["", ""], -1] };
+var BM_TALES = {
+  start: [0, [9, 14, 98, 47], "PWelcome! I am Prof. Cube. Blokemon live in this world: in forests, in the sea, even in volcanoes.", "Pようこそ! わしが キューブ博士じゃ。この世界には「ブロモン」という ふしぎな 生き物が くらしておる。", "PPeople play, travel and battle together with them. 100 kinds are known. Find them all!", "P人は ブロモンと 遊び、旅をし、力を くらべて くらしておる。知られているのは 100種類。ぜんぶ 見つけておくれ!",
+    "PBut lately, blocks vanish from our world, one after another. Nobody knows why...", "Pじゃが 最近、世界の ブロックが 1つ、また 1つと 消えておる。わけは だれも 知らん...。", "PYou will find out, I am sure. But first: choose your partner!", "Pきみなら きっと 答えを 見つけられる。まずは 旅の 相棒を えらんでおくれ!"],
+  rival: [0, -1, "RHey! The professor gave me one too. Let us see who is better!", "Rよう! ぼくも 博士から ブロモンを もらったんだ。さっそく 勝負しようぜ!"],
+  go: [0, 47, "PWhat a battle! Win the badges of the 8 gyms, then you may enter the Blokemon League.", "Pみごとな 勝負じゃ! 8つの ジムで バッジを 集めれば、ブロモンリーグに 挑戦できるぞ。", "PAnd please find out why the blocks vanish. The road to the east leads into the wild!", "Pそして、ブロックが 消える なぞを しらべてくれんか。村の 東の道が 旅の 入口じゃ!"],
+  v0: [0, 40, "GStop! Team Void has closed this road. All blocks of the world shall become nothing!", "Gとまれ! この道は ヴォイド団が ふさいだ。世界の ブロックは すべて「無」に かえるのだ!"],
+  w0: [0, 47, "GOur leader Null will get the Prime Blocks anyway!", "Gくそっ...。だが『原初のブロック』は、ヌルさまが かならず 手に入れる!", "P(on the phone) Team Void... So they make the blocks vanish! Please follow them, but take care.", "P(電話) ヴォイド団...。ブロックを 消していたのは かれらか! 気をつけて あとを 追ってくれ。"],
+  v1: [1, 19, "GLook, the trees lose their color! Our machine eats the blocks of this forest.", "G見ろ、木の 色が 消えていく! この森の ブロックは、おれたちの 機械の エサなのさ。"],
+  w1: [1, 88, "GThe machine is broken... Iota will be so angry!", "G機械が こわれた...。イオタさまに しかられる!", "XThe colors come back to the forest. The birds begin to sing.", "X森に 色が もどった。鳥たちが うたいはじめた。"],
+  v2: [2, 78, "II am Iota of Team Void. Long ago, the world was built on three Prime Blocks.", "Iわたしは ヴォイド団の イオタ。ずっと 昔、世界は 3つの『原初のブロック』の 上に つくられたの。", "IThe Prime Block of Earth is mine now. Do you want to stop me?", "I『大地の ブロック』は もう わたしの 手の中。止められるかしら?"],
+  w2: [2, 41, "IFun! But the block comes with me. Bye-bye!", "I楽しかったわ。でも ブロックは もらっていくわね。バイバイ!"],
+  v3: [3, 83, "SI am Sigma. We pulled the Prime Block of the Sea out of the deep. Get out of my way!", "Sおれは シグマ。『海の ブロック』を 深海から 引きあげた ところだ。そこを どけ!"],
+  w3: [3, 6, "SCast off! We have what we came for.", "S船を 出せ! 目的の物は 手に入れた!", "RWait! They even stole Blokemon from the people here... I will get them all back!", "Rまてっ! あいつら、港の人の ブロモンまで うばったんだ...。ぜったい 取り返してやる!"],
+  v4: [4, 85, "IYou again? With the power of this plant, we open the Gate of the Void.", "Iまた あなた? この発電所の 電気で『無の門』を 開くのよ。じゃま しないで。"],
+  w4: [4, 47, "IToo late, we have the power. One block more, and Null builds the world anew, from zero.", "Iもう おそいわ。電気は いただいた。あと 1つで、ヌルさまが 世界を ゼロから 作りなおす。", "PNull... The real name is Zero, my best student, who lost a dear partner in an accident and disappeared.", "Pヌル...。本当の 名は ゼロ。わしの 一番の 教え子じゃ。事故で 大切な 相棒を うしない、すがたを 消したのじゃ...。"],
+  v5: [5, 84, "SThe fog hides our base. Nobody shall see the end of the world coming.", "Sこの きりが 基地を かくしている。世界の 終わりが 来ることは、だれにも 見えない。"],
+  w5: [5, 99, "SWhy do you fight so hard for this broken world?", "Sなぜ こんな こわれた 世界の ために、そこまで 戦える?", "ETake this Shard of Light, child. It holds the light of Lumiel, who brings back what was lost.", "Eこの『光のかけら』を 持ってお行き。うしなった物を 思い出させる ブロモン、ルミエルの 光が 入っておる。"],
+  v6: [6, 97, "NSo you are the one who follows us. I am Null.", "Nおまえが われわれを 追う者か。わたしは ヌル。", "NThis world was built wrong. That is why my partner is gone. I will take it apart and build a world without that day.", "Nこの世界は まちがって 積まれた。だから 相棒は 消えた。世界を くずし、あの日の ない 世界を 積みなおすのだ。"],
+  w6: [6, 97, "NYou fight side by side with your partners... I had that once.", "N相棒と 肩を ならべて 戦う、か...。わたしにも そんな日が あった。", "NBut the Prime Block of Dreams is mine. If you want to see the end, come to the crater.", "Nだが『夢の ブロック』は もらった。終わりを 見たければ、火山の 火口へ 来い。"],
+  v7: [7, 98, "NThree Prime Blocks and the power of thunder... Wake up, Voidra!", "N3つの『原初のブロック』と、いなずまの 力...。目ざめよ、ヴォイドラ!", "NIt swallows everything, even sadness. Do not stand in my way!", "Nすべてを、悲しみさえも のみこむ ブロモンだ。もう だれにも じゃまは させない!"],
+  w7: [7, 98, "NVoidra does not listen to me?! It swallows the whole volcano!", "Nヴォイドラが 言うことを きかない...!? 火山ごと のみこむ つもりか!", "RLook out! It is coming for you!", "Rあぶない! きみの 方に 来るぞ!"],
+  w8: [7, [99, 99, 47, 47, 8], "XThe Shard of Light begins to shine. A warm light fills the crater...", "X『光のかけら』が かがやきはじめた。あたたかい 光が 火口を つつみこむ...。", "NThis light... Moko? My little Puplet... You are smiling.", "Nこの 光は... モコ? わたしの ワンタロウ...。わらって いるのか。",
+    "NYou never wanted me to break this world. We were happy here.", "Nおまえは、いっしょに すごした この世界を、こわして ほしくなんか なかったんだな...。", "NI will give all the blocks back. Thank you for stopping me.", "Nブロックは すべて 返そう。止めてくれて... ありがとう。", "RWe did it! Now only the league is left. I will wait for you there!", "Rやったな! のこるは リーグだけだ。先に 行って 待ってるぜ!"],
+  v8: [7, 87, "INobody passes. Null took me in when I had nothing.", "Iここは 通さない。何も なかった わたしを、ヌルさまが ひろってくれたの。"],
+  v9: [7, 91, "SI am the last wall. Come at me with all you have!", "Sおれが 最後の 壁だ。全力で かかって来い!"],
+  league: [9, 26, "PYou have all 8 badges! The Blokemon League is open: 5 battles, one after another.", "P8つの バッジが そろったな! ブロモンリーグの 門が 開いたぞ。5人と 続けて 戦うのじゃ。", "PYou can use your bag between the battles, but there is no Center inside. The league stands beside the crater.", "P戦いの 間に バッグは 使えるが、センターには もどれん。リーグは 火口の となりじゃ。しっかり 準備するのじゃぞ!"],
+  end: [8, [59, 47, 57], "PCongratulations! You are the new Champion. Your team enters the Hall of Fame.", "Pおめでとう! きみが 新しい チャンピオンじゃ。仲間と いっしょに 殿堂に 名前を きざもう。", "NI work in the lab again. Moko will always be in my heart. You taught me that. - Zero", "N研究所に もどったよ。モコは いつも 心の中に いる。きみが 教えてくれたんだ。 ゼロより", "POne more thing: the gate behind the crater has opened. Legends are said to live there...", "Pそれから もう1つ。火口の 先の 門が 開いた。「ひみつの聖地」には、伝説の ブロモンが いるそうじゃ...。"]
+};
+var BM_GOALS = [["Beat Hal, the leader of the first gym", "はじめの ジムで ハルに 勝とう"], ["Go on to the Whisper Forest", "ささやきの森へ 進もう"], ["Go on to Boulder Pass", "ごつごつ山へ 進もう"], ["Go on to Tide Harbor", "なぎさの港へ 進もう"], ["Go on to the Volt Works", "いなずま発電所へ 進もう"], ["Go on to Murk Swamp", "もやの沼へ 進もう"], ["Follow Null to the Mirage Tower", "ヌルを追って まぼろしの塔へ"], ["Go to the Ember Volcano", "ほむらの火山へ 進もう"]];
 
 // ---------------------------------------------------------------- 04_dmon_ui.js
 // ============================================================================
@@ -11185,18 +12008,28 @@ var BM_BATTLE_SONG = "Epic1", BM_SONGS = ["TownTheme", "The Suspense Ambient", "
 function bmTitleView(ui, G, V, now) {
   var t = ui.t, L = G ? G.P.slice(0, 1).map(function (u) { return u.s; }) : [], s = L.length ? L[0] : Math.floor(now / 2600) % 3 * 3;
   bmScene(ui, 0, 0.13, 0.38, 2); gq(ui, "tb", 0, 0.425, 0.61, 0.21, "#1a2a5c", 0); gq(ui, "tl", 0, 0.315, 0.61, 0.012, "#ff9a40", 0.006);
-  bmText(ui, "ti", 0, 0.455, 0.13, 0.57, t("BLOKEMON", "ブロモン"), "#ffe25a"); bmText(ui, "ts", 0, 0.36, 0.042, 0.55, t("Catch, raise, battle: 60 kinds", "つかまえて 育てて 対戦! 全60種"), "#ffffff");
+  bmText(ui, "ti", 0, 0.455, 0.13, 0.57, t("BLOKEMON", "ブロモン"), "#ffe25a"); bmText(ui, "ts", 0, 0.36, 0.042, 0.55, t("Walk, catch, battle: 100 kinds", "歩いて 集めて 対戦! 全100種"), "#ffffff");
   drawBlokemonSprite(ui, s, 0, 0.0, 0.3, false, { key: "ti", up: Math.floor(now / 650) % 2 === 1 });
   if (G) gb(ui, "go", 0, -0.17, 0.575, 0.13, BM_GO, t("CONTINUE", "つづきから"), "cont", 0.068);
   gb(ui, "new", 0, G ? -0.33 : -0.22, 0.575, G ? 0.1 : 0.14, G ? BM_GRAY : BM_GO, V.sure === "new" ? t("REALLY? Everything is lost", "本当に? 今の記録は消えます") : t("NEW GAME", "はじめから"), "new", 0.056);
-  if (G) bmText(ui, "in", 0, -0.445, 0.042, 0.57, t("Badges ", "バッジ ") + G.b + "/8   " + t("Book ", "図鑑 ") + bmCount(G, 2) + "/60", "#ffd860");
+  if (G) bmText(ui, "in", 0, -0.445, 0.042, 0.57, t("Badges ", "バッジ ") + G.b + "/8   " + t("Book ", "図鑑 ") + bmCount(G, 2) + "/" + BM_ALL, "#ffd860");
 }
-function bmTaleView(ui, G, V) {
-  var T = BM_TALES[V.tale], q = T[(V.page || 0) + 1], s = V.tale === "rival" ? [3, 6, 0][G.st] : V.tale === "start" ? [9, 14, 47][V.page || 0] : V.tale === "league" ? 26 : 57;
-  bmScene(ui, V.tale === "end" ? 8 : V.tale === "league" ? 9 : 0, 0.3, 0.48, 3); drawBlokemonSprite(ui, V.tale === "rival" ? 61 : 60, -0.14, 0.1, 0.34, false, { key: "ta" }); drawBlokemonSprite(ui, s, 0.16, 0.1, 0.24, false, { key: "tm" });
-  bmBox(ui, "tb", 0, -0.18, 0.58, 0.36); bmText(ui, "tw", -0.27, -0.045, 0.046, 0.5, bmW(ui.t, T[0]), "#ffd860", "left");
-  bmW(ui.t, q).split("|").forEach(function (l, i, L) { bmText(ui, "l" + i, 0, -0.125 - i * 0.07, L.reduce(function (a, z) { return gFit(z, 0.55, a); }, 0.05), 0.55, l, "#ffffff"); });
-  gb(ui, "ok", 0, -0.46, 0.575, 0.12, BM_GO, ui.t("NEXT", "つぎへ"), "ok", 0.062);
+function bmTaleView(ui, G, V) {                               // a scene of the story: who speaks on the left, a creature on the right, words below
+  var t = ui.t, T = BM_TALES[V.tale], n = V.page || 0, q = T[2 + n * 2], w = BM_SPEAK[q.charAt(0)], mon = Array.isArray(T[1]) ? T[1][n] : T[1], l, k = t(q, T[3 + n * 2]).slice(1);
+  if (V.tale === "rival") mon = [3, 6, 0][G.st];
+  gq(ui, "s0", 0, 0.545, 0.61, 0.03, "#000000", 0.05); gq(ui, "s1", 0, 0.065, 0.61, 0.03, "#000000", 0.05);
+  bmScene(ui, T[0], 0.3, 0.48, 3); l = w[1] < 0 ? q.charAt(0) === "X" ? 0 : -1 : 1;
+  if (l > 0) drawBlokemonSprite(ui, w[1], mon < 0 ? 0 : -0.14, 0.095, 0.36, false, { key: "ta" });
+  else if (l < 0) bmBig(ui, "ta", q.charAt(0) === "E" ? BM_FOLKS[6] : BM_FOLKS[10], -0.14, 0.1);
+  if (mon >= 0) drawBlokemonSprite(ui, mon, l ? 0.15 : 0, 0.1, l ? mon > 96 ? 0.33 : 0.26 : 0.36, false, { key: "tm" });
+  bmBox(ui, "tb", 0, -0.175, 0.585, 0.4); if (w[0][0]) { gq(ui, "tn", -0.13, 0.022, 0.3, 0.056, "#2456b8", 0.012); bmText(ui, "tw", -0.13, 0.022, 0.044, 0.28, bmW(t, w[0]), "#ffffff"); }
+  bmLines(ui, "l", k, w[0][0] ? -0.19 : -0.17, 0.057, t(0.042, 0.045), t(13.4, 12.6), "#ffffff");
+  bmText(ui, "pg", 0.27, -0.352, 0.034, 0.2, (n + 1) + "/" + (T.length - 2) / 2, "#9ad8ff", "right");
+  gb(ui, "ok", 0, -0.46, 0.575, 0.12, BM_GO, t("NEXT", "つぎへ"), "ok", 0.062);
+}
+function bmBig(ui, key, C, x, y) {                            // somebody without a picture of his own: 8 boxes
+  gq(ui, key + "l", x, y + 0.03, 0.1, 0.07, C[2], 0.03); gq(ui, key + "b", x, y + 0.12, 0.15, 0.13, C[1], 0.034); gq(ui, key + "f", x, y + 0.23, 0.12, 0.1, "#ffd9b8", 0.038); gq(ui, key + "h", x, y + 0.285, 0.14, 0.06, C[0], 0.042);
+  gq(ui, key + "e", x - 0.028, y + 0.225, 0.016, 0.024, "#1c1c24", 0.046); gq(ui, key + "g", x + 0.028, y + 0.225, 0.016, 0.024, "#1c1c24", 0.046); gq(ui, key + "s", x, y + 0.12, 0.04, 0.13, pShade(C[1], 1.3), 0.038);
 }
 function bmStarterView(ui, G, V, now) {
   var t = ui.t, c = V.pick;
@@ -11210,50 +12043,37 @@ function bmStarterView(ui, G, V, now) {
   bmLines(ui, "d", c >= 0 ? bmW(t, BM_DEX[c * 3].d) : t("Look at one and click it", "見て クリックしてください"), -0.345, 0.052, 0.04, 14, "#dbe5ec");
   if (c >= 0) gb(ui, "ok", 0, -0.46, 0.575, 0.12, BM_GO, bmMon(ui, c * 3) + t(": I choose you!", " に決めた!"), "ok", 0.056);
 }
-// ---- The area ---------------------------------------------------------------------------------------------------------------
-function bmFieldView(ui, G, V, now) {
-  var t = ui.t, a = G.a, A = BM_AREAS[a], L = bmWild(a), u = G.P.filter(function (q) { return q.h > 0; })[0] || G.P[0], w = L[Math.floor(now / 6000) % L.length][0], beat = Math.floor(now / 700) % 2, i, y = function (r) { return -0.088 - r * 0.099; }, h = 0.09, left = Math.max(0, 3 - G.tr[a]), gym;
-  bmTop(ui, bmW(t, A.n), t("Badges ", "バッジ ") + G.b + "/8");
-  bmText(ui, "mo", -0.29, 0.462, 0.044, 0.28, bmG0(G.m), "#ffe25a", "left"); bmText(ui, "bk", 0.29, 0.462, 0.04, 0.27, t("Book ", "図鑑 ") + bmCount(G, 2) + "/60", "#c3c8d2", "right");
-  for (i = 0; i < 6; i++) if (G.P[i]) bmBar(ui, "ph" + i, -0.248 + i * 0.099, 0.414, 0.09, 0.024, G.P[i].h / bmMax(G.P[i]), "hp");
-  bmScene(ui, a, 0.197, 0.37, 3);
-  drawBlokemonSprite(ui, u.s, -0.15, 0.035, 0.235, false, { key: "ld", up: beat === 0 }); drawBlokemonSprite(ui, w, 0.165, 0.06, 0.2, false, { key: "wd", up: beat === 1, most: 13 });
-  bmText(ui, "nt", 0, -0.013, 0.042, 0.59, V.note || (left && a < 8 ? t(left + " trainers to beat before the gym", "ジムまで あと" + left + "人の トレーナーに勝とう") : a === G.b && a < 8 ? t("The gym is open!", "ジムに 挑戦できます!") : a === 8 ? t("Legends live here...", "伝説のブロモンの けはいがする...") : t("Lv ", "野生のレベル ") + A.l.join("-") + t(" wild ones", "")), V.note ? "#ffd860" : "#dbe5ec");
-  gym = bmLeagueHere(G) ? t("LEAGUE", "ブロモンリーグ") : a < G.b ? t("GYM AGAIN", "ジムと再戦") : t("GYM", "ジムに挑戦");
-  gb(ui, "w", -0.148, y(0), 0.284, h, BM_GO, t("SEARCH GRASS", "くさむらを探索"), "grass"); gb(ui, "t", 0.148, y(0), 0.284, h, BM_RED, t("TRAINER", "トレーナー戦"), "trainer");
-  gb(ui, "g", -0.17, y(1), 0.24, h, bmLeagueHere(G) || bmGymOpen(G) ? "#8a5a00" : BM_GRAY, gym, "gym"); gb(ui, "c", 0.126, y(1), 0.328, h, "#a83a6a", t("BLOKEMON CENTER", "ブロモンセンター"), "center");
-  gb(ui, "s", -0.148, y(2), 0.284, h, BM_BLUE, t("SHOP", "ショップ"), "shop"); gb(ui, "v", 0.148, y(2), 0.284, h, BM_PLUM, t("ONLINE", "通信対戦"), "vs");
-  gb(ui, "p", -0.148, y(3), 0.284, h, BM_TEAL, t("< AREA", "まえのエリア"), "walk:-1"); gb(ui, "n", 0.148, y(3), 0.284, h, a < bmOpenTo(G) ? BM_TEAL : BM_GRAY, t("NEXT AREA >", "つぎのエリアへ"), "walk:1");
-  gb(ui, "m", 0, y(4), 0.58, h, "#3a4658", t("MY TEAM / BOOK", "手持ち / 図鑑"), "team");
-}
 // ---- The battle ---------------------------------------------------------------------------------------------------------------
 function bmLeft(B, now) { return B.k === "vs" ? "  " + Math.max(0, Math.min(30, Math.ceil((B.dl - now) / 1000))) : ""; }      // seconds to choose
 function bmFightView(ui, G, V, now) {
-  var B = V.B, t = ui.t, me = V.me, busy = V.q < B.E.length || now < V.next, u = bmMe(B.S[me]), i, m, x, y, wait = B.k === "vs" && !busy && (B.act[me] || B.need[1 - me] && !B.need[me]), s, left;
-  bmScene(ui, B.a, 0.225, 0.655, 2); bmFighters(ui, V, B, me, now); bmPanels(ui, V, B, me, now);
-  if (busy || wait || B.over !== null) {
-    bmBox(ui, "mg", 0, -0.33, 0.586, 0.4);
-    s = wait ? t("Waiting for the choice of the other player...", "相手の選択を|待っています...") : V.msg ? bmTxt(ui, B, V.msg, me) : "";
-    bmLines(ui, "ms", s, wait ? -0.29 : -0.32, 0.075, 0.056, 10.4);
-    if (wait) bmText(ui, "tm", 0, -0.45, 0.044, 0.5, t("Time", "のこり") + bmLeft(B, now) + t(" s", "秒"), "#ffd860");
-    else if (busy) bmText(ui, "sk", 0, -0.495, 0.034, 0.5, t("click = faster", "クリックで 早送り"), "#aab4c0");
+  var B = V.B, t = ui.t, me = V.me, busy = V.q < B.E.length || now < V.next, u = bmMe(B.S[me]), e = V.D[1 - me], i, m, y, on, wait = B.k === "vs" && !busy && (B.act[me] || B.need[1 - me] && !B.need[me]), s, left, k, vs = B.k === "vs";
+  if (now < (V.splash || 0)) { bmSplash(ui, V, B, me, now); return; }
+  bmScene(ui, B.a, 0.17, 0.77, B.a > 8 ? 3 : 2); bmFighters(ui, V, B, me, now); bmPanels(ui, V, B, me, now);
+  if (busy || wait || B.over !== null) {                      // the words lie on a dark blue band
+    gq(ui, "mt", 0, -0.249, 0.61, 0.008, "#4a7aff", 0.012); gq(ui, "mp", 0, -0.385, 0.61, 0.265, "#101a48", 0.007);
+    s = wait ? t("Waiting for the choice of the other player...", "相手の 選択を|待っています...") : V.msg ? bmTxt(ui, B, V.msg, me) : "";
+    bmWrap(s, 10.8).slice(0, 3).forEach(function (l, i) { bmText(ui, "ms" + i, -0.275, -0.315 - i * 0.073, 0.052, 0.565, l, "#ffffff", "left"); });
+    if (wait) bmText(ui, "tm", 0.28, -0.49, 0.042, 0.5, t("Time", "のこり") + bmLeft(B, now) + t(" s", "秒"), "#ffe25a", "right");
+    else if (busy) bmText(ui, "sk", 0.28, -0.545, 0.032, 0.5, t("click = faster", "クリックで 早送り"), "#9ab0e8", "right");
     return;
   }
   left = bmLeft(B, now);
   if (V.sub === "sw") return;                                   // drawn by bmTeamView
-  bmBox(ui, "mg", 0, -0.175, 0.586, 0.105);
-  bmText(ui, "ms", 0, -0.175, 0.05, 0.56, V.sub === "mv" ? t("Which move?", "どの技を 使う?") + left : V.sure === "giveup" ? t("Click again to give up", "もう一度押すと 降参します") : t("What will " + bmMon(ui, u.s) + " do?", bmMon(ui, u.s) + "は どうする?") + left, "#ffffff");
-  if (V.sub === "mv") {
+  if (V.sub === "mv") {                                         // 4 bars: type, name, how good it is against the foe, PP
     for (i = 0; i < 4; i++) {
-      m = BM_MOVES[u.m[i]]; x = i % 2 ? 0.148 : -0.148; y = -0.3 - (i >> 1) * 0.117;
-      gq(ui, "m" + i, x, y, 0.284, 0.108, m ? u.p[i] ? BM_TYPES[m.ty][2] : "#3a3a40" : BM_CARD, 0, m ? "mv:" + i : null, m ? "[" + bmW(t, m.n) + "]" : null);
+      m = BM_MOVES[u.m[i]]; y = -0.262 - i * 0.074; on = m && bmCan(B.S[me], i);
+      gq(ui, "m" + i, 0, y, 0.59, 0.067, on ? BM_TYPES[m.ty][2] : m ? "#3a3a44" : "#1a1c26", 0, m ? "mv:" + i : null, m ? "[" + bmW(t, m.n) + "]" : null);
       if (!m) continue;
-      bmText(ui, "m" + i, x, y + 0.021, 0.046, 0.265, bmW(t, m.n), "#ffffff"); bmText(ui, "p" + i, x, y - 0.028, 0.037, 0.265, bmW(t, BM_TYPES[m.ty]) + "  " + u.p[i] + "/" + m.pp, "#fff2cc");
+      k = !e || m.k === "x" ? -1 : m.id < BM_STRUGGLE ? bmEff(m.ty, e.s) : 1;
+      s = k < 0 ? t("status", "変化") : k > 1 ? tagInk("#ffe25a") + t("Super", "効果ばつぐん") : k === 0 ? tagInk("#c0c4d0") + t("No effect", "効果なし") : k < 1 ? tagInk("#c0c4d0") + t("Weak", "いまひとつ") : t("Effective", "効果あり");
+      bmText(ui, "m" + i, -0.28, y, 0.044, 0.3, bmW(t, m.n), "#ffffff", "left"); bmText(ui, "p" + i, 0.285, y, 0.036, 0.25, s + tagInk("#ffffff") + "  " + u.p[i] + "/" + m.pp, "#ffffff", "right");
     }
-    bmBack(ui); return;
+    gb(ui, "back", 0, -0.547, 0.58, 0.058, "#2c2c3a", t("BACK", "戻る") + (left ? t("   Time", "   のこり") + left : ""), "back", 0.04); return;
   }
-  gb(ui, "f", -0.148, -0.315, 0.284, 0.13, BM_RED, t("FIGHT", "たたかう"), "fight", 0.058); gb(ui, "b", 0.148, -0.315, 0.284, 0.13, B.k === "vs" ? BM_GRAY : "#8a5a00", B.k === "vs" ? t("GIVE UP", "降参") : t("BAG", "バッグ"), B.k === "vs" ? "giveup" : "bag", 0.058);
-  gb(ui, "k", -0.148, -0.46, 0.284, 0.13, BM_GO, t("TEAM", "ブロモン"), "swap", 0.058); gb(ui, "r", 0.148, -0.46, 0.284, 0.13, BM_BLUE, t("RUN", "にげる"), "run", 0.058);
+  bmText(ui, "ms", -0.285, -0.242, 0.042, 0.57, V.sure === "giveup" ? t("Click again to give up", "もう一度押すと 降参します") : t("What will " + bmMon(ui, u.s) + " do?", bmMon(ui, u.s) + "は どうする?") + tagInk("#ffe25a") + left, "#ffffff", "left");
+  gb(ui, "f", 0.008, -0.325, 0.574, 0.115, "#c0245c", t("FIGHT", "たたかう"), "fight", 0.066); gq(ui, "fe", -0.287, -0.325, 0.018, 0.115, "#c8f03a", 0.018);
+  gb(ui, "k", vs ? 0 : -0.148, -0.437, vs ? 0.59 : 0.288, 0.095, "#1f7a4a", t("BLOKEMON", "ブロモン"), "swap", 0.054); if (!vs) gb(ui, "b", 0.148, -0.437, 0.288, 0.095, "#8a5a00", t("BAG", "バッグ"), "bag", 0.054);
+  if (vs) gb(ui, "b", 0, -0.531, 0.59, 0.08, BM_GRAY, t("GIVE UP", "降参"), "giveup", 0.046); else gb(ui, "r", 0, -0.531, 0.59, 0.08, B.k === "wild" ? BM_BLUE : BM_GRAY, t("RUN", "にげる"), "run", 0.05);
 }
 // ---- Team, one creature, book, boxes --------------------------------------------------------------------------------------------
 // why: "team" menu, "sw" who fights next, "use" who gets the item V.use
@@ -11270,13 +12090,14 @@ function bmTeamView(ui, G, V, now) {
     bmText(ui, "p" + i, 0.285, y - 0.026, 0.038, 0.2, (u.t ? tagInk("#ffb0a0") + bmW(t, BM_STATUS[u.t]) + " " + tagInk("#ffffff") : "") + u.h + "/" + bmMax(u), "#ffffff", "right");
   }
   if (why === "team") {
-    gb(ui, "dx", -0.197, -0.43, 0.185, 0.095, BM_PLUM, t("BOOK", "図鑑"), "dex"); gb(ui, "bg", 0, -0.43, 0.185, 0.095, "#8a5a00", t("BAG", "バッグ"), "bag"); gb(ui, "op", 0.197, -0.43, 0.185, 0.095, BM_GRAY, t("OTHER", "その他"), "other");
+    bmText(ui, "hi", 0, -0.42, 0.038, 0.58, t("Click one: moves, nature, ability, item", "クリック: 技・性格・特性・持ち物"), "#dbe5ec");
   }
   if (!must) bmBack(ui); else if (B.k === "vs") gb(ui, "back", 0, -0.47, 0.58, 0.09, BM_GRAY, V.sure === "giveup" ? t("REALLY GIVE UP?", "本当に 降参する?") : t("GIVE UP", "降参"), "giveup", 0.05);
 }
 function bmStatLines(ui, u, x, y, dy) {                       // the six values, what the nature raises is red, what it lowers is blue
   var S = bmStats(u), N = BM_NATURES[u.n];
-  S.forEach(function (v, i) { bmText(ui, "sv" + i, x + (i % 2) * 0.17, y - (i >> 1) * dy, 0.038, 0.155, bmW(ui.t, BM_SHORT[i]) + " " + v, i && N[2] === i ? "#ff9a80" : i && N[3] === i ? "#80b8ff" : "#ffffff", "left"); });
+  var one = function (i) { return tagInk(i && N[2] === i ? "#ff9a80" : i && N[3] === i ? "#80b8ff" : "#ffffff") + bmW(ui.t, BM_SHORT[i]) + " " + S[i]; };
+  for (var i = 0; i < 6; i += 2) bmText(ui, "sv" + i, x, y - (i >> 1) * dy, 0.039, 0.32, one(i) + "   " + one(i + 1), "#ffffff", "left");
 }
 function bmNatInk(ui, n) { var q = BM_NATURES[n]; return q[2] ? tagInk("#ff9a80") + bmW(ui.t, BM_SHORT[q[2]]) + ui.t("+10% ", " +10%  ") + tagInk("#80b8ff") + bmW(ui.t, BM_SHORT[q[3]]) + ui.t("-10%", " -10%") : ui.t("no change", "補正なし"); }
 function bmHim(G, V) { return (V.box ? G.X : G.P)[V.who]; }
@@ -11292,13 +12113,43 @@ function bmOneView(ui, G, V, now) {
     gq(ui, "m" + i, x, y, 0.284, 0.09, m ? BM_TYPES[m.ty][2] : BM_CARD, 0, "moves:" + i, "[" + t("CHANGE MOVES", "技を変更") + "]");
     bmText(ui, "m" + i, x, y, 0.042, 0.268, m ? bmW(t, m.n) + " " + tagInk("#fff2cc") + u.p[i] + (snsEm(bmW(t, m.n) + u.p[i] + m.pp) > 9 ? "" : "/" + m.pp) : t("(empty)", "(あき)"), "#ffffff");
   }
-  if (V.note) bmText(ui, "nt", 0, -0.085, 0.038, 0.58, V.note, "#ffd860");
-  gb(ui, "a", -0.148, -0.175, 0.284, 0.115, "#a83a6a", t("CHANGE NATURE", "性格を変更"), "nature", 0.05); gb(ui, "b", 0.148, -0.175, 0.284, 0.115, BM_BLUE, t("CHANGE MOVES", "技を変更"), "moves", 0.05);
-  if (V.box) { gb(ui, "c", -0.148, -0.305, 0.284, 0.115, BM_GO, t("TO MY TEAM", "手持ちに入れる"), "take", 0.05); gb(ui, "d", 0.148, -0.305, 0.284, 0.115, BM_RED, V.sure === "free" ? t("REALLY?", "本当に にがす?") : t("LET IT GO", "にがす"), "free", 0.05); }
-  else { gb(ui, "c", -0.148, -0.305, 0.284, 0.115, BM_GO, t("FIRST IN TEAM", "先頭にする"), "first", 0.05); gb(ui, "d", 0.148, -0.305, 0.284, 0.115, BM_BROWN, t("TO THE BOX", "ボックスへ"), "put", 0.05); }
-  gb(ui, "e", 0, -0.42, 0.58, 0.085, BM_GRAY, t("NEXT ONE", "つぎの ブロモン"), "whonext", 0.046);
+  bmText(ui, "nt", 0, -0.078, 0.036, 0.58, V.note || bmW(t, bmAbi(u).d), V.note ? "#ffd860" : "#dbe5ec");
+  gb(ui, "ab", 0, -0.138, 0.58, 0.084, BM_TEAL, t("ABILITY:  ", "特性:  ") + bmW(t, bmAbi(u).n), "ability", 0.048); gb(ui, "it", 0, -0.232, 0.58, 0.084, "#8a5a00", t("HOLDS:  ", "持ち物:  ") + (u.o ? bmW(t, BM_HELD[u.o].n) : t("nothing", "なし")), "give", 0.048);
+  gb(ui, "a", -0.148, -0.326, 0.284, 0.084, "#a83a6a", t("CHANGE NATURE", "性格を変更"), "nature", 0.048); gb(ui, "b", 0.148, -0.326, 0.284, 0.084, BM_BLUE, t("CHANGE MOVES", "技を変更"), "moves", 0.048);
+  if (V.box) { gb(ui, "c", -0.197, -0.42, 0.186, 0.084, BM_GO, t("TO TEAM", "手持ちへ"), "take", 0.044); gb(ui, "d", 0, -0.42, 0.186, 0.084, BM_RED, V.sure === "free" ? t("REALLY?", "本当に?") : t("LET GO", "にがす"), "free", 0.044); }
+  else { gb(ui, "c", -0.197, -0.42, 0.186, 0.084, BM_GO, t("GO FIRST", "先頭にする"), "first", 0.044); gb(ui, "d", 0, -0.42, 0.186, 0.084, BM_BROWN, t("TO BOX", "ボックスへ"), "put", 0.044); }
+  gb(ui, "e", 0.197, -0.42, 0.186, 0.084, BM_GRAY, t("NEXT ONE", "つぎの子"), "whonext", 0.044);
   bmBack(ui);
 }
+function bmAbilityView(ui, G, V) {                            // which of its two abilities it has: free, any time
+  var u = bmHim(G, V), t = ui.t, L = BM_DEX[u.s].ab;
+  bmTop(ui, t("Change ability", "特性を変更"), t("free", "無料"), "#7be495"); gq(ui, "bg", 0, 0.33, 0.58, 0.28, BM_LOOK[G.a][0], 0.001); drawBlokemonSprite(ui, u.s, 0, 0.2, 0.25, false, { key: "ab" });
+  L.forEach(function (a, i) {
+    var y = 0.075 - i * 0.215, A = BM_ABI[a], on = (u.a ? 1 : 0) === i;
+    gq(ui, "c" + i, 0, y, 0.59, 0.195, on ? "#1f5a3a" : BM_CARD, 0, "abi:" + i, "[" + bmW(t, A.n) + "]");
+    bmText(ui, "n" + i, -0.275, y + 0.055, 0.05, 0.38, bmW(t, A.n), "#ffe25a", "left"); if (on) bmText(ui, "o" + i, 0.28, y + 0.055, 0.034, 0.15, t("in use", "いまの特性"), "#9cf0b4", "right");
+    bmLines(ui, "d" + i, bmW(t, A.d), y - 0.035, 0.048, 0.042, 13.4, "#ffffff");
+  });
+  bmText(ui, "nt", 0, -0.3, 0.04, 0.58, V.note || t("Click the one you want", "使いたい 特性を クリック"), V.note ? "#7be495" : "#dbe5ec"); bmBack(ui);
+}
+function bmHeldView(ui, G, V) {                               // things to hold: the bag of them (V.give = for the creature that is shown)
+  var t = ui.t, u = V.give ? bmHim(G, V) : null, L = bmHeldList(G), pages = Math.max(1, Math.ceil(L.length / 6)), i, n, y, I;
+  V.page = Math.min(V.page || 0, pages - 1);
+  bmTop(ui, u ? t("What shall it hold?", "何を 持たせる?") : t("Things to hold", "持ち物"), u ? bmMon(ui, u.s) : L.length + t(" kinds", "種類"));
+  if (!L.length) bmLines(ui, "no", t("You have nothing to hold yet.|Look for red balls on the road, visit the shop!", "まだ 持ち物が ありません。|道に落ちている ボールや、|ショップで 手に入るよ!"), 0.12, 0.065, 0.044, 14);
+  for (i = 0; i < 6; i++) {
+    n = L[V.page * 6 + i]; if (!n) break;
+    I = BM_HELD[n]; y = 0.405 - i * 0.122;
+    gq(ui, "c" + i, 0, y, 0.59, 0.113, u && u.o === n ? "#1f5a3a" : BM_CARD, 0, "hold:" + n, "[" + bmW(t, I.n) + "]"); bmHeldArt(ui, "a" + i, n, -0.255, y, 0.05);
+    bmText(ui, "n" + i, -0.215, y + 0.025, 0.046, 0.4, bmW(t, I.n), "#ffffff", "left"); gt(ui, "x" + i, 0.285, y + 0.025, 0.042, "x" + (G.hi[n] || 0), "#ffe25a", "right"); bmText(ui, "d" + i, -0.215, y - 0.026, 0.036, 0.5, bmW(t, I.d), "#dbe5ec", "left");
+  }
+  bmText(ui, "nt", 0, -0.33, 0.038, 0.58, V.note || (u ? t("Now: ", "いま: ") + (u.o ? bmW(t, BM_HELD[u.o].n) : t("nothing", "なし")) : t("Give them in MY TEAM", "「手持ち」の 画面で 持たせよう")), V.note ? "#7be495" : "#dbe5ec");
+  if (u && u.o) gb(ui, "of", pages > 1 ? 0.2 : 0, -0.415, pages > 1 ? 0.18 : 0.58, 0.085, BM_BROWN, t("TAKE IT", "はずす"), "hold:0", 0.046);
+  if (pages > 1) gb(ui, "pg", u && u.o ? -0.1 : 0, -0.415, u && u.o ? 0.386 : 0.58, 0.085, BM_BLUE, t("NEXT PAGE ", "つぎのページ ") + (V.page + 1) + "/" + pages, "page:1:" + pages, 0.046);
+  bmBack(ui);
+}
+function bmHeldList(G) { return Object.keys(G.hi).map(Number).filter(function (n) { return n > 0 && G.hi[n] > 0 && BM_HELD[n]; }).sort(function (a, b) { return a - b; }); }
+function bmHeldArt(ui, key, n, x, y, s) { var c = BM_HELD[n].ink; gq(ui, key + "a", x, y, s, s * 0.7, c, 0.017); gq(ui, key + "b", x, y, s * 0.7, s, c, 0.018); gq(ui, key + "c", x - s * 0.12, y + s * 0.2, s * 0.3, s * 0.22, pShade(c, 1.5), 0.022); }
 function bmNatureView(ui, G, V) {
   var u = bmHim(G, V), t = ui.t, per = 5, pages = Math.ceil(BM_NATURES.length / per), i, n, y;
   bmTop(ui, t("Change nature", "性格を変更"), t("free", "無料"), "#7be495");
@@ -11369,14 +12220,14 @@ function bmBoxView(ui, G, V) {
 }
 function bmDexView(ui, G, V, now) {
   var t = ui.t, s = V.dex, D = BM_DEX[s], k = Number(G.dx.charAt(s)), no = ("00" + (s + 1)).slice(-3), W = bmWhere(s), e;
-  bmTop(ui, t("Book", "図鑑") + " No." + no, t("caught ", "捕獲 ") + bmCount(G, 2) + " / " + t("seen ", "発見 ") + bmCount(G, 1));
+  bmTop(ui, t("Book", "図鑑") + " No." + no, t("got ", "捕獲 ") + bmCount(G, 2) + " / " + t("seen ", "発見 ") + bmCount(G, 1));
   gq(ui, "bg", 0, 0.29, 0.59, 0.36, BM_LOOK[W.length ? W[0] : 0][0], 0.001); gq(ui, "bf", 0, 0.14, 0.59, 0.06, BM_LOOK[W.length ? W[0] : 0][1], 0.005);
   drawBlokemonSprite(ui, s, 0, 0.13, 0.32, V.back, { key: "dx", tint: k ? null : "#141418", up: k > 0 && Math.floor(now / 650) % 2 === 1 });
   bmText(ui, "nm", 0, 0.068, 0.056, 0.57, k ? bmMon(ui, s) : "? ? ?", "#ffffff"); if (k) bmText(ui, "ty", 0, 0.008, 0.042, 0.5, bmTypes(ui, s), "#ffffff");
   e = k > 1 ? bmW(t, D.d) : k ? t("Catch it to read more.", "つかまえると 説明が 読めます。") : t("Not found yet.", "まだ 見つけていません。");
   bmLines(ui, "de", e, -0.08, 0.052, t(0.037, 0.042), t(15.4, 13.6), "#ffffff");
   bmText(ui, "ev", 0, -0.166, 0.038, 0.58, k && D.ev ? t("Evolves at Lv ", "進化: レベル ") + D.ev : k ? t("Does not evolve", "これ以上 進化しない") : "", "#7be495");
-  bmText(ui, "wh", 0, -0.212, 0.038, 0.58, W.length ? t("Lives: ", "すみか: ") + W.slice(0, 3).map(function (a) { return a > bmOpenTo(G) ? "???" : bmW(t, BM_AREAS[a].n); }).filter(function (q, i, L) { return L.indexOf(q) === i; }).join(", ") : t("Only by evolution", "進化で あらわれる"), "#ffd860");
+  bmText(ui, "wh", 0, -0.212, 0.038, 0.58, W.length ? t("Lives: ", "すみか: ") + W.slice(0, 2).map(function (a) { return a > bmOpenTo(G) ? "???" : bmW(t, BM_AREAS[a].n); }).filter(function (q, i, L) { return L.indexOf(q) === i; }).join(", ") : t("Only by evolution", "進化で あらわれる"), "#ffd860");
   gb(ui, "a", -0.222, -0.3, 0.135, 0.11, BM_BLUE, "-10", "dx:-10", 0.05); gb(ui, "b", -0.074, -0.3, 0.135, 0.11, BM_BLUE, "<", "dx:-1", 0.06); gb(ui, "c", 0.074, -0.3, 0.135, 0.11, BM_BLUE, ">", "dx:1", 0.06); gb(ui, "d", 0.222, -0.3, 0.135, 0.11, BM_BLUE, "+10", "dx:10", 0.05);
   gb(ui, "t", 0, -0.42, 0.58, 0.09, BM_GRAY, V.back ? t("SHOW THE FRONT", "前から見る") : t("SHOW THE BACK", "後ろから見る"), "turn", 0.046); bmBack(ui);
 }
@@ -11395,7 +12246,7 @@ function bmCenterView(ui, G, V, now) {
   gq(ui, "wa", 0, 0.29, 0.61, 0.34, "#f4d8e2", -0.003); gq(ui, "fl", 0, 0.13, 0.61, 0.05, "#c06a88", 0.003); gq(ui, "cr", 0, 0.39, 0.12, 0.036, "#e03a5a", 0.004); gq(ui, "cq", 0, 0.39, 0.036, 0.12, "#e03a5a", 0.0045);
   G.P.slice(0, 2).forEach(function (u, i) { drawBlokemonSprite(ui, u.s, i ? 0.17 : -0.17, 0.12, 0.22, false, { key: "ce" + i, up: Math.floor(now / 500) % 2 === i }); });
   bmText(ui, "n", 0, 0.06, 0.044, 0.58, V.note || t("Welcome! What can I do for you?", "ようこそ! ご用は なんですか?"), V.note ? "#7be495" : "#ffffff");
-  gb(ui, "a", 0, -0.045, 0.58, 0.125, "#a83a6a", t("HEAL EVERYBODY", "全回復"), "heal", 0.062); gb(ui, "b", 0, -0.185, 0.58, 0.125, BM_BLUE, t("TRAINING: NATURE / MOVES", "育成・調整 (性格 / 技)"), "team", 0.054); gb(ui, "c", 0, -0.325, 0.58, 0.125, BM_TEAL, t("COMPUTER (BOX)", "パソコン (ボックス)"), "box", 0.054); bmBack(ui);
+  gb(ui, "a", 0, -0.045, 0.58, 0.125, "#a83a6a", t("HEAL EVERYBODY", "全回復"), "heal", 0.062); gb(ui, "b", 0, -0.185, 0.58, 0.125, BM_BLUE, t("TRAINING: NATURE / MOVES", "育成・調整 (性格 / 技)"), "team", 0.054); gb(ui, "c", 0, -0.325, 0.58, 0.125, BM_TEAL, t("COMPUTER (BOX)", "パソコン (ボックス)"), "box", 0.054); bmBack(ui, t("LEAVE THE DESK", "受付を はなれる"));
 }
 function bmGoods(ui, G, V, shop) {                            // the 8 items, for sale or in the bag
   var t = ui.t, i, I, x, y, b = V.B, c, ok;
@@ -11405,11 +12256,24 @@ function bmGoods(ui, G, V, shop) {                            // the 8 items, fo
     bmText(ui, "n" + i, x, y + 0.045, 0.042, 0.27, t(I[1], I[2]), ok ? "#ffffff" : "#aab0ba"); bmText(ui, "p" + i, x + 0.13, y - 0.027, 0.04, 0.17, (shop ? tagInk("#ffe25a") + bmG0(I[0] * (V.many || 1)) + tagInk("#dbe5ec") + "  " : "") + "x" + G.it[i], "#ffffff", "right");
   }
 }
+function bmShopHeld(G) { var L = [], i; for (i = 1; i < BM_HELD.length; i++) if (BM_HELD[i].g <= 2500 + G.b * 1500 || G.lg) L.push(i); return L; }      // more things with every badge
 function bmShopView(ui, G, V) {
-  var t = ui.t;
-  bmTop(ui, t("Shop", "ショップ"), bmG0(G.m), "#ffe25a"); bmGoods(ui, G, V, true);
-  bmText(ui, "nt", 0, -0.235, 0.042, 0.58, V.note || t("Click = buy", "クリックで 買う"), V.note ? "#ffd860" : "#dbe5ec");
-  [1, 5, 10].forEach(function (n, i) { gb(ui, "q" + i, -0.197 + i * 0.197, -0.33, 0.185, 0.1, (V.many || 1) === n ? BM_GO : BM_GRAY, "x" + n, "many:" + n, 0.056); }); bmBack(ui);
+  var t = ui.t, L, i, n, y, I, pages;
+  bmTop(ui, t("Shop", "ショップ"), bmG0(G.m), "#ffe25a");
+  if (V.shop) {
+    L = bmShopHeld(G); pages = Math.ceil(L.length / 5); V.page = Math.min(V.page || 0, pages - 1);
+    for (i = 0; i < 5; i++) {
+      n = L[V.page * 5 + i]; if (!n) break;
+      I = BM_HELD[n]; y = 0.41 - i * 0.12;
+      gq(ui, "c" + i, 0, y, 0.59, 0.111, G.m >= I.g ? BM_CARD : "#17181c", 0, "buyh:" + n, "[" + t("BUY ", "買う ") + bmW(t, I.n) + "]"); bmHeldArt(ui, "a" + i, n, -0.255, y, 0.05);
+      bmText(ui, "n" + i, -0.215, y + 0.025, 0.044, 0.3, bmW(t, I.n), "#ffffff", "left"); bmText(ui, "g" + i, 0.285, y + 0.025, 0.04, 0.2, bmG0(I.g) + tagInk("#dbe5ec") + " x" + (G.hi[n] || 0), "#ffe25a", "right"); bmText(ui, "d" + i, -0.215, y - 0.026, 0.036, 0.5, bmW(t, I.d), "#dbe5ec", "left");
+    }
+    bmText(ui, "nt", 0, -0.215, 0.04, 0.58, V.note || t("A Blokemon can hold one thing", "ブロモンに 1つずつ 持たせられます"), V.note ? "#ffd860" : "#dbe5ec"); if (pages > 1) gb(ui, "pg", 0, -0.3, 0.58, 0.085, BM_BLUE, t("NEXT PAGE ", "つぎのページ ") + (V.page + 1) + "/" + pages, "page:1:" + pages, 0.046);
+  } else {
+    bmGoods(ui, G, V, true); bmText(ui, "nt", 0, -0.225, 0.042, 0.58, V.note || t("Click = buy", "クリックで 買う"), V.note ? "#ffd860" : "#dbe5ec");
+    n = V.many || 1; gb(ui, "q", 0, -0.305, 0.58, 0.09, BM_BLUE, t("HOW MANY:  x", "買う数:  x") + n, "many:" + (n < 5 ? 5 : n < 10 ? 10 : 1), 0.054);
+  }
+  gb(ui, "s0", -0.148, -0.415, 0.284, 0.095, V.shop ? BM_GRAY : BM_GO, t("BALLS, POTIONS", "ボール・くすり"), "shelf:0", 0.046); gb(ui, "s1", 0.148, -0.415, 0.284, 0.095, V.shop ? BM_GO : BM_GRAY, t("THINGS TO HOLD", "持ち物"), "shelf:1", 0.046); bmBack(ui, t("LEAVE THE SHOP", "店員と 別れる"));
 }
 function bmBagView(ui, G, V) {
   var t = ui.t;
@@ -11432,7 +12296,7 @@ function bmWonView(ui, G, V) {
 function bmBadgeView(ui, G, V, now) {
   var a = V.item[1], c = BM_TYPES[BM_AREAS[a].ty], t = ui.t, k = Math.floor(now / 300) % 2 ? 1 : 1.08;
   gq(ui, "a", 0, 0.27, 0.2 * k, 0.3 * k, c[3], 0.004); gq(ui, "b", 0, 0.27, 0.3 * k, 0.2 * k, c[3], 0.005); gq(ui, "c", 0, 0.27, 0.18, 0.18, c[2], 0.012); gq(ui, "d", 0, 0.27, 0.07, 0.07, "#ffffff", 0.018);
-  bmText(ui, "n", 0, 0.03, 0.068, 0.57, bmW(t, BM_BADGES[a]) + t(" Badge", "バッジ"), "#ffffff"); bmText(ui, "s", 0, -0.05, 0.044, 0.57, t("Badge " + (a + 1) + " of 8!", "8個のうち " + (a + 1) + "個目の バッジ!"), "#ffd860"); if (a < 7) bmText(ui, "o", 0, -0.12, 0.042, 0.57, t("Open now: ", "行けるように なった: ") + bmW(t, BM_AREAS[a + 1].n), "#7be495");
+  bmText(ui, "n", 0, 0.03, 0.068, 0.57, bmW(t, BM_BADGES[a]) + t(" Badge", "バッジ"), "#ffffff"); bmText(ui, "s", 0, -0.05, 0.044, 0.57, t("Badge " + (a + 1) + " of 8!", "8個のうち " + (a + 1) + "個目の バッジ!"), "#ffd860"); if (a < 7) bmText(ui, "o", 0, -0.115, 0.042, 0.57, t("The road is open: ", "先へ進める: ") + bmW(t, BM_AREAS[a + 1].n), "#7be495"); bmText(ui, "g", 0, -0.175, 0.042, 0.57, t("You also get: ", "持ち物も もらった: ") + bmW(t, BM_HELD[BM_PRIZE[a]].n), "#ffe25a");
   gb(ui, "ok", 0, -0.32, 0.575, 0.14, BM_GO, t("OK", "OK"), "ok", 0.064);
 }
 function bmEvoView(ui, G, V, now) {                          // its outline blinks between both shapes, then the new one is there
@@ -11467,7 +12331,7 @@ function bmHallView(ui, G, V, now) {                          // the winners one
 }
 
 // ---- Which screen, music, the app ---------------------------------------------------------------------------------------------------------
-var BM_VIEWS = { field: bmFieldView, team: bmTeamView, use: bmTeamView, one: bmOneView, nature: bmNatureView, moves: bmMovesView, box: bmBoxView, dex: bmDexView, other: bmOtherView, center: bmCenterView, shop: bmShopView, bag: bmBagView, caught: bmCaughtView, won: bmWonView, badge: bmBadgeView, evo: bmEvoView, lost: bmLostView, league: bmLeagueView, hall: bmHallView };
+var BM_VIEWS = { field: bmFieldView, menu: bmMenuView, map: bmMapView, held: bmHeldView, ability: bmAbilityView, team: bmTeamView, use: bmTeamView, one: bmOneView, nature: bmNatureView, moves: bmMovesView, box: bmBoxView, dex: bmDexView, other: bmOtherView, center: bmCenterView, shop: bmShopView, bag: bmBagView, caught: bmCaughtView, won: bmWonView, badge: bmBadgeView, evo: bmEvoView, lost: bmLostView, league: bmLeagueView, hall: bmHallView };
 function bmMusic(pid, song) {                                 // null = what was there before
   var V = bmV(pid);
   if (V.song === song || !V.song && !song) return;
@@ -11478,12 +12342,12 @@ function bmDraw(ui, now) {
   var pid = ui.pid, st = ui.state, G = bmG(pid), V = bmV(pid), v, t = ui.t;
   st.N = st.N || {}; st.dirty = false;
   if (gFew(pid)) { gBegin(st); bmText(ui, "f1", 0, 0.1, 0.05, 0.57, t("Too many phones are open", "開いているスマホが多すぎます"), "#ffd860"); bmText(ui, "f2", 0, 0.03, 0.04, 0.57, t("Open it again in a moment", "少し待ってから開き直してください"), "#ffffff"); gFlush(ui); st.drawn = now; return; }
-  if (G && BM_CALL[pid] && /^(title|field|center|shop|team|vs|other|dex|box|bag)$/.test(V.view)) V.view = "asked";
+  if (G && BM_CALL[pid] && /^(title|field|menu|map|held|center|shop|team|vs|other|dex|box|bag|friends|ranks)$/.test(V.view)) V.view = "asked";
   if (V.view === "fight" && V.B) bmPlay(ui, G, V, now);
   if (!PHONES[pid]) return;
   v = V.view; gBegin(st);
   if (!G && !/^(start|tale)$/.test(v)) v = V.view = "title";
-  if (G) bmMusic(pid, !G.mu || !PD(pid).sound || v === "title" ? null : V.B && V.B.k !== "wild" || V.lea ? BM_BATTLE_SONG : BM_SONGS[G.a]);
+  if (G) bmMusic(pid, !G.mu || !PD(pid).sound || v === "title" ? null : V.B && (V.B.k !== "wild" || V.B.o.at || V.B.o.kind) || V.lea ? BM_BATTLE_SONG : v === "tale" ? BM_SONGS[BM_TALES[V.tale][0]] || BM_BATTLE_SONG : BM_SONGS[G.at[0] > 31 ? 6 : G.a]);
   if (v === "tale") bmTaleView(ui, G, V); else if (v === "start") bmStarterView(ui, G, V, now); else if (v === "title") bmTitleView(ui, G, V, now);
   else if (BM_VS_VIEWS[v]) BM_VS_VIEWS[v](ui, G, V, now);
   else if (v === "fight" && V.B) { if (V.B.over === null && !(V.q < V.B.E.length || now < V.next) && !(V.B.k === "vs" && V.B.act[V.me]) && /^(sw|bag|use)$/.test(V.sub)) (V.sub === "bag" ? bmBagView : bmTeamView)(ui, G, V, now); else bmFightView(ui, G, V, now); }
@@ -11495,21 +12359,23 @@ registerApp({
   id: "rpg", name: "Blokemon", jp: "ブロモン", word: "BLOKEMON", wordJp: "ブロモン", iconColor: "#e07a24",
   icon: [0, 0.19, 0.62, 0.26, "#ff9a40"],
   defaultInstalled: false, price: 0, realText: true, fast: true,
-  description: "Catch, raise and battle 60 kinds.", descJp: "つかまえて育てて対戦! 全60種",
+  description: "A world to walk in, 100 kinds.", descJp: "歩いて集めて対戦! 全100種",
   onNote: function (pid, ui) { ui.state.dirty = true; },
   render: function (pid, ui) {
     var V = bmV(pid);
-    ui.state.N = {}; V.off = {}; bmCatchUp(ui, V);
+    ui.state.N = {}; V.off = {}; bmCatchUp(ui, V); phoneSlim(PHONES[pid], true);
     psafe(function () { bmDraw(ui, Date.now()); }, null);
     ui.hud([ui.t("Blokemon", "ブロモン"), ui.t("It is saved by itself.", "自動でセーブされます。")]);
   },
   onFrame: function (pid, ui, now) {
     var st = ui.state, V = bmV(pid), v = V.view, B = V.B, run = v === "fight" && B && (V.q < B.E.length || now < V.next);
     if (st.run !== run) { st.run = run; st.dirty = true; }      // the buttons are there at once
-    if (!st.N || !(st.dirty || now - st.drawn >= (run || v === "evo" && now - V.at < 3000 ? 100 : v === "fight" || v === "badge" || v === "hall" || v === "title" || v === "wait" ? 300 : v === "nature" || v === "moves" || v === "shop" || v === "bag" ? 1500 : 650))) return;
+    if (v === "field" && !V.B && bmG(pid) && st.N && !gFew(pid) && bmGo(ui, bmG(pid), V, now)) st.dirty = true;
+    if (!st.N || !(st.dirty || now - st.drawn >= (run || v === "evo" && now - V.at < 3000 ? 100 : v === "fight" || v === "badge" || v === "hall" || v === "title" || v === "wait" || v === "pick" ? 300 : v === "nature" || v === "moves" || v === "shop" || v === "bag" ? 1500 : 650))) return;
     bmDraw(ui, now);
   },
-  onLeave: function (ph) { var V = bmV(ph.pid); if (V.view === "wait") bmVsStop(ph.pid); bmSave(ph.pid); bmMusic(ph.pid, null); },
+  onJump: bmJump,
+  onLeave: function (ph) { var V = bmV(ph.pid); V.go = -1; V.path = null; bmKeysOn(ph.pid, false); if (V.view === "wait") { bmVsStop(ph.pid); bmQueueOut(ph.pid); } bmSave(ph.pid); bmMusic(ph.pid, null); phoneSlim(ph, false); },
   onClick: function (pid, btn, ui) { ui.state.dirty = true; bmClick(pid, btn, ui); return false; }
 });
 function bmClick(pid, btn, ui) {
@@ -11517,12 +12383,12 @@ function bmClick(pid, btn, ui) {
   V.sure = null;
   if (v === "fight" && V.B) { bmFightClick(ui, G, V, k, n, sure); return; }
   V.note = "";
-  if (k === "new") { if (G && sure !== "new") { V.sure = "new"; return; } V.view = "tale"; V.tale = "start"; V.page = 0; V.pick = -1; V.todo = []; V.lea = false; return; }
+  if (k === "new") { if (G && sure !== "new") { V.sure = "new"; return; } V.view = "tale"; V.tale = "start"; V.then = null; V.page = 0; V.pick = -1; V.todo = []; V.lea = false; return; }
   if (v === "title") { if (k === "cont") { V.view = "field"; if (G.le) { V.lea = true; V.view = "league"; } } return; }
   if (v === "tale") {
     if (k !== "ok") return;
-    if (++V.page < BM_TALES[V.tale].length - 1) return;
-    V.page = 0;
+    if (++V.page < (BM_TALES[V.tale].length - 2) / 2) return;
+    V.page = 0; if (V.then && G) { i = V.then; V.then = null; V.view = "field"; bmThen(ui, G, V, i); return; }
     if (V.tale === "start") V.view = "start";
     else if (V.tale === "rival") bmStart(ui, G, V, "trainer", [bmMake([3, 6, 0][G.st], 5)], { who: BM_REN, kind: "rival", smart: 0.3, prize: 500, bye: ["What? I lost?! I will train!", "なに! 負けた!? もっと特訓だ!"] });
     else bmNext(ui, G, V);
@@ -11534,23 +12400,27 @@ function bmClick(pid, btn, ui) {
     return;
   }
   if (!G) { V.view = "title"; return; }
+  if (v === "field" && bmFieldClick(ui, G, V, k, p)) return;
   if (BM_VS_VIEWS[v]) { bmVsClick(ui, G, V, k, p, sure); return; }
   if (k === "ok") { if (v === "evo" && Date.now() - V.at < 2700) return; if (v === "hall" && !(V.item && V.item[0] === "hall")) { V.view = "other"; return; } V.item = null; bmNext(ui, G, V); return; }
   if (/^(caught|won|badge|evo|lost|hall)$/.test(v)) return;
   if (k === "back") {
     V.page = 0;
-    V.view = v === "nature" || v === "moves" ? "one" : v === "one" ? V.box ? "box" : "team" : v === "use" ? "bag" : v === "bag" || v === "dex" || v === "other" ? "team" : v === "box" ? "center" : V.lea ? "league" : "field";
+    V.view = v === "nature" || v === "moves" ? "one" : v === "one" ? V.box ? "box" : "team" : v === "ability" || v === "held" && V.give ? "one" : v === "use" ? "bag" : v === "box" ? V.pc ? "field" : "center" : V.lea ? "league" : /^(team|bag|dex|other|held|map)$/.test(v) ? "menu" : "field"; V.give = false;
   }
-  else if (k === "grass") bmGrass(ui, G, V);
-  else if (k === "trainer") bmTrainer(ui, G, V);
-  else if (k === "gym") bmGym(ui, G, V);
-  else if (k === "walk") bmWalk(ui, G, V, n);
+  else if (k === "warp") bmWarp(ui, G, V, n);
+  else if (k === "keys") { bmKeysOn(pid, !V.keys); V.note = V.keys ? t("Go back to the field and press W A S D", "フィールドに戻って WASDを 押してね") : t("Keys are off", "ふつうに 歩けます"); }
   else if (k === "lgo") bmLeague(ui, G, V);
   else if (k === "leave") { if (G.le && sure !== "leave") { V.sure = "leave"; return; } G.le = 0; V.lea = false; V.view = "field"; bmSave(pid); }
-  else if (k === "center" || k === "shop" || k === "team" || k === "bag" || k === "other" || k === "box" || k === "dex") { V.view = k; V.page = 0; V.box = k === "box"; if (k === "dex" && V.dex === undefined) V.dex = G.P[0].s; }
+  else if (k === "center" || k === "shop" || k === "team" || k === "bag" || k === "other" || k === "box" || k === "dex" || k === "map" || k === "held") { V.view = k; V.page = 0; V.give = false; V.box = k === "box"; V.pc = false; if (k === "dex" && V.dex === undefined) V.dex = G.P[0].s; }
   else if (k === "vs") bmVsOpen(ui, G, V);
   else if (k === "heal") { G.P.forEach(bmFull); V.note = t("Everybody is well again!", "みんな 元気に なりました!"); gSound(ui, "magicAccent1", 0.45); bmSave(pid); }
   else if (k === "many") V.many = n;
+  else if (k === "shelf") { V.shop = n; V.page = 0; }
+  else if (k === "buyh") {
+    u = BM_HELD[n]; if (!u || bmShopHeld(G).indexOf(n) < 0) return;
+    if (G.m < u.g) V.note = t("Not enough G", "お金が 足りません"); else if (G.hi[n] > 98) V.note = t("You cannot carry more", "これ以上 持てません"); else { G.m -= u.g; G.hi[n] = (G.hi[n] || 0) + 1; V.note = bmW(t, u.n) + " +1"; gSound(ui, "tillPurchase", 0.35); bmSave(pid); }
+  }
   else if (k === "buy") {
     i = V.many || 1; u = BM_ITEMS[n];
     if (G.it[n] + i > 99) V.note = t("You cannot carry more", "これ以上 持てません"); else if (G.m < u[0] * i) V.note = t("Not enough G", "お金が 足りません");
@@ -11565,15 +12435,25 @@ function bmClick(pid, btn, ui) {
   else if (k === "u" && G.P[n]) { V.view = "one"; V.who = n; V.box = false; }
   else if (k === "x" && G.X[n]) { V.view = "one"; V.who = n; V.box = true; }
   else if (k === "page") V.page = ((V.page || 0) + n + Number(p[2])) % Number(p[2]);
-  else if (k === "dx") { V.dex = (V.dex + n + 60) % 60; V.back = false; if (G.dx.charAt(V.dex) > 0) bmCry(ui, V.dex); }
+  else if (k === "dx") { V.dex = (V.dex + n + BM_ALL) % BM_ALL; V.back = false; if (G.dx.charAt(V.dex) > 0) bmCry(ui, V.dex); }
   else if (k === "turn") V.back = !V.back;
   else if (k === "music") { G.mu = G.mu ? 0 : 1; bmSave(pid); }
   else if (k === "hall") { if (G.hf.length) { V.view = "hall"; V.item = null; V.hi = 0; V.at = Date.now(); } else V.note = t("Win the league first", "まず リーグで 優勝しよう"); }
+  else if (k === "hold" && !V.give) V.note = t("Choose a Blokemon in MY TEAM first", "「手持ち」で ブロモンを 選んでね");
   else if (bmHim(G, V)) bmOneClick(ui, G, V, k, n, sure);
 }
 function bmOneClick(ui, G, V, k, n, sure) {
   var u = bmHim(G, V), t = ui.t, i;
-  if (k === "nature") { V.view = k; V.page = Math.floor(u.n / 5); }
+  if (k === "ability") V.view = k;
+  else if (k === "abi") { if ((u.a ? 1 : 0) !== n) { u.a = n ? 1 : 0; V.note = t("Its ability is now ", "特性が 変わった: ") + bmW(t, bmAbi(u).n); gSound(ui, "magicAccent1", 0.35); bmSave(ui.pid); } }
+  else if (k === "give") { V.view = "held"; V.give = true; V.page = 0; }
+  else if (k === "hold") {
+    if (!V.give) { V.note = t("Choose a Blokemon in MY TEAM first", "「手持ち」で ブロモンを 選んでね"); return; }
+    if (n && !(G.hi[n] > 0)) return;
+    if (u.o) G.hi[u.o] = (G.hi[u.o] || 0) + 1;
+    if (n) G.hi[n]--; u.o = n; V.view = "one"; V.give = false; V.note = n ? t("It holds: ", "持たせた: ") + bmW(t, BM_HELD[n].n) : t("Taken back", "持ち物を はずした"); gSound(ui, "exp_collect", 0.35); bmSave(ui.pid);
+  }
+  else if (k === "nature") { V.view = k; V.page = Math.floor(u.n / 5); }
   else if (k === "moves") { V.view = k; V.page = 0; V.kind = ""; V.ty = undefined; V.slot = Math.min(n || 0, u.m.length); }
   else if (k === "nat" && BM_NATURES[n]) { bmKeep(u, function () { u.n = n; }); gSound(ui, "magicAccent1", 0.35); bmSave(ui.pid); }
   else if (k === "kind") { i = ["", "p", "s", "x"]; V.kind = i[(i.indexOf(V.kind || "") + 1) % 4]; V.page = 0; }
@@ -11596,7 +12476,7 @@ function bmOneClick(ui, G, V, k, n, sure) {
     else { G.X.push(G.P.splice(V.who, 1)[0]); V.view = "team"; gSound(ui, "chestClose", 0.3); bmSave(ui.pid); }
   }
   else if (k === "take") { if (G.le) V.note = t("Not during the league", "リーグの間は できません"); else if (G.P.length > 5) V.note = t("Your team is full (6)", "手持ちは 6体までです"); else { G.P.push(G.X.splice(V.who, 1)[0]); V.view = "box"; gSound(ui, "chestOpen", 0.3); bmSave(ui.pid); } }
-  else if (k === "free") { if (sure !== "free") { V.sure = "free"; return; } G.X.splice(V.who, 1); V.view = "box"; bmSave(ui.pid); }
+  else if (k === "free") { if (sure !== "free") { V.sure = "free"; return; } if (u.o) G.hi[u.o] = (G.hi[u.o] || 0) + 1; G.X.splice(V.who, 1); V.view = "box"; bmSave(ui.pid); }
 }
 function bmFightClick(ui, G, V, k, n, sure) {
   var B = V.B, now = Date.now(), S = B.S[V.me], u = bmMe(S), t = ui.t;
@@ -11604,7 +12484,7 @@ function bmFightClick(ui, G, V, k, n, sure) {
   if (B.over !== null || B.k === "vs" && B.act[V.me]) return;
   V.note = "";
   if (B.need[V.me] && k !== "u" && k !== "giveup") return;
-  if (k === "fight") { if (u.p.some(function (q) { return q > 0; })) V.sub = "mv"; else bmAct0(ui, G, V, ["mv", 0]); }
+  if (k === "fight") { if (u.m.some(function (q, i) { return bmCan(S, i); })) V.sub = "mv"; else bmAct0(ui, G, V, ["mv", 0]); }
   else if (k === "swap") { V.sub = "sw"; }
   else if (k === "bag" && B.k !== "vs") V.sub = "bag";
   else if (k === "back") V.sub = V.sub === "use" ? "bag" : "cmd";
@@ -11612,7 +12492,7 @@ function bmFightClick(ui, G, V, k, n, sure) {
   else if (k === "run") {
     if (B.k === "wild") bmAct0(ui, G, V, ["run"]); else bmSay(B, "You cannot run from this battle!", "この戦いからは にげられない!");
   }
-  else if (k === "mv" && V.sub === "mv" && u.m[n] !== undefined) { if (u.p[n] > 0) bmAct0(ui, G, V, ["mv", n]); else gSound(ui, "bass", 0.2); }
+  else if (k === "mv" && V.sub === "mv" && u.m[n] !== undefined) { if (bmCan(S, n)) bmAct0(ui, G, V, ["mv", n]); else gSound(ui, "bass", 0.2); }
   else if (k === "u" && V.sub === "sw") { if (S.T[n] && S.T[n].h > 0 && n !== S.i) bmAct0(ui, G, V, ["sw", n]); else V.note = n === S.i ? t("is fighting", "もう 戦っています") : t("cannot fight", "戦えません"); }
   else if (k === "use" && V.sub === "bag") {
     if (!(G.it[n] > 0)) V.note = t("You have none", "持っていません");
@@ -11630,21 +12510,22 @@ function bmFightClick(ui, G, V, k, n, sure) {
 // 04_dmon_vs.js  -  BLOKEMON: battles between two players of this server
 // ----------------------------------------------------------------------------
 //   BM_CALL[who is asked] = { from, flat, at }      BM_FIGHTS = battles that run (B with pid [a, b], act [what they chose], dl = time limit)
+//   BM_QUEUE = who looks for a ranked battle   BM_PICKS = pairs that see both teams and choose 3 (04_dmon_vsrank.js: tiers, points, the computer as an opponent)
 //   Both fight with copies of their creatures, so HP, PP and status of the real ones stay as they were.
 //   Both choose, then bmTurn does everything at once; both phones show the same events.
 // ============================================================================
-var BM_CALL = {}, BM_FIGHTS = [], BM_TURN_MS = 30000, BM_CALL_MS = 60000;
-function bmVsFree(pid) { var V = PPD[pid] && bmV(pid), G = V && appOwned(pid, "rpg") && bmG(pid); return !!G && !(V.B && V.view === "fight") && !V.lea && !/^(tale|start|evo|asked|wait)$/.test(V.view); }
+var BM_CALL = {}, BM_FIGHTS = [], BM_PICKS = [], BM_QUEUE = [], BM_TURN_MS = 30000, BM_CALL_MS = 60000, BM_PICK_MS = 60000, BM_ALONE_MS = 9000;
+function bmVsFree(pid) { var V = PPD[pid] && bmV(pid), G = V && appOwned(pid, "rpg") && bmG(pid); return !!G && !(V.B && V.view === "fight") && !V.lea && !/^(tale|start|evo|asked|wait|pick)$/.test(V.view); }
 function bmVsOthers(pid) { return onlineIds().filter(function (q) { return q !== pid && PPD[q]; }); }
-function bmVsOpen(ui, G, V) { V.view = "vs"; V.page = 0; V.flat = V.flat === undefined ? true : V.flat; }
-function bmVsStop(pid) { var V = bmV(pid), to = V.callTo, C = to && BM_CALL[to]; if (C && C.from === pid) { delete BM_CALL[to]; if (PPD[to] && bmV(to).view === "asked") bmV(to).view = "vs"; } V.callTo = null; if (V.view === "wait") V.view = "vs"; }
+function bmVsOpen(ui, G, V) { V.view = "vs"; V.go = -1; V.path = null; V.page = 0; V.flat = V.flat === undefined ? true : V.flat; }
+function bmVsStop(pid) { var V = bmV(pid), to = V.callTo, C = to && BM_CALL[to]; if (C && C.from === pid) { delete BM_CALL[to]; if (PPD[to] && bmV(to).view === "asked") bmV(to).view = "vs"; } V.callTo = null; if (V.view === "wait") V.view = "friends"; }
 function bmVsCall(ui, G, V, to) {
   var pid = ui.pid, t = ui.t;
   if (BM_CALL[pid] && BM_CALL[pid].from === to) bmVsYes(ui, G, V);      // both asked each other
   else if (!to || !PPD[to] || !appOwned(to, "rpg") || !bmG(to)) V.note = t("This player has no Blokemon yet", "この人は まだ ブロモンを始めていません");
   else if (BM_CALL[to] || !bmVsFree(to)) V.note = t("This player is busy right now", "この人は いま 手が はなせません");
   else {
-    BM_CALL[to] = { from: pid, flat: V.flat, at: Date.now() }; V.callTo = to; V.view = "wait"; V.at = Date.now();
+    BM_CALL[to] = { from: pid, flat: V.flat, at: Date.now() }; V.callTo = to; V.search = false; V.view = "wait"; V.at = Date.now();
     pmsg(to, "[" + tl(to, "BLOKEMON", "ブロモン") + "] " + pname(pid) + tl(to, " wants a battle! Open Blokemon on the phone and press ACCEPT.", " から対戦の申し込み! スマホの「ブロモン」を開いて「受ける」を押してください。"), "#ffd860");
     phoneNotify(to, "rpg", tl(to, "Battle request", "対戦の申し込み"), pname(pid)); gSound({ pid: to }, "jobComplete", 0.4);
   }
@@ -11658,17 +12539,35 @@ function bmVsYes(ui, G, V) {
 function bmVsNo(pid) {
   var C = BM_CALL[pid], a = C && C.from; delete BM_CALL[pid];
   if (bmV(pid).view === "asked") bmV(pid).view = "field";
-  if (a && PPD[a] && bmV(a).callTo === pid) { bmV(a).callTo = null; if (bmV(a).view === "wait") bmV(a).view = "vs"; bmV(a).note = tl(a, "The request was declined", "対戦は ことわられました"); bmVsDirty(a); }
+  if (a && PPD[a] && bmV(a).callTo === pid) { bmV(a).callTo = null; if (bmV(a).view === "wait") bmV(a).view = "friends"; bmV(a).note = tl(a, "The request was declined", "対戦は ことわられました"); bmVsDirty(a); }
 }
 function bmVsDirty(pid) { var ph = PHONES[pid]; if (ph && ph.app === "rpg" && ph.appState.rpg) ph.appState.rpg.dirty = true; }
-function bmVsStart(a, b, flat) {
-  var T = [a, b].map(function (p) { return bmG(p).P.map(function (u) { var q = bmOpen(JSON.parse(JSON.stringify(bmPack(u)))); if (flat) { q.l = 50; q.x = bmNeed(50); } bmFull(q); return q; }); });
-  var B = bmBattle("vs", T[0], T[1], { a: 9, pid: [a, b], act: [null, null], idle: [0, 0], flat: flat, why: "" });
-  B.S[0].n = pname(a); B.S[1].n = pname(b);
-  bmSwap(B, 0, 0, true); bmSwap(B, 1, 0, true);
+function bmTeamCopy(G, flat, rank) {                          // copies of the party, all fit; in ranked battles every thing to hold counts once
+  var had = {};
+  return G.P.map(function (u) { var q = bmOpen(JSON.parse(JSON.stringify(bmPack(u)))); if (flat) { q.l = 50; q.x = bmNeed(50); } if (rank && q.o) { if (had[q.o]) q.o = 0; had[q.o] = 1; } bmFull(q); return q; });
+}
+function bmVsStart(a, b, flat) { bmPickStart(a, b, flat ? "flat" : "free"); }
+function bmPickStart(a, b, mode) {                            // both see both teams and choose 3 in secret. b null = the computer
+  var A = bmG(a), C = b ? null : bmCpu(bmTier(bmR(A)).L), P, L;
+  P = { pid: [a, b || "cpu"], T: [bmTeamCopy(A, mode !== "free", mode === "rank"), b ? bmTeamCopy(bmG(b), mode !== "free", mode === "rank") : C.T], n: [pname(a), b ? pname(b) : C.n], tier: [bmTier(bmR(A)), b ? bmTier(bmR(bmG(b))) : bmTier(bmR(A))], sel: [[], []], ok: [0, 0], mode: mode, cpu: C, dl: Date.now() + BM_PICK_MS };
+  if (C) { P.sel[1] = bmCpuPick(P.T[1], P.T[0]); P.ok[1] = 1; }
+  BM_PICKS.push(P); L = b ? [a, b] : [a];
+  L.forEach(function (p, s) { var V = bmV(p); if (BM_CALL[p]) bmVsNo(p); bmQueueOut(p); V.pk = P; V.me = s; V.view = "pick"; V.note = ""; V.sure = V.say = V.come = null; V.callTo = null; bmKeysOn(p, false); gSound({ pid: p }, "trumpetFlare", 0.3); if (!PHONES[p] || PHONES[p].app !== "rpg") phoneNotify(p, "rpg", tl(p, "Choose your team", "対戦の 選出"), P.n[1 - s]); bmVsDirty(p); });
+}
+function bmPickNeed(P, s) { return Math.min(3, P.T[s].length); }
+function bmPickGo(P) {                                        // both are ready: the battle
+  var T = [0, 1].map(function (s) { return P.sel[s].map(function (i) { return P.T[s][i]; }); }), B;
+  BM_PICKS = BM_PICKS.filter(function (q) { return q !== P; });
+  B = bmBattle("vs", T[0], T[1], { a: 9, pid: P.pid, act: [null, null], idle: [0, 0], mode: P.mode, tier: P.tier, cpu: P.cpu, why: "", res: [null, null] });
+  B.S[0].n = P.n[0]; B.S[1].n = P.n[1]; if (P.cpu) B.S[1].smart = P.cpu.smart;
+  B.wait = 1; bmSwap(B, 0, 0, true); bmSwap(B, 1, 0, true); B.wait = 0; bmBegin(B);
   BM_FIGHTS.push(B);
-  [a, b].forEach(function (p, s) { var V = bmV(p); if (BM_CALL[p]) bmVsNo(p); bmShow(V, B, s); V.note = ""; V.callTo = null; gSound({ pid: p }, "trumpetFlare", 0.35); if (!PHONES[p] || PHONES[p].app !== "rpg") phoneNotify(p, "rpg", tl(p, "The battle begins", "対戦が はじまります"), B.S[1 - s].n); bmVsDirty(p); });
-  bmVsClock(B, 0);
+  P.pid.forEach(function (p, s) { if (!PPD[p]) return; var V = bmV(p); V.pk = null; bmShow(V, B, s); V.pop = null; V.note = ""; V.splash = V.next = Date.now() + 2600; gSound({ pid: p }, "trumpetFlare", 0.35); bmVsDirty(p); });
+  bmVsClock(B, 0); B.dl += 2600;
+}
+function bmPickEnd(P, note) {                                 // somebody is gone: nothing counts
+  BM_PICKS = BM_PICKS.filter(function (q) { return q !== P; });
+  P.pid.forEach(function (p) { if (PPD[p] && bmV(p).pk === P) { bmV(p).pk = null; bmV(p).view = "vs"; bmV(p).note = tl(p, note[0], note[1]); bmVsDirty(p); } });
 }
 function bmVsClock(B, from) {                                 // 30 seconds to choose, after everything was shown
   var ms = 0, i;
@@ -11684,15 +12583,16 @@ function bmVsDo(B, s, act) {
   var from = B.E.length, act2;
   if (B.need[0] || B.need[1]) {                               // somebody has to send a new one first
     if (!B.need[s] || act[0] !== "sw") return;
-    B.act[s] = act;
+    B.act[s] = act; if (B.cpu && B.need[1]) B.act[1] = ["sw", bmCpuNext(B)];
     if (B.need[1 - s] && !B.act[1 - s]) return;
     act2 = B.act; B.act = [null, null]; [0, 1].forEach(function (k) { if (act2[k]) bmSwap(B, k, act2[k][1], true); }); bmVsClock(B, from);
+    if (B.cpu && B.need[1] && !B.need[0]) bmVsDo(B, 1, ["sw", bmCpuNext(B)]);
   } else {
     if (act[0] !== "mv" && act[0] !== "sw") return;
-    B.act[s] = act;
+    B.act[s] = act; if (B.cpu) B.act[1] = bmAi(B, 1);
     if (!B.act[1 - s]) return;
     act2 = B.act; B.act = [null, null]; bmTurn(B, act2); bmVsClock(B, from);
-    if (B.over !== null) bmVsEnd(B, B.over, "ko");
+    if (B.over !== null) bmVsEnd(B, B.over, "ko"); else if (B.cpu && B.need[1] && !B.need[0]) bmVsDo(B, 1, ["sw", bmCpuNext(B)]);
   }
   B.pid.forEach(bmVsDirty);
 }
@@ -11701,12 +12601,17 @@ function bmVsEnd(B, win, why) {                               // the result coun
   B.done = true; B.over = win; B.why = why;
   if (why !== "ko") bmSay(B, why === "gave" ? "{0} gave up!" : why === "time" ? "{0} did not choose for too long!" : "{0} left the game!", why === "gave" ? "{0}は 降参した!" : why === "time" ? "{0}は ずっと 選ばなかった!" : "{0}は いなくなった!", String(B.S[1 - win].n));
   bmSay(B, "{0} wins!", "{0}の 勝ち!", String(B.S[win].n));
-  B.pid.forEach(function (p, s) { var G = PPD[p] && bmG(p); if (!G) return; if (s === win) G.w++; else G.l++; bmSave(p); bmVsDirty(p); });
+  B.pid.forEach(function (p, s) { var G = PPD[p] && bmG(p); if (!G) return; if (!B.cpu) { if (s === win) G.w++; else G.l++; } if (B.mode === "rank") bmRankEnd(B, s, G, s === win); bmSave(p); bmVsDirty(p); });
   BM_FIGHTS = BM_FIGHTS.filter(function (q) { return q !== B; });
 }
 function bmVsTick(now) {                                      // every tick, also when the phones are closed
   var i, B, k, L = BM_FIGHTS;
   for (k in BM_CALL) if (now - BM_CALL[k].at > BM_CALL_MS) bmVsNo(k);
+  bmQueueTick(now);
+  for (i = BM_PICKS.length - 1; i >= 0; i--) {                // time is over: the first ones of the team go
+    B = BM_PICKS[i]; if (now < B.dl) continue;
+    [0, 1].forEach(function (s) { for (k = 0; B.sel[s].length < bmPickNeed(B, s); k++) if (B.sel[s].indexOf(k) < 0) B.sel[s].push(k); }); bmPickGo(B);
+  }
   for (i = 0; i < L.length; i++) {
     B = L[i];
     if (B.over === null && now > B.dl) [0, 1].forEach(function (s) {
@@ -11714,23 +12619,24 @@ function bmVsTick(now) {                                      // every tick, als
       if (B.over !== null || now <= B.dl || B.act[s] || need && !B.need[s]) return;
       if (++B.idle[s] >= 3) { bmVsEnd(B, 1 - s, "time"); return; }
       if (need) { while (B.S[s].T[j].h <= 0) j++; bmVsDo(B, s, ["sw", j]); }
-      else { while (j < u.m.length - 1 && !(u.p[j] > 0)) j++; bmVsDo(B, s, ["mv", j]); }
+      else { while (j < u.m.length - 1 && !bmCan(B.S[s], j)) j++; bmVsDo(B, s, ["mv", j]); }
     });
   }
 }
 function bmVsLeave(pid) {                                     // the player leaves the server: that is a loss
   BM_FIGHTS.slice().forEach(function (B) { var s = B.pid.indexOf(pid); if (s >= 0) bmVsEnd(B, 1 - s, "left"); });
-  if (PPD[pid] && PPD[pid].bmv) bmVsStop(pid);
+  bmQueueOut(pid); BM_PICKS.slice().forEach(function (P) { if (P.pid.indexOf(pid) >= 0) bmPickEnd(P, ["The other player is gone", "相手が いなくなりました"]); });
+  if (PPD[pid] && PPD[pid].bmv) { bmKeysOn(pid, false); bmVsStop(pid); }
   if (PPD[pid] && PPD[pid].bm) bmSave(pid);
   if (BM_CALL[pid]) bmVsNo(pid);
 }
 
 // ---- Screens --------------------------------------------------------------------------------------------------------
 var BM_VS_VIEWS = {
-  vs: function (ui, G, V) {
+  friends: function (ui, G, V) {
     var t = ui.t, L = bmVsOthers(ui.pid), pages = Math.max(1, Math.ceil(L.length / 4)), i, p, y, ok;
     V.page = Math.min(V.page || 0, pages - 1); V.list = L.slice(V.page * 4, V.page * 4 + 4);
-    bmTop(ui, t("Online battle", "通信対戦"), G.w + t(" won ", "勝 ") + G.l + t(" lost", "敗"));
+    bmTop(ui, t("Battle a friend", "フレンド対戦"), G.w + t(" won ", "勝 ") + G.l + t(" lost", "敗"));
     gb(ui, "f1", -0.148, 0.405, 0.284, 0.12, V.flat ? BM_GO : BM_GRAY, t("FLAT", "フラット対戦"), "flat:1", 0.048); gb(ui, "f0", 0.148, 0.405, 0.284, 0.12, V.flat ? BM_GRAY : BM_GO, t("FREE", "フリー対戦"), "flat:0", 0.048);
     bmText(ui, "r", 0, 0.315, 0.038, 0.58, V.flat ? t("Everybody fights with level 50", "Lv50統一: 全員 同じレベルで 戦います") : t("Everybody fights with their own level", "そのままのLv: 育てた レベルで 戦います"), "#dbe5ec");
     if (!L.length) bmLines(ui, "no", t("Nobody else is here.|Ask a friend to come to this world!", "ほかの人が いません。|同じワールドに 友だちを 呼ぼう!"), 0.05, 0.07, 0.048, 13);
@@ -11746,9 +12652,9 @@ var BM_VS_VIEWS = {
   },
   wait: function (ui, G, V, now) {
     var t = ui.t, n = Math.floor(now / 400) % 3, i;
-    bmTop(ui, t("Online battle", "通信対戦")); drawBlokemonSprite(ui, G.P[0].s, 0, 0.12, 0.32, false, { key: "wa", up: n === 1 });
-    for (i = 0; i < 3; i++) gq(ui, "d" + i, -0.07 + i * 0.07, 0.06, 0.04, 0.04, i === n ? "#7be495" : "#33343a");
-    bmLines(ui, "w", snsCut(pname(V.callTo), 12) + t("|has to press ACCEPT on the phone", "さんの|返事を 待っています..."), -0.07, 0.068, 0.05, 12); bmText(ui, "s", 0, -0.2, 0.042, 0.5, Math.max(0, Math.ceil((BM_CALL_MS - now + V.at) / 1000)) + t(" s", "秒"), "#ffd860");
+    bmTop(ui, V.search ? t("Ranked battle", "ランクバトル") : t("Battle a friend", "フレンド対戦")); bmScene(ui, 9, 0.24, 0.46, 3); drawBlokemonSprite(ui, G.P[0].s, 0, 0.09, 0.32, false, { key: "wa", up: n === 1 });
+    for (i = 0; i < 3; i++) gq(ui, "d" + i, -0.07 + i * 0.07, -0.04, 0.04, 0.04, i === n ? "#c8f03a" : "#33343a");
+    bmLines(ui, "w", V.search ? t("Looking for an opponent...", "対戦相手を さがしています...") : snsCut(pname(V.callTo), 12) + t("|has to press ACCEPT on the phone", "さんの|返事を 待っています..."), -0.13, 0.064, 0.048, 12.5); bmText(ui, "s", 0, -0.24, 0.042, 0.58, V.search ? t("Nobody here? Then a CPU player comes", "だれも いなければ CPUと 対戦します") : Math.max(0, Math.ceil((BM_CALL_MS - now + V.at) / 1000)) + t(" s", "秒"), "#ffd860");
     gb(ui, "x", 0, -0.42, 0.58, 0.12, BM_GRAY, t("STOP", "とりけす"), "stop", 0.054);
   },
   asked: function (ui, G, V, now) {
@@ -11757,52 +12663,188 @@ var BM_VS_VIEWS = {
     O = bmG(C.from); bmTop(ui, t("Battle request!", "対戦の 申し込み!")); if (O) drawBlokemonSprite(ui, O.P[0].s, 0, 0.13, 0.32, false, { key: "wa" });
     bmText(ui, "n", 0, 0.05, 0.062, 0.57, snsCut(pname(C.from), 12), "#ffffff"); bmText(ui, "r", 0, -0.025, 0.044, 0.57, C.flat ? t("Flat battle: all Lv50", "フラット対戦 (Lv50統一)") : t("Free battle: own levels", "フリー対戦 (そのままのLv)"), "#ffd860"); bmText(ui, "s", 0, -0.085, 0.04, 0.5, Math.max(0, Math.ceil((BM_CALL_MS - now + C.at) / 1000)) + t(" s", "秒"), "#c3c8d2");
     gb(ui, "y", 0, -0.2, 0.58, 0.14, BM_GO, t("ACCEPT", "受ける"), "yes", 0.066); gb(ui, "x", 0, -0.36, 0.58, 0.12, BM_RED, t("DECLINE", "断る"), "no", 0.056);
-  },
-  vend: function (ui, G, V, now) {
-    var t = ui.t, B = V.last, w = B.over === V.me, k = Math.floor(now / 400) % 2;
-    bmText(ui, "a", 0, 0.42, 0.11, 0.57, w ? t("YOU WIN!", "あなたの勝ち!") : t("YOU LOSE", "あなたの負け"), w ? k ? "#ffe25a" : "#fff6c0" : "#a8c0e0"); bmScene(ui, 9, 0.17, 0.36, 3); drawBlokemonSprite(ui, bmMe(B.S[V.me]).s, 0, 0.02, 0.29, false, { key: "ve", up: w && k === 1 });
-    bmText(ui, "v", 0, -0.075, 0.046, 0.57, t("against ", "相手: ") + snsCut(String(B.S[1 - V.me].n), 12), "#ffffff"); bmText(ui, "r", 0, -0.145, 0.05, 0.57, t("Online: ", "通算: ") + G.w + t(" won ", "勝 ") + G.l + t(" lost", "敗"), "#ffd860"); bmText(ui, "h", 0, -0.21, 0.038, 0.57, t("Your team is as it was before", "手持ちの HP・PPは 対戦前のままです"), "#7be495");
-    gb(ui, "ok", 0, -0.38, 0.575, 0.13, BM_GO, "OK", "vok", 0.064);
   }
 };
 function bmVsClick(ui, G, V, k, p) {
   var pid = ui.pid;
   V.note = "";
-  if (k === "back") V.view = "field";
+  if (k === "back") { V.view = V.view === "friends" || V.view === "ranks" ? "vs" : "field"; V.page = 0; }
+  else if (k === "rank") bmQueueIn(ui, G, V);
+  else if (k === "friends" || k === "ranks") { V.view = k; V.page = 0; V.flat = V.flat === undefined ? true : V.flat; }
+  else if (k === "pk" || k === "pkgo") bmPickClick(ui, V, k, Number(p[1]));
   else if (k === "flat") V.flat = p[1] === "1";
   else if (k === "page") V.page = ((V.page || 0) + Number(p[1]) + Number(p[2])) % Number(p[2]);
   else if (k === "call") bmVsCall(ui, G, V, (V.list || [])[Number(p[1])]);
-  else if (k === "stop") bmVsStop(pid);
+  else if (k === "stop") { if (V.search) { bmQueueOut(pid); V.view = "vs"; } else bmVsStop(pid); }
   else if (k === "yes") bmVsYes(ui, G, V);
   else if (k === "no") bmVsNo(pid);
   else if (k === "vok") { V.view = "vs"; V.last = null; V.page = 0; }
 }
+
+// ---------------------------------------------------------------- 04_dmon_vsrank.js
+// ============================================================================
+// 04_dmon_vsrank.js  -  BLOKEMON: ranked battles: tiers, points, looking for somebody, both teams on one screen, the result
+// ----------------------------------------------------------------------------
+//   G.rk = { p points: 100 for every step, m rating in the master class, s wins in a row, w l, b best step }      step 0 beginner, 1 - 4 5 - 8 9 - 12 the three ball classes (rank 4 -> 1), 13 master
+//   A win: +30 and up to +20 for wins in a row. A loss: -15, but never down to a lower class; beginners lose nothing. Master class: rating like in chess.
+//   Nobody else there: a player of the computer comes (its name says CPU): fewer points, and no rating.
+// ============================================================================
+var BM_CLASS = [["Beginner Class", "ビギナー級", "#8a94a8"], ["Blo Ball Class", "ブロボール級", "#e07a24"], ["Silver Ball Class", "シルバーボール級", "#c3ccd8"], ["Gold Ball Class", "ゴールドボール級", "#ffd23a"], ["Master Class", "マスター級", "#b04af0"]], BM_RANKDB = "phone_rpg_rank", BM_TOPS = null;
+function bmR(G) { return G.rk && G.rk.p >= 0 ? G.rk : (G.rk = { p: 0, m: 1500, s: 0, w: 0, l: 0, b: 0 }); }
+function bmTier(R) { var L = Math.min(13, Math.floor(R.p / 100)), c = L ? Math.floor((L + 3) / 4) : 0; return { L: L, c: c, no: L && L < 13 ? 4 - (L - 1) % 4 : 0, g: L > 12 ? 100 : R.p % 100, m: L > 12 ? R.m : 0 }; }
+function bmTierName(ui, q) { return bmW(ui.t, BM_CLASS[q.c]) + (q.no ? ui.t(" Rank ", " ランク") + q.no : "") + (q.m ? "  " + q.m : ""); }
+function bmRankEnd(B, s, G, won) {                            // the points of side s
+  var R = bmR(G), was = bmTier(R), p = R.p, m = R.m, e, o = B.tier[1 - s];
+  if (won) { R.w++; R.s++; } else { R.l++; R.s = 0; }
+  if (was.L > 12) { if (!B.cpu) { e = 1 / (1 + Math.pow(10, ((o.m || 1400) - R.m) / 400)); R.m = Math.max(1000, Math.round(R.m + 32 * ((won ? 1 : 0) - e))); } }
+  else if (won) R.p = Math.min(1300, R.p + (B.cpu ? 20 : 30) + Math.min(20, (R.s - 1) * 5));
+  else if (was.L) R.p = Math.max((was.c * 4 - 3) * 100, R.p - (B.cpu ? 8 : 15));
+  R.b = Math.max(R.b || 0, bmTier(R).L);
+  B.res[s] = { was: was, now: bmTier(R), d: was.L > 12 ? R.m - m : R.p - p, s: R.s };
+  bmTopAdd(pname(B.pid[s]), R);
+}
+function bmTopAdd(name, R) {                                  // the list of this server: 10 names
+  var L = bmTops().filter(function (q) { return q[0] !== name; });
+  L.push([name, R.p, R.m]); L.sort(function (a, b) { return b[1] - a[1] || b[2] - a[2]; }); BM_TOPS = L.slice(0, 10); snsSave(BM_RANKDB, BM_TOPS);
+}
+function bmTops() { if (!BM_TOPS) { BM_TOPS = snsRead(BM_RANKDB); if (!Array.isArray(BM_TOPS)) BM_TOPS = []; } return BM_TOPS; }
+// ---- Looking for an opponent ------------------------------------------------------------------------------------------------
+function bmQueueIn(ui, G, V) {
+  if (G.P.length < 3) { V.note = ui.t("You need 3 Blokemon for this", "ブロモンが 3体 いります"); return; }
+  bmQueueOut(ui.pid); BM_QUEUE.push({ pid: ui.pid, at: Date.now() }); V.search = true; V.view = "wait"; V.at = Date.now(); gSound(ui, "magicAccent1", 0.3);
+}
+function bmQueueOut(pid) { BM_QUEUE = BM_QUEUE.filter(function (q) { return q.pid !== pid; }); }
+function bmQueueTick(now) {
+  var Q = BM_QUEUE = BM_QUEUE.filter(function (q) { return PPD[q.pid] && bmV(q.pid).view === "wait" && bmG(q.pid); }), a = Q[0], best = null, d = 1e9;
+  if (!a) return;
+  Q.slice(1).forEach(function (q) { var k = Math.abs(bmR(bmG(q.pid)).p - bmR(bmG(a.pid)).p); if (k < d) { d = k; best = q; } });
+  if (best) bmPickStart(a.pid, best.pid, "rank"); else if (now - a.at > BM_ALONE_MS) bmPickStart(a.pid, null, "rank");
+}
+// ---- The computer as an opponent -----------------------------------------------------------------------------------------------
+var BM_GOOD = [1, 3, 5, 6, 7, 8, 10, 11, 12, 15, 17, 18, 34, 36];
+function bmCpu(L) {                                           // { n name, T 6 creatures of level 50, smart }: stronger with every step
+  var T = [], S = [], i, u, s, q = BM_NAMES[bmRand(BM_NAMES.length)], want = 300 + L * 17, had = {};
+  for (i = 0; i < BM_ALL; i++) if (!BM_DEX[i].ev && !bmLegend(i)) S.push(i);
+  if (L < 4) for (i = 0; i < BM_ALL; i++) if (BM_DEX[i].ev) S.push(i);
+  S.sort(function (a, b) { return Math.abs(bmTotal(BM_DEX[a]) - want) - Math.abs(bmTotal(BM_DEX[b]) - want) + Math.random() * 90 - 45; });
+  while (T.length < 6) {
+    s = S.shift(); u = bmMix(bmMake(s, 50, bmBest(s, 50, true)));
+    if (L > 2 && Math.random() < L / 12) { i = BM_GOOD[bmRand(BM_GOOD.length)]; if (!had[i]) { u.o = i; had[i] = 1; if (i === 3 || i === 2) u.o = BM_DEX[s].b[1] > BM_DEX[s].b[3] ? 2 : 3; } }
+    bmFull(u); T.push(u);
+  }
+  return { n: "CPU " + q[0], T: T, smart: Math.min(0.95, 0.35 + L * 0.05) };
+}
+function bmFits(u, e) { var k = 0; u.m.forEach(function (id) { var m = BM_MOVES[id]; if (m.pow) k = Math.max(k, bmEff(m.ty, e.s) * m.pow * (BM_DEX[u.s].ty.indexOf(m.ty) >= 0 ? 1.5 : 1)); }); BM_DEX[e.s].ty.forEach(function (ty) { k -= bmEff(ty, u.s) * 40; }); return k; }      // how good u is against e
+function bmCpuPick(T, O) { return T.map(function (u, i) { return [i, O.reduce(function (a, e) { return a + bmFits(u, e); }, 0) + Math.random() * 120]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 3).map(function (q) { return q[0]; }); }
+function bmCpuNext(B) { var e = bmMe(B.S[0]), best = -1, top = -1e9; B.S[1].T.forEach(function (u, i) { var k = u.h > 0 && i !== B.S[1].i ? bmFits(u, e) : -1e9; if (k > top) { top = k; best = i; } }); return best; }
+// ---- Choosing 3 of both teams -------------------------------------------------------------------------------------------------------
+function bmPickClick(ui, V, k, n) {
+  var P = V.pk, s = V.me, L, i;
+  if (!P || P.ok[s]) return;
+  L = P.sel[s];
+  if (k === "pk") { i = L.indexOf(n); if (i >= 0) L.splice(i, 1); else if (P.T[s][n] && L.length < bmPickNeed(P, s)) L.push(n); gSound(ui, "exp_collect", 0.25); return; }
+  if (L.length < bmPickNeed(P, s)) { V.note = ui.t("Choose " + bmPickNeed(P, s) + " in order", bmPickNeed(P, s) + "体を 順番に 選んでね"); return; }
+  P.ok[s] = 1; gSound(ui, "jobComplete", 0.35); P.pid.forEach(bmVsDirty); if (P.ok[1 - s]) bmPickGo(P);
+}
+function bmBand(ui, key, y, h, c, c2, d) { gq(ui, key + "1", 0.012 * d, y + h / 4, 0.6, h / 2, c, 0.004); gq(ui, key + "2", -0.012 * d, y - h / 4, 0.6, h / 2, c2, 0.0045); }
+function bmSplash(ui, V, B, me, now) {                        // who fights against whom
+  var t = ui.t, k = Math.floor(now / 200) % 2, r = B.mode === "rank";
+  [1 - me, me].forEach(function (s, i) {
+    var y = i ? -0.27 : 0.31;
+    bmBand(ui, "b" + i, y, 0.42, i ? "#1c3a9a" : "#a01c4a", i ? "#2450c8" : "#c8285e", i ? 1 : -1); drawBlokemonSprite(ui, B.S[s].T[0].s, i ? -0.165 : 0.165, y - 0.16, 0.27, !!i, { key: "s" + i, max: 24 });
+    bmText(ui, "n" + i, i ? 0.135 : -0.135, y + 0.075, 0.056, 0.29, snsCut(String(B.S[s].n), 12), "#ffffff"); if (r && B.tier[s].no + B.tier[s].m) bmText(ui, "q" + i, i ? 0.135 : -0.135, y - 0.065, 0.044, 0.29, B.tier[s].m ? t("Rating ", "レート ") + B.tier[s].m : t("Rank ", "ランク") + B.tier[s].no, "#ffffff");
+    bmText(ui, "r" + i, i ? 0.135 : -0.135, y, 0.042, 0.29, r ? bmW(t, BM_CLASS[B.tier[s].c]) : B.mode === "flat" ? t("Flat, Lv50", "フラット Lv50") : t("Free", "フリー"), "#ffe25a");
+  });
+  gq(ui, "vs", 0, 0.02, 0.2, 0.1, k ? "#7a3af0" : "#5a24c0", 0.05); gt(ui, "vs", 0, 0.02, 0.1, "VS", "#ffffff");
+}
+BM_VS_VIEWS.vs = function (ui, G, V) {                        // the front desk
+  var t = ui.t, R = bmR(G), q = bmTier(R), c = BM_CLASS[q.c][2];
+  bmTop(ui, t("Online battle", "通信対戦"), R.w + t(" won ", "勝 ") + R.l + t(" lost", "敗"));
+  gq(ui, "ca", 0, 0.315, 0.594, 0.31, "#c8f03a", 0.001); gq(ui, "cb", 0, 0.315, 0.58, 0.296, "#2a2c78", 0.006); gq(ui, "cc", 0, 0.4, 0.58, 0.126, "#3a3ea0", 0.008); bmBall(ui, "bd", c, -0.2, 0.355, 0.13, 0.02);
+  bmText(ui, "t1", -0.105, 0.42, 0.036, 0.38, t("Your rank", "あなたの ランク"), "#c8f03a", "left"); bmText(ui, "t2", -0.105, 0.365, 0.05, 0.38, bmTierName(ui, q), "#ffffff", "left");
+  bmBar(ui, "g", 0, 0.265, 0.53, 0.026, q.g / 100, "#c8f03a", 0.012);
+  bmText(ui, "t3", 0, 0.212, 0.038, 0.55, q.L > 12 ? t("Rating ", "レート ") + R.m : t("Next rank: ", "つぎの ランクまで ") + (100 - q.g) + t(" points", "ポイント") + (R.s > 1 ? t("   Streak ", "   連勝 ") + R.s : ""), "#ffffff");
+  gq(ui, "re", 0, 0.045, 0.594, 0.154, "#c8f03a", -0.002); gb(ui, "ra", 0, 0.045, 0.58, 0.14, "#5a2ac0", t("RANKED BATTLE", "ランクバトル"), "rank", 0.07);
+  gb(ui, "fr", 0, -0.115, 0.58, 0.115, BM_BLUE, t("BATTLE A FRIEND", "フレンド対戦"), "friends", 0.056); gb(ui, "rl", 0, -0.245, 0.58, 0.1, BM_TEAL, t("RANKING", "ランキング"), "ranks", 0.054);
+  bmLines(ui, "n", V.note || t("Everybody Lv50, 3 against 3.|Climb up to the Master Class!", "全員 Lv50の 3対3!|マスター級を めざそう!"), -0.375, 0.052, 0.038, 15.6, V.note ? "#ffd860" : "#dbe5ec"); bmBack(ui);
+};
+BM_VS_VIEWS.ranks = function (ui, G) {
+  var t = ui.t, L = bmTops(), me = pname(ui.pid), i, q;
+  bmTop(ui, t("Ranking", "ランキング"), t("this server", "このサーバー"));
+  if (!L.length) bmLines(ui, "no", t("Nobody yet. Be the first!", "まだ だれも いません。|一番のりを めざそう!"), 0.1, 0.07, 0.05, 12);
+  for (i = 0; i < Math.min(8, L.length); i++) {
+    q = L[i]; gq(ui, "c" + i, 0, 0.42 - i * 0.108, 0.59, 0.098, q[0] === me ? "#1f5a3a" : i < 3 ? "#3a3ea0" : BM_CARD, 0.002);
+    bmText(ui, "a" + i, -0.28, 0.42 - i * 0.108, 0.046, 0.255, (i + 1) + ". " + snsCut(q[0], 7), i < 3 ? "#ffe25a" : "#ffffff", "left"); bmText(ui, "b" + i, 0.283, 0.42 - i * 0.108, 0.036, 0.29, bmW(t, BM_CLASS[bmTier({ p: q[1] }).c]) + " " + (q[1] < 1300 ? bmTier({ p: q[1] }).no || "" : q[2]), "#ffffff", "right");
+  }
+  bmBack(ui);
+};
+BM_VS_VIEWS.pick = function (ui, G, V, now) {                 // both teams: yours on the left with what they hold, the other one on the right with its types
+  var t = ui.t, P = V.pk, s = V.me, i, u, y, n, M, F, need, ok, room, per, k, c;
+  if (!P) { V.view = "vs"; BM_VS_VIEWS.vs(ui, G, V); return; }
+  M = P.T[s]; F = P.T[1 - s]; need = bmPickNeed(P, s); ok = P.ok[s];
+  room = 66 - M.length * 2 - F.length - M.filter(function (u) { return u.o; }).length; per = Math.min(6, Math.floor(room / (M.length + F.length))); k = per < 6 && room - per * (M.length + F.length) >= F.length ? 1 : 0;      // as many boxes for the pictures as fit
+  gt(ui, "h1", -0.29, 0.518, 0.042, t("Choose " + need, need + "体を 選ぼう"), "#ffffff", "left"); bmText(ui, "h2", 0.29, 0.518, 0.042, 0.26, snsCut(P.n[1 - s], 10), "#ff9ab8", "right");
+  gq(ui, "fb", 0.185, 0.128, 0.222, 0.69, "#8a1c48", 0.001);
+  for (i = 0; i < 6; i++) {
+    y = 0.415 - i * 0.115; u = M[i];
+    if (u) {
+      n = P.sel[s].indexOf(i); c = n >= 0 ? "#2f62e8" : "#1c2a6a";
+      gq(ui, "c" + i, -0.115, y, 0.36, 0.106, c, 0, ok ? null : "pk:" + i, "[" + bmMon(ui, u.s) + "]"); drawBlokemonSprite(ui, u.s, -0.245, y - 0.045, 0.092, false, { key: "i" + i, most: per, btn: ok ? null : "pk:" + i });
+      bmText(ui, "n" + i, -0.198, y + (u.o || n >= 0 ? 0.024 : 0), 0.042, 0.255, bmMon(ui, u.s), "#ffffff", "left"); if (u.o) bmText(ui, "o" + i, -0.198, y - 0.025, 0.032, 0.219, bmW(t, BM_HELD[u.o].n), "#ffe25a", "left");
+      if (n >= 0) gt(ui, "x" + i, 0.04, y - 0.022, 0.06, n + 1, "#c8f03a");
+    }
+    u = F[i]; if (!u) continue;
+    drawBlokemonSprite(ui, u.s, 0.125, y - 0.045, 0.092, false, { key: "f" + i, most: per + k }); bmText(ui, "t" + i, 0.178, y, 0.048, 0.115, BM_DEX[u.s].ty.map(function (k) { return tagInk(BM_TYPES[k][3]) + t(BM_TYPES[k][0].slice(0, 3), "無草炎水電岩飛毒超竜".charAt(k)); }).join(" "), "#ffffff", "left");
+  }
+  n = Math.max(0, Math.ceil((P.dl - now) / 1000));
+  bmText(ui, "tm", 0, -0.262, 0.046, 0.58, ok ? t("Waiting for the other player... ", "相手の 選出を 待っています... ") + n : V.note || t("Time ", "のこり時間 ") + n + t(" s", "秒"), n < 11 ? "#ff8a8a" : "#ffe25a");
+  gb(ui, "go", 0, -0.375, 0.58, 0.13, ok ? BM_GRAY : P.sel[s].length < need ? "#3a3f5a" : "#c0245c", ok ? t("READY!", "準備OK!") : t("START WITH THESE ", "これで 決定 ") + P.sel[s].length + "/" + need, "pkgo", 0.058);
+  bmText(ui, "h", 0, -0.485, 0.036, 0.58, t("The first one you click fights first", "クリックした 順番に 戦います"), "#dbe5ec");
+};
+BM_VS_VIEWS.vend = function (ui, G, V, now) {                 // the result
+  var t = ui.t, B = V.last, w, k = Math.floor(now / 400) % 2, r, y, p, q;
+  if (!B) { V.view = "vs"; BM_VS_VIEWS.vs(ui, G, V); return; }
+  w = B.over === V.me; r = B.res && B.res[V.me];
+  bmBand(ui, "b", 0.33, 0.36, w ? "#1c3a9a" : "#6a2050", w ? "#2a58d8" : "#8a2a64", 1); drawBlokemonSprite(ui, bmMe(B.S[V.me]).s, 0.175, 0.18, 0.22, false, { key: "ve", up: w && k === 1, max: 24 });
+  bmText(ui, "a", -0.135, 0.37, 0.12, 0.3, w ? "WON!" : "LOST...", w ? k ? "#ffe25a" : "#fff6a0" : "#c8b0d8"); bmText(ui, "v", -0.135, 0.27, 0.042, 0.3, "VS " + snsCut(String(B.S[1 - V.me].n), 12), "#ffffff");
+  if (r) {
+    p = Math.min(1, Math.max(0, (now - V.at - 500) / 900)); q = p < 0.5 ? r.was : r.now; y = q.g / 100;
+    gq(ui, "ca", 0, -0.005, 0.594, 0.27, "#c8f03a", 0.001); gq(ui, "cb", 0, -0.005, 0.58, 0.256, "#2a2c78", 0.006); bmBall(ui, "bd", BM_CLASS[q.c][2], -0.215, 0.05, 0.1, 0.02);
+    bmText(ui, "t2", -0.14, 0.05, 0.048, 0.42, bmTierName(ui, q), "#ffffff", "left"); bmBar(ui, "g", 0, -0.035, 0.53, 0.026, y, "#c8f03a", 0.012);
+    bmText(ui, "t3", 0, -0.09, 0.042, 0.55, (r.d >= 0 ? "+" : "") + r.d + t(" points", "ポイント") + (r.s > 1 ? "   " + r.s + t(" wins in a row!", "連勝中!") : ""), r.d >= 0 ? "#c8f03a" : "#ff9ab8");
+    if (r.now.L > r.was.L) bmText(ui, "up", 0, -0.18, 0.052, 0.57, t("RANK UP!", "ランクアップ!"), k ? "#ffe25a" : "#ffffff");
+  } else bmText(ui, "r", 0, 0.05, 0.05, 0.57, t("Online: ", "通算: ") + G.w + t(" won ", "勝 ") + G.l + t(" lost", "敗"), "#ffd860");
+  bmText(ui, "h", 0, -0.245, 0.036, 0.57, t("Your team is as it was before", "手持ちの HP・PPは 対戦前のままです"), "#7be495");
+  if (r) gb(ui, "ag", 0, -0.345, 0.58, 0.105, "#5a2ac0", t("NEXT RANKED BATTLE", "つづけて ランクバトル"), "rank", 0.052);
+  gb(ui, "ok", 0, -0.465, 0.58, 0.105, BM_GO, "OK", "vok", 0.058);
+};
 
 // ---------------------------------------------------------------- 04_dmon_world.js
 // ============================================================================
 // 04_dmon_world.js  -  BLOKEMON: 8 areas and the hidden one, trainers, gyms, league, story
 // ----------------------------------------------------------------------------
 //   w  wild ones  number in the book : how often      t  the three trainers, then the leader of the gym: name | number.level ... | words before | words after the win
+//   The maps, the people on them and the story are in 04_dmon_map.js
 //   "R26" instead of a team = the rival with a team of about that level      ty  the type of the gym
 // ============================================================================
 var BM_AREAS = [
-  { n: ["Green Meadow", "みどりの草原"], l: [3, 7], w: "10:30,13:28,48:15,30:15,20:12", ty: 0,
+  { n: ["Green Meadow", "みどりの草原"], l: [3, 7], w: "75:12,80:10,10:30,13:28,48:15,30:15,20:12", ty: 0,
     t: ["Kid Tom|草原の子 トム|10.5", "Mia|ピクニックの ミア|30.6,13.6", "Farmer Gen|農家の ゲン|48.8,20.8", "Leader Hal|リーダー ハル|13.10,48.12|Simple is strong. Come on!|シンプルが いちばん強いのよ!|You fight with your heart!|心のこもった いい勝負!"] },
-  { n: ["Whisper Forest", "ささやきの森"], l: [9, 14], w: "28:25,30:15,41:20,15:15,43:15,22:10", ty: 1,
+  { n: ["Whisper Forest", "ささやきの森"], l: [9, 14], w: "61:15,89:12,82:12,75:8,28:25,30:15,41:20,15:15,43:15,22:10", ty: 1,
     t: ["Scout Leo|森の探検家 レオ|28.11,28.12", "Nana|虫めがねの ナナ|41.13,13.13", "Woodcutter Bo|きこりの ボー|15.14,43.14", "Leader Wakaba|リーダー ワカバ|30.16,28.17,2.19|The forest is on my side.|森は わたしの味方です。|Even the trees applaud you.|木々も 拍手していますよ。"] },
-  { n: ["Boulder Pass", "ごつごつ山"], l: [15, 20], w: "17:30,51:20,34:15,41:12,32:12,25:5,14:6", ty: 5,
+  { n: ["Boulder Pass", "ごつごつ山"], l: [15, 20], w: "65:22,91:14,67:12,17:30,51:20,34:15,41:12,32:12,25:5,14:6", ty: 5,
     t: ["Hiker Dan|山男の ダン|17.18,17.18", "Miner Yuki|採掘師 ユキ|34.19,51.19", "Climber Al|登山家 アル|14.21,11.21", "Leader Gonta|リーダー ゴンタ|17.22,51.23,18.26|You cannot move this rock!|この岩は びくともしねえぞ!|Ha ha! You broke through!|ガハハ! うち破られたか!"] },
-  { n: ["Tide Harbor", "なぎさの港"], l: [22, 27], w: "36:25,39:25,38:10,51:15,11:21,57:4", ty: 3,
+  { n: ["Tide Harbor", "なぎさの港"], l: [22, 27], w: "71:18,84:15,36:25,39:25,38:10,51:15,11:21,57:4", ty: 3,
     t: ["Sailor Roku|船乗り ロク|39.25,36.25", "Fisher Tetsu|つり人 テツ|36.26,11.26", "Rival Ren|ライバル レン|R27|I trained hard. Look!|特訓の成果を 見せてやる!|Next time I will win!|つぎは ぜったい勝つからな!", "Leader Nagisa|リーダー ナギサ|36.28,39.29,38.31|Can you swim in my storm?|わたしの大波 泳ぎきれる?|What a big wave you are!|きみこそ 大きな波だったよ!"] },
-  { n: ["Volt Works", "いなずま発電所"], l: [29, 34], w: "45:30,15:18,16:15,47:5,20:15,46:7,38:10", ty: 4,
+  { n: ["Volt Works", "いなずま発電所"], l: [29, 34], w: "63:22,86:14,45:30,15:18,16:15,47:5,20:15,46:7,38:10", ty: 4,
     t: ["Engineer Koji|技師の コウジ|45.31,45.31,16.32", "Guard Sam|警備員 サム|21.33,45.33", "Dr. Volta|ボルタ博士|47.34,14.34", "Leader Raiko|リーダー ライコ|16.34,46.36,47.38|1000 volts for you!|1000ボルトの あいさつだ!|My fuse is burnt out!|こっちの ヒューズが飛んだ!"] },
-  { n: ["Murk Swamp", "もやの沼"], l: [35, 39], w: "21:18,43:25,44:4,29:15,42:18,37:15,50:5", ty: 7,
+  { n: ["Murk Swamp", "もやの沼"], l: [35, 39], w: "77:22,87:14,21:18,43:25,44:4,29:15,42:18,37:15,50:5", ty: 7,
     t: ["Healer Oto|薬草師 オト|29.37,43.37", "Ranger Kai|沼の番人 カイ|44.39,42.39", "Rival Ren|ライバル レン|R40|The league is near. Ready?|リーグは もうすぐだ。行くぞ!|You get better and better.|どんどん 強くなるな...。", "Leader Kumoi|リーダー クモイ|37.40,21.41,44.43|Breathe in... if you dare.|さあ 息を すってごらん...。|The fog clears up for you.|きりが 晴れていく...。"] },
-  { n: ["Mirage Tower", "まぼろしの塔"], l: [41, 45], w: "23:22,54:18,55:10,53:10,26:10,31:15,49:15", ty: 8,
+  { n: ["Mirage Tower", "まぼろしの塔"], l: [41, 45], w: "69:18,79:10,98:7,93:4,23:22,54:18,55:10,53:10,26:10,31:15,49:15", ty: 8,
     t: ["Mage Ruri|見習い ルリ|55.43,23.43", "Monk Sen|修行僧 セン|53.44,31.44", "Lady Iris|令嬢 アイリス|49.45,24.45", "Leader Yume|リーダー ユメ|31.45,55.46,24.48|I dreamed of this battle.|この勝負 夢で見ました。|I did not dream this end...|この結末は 夢になかった...。"] },
-  { n: ["Ember Volcano", "ほむらの火山"], l: [46, 50], w: "35:20,33:20,56:5,19:15,26:14,52:14,12:12", ty: 2,
+  { n: ["Ember Volcano", "ほむらの火山"], l: [46, 50], w: "96:16,73:16,93:6,35:20,33:20,56:5,19:15,26:14,52:14,12:12", ty: 2,
     t: ["Smith Gou|鍛冶屋 ゴウ|35.48,33.48", "Explorer Rin|探検家 リン|52.49,19.49", "Dragon Keeper Zed|竜使い ゼド|26.50,56.50", "Leader Homura|リーダー ホムラ|33.50,35.51,56.52,6.53|My heart burns! Burn with me!|燃えてるか? 全力で 来い!|You are hotter than lava!|マグマより 熱いやつだ!"] },
-  { n: ["Hidden Sanctuary", "ひみつの聖地"], l: [55, 60], w: "1:10,4:10,7:10,27:8,46:14,44:14,24:12,40:12,47:10", ty: 9, t: [] }
+  { n: ["Hidden Sanctuary", "ひみつの聖地"], l: [55, 60], w: "82:10,68:10,93:8,1:10,4:10,7:10,27:8,46:14,44:14,24:12,40:12,47:10", ty: 9, t: [] }
 ];
 // sky, far things, ground, then boxes behind the fighters: color, x, y, w, h (x from the middle, y from the ground line; 1 = the width of the screen)
 var BM_LOOK = [["#8fd0f2", "#6db04c", ["#4b8f3c", -0.33, 0.1, 0.3, 0.12], ["#5da346", 0.28, 0.08, 0.4, 0.1], ["#fff2b0", 0.38, 0.62, 0.1, 0.1]],
@@ -11814,7 +12856,7 @@ var BM_LOOK = [["#8fd0f2", "#6db04c", ["#4b8f3c", -0.33, 0.1, 0.3, 0.12], ["#5da
   ["#3a2a5e", "#75649c", ["#251a42", -0.3, 0.3, 0.12, 0.6], ["#251a42", 0.36, 0.3, 0.12, 0.6], ["#f0e4b4", 0.06, 0.52, 0.12, 0.12]],
   ["#7a2c22", "#4c3632", ["#33221f", 0.2, 0.26, 0.5, 0.48], ["#ff7a24", 0.2, 0.48, 0.16, 0.08], ["#ff7a24", -0.3, 0.02, 0.3, 0.05]],
   ["#171a3c", "#4a6a8c", ["#ffe890", 0.3, 0.6, 0.1, 0.1], ["#8ad4ff", -0.36, 0.24, 0.08, 0.46], ["#8ad4ff", 0.36, 0.2, 0.08, 0.38]],
-  ["#2a1c4a", "#8a6a34", ["#ffd240", -0.38, 0.32, 0.05, 0.62], ["#ffd240", 0.4, 0.32, 0.05, 0.62], ["#4a3478", 0, 0.34, 0.5, 0.5]]];      // the last one: the league
+  ["#0e1230", "#28305e", ["#1c2450", 0, 0.42, 1, 0.3], ["#2ac8f0", 0, 0.27, 1, 0.022], ["#e83a7a", 0, 0.585, 1, 0.022]]];      // the last one: the arena of the league and of battles between players
 var BM_BADGES = [["Meadow", "草原"], ["Leaf", "若葉"], ["Rock", "岩石"], ["Wave", "大波"], ["Thunder", "雷鳴"], ["Fog", "毒霧"], ["Dream", "夢幻"], ["Flame", "火炎"]];
 var BM_LEAGUE = ["Elite Tsubasa|四天王 ツバサ|12.49,42.49,47.50,55.51|The sky belongs to me!|空は わたしの庭だ!|You flew higher than me.|わたしより 高く飛んだな。",
   "Elite Iwao|四天王 イワオ|19.50,52.50,46.51,53.52|My wall never falls.|わしの壁は くずれぬぞ。|The wall has fallen!|みごとに くずされたわい!",
@@ -11822,19 +12864,12 @@ var BM_LEAGUE = ["Elite Tsubasa|四天王 ツバサ|12.49,42.49,47.50,55.51|The 
   "Elite Ryuga|四天王 リュウガ|44.52,26.52,57.53,27.55|Face the wrath of dragons!|竜の怒りを 受けてみよ!|The dragons accept you.|竜が おまえを みとめた。",
   "Champion Ren|チャンピオン レン|R54|I am the Champion now! Come!|今は ぼくがチャンピオンだ! 来い!|You are the new Champion!|きみが 新しいチャンピオンだ!"];
 var BM_CALLS = [["Traveller", "旅人"], ["Trainer", "トレーナー"], ["Collector", "コレクター"], ["Student", "学生"], ["Artist", "芸術家"], ["Cook", "料理人"], ["Runner", "ランナー"], ["Builder", "建築士"]], BM_NAMES = [["Aki", "アキ"], ["Ben", "ベン"], ["Chika", "チカ"], ["Dai", "ダイ"], ["Emi", "エミ"], ["Fumi", "フミ"], ["Gil", "ギル"], ["Hana", "ハナ"], ["Jun", "ジュン"], ["Lala", "ララ"], ["Nico", "ニコ"], ["Saki", "サキ"]];
-var BM_PROF = ["Prof. Cube", "キューブ博士"], BM_REN = ["Ren", "レン"];
-// stories: who speaks, then pages (| = a new line)
-var BM_TALES = {
-  start: [BM_PROF, ["Welcome! I am Prof. Cube.|Blokemon live in this world,|in forests, seas and volcanoes.", "ようこそ! わしがキューブ博士じゃ。|この世界には「ブロモン」という|ふしぎな生き物がくらしておる。"], ["People play, travel and battle|together with them.|There are 60 kinds. Find them all!", "人はブロモンと遊び、旅をし、|力をくらべてくらしている。|60種類を ぜんぶ見つけておくれ!"], ["Win 8 badges and beat the|Blokemon League. But first:|choose your partner!", "8つのバッジを集めて|ブロモンリーグをめざすのじゃ。|まずは 相棒をえらんでおくれ!"]],
-  rival: [BM_REN, ["Hey! I got one from the|professor too.|Let us see who is better!", "よう! ぼくも博士から|ブロモンをもらったんだ。|さっそく勝負しようぜ!"]],
-  league: [BM_PROF, ["You have all 8 badges!|The Blokemon League is open:|5 battles, one after another.", "8つのバッジが そろったな!|ブロモンリーグの門が開いたぞ。|5人と 続けて戦うのじゃ。"], ["You can use your bag between|the battles, but you cannot go|back to the Center. Good luck!", "戦いの間に バッグは使えるが、|センターには もどれん。|しっかり準備して行くのじゃ!"]],
-  end: [BM_PROF, ["Congratulations! You are the|new Champion. Your team enters|the Hall of Fame.", "おめでとう! きみが|新しいチャンピオンじゃ。|殿堂に 名前をきざもう。"], ["One more thing: a hidden place|has opened behind the volcano.|Legends are said to live there...", "それからもう1つ。火山のおくに|「ひみつの聖地」が あらわれた。|伝説のブロモンが いるそうじゃ...。"]]
-};
+var BM_REN = ["Ren", "レン"];
 function bmWild(a) { return BM_AREAS[a].w.split(",").map(function (q) { q = q.split(":"); return [q[0] - 1, Number(q[1])]; }); }
 function bmWhere(s) {                                         // areas where a species or one it evolves from lives
   var L = [], a;
   for (; s >= 0; s--) {
-    for (a = 0; a < 9; a++) if (bmWild(a).some(function (q) { return q[0] === s; }) || a === 8 && s > 56) L.push(a);
+    for (a = 0; a < 9; a++) if (bmWild(a).some(function (q) { return q[0] === s; }) || a === 8 && bmLegend(s)) L.push(a);
     if (L.length || !s || !BM_DEX[s - 1].ev) return L;
   }
   return L;
@@ -12486,6 +13521,12 @@ PHONE_CB.onTouchscreenActionButton = function (playerId, touchDown) {
   if (touchDown && CAM_VIEW[playerId]) phoneHandleClick(playerId, null, false);
 };
 
+// An app that is played with the keys: a jump is its button
+PHONE_CB.onPlayerJump = function (playerId) {
+  var ph = PHONES[playerId], app = ph && APP_REGISTRY[ph.app];
+  if (app && app.onJump) psafe(function () { app.onJump(ph); }, null);
+};
+
 // Buttons on a real picture (03_real_ui.js)
 PHONE_CB.onPlayerPressedButton = function (playerId, buttonId) {
   if (String(buttonId).indexOf(REAL_BTN) === 0) psafe(function () { realPress(playerId, String(buttonId).slice(REAL_BTN.length), Date.now()); }, null);
@@ -12920,3 +13961,4 @@ onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingOtherPlayer;
 onPlayerDamagingMob = PHONE_CB.onPlayerDamagingMob;
 onTouchscreenActionButton = PHONE_CB.onTouchscreenActionButton;
 onPlayerPressedButton = PHONE_CB.onPlayerPressedButton;
+onPlayerJump = PHONE_CB.onPlayerJump;

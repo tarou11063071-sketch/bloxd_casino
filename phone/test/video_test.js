@@ -182,7 +182,7 @@ boot(); join("p1"); join("p2"); style("p1", "phone"); pos.p1 = [0.5, 5, 0.5];
   leave("p2"); tick(500); ctx.onClose && ctx.onClose(); for (let i = 1; i <= 4; i++) if (ctx.PHONES["p" + i]) ctx.closePhone("p" + i); check(meshes.size === 0, "all closed: " + meshes.size);
 }
 check(!chat.some((c) => EMOJI.test(c)), "no emoji in the chat: " + chat.find((c) => EMOJI.test(c)));
-check(!EMOJI.test(code.replace(/\\u[0-9A-Fa-f]{4}/g, "")), "no emoji in the code");
+check(!EMOJI.test(code.replace(/\\u[0-9A-Fa-f]{4}/g, "").replace(/\u25CF/g, "")), "no emoji in the code");      // the plain dot is a letter, not an emoji
 check(!(ctx.PHONE_ERRORS || []).filter((e) => !/refused|too long/.test(e)).length, "PHONE_ERRORS " + (ctx.PHONE_ERRORS || []).slice(0, 3));
 if (errors.length) { const U = [...new Set(errors)]; console.log(U.length + " different errors\n" + U.slice(0, 40).join("\n")); process.exit(1); }
 console.log("[video_test] OK");
