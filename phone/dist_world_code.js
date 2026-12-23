@@ -1869,13 +1869,17 @@ function labelWrite(ph, id, str, size, color) {
 // Pictures of the game inside a text: tagIcon("Iron Sword") is one letter that stands for the picture
 var TAG_ICONS = [], TAG_ICON = /[\ue000-\uefff] ?/g;
 function tagIcon(name) { var i = TAG_ICONS.indexOf(name); return String.fromCharCode(0xe000 + (i < 0 ? TAG_ICONS.push(name) - 1 : i)); }
+// tagInk("#ff8060") + "text": the words after it have this color
+var TAG_INKS = [];
+function tagInk(color) { var i = TAG_INKS.indexOf(color); return String.fromCharCode(0xee00 + (i < 0 ? TAG_INKS.push(color) - 1 : i)); }
 function tagParts(str, style) {
-  var out = [], s = "";
+  var out = [], s = "", k, c;
   for (var i = 0; i <= str.length; i++) {
     var n = i < str.length ? str.charCodeAt(i) : 0xe000;
     if (n < 0xe000 || n > 0xefff) { s += str.charAt(i); continue; }
     if (s) out.push({ str: s, style: style });
-    if (i < str.length) out.push({ icon: TAG_ICONS[n - 0xe000], style: style });
+    if (n >= 0xee00) { c = {}; for (k in style) c[k] = style[k]; c.color = TAG_INKS[n - 0xee00]; style = c; }
+    else if (i < str.length) out.push({ icon: TAG_ICONS[n - 0xe000], style: style });
     s = "";
   }
   return out;
@@ -2276,7 +2280,7 @@ var APP_ART = {
   calc: [[0, 0.26, 0.56, 0.2, "#c8f0d0"], [0, -0.1, 0.06, 0.36, "#3a3f48"], [0, -0.1, 0.56, 0.06, "#3a3f48"]],
   blozon: [[-0.02, 0.14, 0.44, 0.26, "#d0a060"], [-0.02, 0.14, 0.08, 0.26, "#f0e0b0"]],
   games: [[-0.18, 0, 0.18, 0.08, "#ffffff"], [-0.18, 0, 0.08, 0.18, "#ffffff"], [0.18, 0, 0.12, 0.12, "#ff5060"]],
-  rpg: [[0, 0.08, 0.12, 0.6, "#e8ecf2"], [0, -0.2, 0.44, 0.1, "#ffcf3a"], [0, -0.32, 0.12, 0.16, "#a8692a"]]
+  rpg: [[0, -0.17, 0.62, 0.28, "#fff4dc"], [0, 0, 0.7, 0.1, "#2a2a34"], [0, 0, 0.22, 0.22, "#2a2a34"], [0, 0, 0.12, 0.12, "#5ad8ff"]]
 };
 function drawIconArt(ui, a, x, y, size, btnId, prompt, spare) {
   var art = APP_ART[a.id];
@@ -6937,7 +6941,7 @@ function snsEm(s) {
   var w = 0;
   for (var i = 0; i < s.length; i++) {
     var c = s.charAt(i), n = s.charCodeAt(i);
-    w += n >= 0xff61 && n <= 0xff9f ? 0.5 : n > 0x2e7f || n >= 0x2010 && n < 0x2700 ? 1 : SNS_WIDE[c] || (c >= "A" && c <= "Z" ? 0.7 : 0.58);
+    w += n >= 0xee00 && n < 0xf000 ? 0 : n >= 0xff61 && n <= 0xff9f ? 0.5 : n > 0x2e7f || n >= 0x2010 && n < 0x2700 ? 1 : SNS_WIDE[c] || (c >= "A" && c <= "Z" ? 0.7 : 0.58);
   }
   return w;
 }
@@ -8333,7 +8337,7 @@ registerApp({
       ui.icon(-0.23, y, 0.12, 0.012, a.iconColor, appName(pid, a), null); drawIconArt(ui, a, -0.23, y, 0.12, null, null, 0);
       if (a.icon) ui.part(-0.23 + a.icon[0] * 0.12, y + a.icon[1] * 0.12, a.icon[2] * 0.12, a.icon[3] * 0.12, a.icon[4], 0.016, 0.008, pShade(a.icon[4], 0.7));
       s = appName(pid, a); ui.line(-0.155, y + 0.045, Math.min(0.05, 0.27 / snsEm(s)), s, "#ffffff", "left", snsEm(s));
-      for (k = 0, s = snsWrap(appDesc(pid, a), 8); k < 2 && s[k]; k++) ui.line(-0.155, y - 0.007 - k * 0.04, 0.034, k && s[2] ? snsCut(s[1] + s[2], 8) : s[k], "#dfe4ec", "left", snsEm(k && s[2] ? snsCut(s[1] + s[2], 8) : s[k]));
+      for (k = 0, s = snsWrap(appDesc(pid, a), 8); k < 2 && s[k]; k++) ui.line(-0.155, y - 0.007 - k * 0.04, 0.034, k && s[2] ? snsCut(s[1] + t(" ", "") + s[2], 8) : s[k], "#dfe4ec", "left", snsEm(k && s[2] ? snsCut(s[1] + t(" ", "") + s[2], 8) : s[k]));
       s = m ? t("REMOVE", "削除") : appPrice(pid, a) ? pfmt(a.price) : t("GET", "入手");
       ui.button(0.212, y, 0.15, 0.075, m ? PCOL.RED : PCOL.BLUE, (m ? t("[REMOVE] ", "[削除] ") : t("[GET] ", "[入手] ")) + appName(pid, a) + (m ? "" : " (" + priceText(pid, a) + ")"), (m ? "remove:" : "get:") + a.id, s);
     }
@@ -9251,7 +9255,7 @@ registerApp({
 // 04_dgames.js  -  GAMES app: list, records, medals, missions, ranking, matches (the games are in 04_dgames_*.js)
 // ----------------------------------------------------------------------------
 //   pgame({ id, en, jp, color, art, how: [[en, jp], [en, jp]], medals: [3 scores], coins(score), start(ui, st), frame(ui, st, now), click(ui, st, btn, now), live })
-//   frame() says every tick what is on the screen (gq = box, gk = block, gt = text, gb = button, gz = clickable area). Only what is different from
+//   frame() says every tick what is on the screen (gq = box, gt = text, gb = button, gz = clickable area). Only what is different from
 //   the tick before is sent to the game, so a moving ball costs one call.
 //   gEnd(ui, score, message)   the game is over: record, medal, Coins, mission, ranking
 //   Coins of the games are capped at GAMES_DAILY_CAP per player per day, 3 missions a day give GAMES_MISSION_COINS each.
@@ -9263,7 +9267,7 @@ var MEDALS = ["#c8794a", "#c9d2dc", "#ffcf3a"];
 function pgame(g) { PGAMES.push(g); PGAME[g.id] = g; }
 
 // ---- Drawing: a list of what is there, compared with the last one ---------------------------------------
-function gq(ui, key, x, y, w, h, color, dz, btn, tip) { ui.state.L.push(["q", "q" + key, x, y, w, h, color, dz || 0, btn || null, tip || null]); }
+function gq(ui, key, x, y, w, h, color, dz, btn, tip, deep) { ui.state.L.push(["q", "q" + key, x, y, w, h, color, dz || 0, btn || null, tip || null, deep || 0.008]); }
 function gt(ui, key, x, y, size, text, color, align) {
   text = String(text); if (!text) return;
   var w = snsEm(text) * size;
@@ -9274,12 +9278,10 @@ function gb(ui, key, x, y, w, h, color, text, btn, size) {
   gq(ui, key, x, y, w, h, color, 0, btn, "[" + String(text).replace(TAG_ICON, "") + "]");
   gt(ui, key, x, y, gFit(text, w - 0.03, Math.min(size || 0.052, h * 0.66)), text, "#ffffff");
 }
-// a real block of the game, stretched to w x h (up to 96 of one name). mode: what the player sees right, "b1" or "c1" (blockPiece)
-function gk(ui, key, x, y, w, h, block, dz, mode) { ui.state.L.push(["k", "k" + key, x, y, w, h, block, dz || 0, mode]); }
 function gz(ui, x, y, w, h, btn) { ui.state.Z.push([x, y, w, h, btn]); }
 function gBegin(st) { st.L = []; st.Z = []; }
 function gFlush(ui) {
-  var st = ui.state, ph = PHONES[ui.pid], N = st.N, now = {}, i, q, o, id, C = PHONE_CONFIG, S = ph.S, made = 0;
+  var st = ui.state, ph = PHONES[ui.pid], N = st.N, now = {}, i, q, o, id;
   for (i = 0; i < st.L.length; i++) now[st.L[i][1]] = true;
   for (i in N) if (!now[i]) { ui.remove(N[i].id); delete N[i]; }      // first make room
   for (i = 0; i < st.L.length; i++) {
@@ -9288,18 +9290,10 @@ function gFlush(ui) {
     if (q[0] === "q") {
       if (o && o.w === q[4] && o.h === q[5] && o.c === q[6] && o.z === q[7] && o.b === q[8]) { if (o.x !== q[2] || o.y !== q[3]) ui.move(o.id, o.x = q[2], o.y = q[3]); continue; }
       if (o) ui.remove(o.id);
-      id = ui.part(q[2], q[3], q[4], q[5], q[6], q[7], q[8] && !q[7] ? 0.025 : 0.008, q[6], q[9], q[8]);      // buttons are thick: the bright edge around them stays behind. What stands on one needs dz 0.016 or more
+      id = ui.part(q[2], q[3], q[4], q[5], q[6], q[7], q[8] && !q[7] ? 0.025 : q[10], q[6], q[9], q[8]);      // buttons are thick: the bright edge around them stays behind. What stands on one needs dz 0.016 or more
       if (id === null) { delete N[q[1]]; continue; }
       if (q[8]) promptShort(ph, PMESH[id]);
       N[q[1]] = { id: id, x: q[2], y: q[3], w: q[4], h: q[5], c: q[6], z: q[7], b: q[8] };
-    } else if (q[0] === "k") {
-      if (o && o.w === q[4] && o.h === q[5] && o.c === q[6] && o.z === q[7]) { if (o.x !== q[2] || o.y !== q[3]) ui.move(o.id, o.x = q[2], o.y = q[3]); continue; }
-      if (o) ui.remove(o.id);
-      delete N[q[1]];
-      if (made >= C.LETTERS_PER_TICK) { st.dirty = true; continue; }      // the rest in the next tick
-      if (LETTERS_REFUSED || PMESH_COUNT >= C.TOTAL_MESH_LIMIT - 6 || letterFree(ph, q[6]) < 1) continue;
-      made++; id = blockPiece(ph, q[6], q[2] * S, q[3] * S, (Z_UI + q[7]) * S, q[4] * S, q[5] * S, 0.006 * S, q[8], null);
-      if (id !== null) N[q[1]] = { id: id, x: q[2], y: q[3], w: q[4], h: q[5], c: q[6], z: q[7] };
     } else {
       if (o) {
         if (o.s !== q[7] || o.h !== q[5] || o.c !== q[6]) { labelWrite(ph, o.id, q[7], q[5], q[6]); o.s = q[7]; o.h = q[5]; o.c = q[6]; }
@@ -9361,7 +9355,7 @@ function gMissionCheck(pid, g, score) {                      // -> Coins
 }
 
 // ---- Ranking of this world: 5 names per game ----------------------------------------------------------------
-function gRank(id) { if (!GAME_RANK) GAME_RANK = snsRead(GAMES_DB_RANK) || {}; return GAME_RANK[id] || (GAME_RANK[id] = []); }
+function gRank(id) { if (!GAME_RANK) { GAME_RANK = snsRead(GAMES_DB_RANK) || {}; for (var k in GAME_RANK) if (!PGAME[k]) delete GAME_RANK[k]; } return GAME_RANK[id] || (GAME_RANK[id] = []); }
 function gRankAdd(pid, g, score) {                           // -> place 1 ... 5, or 0
   if (!score) return 0;
   var L = gRank(g.id), who = snsWho(pid), i, was = L[0] && L[0][0], place = 0;
@@ -10217,1179 +10211,1416 @@ pgame({ id: "guess", en: "Guess", jp: "数当て", color: "#187a7a", medals: [20
   }
 });
 
-// ---------------------------------------------------------------- 04_drpg.js
+// ---------------------------------------------------------------- 04_dmon.js
 // ============================================================================
-// 04_drpg.js  -  ABYSS QUEST: a long role-playing game with its own app (data and rules)
-//   04_drpg_art.js  the pictures     04_drpg_draw.js  drawing     04_drpg_ui.js  screens and buttons
+// 04_dmon.js  -  BLOKEMON: collect, raise and battle 60 creatures (data and rules of one creature)
+//   04_dmon_art.js the pictures   04_dmon_battle.js one turn of a battle   04_dmon_go.js the way through the game   04_dmon_ui.js screens
+//   04_dmon_vs.js battles between two players   04_dmon_world.js areas, trainers, story
 // ----------------------------------------------------------------------------
-//   rqG(pid)  everything that is saved:  g gold, o ore, deep (last floor that was cleared), it [how many of RQ_ITEMS],
-//             bag [items], P [party, 4 at most, the hero first], R [friends who wait], q [quests], run (the floor the party is on) or null,
-//             paid [bosses that gave Coins], rel [relics], eq [relics in use], bk {monster: beaten}, st {counters}, ti {titles}, tw [town], df difficulty, ar best arena round
-//   member    { c class, l level, x xp, h hp, m mp, a [points in ATK DEF MAG SPD], p points left, e [weapon, armor, ring], k 1 = higher class, lm limit 0 - 100 }
-//   item      [slot, tier, rarity, class, plus, affix, value]
-//   rqV(pid)  what is on the screen (not saved): view, map, B (battle) ...
-//   Damage = atk * atk / (atk + def) * power, so all numbers can grow together. 40 floors with a boss on every 4th, then without end.
+//   bmG(pid)   everything that is saved (BM_DB, the boxes in BM_DB_box): a area, b badges, m money, P party (6 at most), X boxes, dx seen / caught, it items,
+//              tr [beaten trainers of every area], lg wins in the league, hf hall of fame, w l wins and losses against players, st starter
+//   creature   { s species 0 - 59, l level, x XP, h HP, n nature, i 6 hidden values (0 - 31), m [4 moves], p [their PP], t status 0 - 4, z turns asleep }
+//   bmV(pid)   what is on the screen (not saved): view, B (battle) ...
+//   move       8 of every type: number = type * 8 + place, so 80 moves; effects see BM_MOVES
 // ============================================================================
-var RQ_DB = "phone_rpg", RQ_COINS = 100, RQ_BAG = 24, RQ_W = 17, RQ_TOP = 40, RQ_JOB = 35;      // RQ_COINS: Coins for the first win over each of the 10 bosses, RQ_JOB: level for the higher class
-var RQ_EL = [["", ""], ["fire", "炎"], ["ice", "氷"], ["thunder", "雷"], ["light", "光"], ["dark", "闇"]];
-var RQ_RARE = ["#ffffff", "#7be495", "#7db8ff", "#c79bff", "#ffb35a", "#ff7ad0"];
-var RQ_TIER = "Wood|木,Copper|銅,Iron|鉄,Steel|鋼,Silver|銀,Gold|金,Mythril|ミスリル,Dragon|竜,Star|星,Abyss|奈落,Venom|毒牙,Gear|歯車,Flame|炎帝,Phoenix|不死鳥,Cloud|雲,Heaven|天空,Moon|月,Comet|彗星,Galaxy|銀河,Creation|創世".split(",").map(function (s) { return s.split("|"); });
-var RQ_GEAR = [["Sword", "剣"], ["Rod", "聖杖"], ["Staff", "魔杖"], ["Dagger", "短剣"], ["Fists", "拳"], ["Harp", "竪琴"], ["Armor", "鎧"], ["Ring", "指輪"]];
-var RQ_AFFIX = [["HP", "HP"], ["ATK", "攻撃"], ["MAG", "魔力"], ["SPD", "速さ"], ["CRIT", "会心"], ["MP", "MP"], ["DRAIN", "吸収"], ["XP", "経験"]];
-// price, name, picture. 0 1 2 4 5 can be used in a battle, 3 only on the way
-var RQ_ITEMS = [[25, "Potion", "薬草", "Instant Healing Potion"], [60, "Magic water", "魔法の水", "Speed Potion"], [120, "Life stone", "命の石", "Lunite"], [50, "Scroll", "帰還の巻物", "Book"], [400, "Elixir", "エリクサー", "Aura XP Orb"], [150, "Bomb", "爆弾", "Fireball"]];
-// n name, j higher class, who, col, m 1 = uses magic, u picture, y colors (normal, higher class), b start [HP MP ATK DEF MAG SPD], g growth per level, z limit skill
-// s skills [level, en, jp, MP, kind, power, element, extra].  kind: a one enemy, A all enemies, h heal one, H heal all, r revive, M revive and heal all, b help for everybody
-// extra: 2 3 5 = hits, p poison, c critical, w weaker attack, v weaker defence, s steal.  with b: a attack, d defence, s speed, t draws the attacks (only oneself)
-var RQ_CLASS = [
-  { n: ["Hero", "勇者"], j: ["Paladin", "聖騎士"], col: "#7db8ff", m: 0, u: "hero", y: ["KcBcNcPhGcYc", "Kc4xYcPhRcWc"], b: [62, 14, 11, 10, 6, 8], g: [9, 2, 2.2, 2, 1.1, 1.3], z: ["Brave Heart", "勇気の一撃", "a", 7, 4, "c"], s: [[1, "Power Slash", "強斬り", 3, "a", 1.7, 0, ""], [4, "Guard Stance", "守りの構え", 4, "b", 0, 0, "t"], [7, "Flame Sword", "炎の剣", 5, "a", 2, 1, ""], [12, "Whirlwind", "回転斬り", 8, "A", 1.3, 0, ""], [18, "Thunder Sword", "雷光斬", 10, "a", 2.6, 3, "v"], [26, "War Cry", "雄たけび", 12, "b", 0, 0, "a"], [34, "Holy Sword", "聖剣", 20, "a", 4, 4, "c"], [40, "Ice Wave", "氷河斬", 24, "A", 2.4, 2, "w"], [48, "Fortress", "不落の城", 26, "b", 0, 0, "adt"], [58, "Sun Blade", "太陽剣", 40, "A", 4.2, 4, "v"]] },
-  { n: ["Priest", "僧侶"], j: ["Saint", "聖女"], who: ["Mia", "ミア"], col: "#ffb3d1", m: 1, u: "mia", y: ["KcWcYcPhPcLc", "KcPhYnPhYcRc"], b: [48, 26, 7, 8, 10, 7], g: [6.8, 3.6, 1.2, 1.6, 2, 1.2], z: ["Breath of Life", "女神の息吹", "M", 1, 0, ""], s: [[1, "Heal", "ヒール", 4, "h", 2.2, 0, ""], [3, "Holy Light", "聖なる光", 5, "a", 1.7, 4, ""], [6, "Shield Song", "守りの歌", 8, "b", 0, 0, "d"], [10, "Heal All", "ヒールオール", 14, "H", 1.5, 0, ""], [15, "Revive", "復活の祈り", 18, "r", 0.6, 0, ""], [22, "Great Heal", "大回復", 26, "H", 3, 0, ""], [30, "Judgement", "天罰", 30, "A", 2.4, 4, "w"], [40, "Angel Song", "天使の歌", 28, "b", 0, 0, "ad"], [48, "Miracle", "奇跡", 60, "M", 0.6, 0, ""], [58, "Heaven's Gate", "天国の門", 48, "A", 4.4, 4, "w"]] },
-  { n: ["Mage", "魔法使い"], j: ["Archmage", "大賢者"], who: ["Lina", "リナ"], col: "#c79bff", m: 1, u: "lina", y: ["KcUcRbPhPhYc", "KcRcRbPhPhYn"], b: [38, 32, 5, 6, 12, 8], g: [5.4, 4.4, 0.8, 1.2, 2.5, 1.4], z: ["Starfall", "星の雨", "A", 5, 5, "v"], s: [[1, "Fire", "ファイア", 4, "a", 1.8, 1, ""], [3, "Ice", "アイス", 4, "a", 1.8, 2, ""], [5, "Bolt", "サンダー", 4, "a", 1.8, 3, ""], [9, "Firestorm", "炎の嵐", 11, "A", 1.5, 1, ""], [14, "Blizzard", "吹雪", 14, "A", 1.7, 2, ""], [20, "Dark Hole", "闇の穴", 18, "a", 3.2, 5, "v"], [28, "Meteor", "メテオ", 34, "A", 3, 1, ""], [40, "Thunder God", "雷神", 38, "a", 5, 3, ""], [48, "Absolute Zero", "絶対零度", 50, "A", 4, 2, "w"], [58, "Big Bang", "ビッグバン", 70, "A", 5.4, 1, "v"]] },
-  { n: ["Thief", "盗賊"], j: ["Ninja", "忍者"], who: ["Jin", "ジン"], col: "#8be0a4", m: 0, u: "jin", y: ["KcGcNbPhNcEc", "KcKnRcPhRcRn"], b: [50, 16, 10, 7, 5, 13], g: [7.4, 2.2, 2, 1.5, 1, 2], z: ["Phantom Rush", "幻影乱舞", "a", 1.1, 5, "7"], s: [[1, "Double Cut", "二連斬り", 4, "a", 0.95, 0, "2"], [4, "Steal", "盗む", 3, "a", 0.8, 0, "s"], [6, "Poison Knife", "毒の刃", 5, "a", 1.3, 0, "p"], [10, "Blinding Sand", "目つぶし", 7, "A", 0.6, 0, "w"], [16, "Shadow Edge", "影の刃", 10, "a", 2.3, 5, "c"], [24, "Quick Step", "疾風", 12, "b", 0, 0, "s"], [32, "Thousand Cuts", "千本刃", 22, "a", 0.95, 0, "5"], [40, "Fire Shuriken", "火炎手裏剣", 24, "A", 2.3, 1, "p"], [48, "Assassinate", "暗殺", 30, "a", 5, 5, "c"], [58, "Storm of Blades", "刃の嵐", 44, "A", 1.4, 3, "3"]] },
-  { n: ["Fighter", "格闘家"], j: ["Fist Saint", "拳聖"], who: ["Garo", "ガロ"], col: "#ffb35a", m: 0, u: "garo", y: ["KcRcGbOhKcYc", "KcWcWhOhRcYn"], b: [70, 12, 12, 9, 4, 10], g: [10, 1.8, 2.5, 1.7, 0.7, 1.6], z: ["Dragon Fist", "昇竜破", "a", 8, 1, "v"], s: [[1, "Straight", "正拳突き", 5, "a", 1.9, 0, "c"], [6, "Flame Kick", "炎の蹴り", 8, "a", 2.3, 1, ""], [12, "Shock Wave", "衝撃波", 12, "A", 1.7, 0, "v"], [20, "Frozen Fist", "氷結拳", 13, "a", 3, 2, "w"], [26, "Spirit", "気合", 14, "b", 0, 0, "as"], [30, "Thunder Knee", "雷の膝", 17, "a", 3.4, 3, ""], [36, "Combo", "百裂拳", 22, "a", 1, 0, "5"], [40, "Earthquake", "地割れ", 28, "A", 2.9, 0, "v"], [48, "Tiger Fang", "猛虎牙", 32, "a", 5.4, 3, "c"], [58, "Big Bang Fist", "星砕き", 46, "a", 7, 0, "v"]] },
-  { n: ["Summoner", "召喚士"], j: ["Star Caller", "星詠み"], who: ["Noa", "ノア"], col: "#6fe0e0", m: 1, u: "noa", y: ["KcCcWhPhYcYn", "KcBcYhPhYcWn"], b: [44, 30, 6, 7, 11, 9], g: [6, 4.2, 1, 1.4, 2.3, 1.5], z: ["All Stars", "全召喚", "A", 5.2, 4, "wv"], s: [[1, "Sylph", "風の精", 8, "A", 1.6, 3, ""], [6, "Fairy", "妖精", 12, "H", 1.4, 0, ""], [12, "Salamander", "火竜", 14, "A", 2.1, 1, ""], [20, "Golem", "岩の巨人", 14, "b", 0, 0, "d"], [27, "Kraken", "海の主", 24, "A", 2.7, 2, "w"], [34, "Unicorn", "一角獣", 34, "H", 3.4, 0, ""], [37, "Valkyrie", "戦乙女", 30, "a", 4.2, 4, "c"], [40, "Clock Spirit", "時の精", 26, "b", 0, 0, "s"], [48, "Sword God", "剣の神", 44, "a", 5.6, 4, "c"], [58, "Dragon King", "竜王", 66, "A", 5.2, 5, "v"]] }
-];
-// en|jp|picture|colors (k a b c d e of the picture)|HP|ATK|DEF|SPD (1 = normal)|weak element|shield|tricks: p poison, m magic, a hits all, h heals itself, g runs away, w weakens, c changes its weakness
-var RQ_FOES = [
-  "Slime|スライム|slime|KcLnWnBn|1|.8|.8|.8|1|2|;Bat|コウモリ|bat|KcUbUhRn|.7|.9|.6|1.5|3|2|;Mushroom|おばけキノコ|mush|KcRcWh|1.1|.8|.9|.6|1|2|p;Wolf|オオカミ|wolf|KcGbScYn|1|1.1|.8|1.4|2|3|",
-  "Skeleton|ガイコツ|skel|KcWhShOn|.9|1.1|.9|1|4|3|;Big Spider|大グモ|spider|KcGcGbRnRc|.9|1|.8|1.2|1|3|p;Rock Golem|岩ゴーレム|golem|Kc0xScOn|1.5|1.1|1.7|.4|2|4|;Zombie|ゾンビ|zombie|KcEhCbRnNc|1.4|1|.7|.5|4|3|h",
-  "Scorpion|サソリ|scorp|KcObNbRn|.9|1.1|1.3|1.2|2|3|p;Mummy|ミイラ|mummy|KcYhNhRn|1.3|1|.9|.7|1|3|w;Sand Spirit|砂の精霊|ghost|KcYcOcRn|.9|1.1|.7|1.2|2|3|ma;Stone Guard|石の番兵|knight|Kc0xScLnBc|1.4|1.2|1.5|.7|3|4|",
-  "Ice Wolf|氷オオカミ|wolf|KcLhLcRn|1|1.2|.9|1.5|1|3|;Snow Spirit|雪の精|ghost|KcWcLhBn|.9|1.1|.8|1.2|1|3|ma;Ice Golem|氷ゴーレム|golem|Kc2xLcWn|1.6|1.1|1.7|.5|1|5|;Silver Bat|銀コウモリ|bat|KcScWcRn|.7|1.1|.8|1.8|3|3|p",
-  "Dark Knight|黒騎士|knight|KcGcGnRnRc|1.3|1.3|1.5|1|3|5|;Evil Spirit|悪霊|ghost|KcUcMcYn|1|1.2|.8|1.3|4|4|maw;Imp|小悪魔|imp|KcRcRbYnGc|.9|1.2|.9|1.6|4|3|mp;Fire Dragon|火竜|dragon|KcRcObYnNc|1.6|1.3|1.2|.9|2|5|a",
-  "Elder Tree|森の主トレント|tree|Kc6xIcRn7xNb|1|1|1|.7|1|5|ha;Spider Queen|女王グモ|queen|KcMbUcRnYcRc|1|1|.9|1.2|1|6|pa;Sand King|砂の王|sandking|KcYcBbCnWhOc|1|1.05|1.1|.9|4|6|maw;Ice Dragon|氷竜|icedragon|KcLcLhYnWc|1.1|1.05|1.2|1|1|7|aw;Demon King|魔王|demonking|KcUcUbYnGcRc|1.3|1.1|1.2|1.1|4|7|macp",
-  "Gold Slime|黄金スライム|slime|Kc4xWnOn|.25|.7|6|2.5|5|2|g;Mimic|ミミック|mimic|KcNcYcRnMc|1.6|1.35|1.1|1.1|1|4|",
-  "Giant Toad|大ガエル|toad|KcEcIcYnPh|1.4|1.1|1|.8|3|4|p;Killer Bee|殺人バチ|bee|KcYcGcRn|.7|1.3|.8|1.9|1|3|p;Swamp Lizard|沼トカゲ|lizard|KcIbYhRn|1.2|1.2|1.2|1.1|2|4|;Man Eater|人食い花|plant|KcMcEcKcRc|1.3|1.1|1|.6|1|4|hw",
-  "Gear Soldier|歯車兵|robot|KcSbGbLnOn|1.3|1.2|1.6|.8|3|5|;Watcher|見張り機|drone|Kc9xGbRnGc|.9|1.2|1.1|1.5|3|4|m;Bolt Bug|ネジ虫|spider|KcObNcLnYc|.9|1.2|1.8|1.3|2|4|w;Iron Hound|鉄の猟犬|wolf|Kc9xSbLn|1.1|1.35|1.3|1.6|3|4|",
-  "Fireball|火の玉|flame|KcRnOnYn|.9|1.3|.8|1.4|2|4|ma;Lava Golem|溶岩ゴーレム|golem|Kc1xNcYn|1.8|1.2|1.8|.5|2|6|;Salamander|火トカゲ|lizard|KcOcYcWn|1.2|1.3|1.1|1.2|2|4|p;Fire Demon|炎の魔人|imp|KcOcRcWnGc|1.1|1.35|1|1.5|2|5|ma",
-  "Wind Spirit|風の精霊|ghost|KcCcWcYn|1|1.25|.9|1.7|1|4|mah;Fallen Guard|天の番人|angel|KcWcPhBcYcLh|1.3|1.3|1.4|1.2|5|5|m;Griffon|グリフォン|bird|KcNhNbYnOc|1.4|1.35|1.1|1.5|3|5|;Thunderbird|雷鳥|bird|KcYcOcBnWc|1.1|1.4|1|1.8|2|5|ma",
-  "Star Eye|星の目玉|eye|KcUcMcCn|1.1|1.35|1.1|1.2|4|5|mw;Shadow Knight|影の騎士|knight|KcBcUcMnUn|1.4|1.4|1.6|1.1|4|6|;Star Jelly|星クラゲ|jelly|KcPhMcBn|1.2|1.3|.9|1.4|3|5|pam;Void Dragon|虚無の竜|dragon|KcUcBcCnMc|1.8|1.4|1.4|1|4|6|a",
-  "Hydra|沼の主ヒドラ|hydra|KcEcIhYn|1.2|1.1|1.1|1|1|7|pah;Titan|機械巨神|titan|KcSbNbOn0x|1.3|1.15|1.5|.7|3|8|aw;Phoenix|不死鳥|phoenix|KcRnOnYnYc|1.1|1.15|1.1|1.4|2|7|mah;Sky King|天空王|skyking|KcWhPhBnYcLh|1.2|1.15|1.2|1.3|5|8|mac;Star Eater|星喰い|stareater|KcBcUcMn|1.5|1.2|1.3|1.2|4|9|macpw"
-].join(";").split(";").map(function (s) { return s.split("|"); });
-var RQ_GOLD = 25, RQ_MIMIC = 26;
-// name, wall blocks, floor blocks, colors for simple pictures (wall, floor), first monster (4 of them), boss, song
-var RQ_AREA = [
-  [["Dark Forest", "暗い森"], ["Maple Leaves", "Cedar Leaves", "Maple Log"], ["Dirt", "Messy Dirt", "Rocky Dirt"], "#1f4228", "#8a6848", 0, 20, "The Suspense Ambient"],
-  [["Deep Cave", "深い洞窟"], ["Darkstone", "Cracked Darkstone Bricks", "Darkstone"], ["Stone", "Messy Stone", "Gold Ore"], "#2a2735", "#7f868f", 4, 21, "Shuffling Crypt"],
-  [["Sand Ruins", "砂の遺跡"], ["Red Sandstone Bricks", "Engraved Red Sandstone", "Red Sandstone"], ["Sand", "Sandstone Bricks", "Smooth Sandstone"], "#8a4a18", "#e8cf90", 8, 22, "ghost-Reverie-small-theme"],
-  [["Ice Shrine", "氷の神殿"], ["Ice", "Ice Bricks", "Ice"], ["Snow", "Block of Quartz", "Snow"], "#3c94c0", "#dfe8f2", 12, 23, "snowflake-Ethereal-Space"],
-  [["Demon Castle", "魔王城"], ["Dark Red Brick", "Dark Red Stone", "Magma"], ["Stone Bricks", "Cracked Stone Bricks", "Engraved Stone"], "#4a1f20", "#7f868f", 16, 24, "Tower of Doom"],
-  [["Poison Swamp", "毒の沼"], ["Pine Leaves", "Dark Green Bricks", "Pine Leaves"], ["Useless Soil", "Lime Baked Clay", "Green Baked Clay"], "#2c4038", "#86803a", 27, 47, "The Suspense Ambient"],
-  [["Gear Tower", "歯車の塔"], ["Andesite Bricks", "Engraved Andesite", "Block of Iron"], ["Maple Wood Planks", "Maple Wood Planks", "Pine Wood Planks"], "#6a747c", "#ad8f5c", 31, 48, "Shuffling Crypt"],
-  [["Fire Mountain", "炎の山"], ["Magma", "Molten Darkstone Bricks", "Lava"], ["Darkstone", "Darkstone Bricks", "Gray Baked Clay"], "#c05018", "#2a2424", 35, 49, "Molten Rift"],
-  [["Sky Castle", "天空の城"], ["Light Blue Chalk", "Light Blue Concrete", "White Chalk"], ["Diorite Bricks", "Block of Quartz", "Block of Gold"], "#7cc0d8", "#e8e4dc", 39, 50, "snowflake-Ethereal-Space"],
-  [["End of Stars", "星の果て"], ["Obsidian", "Obsidian", "Moonstone Ore"], ["Purple Chalk", "Blue Chalk", "Block of Moonstone"], "#241a38", "#a090c0", 43, 51, "Tower of Doom"],
-  [["The Abyss", "奈落"], ["Bedrock", "Black Neon", "Purple Neon"], ["Blue Baked Clay", "Gray Concrete", "Purple Baked Clay"], "#1a1a24", "#5a4a68", 0, 20, "Molten Rift"]
-];
-function rqArea(f) { return f > RQ_TOP ? 10 : (f - 1) >> 2; }
-function rqLand(f) { return ((f - 1) >> 2) % 10; }                  // whose monsters live there (the abyss has all of them)
-// One relic from each boss: 0 heals every turn, 1 weak enemies, 2 gold, 3 less damage, 4 more damage, 5 poison, 6 shields, 7 comes back once, 8 fast, 9 limit
-var RQ_RELIC = [["Heart of the Forest", "森の心", "heals 4% every turn", "毎ターン HP 4% 回復", "Brood Sac"], ["Queen's Thread", "女王の糸", "enemies start weakened", "敵の攻撃が最初だけ弱い", "Choir Bell"], ["King's Gold", "王の黄金", "+50% gold", "金 +50%", "Gold Coin"], ["Dragon Scale", "竜のうろこ", "-12% damage taken", "受けるダメージ -12%", "Frost Shard"], ["Demon Heart", "魔王の心臓", "+15% damage", "与えるダメージ +15%", "Teleport Heart"],
-  ["Hydra Fang", "ヒドラの牙", "hits poison (25%)", "攻撃で毒 (25%)", "Toxin Ball"], ["Titan Gear", "巨神の歯車", "enemy shields -1", "敵の盾が最初から -1", "Flywheel"], ["Phoenix Feather", "不死鳥の羽", "the first who falls gets up", "最初に倒れた人が復活", "Molten Cog"], ["Sky Wing", "天空の翼", "+20% speed", "速さ +20%", "Radiant Spark"], ["Star Shard", "星のかけら", "limit fills twice as fast", "必殺がたまる速さ 2倍", "Moonstone"]];
-// Buildings of the town: 5 levels each
-var RQ_TOWN = [["Smith", "鍛冶屋", "upgrades cost -8%", "強化の費用 -8%", "Iron Mace"], ["Training hall", "訓練所", "XP +8%", "経験 +8%", "Iron Sword"], ["Market", "市場", "gold +8%, better goods", "金 +8% と良い品", "Gold Coin"], ["Temple", "神殿", "HP and MP +4%", "HP と MP +4%", "Golem Eye"]];
-var RQ_COST = [[400, 2], [1800, 6], [6000, 12], [18000, 25], [50000, 45]];
-// Titles: counter, names, 3 steps
-var RQ_GOAL = [["kill", "Monsters beaten", "倒した魔物", 50, 300, 1200], ["boss", "Bosses beaten", "倒したボス", 3, 10, 25], ["elite", "Fierce monsters beaten", "倒したヌシ", 3, 15, 50], ["chest", "Chests opened", "開けた宝箱", 20, 100, 300], ["brk", "Shields broken", "くずした盾", 30, 200, 800], ["lim", "Limit skills used", "使った必殺技", 5, 40, 150], ["ev", "Things that happened", "出会った出来事", 5, 25, 80], ["step", "Steps", "歩いた歩数", 500, 3000, 12000], ["book", "Kinds in the book", "図鑑の種類", 10, 30, 52], ["ar", "Arena round", "闘技場の回戦", 5, 12, 25]];
-function rqBoss(f) { return f % 4 ? -1 : RQ_AREA[rqLand(f)][6]; }
-function rqIsBoss(k) { return k > 19 && k < 25 || k > 46; }
-// Something happens: picture, text, 2 answers (rules in rqAnswer)
-var RQ_EVENT = [
-  ["altar", "Kc9xUn", "An old altar.|\"Blood for iron...\"", "古い祭壇がある。|「血をささげよ。鉄をやろう」", "GIVE BLOOD", "血をささげる", "LEAVE", "立ち去る"], ["mia", "KcNcGbPhPhEc", "A traveller is hurt|and asks for a potion.", "旅人がけがをしている。|薬草を分けてほしいそうだ。", "GIVE A POTION", "薬草をあげる", "GO ON", "先を急ぐ"],
-  ["chest", "KcRcYcGcYn", "A red chest.|You hear something inside.", "赤い宝箱がある。|中から音が聞こえる...", "OPEN IT", "開ける", "LEAVE IT", "開けない"], ["noa", "KcUcGhPhYcMn", "\"I see your future|for a little gold.\"", "占い師だ。|「少しの金で未来を見よう」", "PAY", "金を払う", "NO, THANKS", "ことわる"],
-  ["stairs", "Kc0xScScScSc", "A sealed door.|2 ore fit into the lock.", "封印された扉だ。|強化石が2つ、はまりそうだ。", "USE 2 ORE", "石を2つ使う", "LEAVE", "立ち去る"], ["imp", "KcGcRcYnRc", "A fierce monster sleeps|on its treasure.", "ヌシが宝の上で|眠っている。", "FIGHT", "戦いをいどむ", "SNEAK AWAY", "そっと離れる"],
-  ["spring", "KcUcMn", "Purple water.|It smells sweet...", "むらさき色の水だ。|あまいにおいがする...", "DRINK", "飲んでみる", "DON'T", "やめておく"], ["jin", "KcRcYcPhYcKc", "\"Heads or tails?|Double or nothing!\"", "賭け師だ。|「表か裏か! 倍か、ゼロか」", "BET", "賭ける", "NO", "やめる"]
-];
-// pictures over the text (0 - 5 friends, b0 - b9 bosses), en, jp
-var RQ_TALE = {
-  start: ["01", "A tower rose from the earth.|Since that day monsters|walk the land and nobody|sees the sun any more.||You and the priest Mia|open the door of the tower.", "ある日、地の底から塔が現れた。|それから魔物があふれ、|太陽は二度と出なくなった。||あなたは僧侶ミアと二人で|塔の扉を開ける。"],
-  j2: ["2", "\"Wait! I am Lina, a mage.|My master went up there|and never came back.|Let me come with you!\"||Lina joins the party.", "「待って! 私は魔法使いのリナ。|師匠がこの塔に入って|帰ってこないの。|いっしょに行かせて!」||リナが仲間になった。"],
-  b0: ["3", "The old tree falls silent.|\"Free at last... beware of|the king with two hearts.\"||A thief steps out of the dark.|\"Nice fight. I am Jin.|Treasure up there, right?\"|Jin joins the party.", "森の主は静かに倒れた。|「やっと自由だ...|魔王は心を変える。気をつけよ」||暗がりから盗賊が出てきた。|「いい戦いだ。おれはジン。|上には宝があるんだろ?」|ジンが仲間になった。"],
-  b1: ["2", "The queen's web burns away.|Behind it: a door of sand|and the notes of Lina's master.||\"The king takes the light|and keeps it at the top.\"", "女王の巣が燃え落ちた。|奥には砂の扉と、|リナの師匠の手帳があった。||「魔王は太陽の光をうばい、|塔の上に閉じこめている」"],
-  b2: ["b2", "The Sand King turns to dust.|\"I guarded this place|for a thousand years...|The cold begins above.\"", "砂の王はくずれて砂になった。|「千年、ここを守ってきた...|この上は、こおりの世界だ」"],
-  b3: ["2", "The dragon bows its head.|Inside the ice sleeps|Lina's master - alive!||\"Break his shield, then hit|with all you have.\"", "氷竜は頭をたれた。|氷の中で、リナの師匠が|眠っていた。生きている!||「魔王の盾をくずせ。|その時に全力でたたくのだ」"],
-  b4: ["0123", "The Demon King falls.|\"Fools... I only guarded|you from HIM.\"||The tower shakes and grows|through the clouds.|Far above, something eats|the stars.", "魔王は倒れた。|「おろか者め... おれは|あいつを止めていたのだ」||塔がゆれ、雲をつきぬけて|さらに高くのびていく。|空の果てで、何かが|星を食べている。"],
-  b5: ["4", "The swamp is quiet.|A fighter pulls himself|out of the mud.||\"That snake ate my dojo!|I am Garo. My fists|are yours.\"|Garo joins the party.", "沼が静かになった。|泥の中から格闘家が|はい出してきた。||「ヘビめ、道場ごと食いおって!|おれはガロ。この拳、|あんたにあずける」|ガロが仲間になった。"],
-  b6: ["b6", "The titan stops.|On its chest is written:||\"Built by the people of|the sky, to keep the|Star Eater out.\"|It was on our side...", "巨神は動きを止めた。|胸に文字がきざまれている。||「天空の民が作る。|星喰いを通さぬために」||敵ではなかったのか..."],
-  b7: ["5", "The phoenix burns out|and becomes a girl.||\"I am Noa. I dreamed of|you. The stars asked me|to bring you home.\"|Noa joins the party.", "不死鳥は燃えつき、|灰の中に少女が立っていた。||「わたしはノア。|あなたの夢を見ていました。|星たちが、助けてって」|ノアが仲間になった。"],
-  b8: ["b8", "The Sky King kneels.|\"I closed the gate, to|save what is left.|You are strong enough.|Go. The last stars|are waiting.\"", "天空王はひざをついた。|「残った星を守るため、|門を閉じていたのだ。|お前たちなら行ける。|さあ、最後の星が待っている」"],
-  b9: ["012345", "The Star Eater bursts,|and a thousand stars fly|back into the night.||You did it! Below the tower|the Abyss opens: a dream|without a last floor.|Thank you for playing!", "星喰いがはじけ、|数えきれない星が|夜空へ帰っていく。||ついにやりとげた!|塔の底には、終わりのない|夢「奈落」が開いた。|遊んでくれてありがとう!"]
-};
-var RQ_HARD = [["Normal", "ふつう", 1, 1], ["Hard", "むずかしい", 1.35, 1.5], ["Hell", "地獄", 1.8, 2.3]];      // name, strength of the enemies, XP and gold
-function rqMates(k) { return RQ_AREA.filter(function (a) { return k >= a[5] && k < a[5] + 4; })[0][5]; }      // first monster of its area
-function rqW(ui, a) { return ui.t(a[0], a[1]); }
-function rqAreaName(ui, f) { return rqW(ui, RQ_AREA[rqArea(f)][0]) + " " + f + "F"; }
+var BM_DB = "phone_blokemon_v1", BM_BOX = 90, BM_TOP = 100, BM_GYMS = 8;
+// name, color of buttons, color of words
+var BM_TYPES = [["Normal", "ノーマル", "#6e6a5e", "#dcd6c4"], ["Grass", "くさ", "#2f7d32", "#8cf07a"], ["Fire", "ほのお", "#b8401a", "#ffa066"], ["Water", "みず", "#1f5fb8", "#86c4ff"], ["Electric", "でんき", "#8f6a00", "#ffe25a"], ["Rock", "いわ", "#74582e", "#e0be84"], ["Flying", "ひこう", "#4a5fa8", "#b8ccff"], ["Poison", "どく", "#7a3090", "#e29aff"], ["Psychic", "エスパー", "#a82a68", "#ff9ac8"], ["Dragon", "ドラゴン", "#4336a8", "#b4a4ff"]];
+// attacking type (row) against defending type: 0 = nothing, 5 = half, 1 = normal, 2 = double
+var BM_CHART = ["1111151111", "1552125515", "1255151115", "1525121115", "1512502115", "1521252111", "1211551111", "1211151511", "1111111251", "1111151122"];
+var BM_STATUS = [null, ["PSN", "どく", "#8a3aa8"], ["PAR", "まひ", "#a88400"], ["BRN", "やけど", "#c04418"], ["SLP", "ねむり", "#55607a"]];
+var BM_STATS = [["HP", "HP"], ["Attack", "攻撃"], ["Defense", "防御"], ["Sp. Atk", "特攻"], ["Sp. Def", "特防"], ["Speed", "素早さ"]], BM_SHORT = [["HP", "HP"], ["ATK", "攻撃"], ["DEF", "防御"], ["S.ATK", "特攻"], ["S.DEF", "特防"], ["SPD", "素早さ"]];
+// nature: name, stat x 1.1, stat x 0.9 (0 = none)
+var BM_NATURES = [["Serious", "まじめ", 0, 0], ["Adamant", "いじっぱり", 1, 3], ["Jolly", "ようき", 5, 3], ["Modest", "ひかえめ", 3, 1], ["Timid", "おくびょう", 5, 1], ["Bold", "ずぶとい", 2, 1], ["Impish", "わんぱく", 2, 3], ["Calm", "おだやか", 4, 1], ["Careful", "しんちょう", 4, 3], ["Brave", "ゆうかん", 1, 5], ["Quiet", "れいせい", 3, 5], ["Relaxed", "のんき", 2, 5], ["Sassy", "なまいき", 4, 5]];
+// name | kind p = physical s = special x = no damage | power | hits of 100 | PP | effect | level it is learned from
+//   P Z B S + chance: poison, paralysis, burn, sleep    u / d + stat (a d c e s) + steps: own stats up / stats of the other down, ":" chance
+//   q acts first   c many critical hits   f + chance: the other flinches   r + part: hurts itself   k + part: takes HP   h + part: heals   m 2 - 5 hits
+var BM_MOVES = ("Bump|ぶつかる|p|40|100|35||1;Dash Strike|とつげき|p|40|100|30|q|8;Chomp|がぶりつき|p|60|100|25|f30|14;Rampage|あばれだい|p|90|90|15|r25|26;Mega Crash|メガクラッシュ|p|130|85|5|r33|44;Growl|おどかす|x|0|100|40|da1|1;Power Up|パワーアップ|x|0|0|20|ua2|22;Rest Up|ひとやすみ|x|0|0|10|h50|30;" +
+  "Leaf Cut|はっぱカット|p|45|100|25||1;Seed Shot|タネショット|p|25|100|25|m|9;Life Sap|いのちすい|s|50|100|20|k50|15;Vine Storm|ツルあらし|p|70|95|15||20;Leaf Saber|リーフセイバー|p|95|95|12|c|34;Sun Cannon|ソーラーほう|s|120|85|6||44;Sleep Dust|ねむりかふん|x|0|75|15|S100|17;Sunbathe|ひなたぼっこ|x|0|0|10|h50|28;" +
+  "Small Flame|ちびほのお|s|45|100|25|B10|1;Flame Claw|ほのおのツメ|p|55|95|20|B10|10;Flame Dash|かえんダッシュ|p|70|100|20|B10|18;Fire Bomb|ばくえんだん|s|85|95|15|B15|27;Hell Dive|れんごくダイブ|p|115|90|8|r25|40;Volcano|ボルケーノ|s|120|85|6|B20|45;Hot Smoke|あつあつけむり|x|0|85|15|B100|20;Burning Soul|もえるたましい|x|0|0|20|ua1c1|24;" +
+  "Water Ball|みずだま|s|45|100|25||1;Splash Hit|みずタックル|p|55|100|20||10;Bubble Burst|あわバースト|s|65|100|20|ds1:30|17;Aqua Fang|アクアファング|p|80|95|15|f15|26;Tidal Wave|おおつなみ|s|95|95|12||34;Ocean Cannon|オーシャンほう|s|120|85|6||45;Quick Stream|はやせアタック|p|40|100|25|q|14;Water Veil|みずのころも|x|0|0|20|ud1e1|21;" +
+  "Zap|ビリビリ|s|45|100|25|Z10|1;Volt Punch|でんげきパンチ|p|60|100|20|Z10|12;Spark Run|スパークラン|p|45|100|25|q|16;Lightning|いなずま|s|85|100|15|Z10|27;Volt Dive|ボルトダイブ|p|110|90|8|r25|38;Thunderfall|かみなりおとし|s|120|80|6|Z30|45;Stun Wave|しびれでんぱ|x|0|90|20|Z100|18;Charge|じゅうでん|x|0|0|20|uc2|24;" +
+  "Pebble Toss|いしころなげ|p|45|95|25||1;Rock Punch|いわパンチ|p|60|100|20||12;Crystal Ray|クリスタルレイ|s|75|100|15||20;Rockfall|らくせき|p|80|90|15|f20|26;Earth Break|だいちくだき|p|100|95|10||36;Gaia Hammer|ガイアハンマー|p|125|80|6||46;Stone Guard|いしのまもり|x|0|0|20|ud2|10;Sand Cloud|すなけむり|x|0|100|20|ds1|14;" +
+  "Peck|くちばし|p|40|100|30||1;Wind Blade|かぜのやいば|s|55|100|20|c|12;Falcon Jab|はやぶさづき|p|45|100|25|q|16;Wing Slash|つばさぎり|p|75|95|20||24;Tornado|たつまき|s|95|90|10||34;Sky Dive|てんくうダイブ|p|120|85|6||45;Ride the Wind|かぜにのる|x|0|0|20|us2|20;Preen|はねづくろい|x|0|0|10|h50|30;" +
+  "Venom Thorn|どくトゲ|p|40|100|30|P25|1;Acid Spray|さんのしぶき|s|50|100|25|de1:20|10;Toxic Claw|どくのツメ|p|70|100|20|P20|20;Sludge Ball|ヘドロだま|s|90|100|10|P30|33;Deadly Fang|もうどくのキバ|p|95|95|10|P30|36;Toxic Storm|どくのあらし|s|120|80|6|P30|46;Poison Mist|どくのきり|x|0|90|25|P100|12;Corrode|ようかいえき|x|0|100|20|dd2|23;" +
+  "Tele Pulse|テレパルス|s|50|100|25||1;Dream Bite|ゆめかじり|s|60|100|15|k50|16;Mind Blade|こころのやいば|p|75|100|15|c|22;Psycho Blast|サイコブラスト|s|85|100|12|de1:10|28;Star Fall|ほしくずおとし|p|100|95|8||38;Warp Ray|じげんこうせん|s|115|90|6||43;Lullaby|ねむりのうた|x|0|65|15|S100|14;Clear Mind|めいそう|x|0|0|20|uc1e1|20;" +
+  "Dragon Puff|りゅうのいき|s|50|100|20|Z10|1;Tail Swing|りゅうのしっぽ|p|60|95|20||12;Scale Storm|ウロコのあらし|p|25|95|20|m|18;Dragon Flare|ドラゴンフレア|s|85|100|12||29;Dragon Sword|りゅうのつるぎ|p|90|100|12|c|34;Dragon Star|りゅうせいほう|s|130|85|5||48;Dragon Prayer|りゅうのいのり|x|0|0|20|ua1s1|30;Dragon Glare|りゅうのにらみ|x|0|100|20|da2|15;" +
+  "Struggle|わるあがき|p|50|0|1|r25|999").split(";").map(function (q, i) { q = q.split("|"); return { id: i, n: [q[0], q[1]], ty: i < 80 ? i >> 3 : 0, k: q[2], pow: +q[3], acc: +q[4], pp: +q[5], fx: q[6], lv: +q[7] }; });
+var BM_STRUGGLE = 80;
+// name | types | types of the machines it can use too | HP attack defense sp.atk sp.def speed | level of its evolution into the next one, 0 = none | how easy to catch (255 = very) | text
+var BM_DEX = [].concat(("Leaflin|リーフリン|1|5|48,52,50,60,55,45|16|45|The leaves on its head turn to the sun, even indoors.|頭の葉っぱは部屋の中でも太陽の方を向く。;" +
+  "Leafgard|リーフガルド|1|5|64,68,70,75,70,60|34|45|It parries blows with the leaves on its arms.|腕の葉っぱを盾にして、仲間を守る。;" +
+  "Forestrex|フォレストレックス|15|9|88,95,95,95,85,72|0|45|A small forest with its own birds grows on its back.|背中の森には鳥が巣を作って暮らしている。;" +
+  "Flizard|ヒノトカゲ|2|9|44,54,43,62,48,62|16|45|The flame on its tail shows its mood.|しっぽの炎の大きさで気分がわかる。;" +
+  "Blazard|ブレイズリザード|2|9|58,68,58,80,62,80|34|45|When it runs, it leaves a line of fire.|走ったあとに炎の道が残る。;" +
+  "Flamedrake|フレイムドラゴン|29|6|78,88,75,108,80,101|0|45|It flies above the clouds and melts the snow of mountains.|雲の上を飛び、山の雪をとかしてしまう。;" +
+  "Aquaturt|アクアガメ|3|5|50,50,65,54,60,42|16|45|It fills its shell with water for a long walk.|散歩の前に、こうらへ水をためておく。;" +
+  "Tideshell|タイドシェル|3|5|66,65,82,70,78,55|34|45|It feels the tides with the fins on its head.|頭のヒレで、潮の満ち引きを感じる。;" +
+  "Oceannon|オーシャンキャノン|3|50|90,85,103,98,96,68|0|45|Water from its cannons breaks a wall of rock.|大砲の水は、岩の壁もつらぬく。;" +
+  "Chirpin|ピヨバード|06|1|42,46,40,35,38,56|18|255|It cannot fly far yet, but it never stops trying.|まだ遠くへ飛べないが、毎日練習している。;" +
+  "Galewing|ハヤテドリ|06|1|62,64,56,50,54,76|36|120|It rides the wind and hardly moves its wings.|風に乗り、ほとんど羽ばたかずに飛ぶ。;" +
+  "Stormhawk|ストームホーク|06|4|82,92,74,68,70,104|0|60|It lives inside storms and feeds on lightning.|嵐の中にすみ、かみなりを追いかける。;" +
+  "Nibblit|コロネズミ|0|15|40,54,38,28,36,66|20|255|It nibbles at everything, even at stones.|何でもかじってみる。石でもかじる。;" +
+  "Gnawrat|ガブネズミ|0|157|65,88,64,45,64,94|0|120|Its front teeth cut through a tree in one night.|じまんの前歯で一晩に大木をたおす。;" +
+  "Zapham|ビリハム|4|0|42,48,42,60,48,72|24|190|It rolls in its wheel to charge its cheeks.|回し車で走って、ほおに電気をためる。;" +
+  "Raidenham|ライデンハム|4|05|70,82,66,95,74,103|0|75|One hit of its tail lights up a whole town.|しっぽの一撃で、町じゅうの明かりがつく。;" +
+  "Pebblon|イシコロン|5|0|45,62,75,25,35,25|25|255|Looks like a stone. People often sit on it.|石にそっくりで、よく人にすわられる。;" +
+  "Bouldron|ゴロゴーレム|5|0|65,84,98,38,50,35|36|120|It rolls down the mountain when it is in a hurry.|急ぐときは、山を転がっておりる。;" +
+  "Gigolem|ギガゴーレム|5|24|92,115,128,55,75,45|0|45|The fire of the earth burns in its chest.|胸の中で、大地の炎が燃えている。;" +
+  "Slimelet|ドロスライム|7|3|55,45,45,52,50,30|26|190|Soft and sticky. It eats rubbish and is happy.|やわらかくてベタベタ。ゴミを食べて喜ぶ。;" +
+  "Toxiking|ドクスラキング|7|38|100,75,80,90,85,48|0|75|Whoever wears the crown is the king of the swamp.|王冠をかぶった者が、沼の王さまになる。;" +
+  "Dozelle|ネムリン|8|1|45,25,35,66,55,50|22|200|It sleeps 20 hours a day and walks in its dreams.|1日20時間ねむり、夢の中を歩く。;" +
+  "Dreamelle|ユメミン|8|1|55,35,48,90,72,72|40|100|It draws good dreams with its wand.|つえで、楽しい夢をかいてくれる。;" +
+  "Psyqueen|サイクイーン|8|42|72,50,65,125,98,95|0|45|She knows what you will do before you do it.|相手が何をするか、先に知っている。;" +
+  "Dracub|ドラゴチ|9|2|48,64,50,55,50,50|30|60|It practises its roar where nobody can hear it.|だれもいない所で、ほえる練習をしている。;" +
+  "Dragard|ドラガード|9|23|66,88,72,72,70,68|45|45|Its armor grows with every battle.|戦うたびに、ヨロイが大きくなる。;" +
+  "Draglord|ドラグロード|96|234|94,122,92,100,92,92|0|45|One beat of its wings moves the clouds.|ひと羽ばたきで、空の雲を動かす。;" +
+  "Shroomie|キノポン|17|8|52,48,52,55,55,32|24|190|Its hat is soft. Do not touch it, it itches.|ふわふわのカサにさわると、かゆくなる。;" +
+  "Shroomkong|ドクキノコング|17|50|85,98,84,72,78,52|0|75|It drums on its chest and spreads spores.|胸をドンドンたたき、胞子をまく。;" +
+  "Budlet|ツボミン|1|8|46,38,48,62,58,48|22|200|Sing to it and its bud opens a little.|歌を聞かせると、つぼみが少し開く。").split(";"), (
+  "Florabelle|フラワリン|18|7|70,58,68,102,95,78|0|75|Its scent makes enemies become friends.|花の香りで、けんかもおさまる。;" +
+  "Foxfire|ヒギツネ|2|0|44,52,40,60,52,66|28|190|It warms travellers with its tail in winter.|冬になると、旅人をしっぽであたためる。;" +
+  "Infernox|ゴウエンギツネ|2|8|72,80,65,104,84,100|0|75|A new tail of fire grows every hundred years.|100年ごとに炎のしっぽがふえる。;" +
+  "Lavaball|ヨウガンマル|25|0|50,62,72,62,45,30|32|150|You can fry an egg on its head.|頭の上で目玉焼きが作れる。;" +
+  "Volcanor|ヴォルガノン|25|9|88,100,108,95,68,46|0|60|It sleeps for years, then erupts.|何年もねむり、起きると噴火する。;" +
+  "Puffish|プクフィッシュ|37|0|50,48,55,55,50,48|27|200|It blows itself up when it is surprised.|おどろくと風船のようにふくらむ。;" +
+  "Spikepuff|トゲフグオー|37|5|80,82,92,85,72,65|0|75|Its spines are longer than its patience.|おこりっぽく、トゲはとても長い。;" +
+  "Jellyvolt|デンキクラゲン|34|78|82,55,70,102,98,80|0|60|It drifts through the night sea like a lamp.|夜の海をランプのようにただよう。;" +
+  "Octopop|タコボン|3|7|48,60,48,58,48,52|28|190|It has eight hands and cannot decide which to use.|8本の足の、どれを使うかいつも迷う。;" +
+  "Krakking|オクトキング|3|75|82,98,78,92,75,76|0|70|Sailors give it gold so that it lets them pass.|船乗りは、金貨をわたして通してもらう。;" +
+  "Duskbat|ヨルコウモリ|76|0|42,50,40,42,42,66|22|255|It says good morning when the sun goes down.|日がしずむと「おはよう」と鳴く。;" +
+  "Nightfang|ヤミバット|76|8|76,88,72,75,74,108|0|90|You do not hear it. You only see its eyes.|音はしない。赤い目だけが見える。;" +
+  "Venosnek|ドクヘビン|7|1|46,62,48,45,46,56|28|190|It looks dangerous but likes to be stroked.|こわそうに見えて、なでられるのが好き。;" +
+  "Hydraconda|ダイジャオー|79|1|84,104,82,80,78,82|0|60|It waits in the swamp for a hundred years.|沼の底で、100年も獲物を待っている。;" +
+  "Voltcube|デンキューブ|4|5|44,45,62,66,52,50|30|190|Old toy robot that woke up in a storm.|嵐の夜に動き出した古いおもちゃ。;" +
+  "Mechavolt|メカデンゴー|45|0|78,102,112,90,75,48|0|60|One of them runs a whole power plant.|1体だけで、発電所をまるごと動かす。;" +
+  "Thunderoc|ライチョー|46|0|80,88,68,98,75,106|0|45|Thunder rolls where it lands.|おり立つ所で、かならずかみなりが鳴る。;" +
+  "Puplet|ワンタロウ|0|2|50,58,48,35,48,58|26|200|It brings back everything you throw, and more.|投げた物も、ほかの物も拾ってくる。;" +
+  "Houndgard|バウガード|0|259|82,98,85,55,82,86|0|75|It never forgets whom it promised to guard.|守ると決めた人を一生わすれない。;" +
+  "Snoozebear|グースカベア|0|5123|135,98,80,62,98,30|0|40|It eats a mountain of honey, then blocks the road.|ハチミツを食べると、道の上でねむる。;" +
+  "Rockrab|イワガニ|53|0|46,62,72,38,42,42|30|190|It looks for a house in every stone.|気に入った石を家にしてくらす。;" +
+  "Armocrab|ヨロイガニ|53|0|74,105,122,55,70,58|0|70|Its claws hold on for three days.|ハサミでつかむと、3日間はなさない。;" +
+  "Crystalon|クリスタロン|58|4|75,62,98,105,92,72|0|45|Its song sounds like glass in the wind.|風のない日も、すんだ音で鳴っている。;" +
+  "Owlet|フクロン|86|0|48,38,45,60,55,54|30|190|It reads books, but often upside down.|本を読むのが好き。よく逆さに持っている。;" +
+  "Sageowl|ケンジャフクロ|86|1|82,60,72,106,96,82|0|75|It remembers every star it has seen.|一度見た星は、ぜんぶおぼえている。;" +
+  "Phoenibird|フェニバード|26|8|80,85,70,108,85,97|0|40|When it grows old, it lights itself and is young again.|年をとると炎になり、若くよみがえる。;" +
+  "Seadrake|タツノオー|39|4|82,95,82,98,82,86|0|40|Ships follow it, because it knows the way.|海の道を知るので、船があとについていく。;" +
+  "Solarion|アマテリオン|28|905|100,105,90,130,95,100|0|8|Legend: the first morning began when it opened its eyes.|伝説。目を開けたとき、最初の朝が来た。;" +
+  "Lunaris|ツクヨミル|38|74|105,85,100,125,120,85|0|8|Legend: it pulls the moon across the sky.|伝説。夜空の月を引いてめぐらせる。;" +
+  "Blozeus|ブロゼウス|98|1234567|110,120,105,125,105,105|0|5|Legend: it built the world, one block at a time.|伝説。ブロックを積んで世界を作った。").split(";")).map(function (q, i) {
+  q = q.split("|");
+  return { id: i, n: [q[0], q[1]], ty: q[2].split("").map(Number), more: q[3].split("").map(Number), b: q[4].split(",").map(Number), ev: +q[5], c: +q[6], d: [q[7], q[8]] };
+});
+// price, name, what it does (kind + strength): o ball, h HP, c status, r back from K.O.
+var BM_ITEMS = [[200, "Blo Ball", "ブロボール", "o1", "Catches wild Blokemon", "野生のブロモンをつかまえる", "#e07a24"], [500, "Silver Ball", "シルバーボール", "o1.6", "Catches better", "ブロボールよりつかまえやすい", "#c3ccd8"], [1000, "Gold Ball", "ゴールドボール", "o2.5", "Catches best", "いちばんつかまえやすい", "#ffd23a"], [150, "Potion", "ヒールポーション", "h40", "HP +40", "HPを40回復", "#ff6a9a"], [500, "Hi Potion", "ハイポーション", "h120", "HP +120", "HPを120回復", "#5ab0ff"], [1200, "Full Potion", "フルポーション", "h999", "All HP", "HPをぜんぶ回復", "#b07aff"], [250, "Cure", "ばんのう薬", "c", "Heals poison, paralysis, burn, sleep", "どく・まひ・やけど・ねむりを治す", "#5ad07a"], [900, "Life Stone", "いのちの石", "r", "Wakes up a K.O. Blokemon", "たおれたブロモンを復活させる", "#ffb03a"]];
 
-// ---- Saved game ---------------------------------------------------------------------------------------------
-function rqG(pid) { var d = PD(pid); if (d.rq === undefined) d.rq = rqOld(dbGetJSON(pid, RQ_DB, null)); return d.rq; }
-function rqOld(G) {                                           // a game from an older version gets what is new
-  if (!G) return G;
-  var N = { R: [], rel: [], eq: [], bk: {}, st: {}, ti: {}, tw: [0, 0, 0, 0], df: 0, ar: 0 };
-  for (var k in N) if (G[k] === undefined) G[k] = N[k];
-  while (G.it.length < 6) G.it.push(0);
-  if (G.run && G.run.ar) G.run = null;                        // left in the arena
-  for (k = 0; k < 5; k++) if (G.deep >= k * 4 + 4 && G.rel.indexOf(k) < 0) G.rel.push(k);
-  if (!G.eq.length) G.eq = G.rel.slice(0, 2);
-  rqSync(G);
+function bmW(t, a) { return t(a[0], a[1]); }
+function bmRand(n) { return Math.floor(Math.random() * n); }
+// ---- One creature ------------------------------------------------------------------------------------------
+function bmStats(u) {                                         // [HP, attack, defense, sp.atk, sp.def, speed]
+  var b = BM_DEX[u.s].b, N = BM_NATURES[u.n], out = [], k, v;
+  for (k = 0; k < 6; k++) { v = Math.floor((2 * b[k] + u.i[k]) * u.l / 100); out.push(k ? Math.floor((v + 5) * (N[2] === k ? 1.1 : N[3] === k ? 0.9 : 1)) : v + u.l + 10); }
+  return out;
+}
+function bmMax(u) { return bmStats(u)[0]; }
+function bmNeed(l) { return Math.floor(l * l * l * 0.8); }     // XP of a level
+function bmLearn(s) {                                         // [[level, move] ...] of a species: moves of its own types that suit its stronger attack
+  var D = BM_DEX[s], d = D.b[1] - D.b[3], L = [[1, 0], [1, 5]];
+  D.ty.forEach(function (ty, i) {
+    BM_MOVES.forEach(function (m) { if (m.id < 80 && m.ty === ty && (m.k === "x" || (m.k === "p" ? d >= -8 : d <= 8) || m.lv < 2) && (ty || m.id !== 0 && m.id !== 5)) L.push([i && m.lv < 2 ? 5 : m.lv + (i ? 2 : 0), m.id]); });
+  });
+  return L.sort(function (a, b) { return a[0] - b[0]; });
+}
+function bmPool(u) {                                          // [[move, level or 0 = machine] ...] it can use at its level
+  var D = BM_DEX[u.s], own = {}, L = [];
+  bmLearn(u.s).forEach(function (q) { if (q[0] <= u.l) { own[q[1]] = true; L.push([q[1], q[0]]); } });
+  BM_MOVES.forEach(function (m) { if (m.id < 80 && !own[m.id] && m.lv <= u.l && (!m.ty || D.ty.indexOf(m.ty) >= 0 || D.more.indexOf(m.ty) >= 0)) L.push([m.id, 0]); });
+  return L;
+}
+function bmBest(s, l, all) {                                  // 4 good moves: two types, something that helps
+  var D = BM_DEX[s], K = all ? bmPool({ s: s, l: l }).map(function (q) { return q[0]; }) : bmLearn(s).filter(function (q) { return q[0] <= l; }).map(function (q) { return q[1]; }), out = [], T = {};
+  function v(id) { var m = BM_MOVES[id]; return m.pow * (/m/.test(m.fx) ? 3 : 1) * (m.acc / 100) * (D.ty.indexOf(m.ty) >= 0 ? 1.5 : 1) * (m.k === "p" ? D.b[1] : D.b[3]) * (/r/.test(m.fx) ? 0.85 : 1); }
+  var H = K.filter(function (id) { return BM_MOVES[id].pow; }).sort(function (a, b) { return v(b) - v(a); }), X = K.filter(function (id) { return !BM_MOVES[id].pow; });
+  H.forEach(function (id) { if (out.length < 3 && !T[BM_MOVES[id].ty] && v(id) > v(H[0]) * 0.4) { T[BM_MOVES[id].ty] = 1; out.push(id); } });
+  if (X.length) out.push(X[X.length - 1]);
+  H.concat(X.reverse()).forEach(function (id) { if (out.length < 4 && out.indexOf(id) < 0) out.push(id); });
+  return out;
+}
+function bmMake(s, l, moves) {
+  var u = { s: s, l: l, x: bmNeed(l), h: 0, n: bmRand(BM_NATURES.length), i: [0, 0, 0, 0, 0, 0].map(function () { return bmRand(32); }), m: moves || bmBest(s, l), p: [], t: 0, z: 0 };
+  bmFull(u);
+  return u;
+}
+function bmFull(u) { u.h = bmMax(u); u.t = u.z = 0; u.p = u.m.map(function (id) { return BM_MOVES[id].pp; }); }
+function bmKeep(u, f) { var was = bmMax(u), up; f(); up = bmMax(u) - was; if (u.h > 0) u.h = Math.max(1, Math.min(bmMax(u), u.h + Math.max(0, up))); }      // level, species or nature changes: the damage stays as it is
+function bmAlive(T) { for (var i = 0; i < T.length; i++) if (T[i].h > 0) return true; return false; }
+function bmEff(ty, s) { return BM_DEX[s].ty.reduce(function (a, d) { var c = BM_CHART[ty].charAt(d); return a * (c === "5" ? 0.5 : Number(c)); }, 1); }
+function bmXpGive(e, own) { var b = BM_DEX[e.s].b.reduce(function (a, q) { return a + q; }, 0); return Math.floor(b / 2.7 * e.l / 6 * (own ? 1.5 : 1)); }
+function bmTotal(D) { return D.b.reduce(function (a, q) { return a + q; }, 0); }
+
+// ---- The saved game ----------------------------------------------------------------------------------------
+var BM_KEYS = ["s", "l", "x", "h", "n", "i", "m", "p", "t", "z"];
+function bmPack(u) { return BM_KEYS.map(function (k) { return u[k]; }); }
+function bmOpen(a) {                                          // null when it is broken
+  if (!a || !BM_DEX[a[0]] || !(a[1] > 0)) return null;
+  var u = {};
+  BM_KEYS.forEach(function (k, i) { u[k] = a[i]; });
+  u.m = (u.m || []).filter(function (id) { return id >= 0 && id < 80; }); if (!u.m.length) u.m = bmBest(u.s, u.l);
+  u.p = u.m.map(function (id, i) { return u.p && u.p[i] >= 0 ? u.p[i] : BM_MOVES[id].pp; });
+  if (!BM_NATURES[u.n]) u.n = 0;
+  if (!Array.isArray(u.i)) u.i = [15, 15, 15, 15, 15, 15];
+  u.h = Math.max(0, Math.min(bmMax(u), u.h || 0));
+  return u;
+}
+function bmG(pid) {                                           // null = no game yet
+  var d = PD(pid), G, s;
+  if (d.bm === undefined) {
+    G = dbGetJSON(pid, BM_DB, null);
+    if (G && Array.isArray(G.P)) {
+      s = dbGetJSON(pid, BM_DB + "_box", []);
+      G.P = G.P.map(bmOpen).filter(Boolean); G.X = (Array.isArray(s) ? s : []).map(bmOpen).filter(Boolean);
+      if (!G.P.length) G = null; else { s = bmTexts(G); d.bms = s[0]; d.bmx = s[1]; }
+    } else G = null;
+    d.bm = G;
+  }
+  return d.bm;
+}
+function bmV(pid) { var d = PD(pid); return d.bmv || (d.bmv = { view: "title" }); }
+function bmTexts(G) {                                         // what is written: [everything but the boxes, the boxes]
+  var O = {}, k;
+  for (k in G) if (k !== "X") O[k] = k === "P" ? G.P.map(bmPack) : G[k];
+  return [JSON.stringify(O), JSON.stringify(G.X.map(bmPack))];
+}
+function bmSave(pid) {
+  var d = PD(pid), s;
+  if (!d.bm) return;
+  s = bmTexts(d.bm);
+  if (s[1] !== d.bmx) dbSetP(pid, BM_DB + "_box", d.bmx = s[1]);      // the boxes are long and change rarely: a text of their own
+  if (s[0] !== d.bms) dbSetP(pid, BM_DB, d.bms = s[0]);
+}
+function bmNew(pid, starter) {                                // starter 0 grass, 1 fire, 2 water. Wins against players stay
+  var old = bmG(pid), dx = "", i;
+  for (i = 0; i < 60; i++) dx += "0";
+  var G = PD(pid).bm = { a: 0, b: 0, m: 1500, P: [bmMake(starter * 3, 5)], X: [], dx: dx, it: [5, 0, 0, 3, 0, 0, 0, 0], tr: [0, 0, 0, 0, 0, 0, 0, 0, 0], lg: 0, hf: [], w: old ? old.w : 0, l: old ? old.l : 0, st: starter, mu: 1 };
+  bmMark(G, starter * 3, 2);
   return G;
 }
-function rqV(pid) { var d = PD(pid); return d.rqv || (d.rqv = { view: "title" }); }
-function rqSave(pid) {
-  var G = rqG(pid), B = rqV(pid).B, r = G && G.run, M = r && r.M;
-  if (!G) return;
-  if (r && B && !B.end) r.M = M.concat([B.m]);                 // leaving the world does not make a monster go away
-  dbSetP(pid, RQ_DB, JSON.stringify(G));
-  if (r) r.M = M;
-}
-function rqAll(G) { return G.P.concat(G.R); }
-function rqSync(G) { rqAll(G).forEach(function (u) { u.z = 1 + G.tw[3] * 0.04; }); }
-function rqMember(c, l) { var u = { c: c, l: l, x: 0, a: [0, 0, 0, 0], p: l - 1, e: [[0, 0, 0, c, 0, 0, 0], 0, 0], lm: 0 }, s = rqStat(u); u.h = s.H; u.m = s.M; return u; }
-function rqNew(pid) { var G = PD(pid).rq = rqOld({ g: 60, o: 0, deep: 0, it: [3, 1, 0, 1], bag: [], P: [rqMember(0, 1), rqMember(1, 1)], q: [], run: null, paid: (rqG(pid) || {}).paid || [], mus: 1 }); while (G.q.length < 3) G.q.push(rqQuest(G)); return G; }
-function rqName(ui, u) { return u.c ? rqW(ui, RQ_CLASS[u.c].who) : snsCut(pname(ui.pid), 5.5); }
-function rqJob(ui, u) { return rqW(ui, RQ_CLASS[u.c][u.k ? "j" : "n"]); }
-function rqNeed(l) { return Math.round(14 * Math.pow(l, 1.75) + 6); }
-function rqStat(u) {
-  var C = RQ_CLASS[u.c], K = ["H", "M", "A", "D", "G", "S"], s = { C: 5 + (u.c === 3 ? 8 : 0), L: 0, X: 0 }, up = [0, 0, 0, 0, 0, 0, 0, 0], i, it, p, z = u.k ? 1.15 : 1;
-  for (i = 0; i < 6; i++) s[K[i]] = (C.b[i] + C.g[i] * (u.l - 1) + (i > 1 ? u.a[i - 2] * 2 : 0)) * z * (i < 2 ? u.z || 1 : 1);
-  for (i = 0; i < 3; i++) if ((it = u.e[i])) {
-    p = rqPow(it);
-    if (it[0] === 0) { if (C.m) { s.G += p; s.A += p * 0.4; } else s.A += p; } else if (it[0] === 1) { s.D += p * 0.8; s.H += p * 2; } else { s.A += p * 0.25; s.G += p * 0.25; s.D += p * 0.25; }
-    if (it[6]) up[it[5]] += it[6];
-  }
-  s.H *= 1 + up[0] / 100; s.A *= 1 + up[1] / 100; s.G *= 1 + up[2] / 100; s.S *= 1 + up[3] / 100; s.C += up[4]; s.M *= 1 + up[5] / 100; s.L = up[6]; s.X = up[7];
-  for (i = 0; i < 6; i++) s[K[i]] = Math.round(s[K[i]]);
-  return s;
-}
-function rqPow(it) { return (3 + it[1] * 4.5) * (1 + it[2] * 0.16) * (1 + it[4] * 0.07); }
-function rqItem(G, f, best) {                                 // a new piece of equipment for this floor
-  var r = Math.random() * (best ? 0.45 : 1) / (1 + G.df * 0.35 + G.tw[2] * 0.04), rar = f > 20 && r < 0.006 ? 5 : r < 0.02 ? 4 : r < 0.09 ? 3 : r < 0.25 ? 2 : r < 0.55 ? 1 : 0, slot = gRnd(3), k = gRnd(8), all = rqAll(G);
-  return [slot, Math.floor((f - 1) / 2), rar, slot ? 0 : all[gRnd(all.length)].c, 0, k, rar ? 3 + rar * (k === 6 ? 1 : 4) + gRnd(4) : 0];
-}
-function rqItemName(ui, it) { var T = RQ_TIER[Math.min(19, it[1])], K = RQ_GEAR[it[0] ? 5 + it[0] : it[3]]; return ui.t(T[0] + " " + K[0], T[1] + "の" + K[1]) + (it[1] > 19 ? " " + (it[1] - 18) : "") + (it[4] ? " +" + it[4] : ""); }
-function rqItemInfo(ui, it) { return (it[0] === 0 ? RQ_CLASS[it[3]].m ? ui.t("MAG ", "魔力 ") : ui.t("ATK ", "攻撃 ") : it[0] === 1 ? ui.t("DEF ", "守り ") : ui.t("ALL ", "全部 ")) + Math.round(rqPow(it) * [1, 0.8, 0.25][it[0]]) + (it[6] ? "  " + rqW(ui, RQ_AFFIX[it[5]]) + " +" + it[6] + "%" : ""); }
-// The game's own picture of an item like this one
-var RQ_LOOK = ["Wood Sword,Stone Sword,Iron Sword,Gold Sword,Diamond Sword,Knight Sword", "Wood Mace,Stone Mace,Iron Mace,Gold Mace,Diamond Mace,Moonstone Mace", "Stick,WorldBuilder Wand,Frost Rod,Molten Magma Rod,Cursed Rod,Mythic Rod", "Wood Dagger,Stone Dagger,Iron Dagger,Gold Dagger,Diamond Dagger,Moonstone Dagger",
-  "Wood Gauntlets,Wood Gauntlets,Iron Gauntlets,Gold Gauntlets,Diamond Gauntlets,Diamond Gauntlets", "Wood Bow,Stone Bow,Iron Bow,Gold Bow,Diamond Bow,Diamond Bow", "Wood Chestplate,Fur Chestplate,Iron Chestplate,Gold Chestplate,Diamond Chestplate,Military Chestplate", "Iron Bar,Gold Bar,Diamond,Moonstone Orb,Golem Eye,Radiant Spark"].map(function (s) { return s.split(","); });
-function rqLook(it) { return RQ_LOOK[it[0] ? 5 + it[0] : it[3]][it[1] < 2 ? 0 : it[1] < 4 ? 1 : it[1] < 7 ? 2 : it[1] < 11 ? 3 : it[1] < 16 ? 4 : 5]; }
-function rqPrice(it) { return Math.round((6 + it[1] * 9) * (1 + it[2]) * (1 + it[4] * 0.3)); }
-function rqUp(G, it) { return [Math.round((25 + it[1] * 18) * (it[4] + 1) * (1 - G.tw[0] * 0.08)), 1 + Math.floor(it[4] / 2)]; }      // gold and ore for +1
-function rqFits(u, it, slot) { return it[0] === slot && (slot || it[3] === u.c); }
-function rqWorth(it) { return it ? rqPow(it) * (1 + it[6] / 120) : 0; }
-function rqLoot(ui, G, it) { var n = tagIcon(rqLook(it)) + " " + rqItemName(ui, it); if (G.bag.length < RQ_BAG) { G.bag.push(it); return n; } G.g += rqPrice(it); return ui.t("bag full, sold: +", "いっぱいなので売った +") + rqPrice(it) + "G"; }
-function rqBest(G) {                                          // the best equipment for everybody -> how many changes
-  var n = 0;
-  rqAll(G).forEach(function (u) { for (var s = 0; s < 3; s++) for (var i = 0; i < G.bag.length; i++) if (rqFits(u, G.bag[i], s) && rqWorth(G.bag[i]) > rqWorth(u.e[s])) { rqWear(G, u, s, i--); n++; } });
-  return n;
-}
-function rqWear(G, u, s, i) { var old = u.e[s], S; u.e[s] = G.bag.splice(i, 1)[0]; if (old) G.bag.splice(i, 0, old); S = rqStat(u); u.h = Math.min(u.h, S.H); u.m = Math.min(u.m, S.M); }
-function rqRest(G) { rqAll(G).forEach(function (u) { var s = rqStat(u); u.h = s.H; u.m = s.M; }); }
-function rqXP(ui, G, xp) {                                    // -> lines about new levels
-  var out = [];
-  xp *= (1 + G.tw[1] * 0.08) * RQ_HARD[G.df][3];
-  rqAll(G).forEach(function (u) {
-    var s = rqStat(u), l = u.l, C = RQ_CLASS[u.c].s;
-    u.x += Math.round(xp * (u.h > 0 ? 1 : 0.5) * (1 + s.X / 100));
-    while (u.x >= rqNeed(u.l)) { u.x -= rqNeed(u.l); u.l++; u.p++; C.forEach(function (k) { if (k[0] === u.l && rqCan(u, k)) out.push([rqName(ui, u) + ": " + ui.t(k[1], k[2] + " を覚えた"), "#8fc4ff"]); }); }
-    if (u.l > l) { out.unshift([rqName(ui, u) + " Lv " + u.l + "!", "#ffd860"]); if (l < RQ_JOB && u.l >= RQ_JOB) out.push([rqName(ui, u) + ui.t(": higher class in PARTY!", ": 上級職になれます (仲間)"), "#ff7ad0"]); if (u.h > 0) { l = rqStat(u); u.h += l.H - s.H; u.m = Math.min(l.M, u.m + l.M - s.M + 4); } }
-  });
-  return out;
-}
-function rqCan(u, k) { return k[0] <= u.l && (k[0] < 40 || !!u.k); }      // skills from level 40 on belong to the higher class
-function rqRel(G, i) { return G.eq.indexOf(i) >= 0; }
-function rqGold(G, g) { g = Math.round(g * (1 + G.tw[2] * 0.08) * (rqRel(G, 2) ? 1.5 : 1) * RQ_HARD[G.df][3]); G.g += g; return g; }
-function rqAdd(G, key, n) { G.st[key] = (G.st[key] || 0) + (n || 1); }
-function rqKinds(G) { return Object.keys(G.bk).length; }
-function rqGoals(ui, G) {                                     // titles that were reached: the prize at once -> how many
-  var n = 0;
-  G.st.book = rqKinds(G); G.st.ar = G.ar;
-  RQ_GOAL.forEach(function (q) { while ((G.ti[q[0]] || 0) < 3 && (G.st[q[0]] || 0) >= q[3 + (G.ti[q[0]] || 0)]) { G.ti[q[0]] = (G.ti[q[0]] || 0) + 1; G.o += [3, 8, 20][G.ti[q[0]] - 1]; G.g += [300, 2000, 10000][G.ti[q[0]] - 1]; n++; } });
-  return n;
+function bmMark(G, s, v) { if (Number(G.dx.charAt(s)) < v) G.dx = G.dx.slice(0, s) + v + G.dx.slice(s + 1); }      // 1 seen, 2 caught
+function bmCount(G, v) { var n = 0; for (var i = 0; i < 60; i++) if (Number(G.dx.charAt(i)) >= v) n++; return n; }
+function bmGet(G, u) {                                        // a new one: "party", "box" or null = no room
+  if (G.P.length < 6) { G.P.push(u); return "party"; }
+  if (G.X.length < BM_BOX) { G.X.push(u); return "box"; }
+  return null;
 }
 
-// ---- Quests: t 0 hunt k, 1 open chests, 2 clear floor k, 3 fierce monsters ------------------------------------------
-function rqQuest(G) {
-  var f = G.deep + 1, t = gRnd(4), i;
-  for (i = 0; t && i < G.q.length; i++) if (G.q[i].t === t) t = 0;
-  return { t: t, k: t === 2 ? f + 1 : RQ_AREA[rqLand(f)][5] + gRnd(4), n: t === 2 ? 1 : t === 3 ? 1 + gRnd(2) : t ? 3 : 4 + gRnd(4), c: 0, g: (30 + f * 22) * (t > 1 ? 2 : 1), o: 1 + Math.floor(f / 6) + (t > 1 ? 1 : 0) };
-}
-function rqCount(G, t, k) { G.q.forEach(function (q) { if (q.t === t && (t % 2 || q.k === k) && q.c < q.n) q.c++; }); }
+// ---------------------------------------------------------------- 04_dmon_art.js
+// Made by tools/mon_art.js from tools/mon_art.txt - change the pictures there.
+// colors, then the parts: color (big letter = on both sides), x + 18, y, width, height, layer
+var BM_ART = [
+  "6cc85a3a8a38eef4b89af060|ai8ed4ci7886aijid5Bn2543Dot942bir252Knj348wdk129wnk129as5851kie417",
+  "4fae4c2c6e30e8f0b0a4e84c|aiaef4ci98a6aimeb5Bn2643Dse6b5diu572Dos742Wmm438Kmm239at5a51",
+  "3f8a3c8a7a60dce4a476d84a|aibih4ci9ac6ainha5cijd46Wml227Wnp438Knp239divm51Duq891Bq3863aw6a71",
+  "f08a3cc85a20ffe4a8ff4a18ffd838|ai8cc4ci7786aikgd5Bm2543ar5841dva7a1ev9462Kmk348wel129wml129kif517Bpr342",
+  "e0602c983818ffd890ff4a18ffd838|aiadg4ci97c6ainea5cik946diu782eit353Bn2643Brd483at5951dxb6a1Wmo438Kmo239",
+  "d8402c701c1cffcf80f58a30ffd838|aibeh4cia8d6aioda5cil846Bnv363Dukbd1Bwra32Bn2743Wmp438Kmp239at4941dx8691ex7352",
+  "66c4ea8f5c30f4e4ac2f7fb0|bi9ke4ci8cb6aikfc5As5563Drm473au3541Kmk348wel129wml129kig417",
+  "4a9ad83a5a6af0e0a8c4ecff|bibnh4ci9ed6aineb5Drs583Au6585Ao1635Wmn438Kmn239div363",
+  "3a78c85a4634f0d8a0a8b2bc|bicpk4ci9fe6aineb5Dur7b2Kuw523Av96b5Ap2845Wmp438Kmp239cik947",
+  "f6d458d8942cfff4c8e87426|aicji4ci8d96Bsc495die538Dm2343bin363bmn333Koh348wci129woi129",
+  "4a8ad028508cf4f2e6f5a62c|aiddi4cia8c6aipb95Bugac2Bx9652din448Dl2343bi3861Wlq338Klq239biv343",
+  "3a4a8020294eece6d0ffd2387ab4ff|aiddi4cib8c6aipc95Bukbd2Ewb752din458div363Dmu343Dm2443Wmq438Kmq239",
+  "c49a6e8a6040f6e8d0f2a4a4|ai9hf4ci7b96Apk893Dpk456bu7831bxb381Kmc348wed129wmd129di9328wi5337",
+  "aa704a643c26f2dec2f2a4a4|aiahi4ci8bc6aimea5Bqs673cij857dil328wif448Wmo438Kmo239bv4a31Bo1633",
+  "86dcec3c8cb4ffffffffe23cffe23c|aibki4ci8eb6Apl753Epl336Dqa448Kme348wef129wmf129Bn1533bwf4b1bt8641",
+  "3490d41c4a80eafaffffe23c1c3c64|aiakh4ci9dd6aingb5Equ563Dqk348Wmo438Kmo239Buc5a3Bo1733dyg4d1dv8641",
+  "a098886a6458c8c0b0|aibki4cdh846bn5846Bu9573Bn1633Wmc548Kmc249ki8617",
+  "8c8476565046b6ae9a|aiclh4cioe95Awd8e3Bw5975Bo2853Wmp438Kmp239bkec26bea626bil917",
+  "6f6a64423e3a9c968eff9a30|aiemi4ciqd85Awl9c5Bx89d3Bp3973die886Dlq428bivf35Dwl436",
+  "a864d0d8a4f46e3296|ai7md4aiff74aik554bdf536ci1q35Kn9458wda229wna229ki5527ati333",
+  "8040b8bc7cec46206adcec60|ai9sh4aikj95diqe35Dou355div365b7e446ci1u35Woe558Koe259ki6b47Wl7228",
+  "f0a8d4d07cc0fff0f87a4aa8|ai7dc3ciihd4diqj55dkub45dss545bvo445Kmh418Boe328Bq8364kid218dijhb0",
+  "dc7cc48a4ab0ffe8f45a3a94ffe468|ai7hd3aifa53cildb4diri35div965eis336Kll348wfm129wlm129Bqd374evl554bvd1c3dildb0",
+  "b844b06a2a94ffe8f0ffd2406ae6ff|ai8ng3bi89g4aihc53ciocb4Bqm5f3diud35Dnx245eiw356Klo348wfp129wlp129Ewi554biocc0",
+  "7084e43c469cf4ecc4ffca44|ai9ee4ci8896ailgc5Dnt363Bte872at4941Kmm348wen129wmn129cih837Bm2543",
+  "4c5ed028307cecdfb4ffb03094a6ff|aibfh4cia8d6aioea5cik847Dov373Bwj9b2Erh655Bn2743Wmp438Kmp239bu4941",
+  "4242a81f1f5cffd880ffd238a850e8|aicfi4cib8e6aipe95Dpv373div355Evjch1Bvtc32cil747Dmq438Bn2743bu3941",
+  "f4e8cce04c5cffffff58a048|ai8de3bikp94biqg54Cql446ciq546Kla348wfb129wlb129Dn1534ki6317",
+  "dccca48c3ca4d4f4644a7a3a|aiagi3bios94bivh64Crp546ciu646Aud783Dv7875Dn2744Wmf438Kmf239kia727",
+  "80d066f48cba3c8a3cffb8d8|ai8ed4bilfc4bis754dil5c6Cog646Km9348wea129wma129ki5317Ct8843Cm1533",
+  "90dc74ff70acfff2ccffd2402f7c3e|ei7id3aie853binra2binbm2Bqn9h1cinec4Kln348wfo129wlo129dit826Atb943kij317",
+  "f4a444a84c18fff2dcff5a20|ai8ed4ci8896aijhc5Aps683Bps356Cng556Kml348wem129wmm129kih328dvb8d1cvj552",
+  "dc4c22701a10ffe8c8ffb432|ai9fe4ci98c6ailgb5Bpu593Cmi646Wmm438Kmm239Dwi6h1dit791Bws462kij328",
+  "564444ff6a20ffd840|aicmk4bpj366ba6376bn4926cioa53bis562Wne548Kne249ki8827Ao1733",
+  "4a3a3aff5a18ffd238766058|aibqi4dimi84airb54biu835cix553Bom386Dx98d5Dp1945Cod638bi7d47Wm8238",
+  "60ccd4c474d8f8f8ec|aielj4ci9f96Bvf683biq963Koh458wci229woi229kib437Bnm326",
+  "3c94a48e40b8ecf4dc|aifol4ci9i96Bwf733Btr473bit483Bu3563Woj658Koj359kibb47Wlc328",
+  "78d8f43c84d4ffec64ecfcff|aimnc4aite54dcr636bifp45Bs73d3Cn63e3Knl348wdm129wnm129cix443bi72b2",
+  "f46e6ec03c4cffdcd4|aiiji4Bu7753Bo4575Aw3744ai5584Kni458wdj229wnj229bib657kib328cdp526",
+  "a82c4e5c1632ffb0a0ffd240|ailjh4diue35Dnx345Bwh5h3Bu5a65An76e5Wnm548Knm249Cwl256kif837",
+  "7e5eb646307af4d4ec|aifee4Anp583Cnp256Bvib92Byb562Klh348wfi129wli129Wkb238Bl7243",
+  "46305f2c1a4cff48668a5ac4|aidfe4ainea5Aov473Dwlbd2Bxc872Cmp438kik937Wlj248dic886",
+  "94c4405c3c8ef4ecb4ec3454|ai4o74ahah64akh894aipea5ckg486bi4o26bea826Kmr348wes129wms129dij247ava463",
+  "583a902c1a4cbce444ff4458|ai5r94aidi84bioqd3Cso475aila94aisd85cii5a6Dmt428Wln238ci5r26",
+  "f6d6443a404874ecff|aieji4kifea6Clg348cic518Bnp253Cns433Bud563Bn3463bi7j26",
+  "66727effd24074ecff2e343c|aiekg4bif986cif547diqd85ciqa38Bqu283Axi895Dx87b4Do3773Bxl826",
+  "ffd4402c2c3efff8e05cb4ff|aiddh4bia7b6aipb95Bvkc92Axd862Dmv263bin348Dlq338Bm3353di4581",
+  "dcae6c8a5a30fff6e4ec4a4a|ai8ec4ci7886aikgc5Bsk5c4cih967kij428Knn348wdo129wno129dide36asa491",
+  "90704f483224f2e2ca4a7ee6|aiaif4dibj65ainfb5Bpu583cik867kim428Wmq438Kmq239dit936Bo2753btd6b1",
+  "50628f303c62f4e8d0|aicsm4ciajg6aiqhb5Aqw553Kmr518cin747kio328Bwd6b5Br2958",
+  "e080508c867af8d8a8|ai8ja4bigi84bkla54Awe885Cwh356At3743Wma558Kma259ki5517",
+  "ae4c3c625c56dcccb43c9edc|ai9nc4bijnb4Bqr574bis594Axh9c5Cxm376Av4853Cnb548Dnb249ki5727",
+  "74e4ec3a90c0ecffffb484ff|aihei4cel386ais764ai6764Dui5c3Dur353Du9353kjga57Wkg238Bqh2c5",
+  "a080c864468cf4ecffffc440|aicjk4Cnh886Knh448Bqo463did348Bta4c3ci6a66Dm1423",
+  "6e4c9e3e2a68f6eeffffd45030c8a8|aickl4ci8cc6aiph95Cno777Eno348dik348Bwe8j2Bqv563diu636Dm1423",
+  "f45c28ffb432fff2b4c42c1a|aiecg4cic7a6aipa85biw573Bukbd2Dxr761Bn4491ci4391bin348Klq348wfr129wlr129",
+  "2ca0b81a5c84dcfaf2ffdc74|ai5n84aldba4clc5a6ainfb5cik847Btp793Dmv263biv363Wmp438Kmp239bwb781",
+  "ffb634dc5418fff6d0ffec78|ai8ge4ci88a6biloj3dilv92dimbr2ailfd5cii967Wmn438Kmn239kik328dit456Bo1645",
+  "6080e82c3284f2f6ffffec94|bi3p55ai8j94aig9b4aipeb5Cve7d3cif5b6Kmp348weq129wmq129diu336d8q4d2dcx732dcj732Bv6453",
+  "f6f6ff2c2254ff64d464e4ffffe464|biehk4aiqda5eixk23Atm865Dxd4c3Cxr483eif886cif447Dlq438An2663Erv264",
+  "f4f6faf0c8a0b8bec84a5a78c83a48|ai5gd3Dm1553di66c4eid356As75a3Bs5434biheb5ciqg44Cqk384cii827Wml558Kml259din219",
+  "d83a3af4cca46a3a202a3a5affffff|ai6fc3Dm1563ei75a4As8593Bs6434biheb5ciqh54Cqm364ceu634clu544Cnp436Kml348wem129wmm129kii418"
+];
 
-// ---- A floor. The same seed gives the same floor, so only the seed is saved ------------------------------------------
-function rqMap(f, seed) {                                     // w cells (1 = floor), O things [x, y, kind]: 1 chest 2 stairs 3 spring 4 altar 5 merchant 6 something happens
-  var s = seed, w = [], R = [], O = [], i, k, r, x, y, tries = 0;
-  function rnd(n) { s = (s * 16807) % 2147483647; return s % n; }
-  for (i = 0; i < RQ_W * RQ_W; i++) w.push(0);
-  while (R.length < 7 && tries++ < 200) {
-    r = [1 + rnd(12), 1 + rnd(12), 3 + rnd(3), 3 + rnd(2)];
-    if (r[0] + r[2] > 16 || r[1] + r[3] > 16) continue;
-    for (k = 0, i = 0; i < R.length; i++) if (r[0] <= R[i][0] + R[i][2] && R[i][0] <= r[0] + r[2] && r[1] <= R[i][1] + R[i][3] && R[i][1] <= r[1] + r[3]) k = 1;
-    if (!k) R.push(r);
-  }
-  function mid(q) { return [q[0] + (q[2] >> 1), q[1] + (q[3] >> 1)]; }
-  R.forEach(function (q, n) {
-    for (x = q[0]; x < q[0] + q[2]; x++) for (y = q[1]; y < q[1] + q[3]; y++) w[y * RQ_W + x] = 1;
-    if (!n) return;
-    var a = mid(R[n - 1]), b = mid(q);
-    for (x = a[0]; x !== b[0]; x += b[0] > x ? 1 : -1) w[a[1] * RQ_W + x] = 1;
-    for (y = a[1]; y !== b[1]; y += b[1] > y ? 1 : -1) w[y * RQ_W + b[0]] = 1;
-  });
-  var a = mid(R[0]), far = 1;
-  for (i = 1; i < R.length; i++) if (Math.abs(mid(R[i])[0] - a[0]) + Math.abs(mid(R[i])[1] - a[1]) > Math.abs(mid(R[far])[0] - a[0]) + Math.abs(mid(R[far])[1] - a[1])) far = i;
-  O.push(mid(R[far]).concat(2));
-  for (i = 1; i < R.length; i++) if (i !== far) O.push([R[i][0], R[i][1], O.length < 3 ? 1 : [1, 3, 4, 5, 1, 6, 6][rnd(7)]]);
-  O.push([R[0][0], R[0][1], f % 4 ? 1 : 3]);                   // a spring before every boss
-  return { w: w, O: O, x: a[0], y: a[1], R: R };
-}
-function rqEnter(ui, G, f) {
-  var V = rqV(ui.pid), seed = 1 + gRnd(2147480000), m = rqMap(f, seed), M = [], i, r, n = 6 + Math.min(3, f >> 2), b = rqBoss(f), a = RQ_AREA[rqLand(f)][5];
-  for (i = 0; i < n; i++) { r = m.R[1 + (i % (m.R.length - 1))]; M.push([r[0] + gRnd(r[2]), r[1] + gRnd(r[3]), Math.random() < 0.04 ? RQ_GOLD : a + gRnd(4), 0, 0]); }
-  M = M.filter(function (q) { return q[0] !== m.O[0][0] || q[1] !== m.O[0][1]; });
-  if (f > 2 && Math.random() < 0.5 && M[1]) { M[1][4] = 1; if (M[1][2] === RQ_GOLD) M[1][2] = a; }      // a fierce one
-  if (b > 0) M.push([m.O[0][0], m.O[0][1], b, 0, 0]);           // the boss stands on the stairs
-  G.run = { f: f, s: seed, x: m.x, y: m.y, M: M, op: [], n: 0, b: G.run ? G.run.b : 0 };
-  V.map = m; V.view = "field"; V.path = null; V.B = null; V.sayEnd = 0; rqSave(ui.pid);
-}
-function rqSay(V, text, color) { V.say = text; V.sayC = color || "#ffffff"; V.sayEnd = Date.now() + 2600; }
-function rqAt(L, x, y) { for (var i = 0; i < L.length; i++) if (L[i][0] === x && L[i][1] === y) return i; return -1; }
-function rqPath(V, r, x, y) {                                  // the shortest way, around monsters -> [[dx, dy] ...]
-  var w = V.map.w, from = {}, a = r.y * RQ_W + r.x, z = y * RQ_W + x, Q = [a], i, c, n, out = [], D = [1, -1, RQ_W, -RQ_W], k;
-  if (!w[z] || a === z) return null;
-  from[a] = a;
-  for (i = 0; i < Q.length && from[z] === undefined; i++) for (c = Q[i], k = 0; k < 4; k++) { n = c + D[k]; if (w[n] && from[n] === undefined && (n === z || rqAt(r.M, n % RQ_W, Math.floor(n / RQ_W)) < 0)) { from[n] = c; Q.push(n); } }
-  if (from[z] === undefined) return null;
-  for (c = z; c !== a; c = from[c]) { n = c - from[c]; out.unshift(Math.abs(n) === 1 ? [n, 0] : [0, n / RQ_W]); }
-  return out;
-}
-function rqStep(ui, G, V, d) {                                 // one step; then every monster makes one
-  var r = G.run, x = r.x + d[0], y = r.y + d[1], i, m, k, dx, dy, nx, ny, near;
-  if (!V.map.w[y * RQ_W + x]) { V.path = null; return; }
-  if ((i = rqAt(r.M, x, y)) >= 0) return rqFight(ui, G, V, i, 1);
-  r.x = x; r.y = y; r.n++; rqAdd(G, "step");
-  if (r.n % 2) camSound(ui.pid, "rpgFootstep0" + gRnd(10), 0.15);
-  for (i = 0; i < r.M.length; i++) {
-    m = r.M[i]; dx = x - m[0]; dy = y - m[1]; k = Math.max(Math.abs(dx), Math.abs(dy)); near = k <= 4;
-    if (rqIsBoss(m[2]) || (r.n + i) % 4 === 0 || !near && Math.random() < 0.6) continue;
-    if (near) { k = m[2] === RQ_GOLD ? -1 : 1; if (Math.abs(dx) > Math.abs(dy)) { dx = k * (dx > 0 ? 1 : -1); dy = 0; } else { dy = k * (dy > 0 ? 1 : -1); dx = 0; } } else { k = gRnd(4); dx = [1, -1, 0, 0][k]; dy = [0, 0, 1, -1][k]; }
-    nx = m[0] + dx; ny = m[1] + dy;
-    if (V.map.w[ny * RQ_W + nx] && rqAt(r.M, nx, ny) < 0) { m[0] = nx; m[1] = ny; }
-    if (near && !m[3]) { m[3] = 1; V.path = null; camSound(ui.pid, "horrorAccent1", 0.2, 1.4); }
-  }
-  if ((i = rqAt(r.M, x, y)) >= 0) return rqFight(ui, G, V, i, 0);
-  if ((i = rqAt(V.map.O, x, y)) >= 0 && r.op.indexOf(i) < 0) { V.path = null; rqThing(ui, G, V, i); }
-}
-function rqThing(ui, G, V, i) {
-  var r = G.run, k = V.map.O[i][2], t = ui.t, n;
-  if (k === 2) return rqDown(ui, G, V);
-  if (k === 5) { V.view = "shop"; return; }
-  r.op.push(i);
-  if (k === 6) { V.view = "event"; V.ev = gRnd(RQ_EVENT.length); V.evs = ""; rqAdd(G, "ev"); camSound(ui.pid, "magicAccent2", 0.4); return; }
-  if (k === 1) {
-    rqCount(G, 1); rqAdd(G, "chest"); camSound(ui.pid, "chestOpen", 0.5);
-    if (r.f > 2 && Math.random() < 0.1) { r.M.push([r.x, r.y, RQ_MIMIC, 0, 0]); return rqFight(ui, G, V, r.M.length - 1, 0); }
-    n = Math.random();
-    if (n < 0.62) { n = rqItem(G, r.f, true); rqSay(V, rqLoot(ui, G, n), RQ_RARE[n[2]]); }
-    else if (n < 0.8) { n = 1 + gRnd(2) + (r.f >> 3); G.o += n; rqSay(V, t("Ore +", "強化石 +") + n, "#8fc4ff"); }
-    else { n = [0, 1, 2, 5, 0, 1, 4][gRnd(r.f > 8 ? 7 : 4)]; rqSay(V, rqGive(ui, G, n)); }
-  } else if (k === 3) { rqHealAll(G, 0.6); camSound(ui.pid, "waterBubble1", 0.5); rqSay(V, t("The spring heals you", "泉の水で回復した"), "#7be495"); }
-  else rqBless(ui, G, V);
-  rqSave(ui.pid);
-}
-function rqGive(ui, G, n) { G.it[n] = Math.min(9, G.it[n] + 1); return tagIcon(RQ_ITEMS[n][3]) + " " + ui.t(RQ_ITEMS[n][1], RQ_ITEMS[n][2]) + " +1"; }
-function rqHealAll(G, k) { G.P.forEach(function (u) { var s = rqStat(u); u.h = Math.max(1, Math.min(s.H, u.h + Math.round(s.H * k))); if (k > 0) u.m = Math.min(s.M, u.m + Math.round(s.M * k)); }); }
-function rqBless(ui, G, V) { var r = G.run, t = ui.t; r.b = 1 + gRnd(3); camSound(ui.pid, "magicAccent1", 0.5); rqSay(V, [t("Blessing: attack up", "祝福: 攻撃アップ"), t("Blessing: defence up", "祝福: 守りアップ"), t("Blessing: more XP and gold", "祝福: 経験と金アップ")][r.b - 1], "#ffd860"); }
-function rqAnswer(ui, G, V, yes) {                             // the answer to something that happens
-  var r = G.run, t = ui.t, i = V.ev, n, s = "", ok = Math.random() < 0.5, pay = 20 + r.f * 14;
-  V.view = "field";
-  if (!yes) return;
-  if (i === 0) { rqHealAll(G, -0.3); n = 2 + (r.f >> 3); G.o += n; s = t("It hurts. Ore +", "痛い... 強化石 +") + n; }
-  else if (i === 1) { if (G.it[0] < 1) s = t("You have no potion", "薬草を持っていない"); else { G.it[0]--; s = ok ? rqLoot(ui, G, rqItem(G, r.f, true)) : t("\"Thank you!\" +", "「ありがとう!」 +") + rqGold(G, pay * 2) + "G"; } }
-  else if (i === 2) { if (ok) s = rqLoot(ui, G, rqItem(G, r.f + 2, true)); else { r.M.push([r.x, r.y, RQ_MIMIC, 0, 0]); return rqFight(ui, G, V, r.M.length - 1, 0); } }
-  else if (i === 3) { if (G.g < pay) s = t("Not enough gold", "金が足りない"); else { G.g -= pay; return rqBless(ui, G, V); } }
-  else if (i === 4) { if (G.o < 2) s = t("Not enough ore", "強化石が足りない"); else { G.o -= 2; n = rqItem(G, r.f + 2, true); n[2] = Math.max(3, n[2]); n[6] = Math.max(15, n[6]); if (n[5] === 6) n[6] = 6; s = rqLoot(ui, G, n); } }
-  else if (i === 5) { r.M.push([r.x, r.y, RQ_AREA[rqLand(r.f)][5] + gRnd(4), 0, 1]); return rqFight(ui, G, V, r.M.length - 1, 1); }
-  else if (i === 6) { rqHealAll(G, ok ? 1 : -0.35); s = ok ? t("Delicious! All healed", "おいしい! 全員が回復した") : t("Poison!", "毒だった!"); }
-  else { n = Math.min(G.g, pay * 3); G.g += ok ? n : -n; s = (ok ? t("You win! +", "勝った! +") : t("You lose. -", "負けた... -")) + n + "G"; }
-  rqSay(V, s, ok ? "#7be495" : "#ffd860"); rqSave(ui.pid);
-}
-function rqDown(ui, G, V) {                                    // the stairs
-  var f = G.run.f, isNew = f > G.deep, k = (f - 1) >> 2, pid = ui.pid;
-  camSound(pid, "rpgDoorOpen1", 0.5);
-  rqCount(G, 2, f);
-  if (isNew) { G.deep = f; gRankAdd(pid, RQ_RANK, f); }
-  if (f % 4) { rqEnter(ui, G, f + 1); if (isNew && f === 2) rqTale(ui, G, "j2", "field"); return; }
-  if (f <= RQ_TOP && G.paid.indexOf(k) < 0) { G.paid.push(k); PD(pid).coins = PD(pid).coins + RQ_COINS; statAdd(pid, "earned", RQ_COINS); ui.toast(ui.t("Boss defeated: +", "ボス討伐: +") + RQ_COINS + ui.t(" Coins", " コイン"), "#ffd860"); }
-  V.view = "next"; V.newRel = -1;
-  if (k < 10 && G.rel.indexOf(k) < 0) { G.rel.push(k); V.newRel = k; if (G.eq.length < 2) G.eq.push(k); }
-  rqSave(pid);
-  if (isNew && f <= RQ_TOP) rqTale(ui, G, "b" + k, "next");
-}
-function rqTale(ui, G, id, next) {
-  var V = rqV(ui.pid), c = { j2: 2, b0: 3, b5: 4, b7: 5 }[id], u; V.view = "tale"; V.tale = id; V.next = next;
-  if (c && !rqAll(G).some(function (q) { return q.c === c; })) { u = rqMember(c, Math.max(1, G.P[0].l)); u.e[0][1] = (G.run.f - 1) >> 1; if (c > 3) u.e[1] = [1, u.e[0][1], 1, 0, 0, 0, 8]; (G.P.length < 4 ? G.P : G.R).push(u); rqSync(G); rqSave(ui.pid); }
-}
-function rqTown(ui, G) { var V = rqV(ui.pid), n; G.run = null; V.B = null; V.view = "town"; V.offer = null; rqRest(G); n = rqGoals(ui, G); V.note = n ? ui.t("New title! See TITLES", "新しい称号! 「称号」を見よう") : ""; rqSave(ui.pid); }
-// The arena: one battle after the other, every 5th is a boss. Nothing is lost there
-function rqArena(ui, G, n) {
-  var f = 1 + Math.floor(n * 1.5), k = n % 5 ? RQ_AREA[rqLand(f)][5] + gRnd(4) : RQ_AREA[rqLand(f)][6], V = rqV(ui.pid);
-  G.run = { f: f, s: 1, x: 0, y: 0, M: [[0, 0, k, 0, n % 5 === 3 ? 1 : 0]], op: [], n: 0, b: 0, ar: n };
-  rqFight(ui, G, V, 0, n % 2);
-}
-
-// ---- Battle ----------------------------------------------------------------------------------------------------
-// B: E foes, S what helps or hurts each member (turns left), q who is still to act in this round, cur the member who may choose, t next action, an pictures of hits
-function rqFoe(k, f, G, elite) {
-  var K = RQ_FOES[k], boss = rqIsBoss(k), hard = G ? RQ_HARD[G.df][2] : 1, z = (27 + f * 18.7 + f * f * 0.93) * K[4] * (boss ? 15 + Math.min(20, f) * 0.45 : elite ? 3.2 : 1) * hard, br = Math.max(1, Number(K[9]) + (elite ? 2 : 0) - (G && rqRel(G, 6) ? 1 : 0));
-  return { k: k, h: Math.round(z), H: Math.round(z), a: (9.6 + f * 10.8 + f * f * 0.09) * K[5] * (boss ? 1.14 : elite ? 1.25 : 1) * hard, d: (5 + f * 3.4 + f * f * 0.03) * K[6], s: (6 + f * 2.1) * K[7], w: Number(K[8]), br: br, BR: br, tr: K[10], boss: boss, el: elite ? 1 : 0, brk: 0, poi: 0, wk: G && rqRel(G, 1) ? 2 : 0, vd: 0, go: 0, seen: !!(G && G.bk[k] > 2) };
-}
-function rqFight(ui, G, V, i, first) {
-  var r = G.run, m = r.M[i], E = [], one = rqIsBoss(m[2]) || m[2] === RQ_GOLD || m[2] === RQ_MIMIC, n = one || m[4] ? 1 : 1 + gRnd(Math.min(3, G.P.length)), k;
-  for (k = 0; k < n; k++) E.push(rqFoe(k && !one ? rqMates(m[2]) + gRnd(4) : m[2], r.f, G, m[4]));
-  V.path = null; V.view = "fight"; r.M.splice(i, 1);
-  V.B = { E: E, S: G.P.map(rqClean), q: [], cur: -1, tg: 0, t: Date.now() + 900, first: first, m: m, boss: E[0].boss, turn: 0, fx: [], an: [], xp: 0, g: 0, o: 0, mode: "", msg: E[0].boss || m[4] ? rqFoeName(ui, E[0]) + ui.t("!", "が立ちはだかる!") : first ? ui.t("You strike first!", "先制攻撃!") : ui.t("Ambush!", "おそわれた!") };
-  camSound(ui.pid, E[0].boss ? "ominousBellHit" : "sweep6", 0.5);
-}
-function rqClean() { return { a: 0, d: 0, s: 0, t: 0, poi: 0, df: 0, wk: 0 }; }
-function rqFoeName(ui, e) { return (e.el ? ui.t("Fierce ", "ヌシ ") : "") + ui.t(RQ_FOES[e.k][0], RQ_FOES[e.k][1]); }
-function rqAlive(L) { return L.filter(function (q) { return q.h > 0; }); }
-function rqFx(B, side, i, text, color) { B.fx.push({ e: side, i: i, s: text, c: color, end: Date.now() + 850 }); if (B.fx.length > 4) B.fx.shift(); }
-function rqAn(B, side, i, icon, color) { B.an = B.an.filter(function (q) { return q.e !== side || q.i !== i; }).slice(-3); B.an.push({ e: side, i: i, p: icon, c: color, at: Date.now() }); }      // a picture flashes over somebody
-function rqRound(G, B) {                                       // who acts when: the fast ones first
-  var L = [], i;
-  B.turn++;
-  for (i = 0; i < G.P.length; i++) if (G.P[i].h > 0) L.push([i, rqStat(G.P[i]).S * (B.S[i].s > 0 ? 1.5 : 1) * (rqRel(G, 8) ? 1.2 : 1) * (0.85 + Math.random() * 0.3) + (B.turn === 1 && B.first ? 9999 : 0)]);
-  for (i = 0; i < B.E.length; i++) if (B.E[i].h > 0) L.push([10 + i, B.E[i].s * (0.85 + Math.random() * 0.3) + (B.turn === 1 && !B.first && !B.boss ? 9999 : 0)]);
-  B.q = L.sort(function (a, b) { return b[1] - a[1]; }).map(function (q) { return q[0]; });
-  if (B.turn > 1 && rqRel(G, 0)) G.P.forEach(function (u) { if (u.h > 0) { var H = rqStat(u).H; u.h = Math.min(H, u.h + Math.ceil(H * 0.04)); } });
-}
-function rqDmg(a, d, p) { return Math.max(1, Math.round(a * a / (a + d) * p * (0.9 + Math.random() * 0.2))); }
-function rqLimit(G, u, n) { u.lm = Math.min(100, (u.lm || 0) + n * (rqRel(G, 9) ? 2 : 1)); }
-function rqHitFoe(ui, G, B, i, j, p, el, x) {                    // member i hits foe j
-  var u = G.P[i], s = rqStat(u), e = B.E[j], S = B.S[i], mg = RQ_CLASS[u.c].m && el, a = (mg ? s.G : s.A) * (S.a > 0 ? 1.35 : 1) * (S.wk > 0 ? 0.7 : 1) * (G.run.b === 1 ? 1.15 : 1), crit = Math.random() * 100 < s.C + (x.indexOf("c") >= 0 ? 45 : 0), weak = el && el === e.w, n;
-  if (e.h <= 0) return 0;
-  n = rqDmg(a, e.d * (e.vd > 0 ? 0.6 : 1) * (mg ? 0.7 : 1), p * (crit ? 1.6 : 1) * (weak ? 1.3 : 1) * (e.brk ? 1.7 : 1) * (rqRel(G, 4) ? 1.15 : 1) * (1 + Math.floor(rqKinds(G) / 5) * 0.01));
-  e.h = Math.max(0, e.h - n); e.hit = Date.now() + 260;
-  if (weak) e.seen = true;
-  if ((weak || crit) && !e.brk && e.br > 0 && --e.br === 0 && e.h > 0) { e.brk = 1; e.go = 0; rqAdd(G, "brk"); B.msg = rqFoeName(ui, e) + ui.t(" is broken!", " の盾がくずれた!"); camSound(ui.pid, "glass1", 0.6); }
-  if ((x.indexOf("p") >= 0 || rqRel(G, 5) && Math.random() < 0.25) && (!e.boss || Math.random() < 0.5)) e.poi = 3;
-  if (x.indexOf("w") >= 0) e.wk = 3;
-  if (x.indexOf("v") >= 0) e.vd = 3;
-  if (s.L) u.h = Math.min(s.H, u.h + Math.ceil(n * s.L / 100));
-  rqFx(B, 1, j, n + (crit ? "!" : ""), weak ? "#ffb35a" : crit ? "#ffd860" : "#ffffff");
-  rqAn(B, 1, j, el ? RQ_FLASH[el][0] : u.e[0] ? rqLook(u.e[0]) : "fa-solid fa-swords", el ? RQ_FLASH[el][1] : null);
-  if (e.h <= 0) rqDead(G, B, e);
-  return n;
-}
-var RQ_FLASH = ["", ["Fireball", "#ff9a30"], ["Frost Shard", "#8fe0ff"], ["fa-solid fa-bolt", "#ffe050"], ["fa-solid fa-sun-bright", "#fff0a0"], ["Bouncy Bomb", "#c060ff"]];
-function rqDead(G, B, e) { var f = G.run.f, k = e.boss ? 14 : e.k === RQ_GOLD ? 9 : e.k === RQ_MIMIC ? 3 : e.el ? 4 : 1; B.xp += Math.round((7 + f * 5.5 + f * f * 0.3) * k); B.g += Math.round((3 + f * 2.2) * (e.k === RQ_GOLD ? 12 : k) * (0.8 + Math.random() * 0.4)); rqCount(G, 0, e.k); rqAdd(G, "kill"); if (e.boss) rqAdd(G, "boss"); if (e.el) { rqAdd(G, "elite"); rqCount(G, 3); } G.bk[e.k] = (G.bk[e.k] || 0) + 1; }
-function rqHurt(G, B, j, n) {
-  var u = G.P[j]; n = Math.max(1, Math.round(n * (rqRel(G, 3) ? 0.88 : 1))); u.h = Math.max(0, u.h - n); rqFx(B, 0, j, "-" + n, "#ff8a80"); rqLimit(G, u, 12);
-  if (u.h <= 0 && rqRel(G, 7) && !B.saved) { B.saved = 1; u.h = Math.round(rqStat(u).H * 0.5); rqAn(B, 0, j, "Molten Cog"); }
-  if (u.h <= 0) { B.S[j] = rqClean(); u.lm = 0; }
-}
-function rqCure(G, B, j, n) { var u = G.P[j], s = rqStat(u); if (u.h <= 0) return; n = Math.min(s.H - u.h, Math.round(n)); u.h += n; if (B) { rqFx(B, 0, j, "+" + n, "#7be495"); B.S[j].poi = 0; } }
-function rqSkill(u, n) { var z = RQ_CLASS[u.c].z; return n < 0 ? [1, z[0], z[1], 0, z[2], z[3], z[4], z[5]] : RQ_CLASS[u.c].s[n]; }      // -1 = the limit skill
-// act: ["atk"], ["sk", n], ["it", n], ["df"], ["run"]; j = target (foe or member)
-function rqAct(ui, G, B, i, act, j) {
-  var u = G.P[i], S = B.S[i], who = rqName(ui, u), t = ui.t, k = act[0] === "sk" ? rqSkill(u, act[1]) : null, h, L, n, s = rqStat(u);
-  B.cur = -1; B.mode = ""; B.t = Date.now() + (B.auto ? 480 : 620); B.who = [i, Date.now() + 500];
-  if ((act[0] === "atk" || k && /a/i.test(k[4])) && (!B.E[j] || B.E[j].h <= 0)) for (j = 0; j < B.E.length && B.E[j].h <= 0; j++) { }
-  if (act[0] === "atk") { B.msg = who + t(" attacks", " の攻撃"); camSound(ui.pid, "rpgKnifeSlice" + (1 + gRnd(2)), 0.4); rqLimit(G, u, 9); rqHitFoe(ui, G, B, i, j, 1, 0, ""); }
-  else if (act[0] === "df") { S.df = 1; u.m = Math.min(s.M, u.m + Math.ceil(s.M * 0.06)); B.msg = who + t(" defends", " は身を守っている"); rqAn(B, 0, i, "fa-solid fa-shield", "#8fc4ff"); }
-  else if (act[0] === "run") {
-    if (G.run.ar || !B.boss && Math.random() < 0.6) { B.end = "run"; B.msg = t("You got away", "うまく逃げきった"); if (!G.run.ar) { G.run.M.push(B.m); n = rqMap(G.run.f, G.run.s).R.pop(); B.m[0] = n[0]; B.m[1] = n[1]; } }
-    else B.msg = B.boss ? t("No way out!", "逃げられない!") : t("Could not run away", "逃げられなかった");
-  } else if (act[0] === "it") {
-    n = act[1]; G.it[n]--; B.msg = who + ": " + t(RQ_ITEMS[n][1], RQ_ITEMS[n][2]);
-    if (n === 5) { camSound(ui.pid, "fireBurn", 0.5); B.E.forEach(function (e, q) { if (e.h <= 0) return; h = Math.round((30 + G.run.f * 26 + G.run.f * G.run.f * 0.8) * (0.9 + Math.random() * 0.2)); e.h = Math.max(0, e.h - h); rqFx(B, 1, q, h, "#ffb35a"); rqAn(B, 1, q, "Fireball"); if (e.h <= 0) rqDead(G, B, e); }); }
-    else { rqUse(G, B, n, j); rqAn(B, 0, j, RQ_ITEMS[n][3]); camSound(ui.pid, "drink", 0.4); }
-  } else {
-    u.m -= k[3]; B.msg = who + ": " + t(k[1], k[2]) + (act[1] < 0 ? "!!" : "");
-    if (act[1] < 0) { u.lm = 0; rqAdd(G, "lim"); camSound(ui.pid, "hauntedHorrorImpact", 0.4, 1.5); B.big = Date.now() + 800; B.cut = [i, t(k[1], k[2])]; B.t += 400; } else rqLimit(G, u, 7);
-    if (k[4] === "a" || k[4] === "A") {
-      camSound(ui.pid, ["rpgKnifeSlice1", "fireBurn", "glass2", "stunZap", "magicAccent2", "cryptWhoosh"][k[6]], 0.5);
-      L = k[4] === "A" ? B.E.map(function (e, q) { return q; }) : [j];
-      for (n = 0; n < L.length; n++) for (h = 0; h < (parseInt(k[7], 10) || 1); h++) rqHitFoe(ui, G, B, i, L[n], k[5], k[6], k[7]);
-      if (k[7] === "s") { n = Math.round((4 + G.run.f * 3) * (0.5 + Math.random())); G.g += n; B.msg = who + t(" stole ", " は盗んだ ") + n + "G"; if (Math.random() < 0.15) { G.o++; B.msg += t(" + ore", " + 強化石"); } }
-    } else {
-      camSound(ui.pid, "magicAccent" + (1 + gRnd(4)), 0.4);
-      if (k[4] === "h") { rqCure(G, B, j, s.G * k[5] + 12); rqAn(B, 0, j, "fa-solid fa-heart", "#7be495"); }
-      else if (k[4] === "H" || k[4] === "M") G.P.forEach(function (q, z) { if (k[4] === "M" && q.h <= 0) q.h = 1; rqCure(G, B, z, k[4] === "M" ? rqStat(q).H * k[5] : s.G * k[5] + 10); rqAn(B, 0, z, "fa-solid fa-heart", "#7be495"); });
-      else if (k[4] === "r") { if (G.P[j].h <= 0) { G.P[j].h = 1; rqCure(G, B, j, rqStat(G.P[j]).H * k[5]); rqAn(B, 0, j, "Lunite"); } }
-      else k[7].split("").forEach(function (c) { if (c === "t") { S.t = 3; S.d = 3; } else B.S.forEach(function (q) { q[c] = 4; }); rqAn(B, 0, i, "fa-solid fa-angles-up", "#ffd860"); });
-    }
-  }
-}
-function rqUse(G, B, n, j) {
-  var u = G.P[j], s = rqStat(u);
-  if (n === 4) { if (u.h <= 0) u.h = 1; u.m = s.M; }
-  if (n === 0 || n === 4) rqCure(G, B, j, n ? s.H : s.H * 0.4 + 30);
-  else if (n === 1) { u.m = Math.min(s.M, u.m + Math.round(s.M * 0.5)); if (B) rqFx(B, 0, j, "MP+", "#8fc4ff"); } else if (n === 2 && u.h <= 0) u.h = Math.round(s.H * 0.5);
-}
-function rqFoeAct(ui, G, B, i) {
-  var e = B.E[i], t = ui.t, nm = rqFoeName(ui, e), L = [], j, all, p = 1, d, s, mag = e.tr.indexOf("m") >= 0, has = function (c) { return e.tr.indexOf(c) >= 0; };
-  B.t = Date.now() + (B.auto ? 520 : 760);
-  if (e.poi > 0) { e.poi--; d = Math.max(1, Math.round(e.H * (e.boss ? 0.015 : 0.08))); e.h = Math.max(0, e.h - d); rqFx(B, 1, i, d, "#c79bff"); if (e.h <= 0) { rqDead(G, B, e); return; } }
-  if (e.brk) { e.brk = 0; e.br = e.BR; if (has("c")) { e.w = 1 + gRnd(5); e.seen = false; } B.msg = nm + t(" gets up again", " は立ち直った"); return; }
-  if (has("g") && Math.random() < 0.35) { e.h = 0; B.msg = nm + t(" ran away", " は逃げた"); return; }
-  if (has("h") && e.h < e.H / 2 && Math.random() < 0.25) { d = Math.round(e.H * (e.boss ? 0.05 : 0.25)); e.h += d; rqFx(B, 1, i, "+" + d, "#7be495"); B.msg = nm + t(" heals itself", " は回復した"); return; }
-  e.go2 = Date.now() + 300;
-  if (e.boss) {
-    e.n = (e.n || 0) + 1;
-    if (e.go) { e.go = 0; p = 1.9; all = true; B.big = Date.now() + 500; B.cut = null; B.msg = nm + t(": ALL-OUT ATTACK", " の全力攻撃!"); camSound(ui.pid, "hauntedHorrorImpact", 0.6); }
-    else if (e.n % 4 === 3) { e.go = 1; B.msg = nm + t(" gathers power! DEFEND!", " は力をためている! 防御!"); rqAn(B, 1, i, "fa-solid fa-warning", "#ff5a50"); camSound(ui.pid, "suspenseRiser", 0.5); return; }
-    if (e.h < e.H * 0.4) p *= 1.18;
-  }
-  if (!all) { all = has("a") && Math.random() < 0.35; if (all) p *= 0.62; B.msg = nm + (all ? t(" hits everybody", " の全体攻撃") : mag ? t(" casts a spell", " の魔法") : t(" attacks", " の攻撃")); camSound(ui.pid, mag ? "magicAccent4" : "hit" + (1 + gRnd(3)), 0.4); }
-  for (j = 0; j < G.P.length; j++) if (G.P[j].h > 0) L.push(j);
-  if (!all) { j = B.S[0].t > 0 && G.P[0].h > 0 && Math.random() < 0.75 ? 0 : L[gRnd(L.length)]; L = [j]; }
-  L.forEach(function (q) {
-    var S = B.S[q]; s = rqStat(G.P[q]);
-    d = rqDmg(e.a * (e.wk > 0 ? 0.65 : 1), (mag ? (s.D + s.G) * 0.5 : s.D) * (S.d > 0 ? 1.6 : 1) * (G.run.b === 2 ? 1.2 : 1), p) * (S.df ? 0.4 : 1);
-    if (!all && G.P[q].c === 3 && Math.random() < 0.12) { rqFx(B, 0, q, t("miss", "回避"), "#c3c8d2"); return; }
-    rqAn(B, 0, q, mag ? "Bouncy Bomb" : "fa-solid fa-paw", "#ff8a80");
-    rqHurt(G, B, q, d);
-    if (G.P[q].h > 0 && has("p") && Math.random() < 0.3) S.poi = 3;
-    if (G.P[q].h > 0 && has("w") && Math.random() < 0.3) S.wk = 3;
-  });
-  if (e.wk > 0) e.wk--;
-  if (e.vd > 0) e.vd--;
-}
-// AUTO: what a careful player would do -> [act, target]
-function rqAuto(G, B, i) {
-  var u = G.P[i], C = RQ_CLASS[u.c], S = C.s, s = rqStat(u), E = B.E, live = rqAlive(E), low = -1, lr = 1, dead = -1, hurt = 0, big = B.boss || live.some(function (e) { return e.el; }), j, k, best = null, top = 0, v, r, tg = -1, go = live.some(function (e) { return e.go; });
-  G.P.forEach(function (q, z) { r = q.h / rqStat(q).H; if (q.h <= 0) dead = z; else { if (r < lr) { lr = r; low = z; } if (r < 0.65) hurt++; } });
-  function can(kind) { for (var z = S.length - 1; z >= 0; z--) if (S[z][4] === kind && rqCan(u, S[z]) && S[z][3] <= u.m) return z; return -1; }
-  for (j = 0; j < E.length; j++) if (E[j].h > 0 && (tg < 0 || E[j].h < E[tg].h)) tg = j;
-  if (u.lm >= 100 && (C.z[2] === "M" ? dead >= 0 || hurt > 1 : big && !go)) return [["sk", -1], tg];
-  if (dead >= 0) { if ((k = can("M")) >= 0 || (k = can("r")) >= 0) return [["sk", k], dead]; if (G.it[2] > 0) return [["it", 2], dead]; }
-  if (hurt > 1 && (k = can("H")) >= 0) return [["sk", k], low];
-  if (lr < (go ? 0.75 : 0.5) && (k = can("h")) >= 0) return [["sk", k], low];
-  if (lr < 0.28 && G.it[0] > 0) return [["it", 0], low];
-  if (go) return [["df"], 0];
-  if (u.c && u.m < s.M * 0.12 && G.it[1] > 0 && B.boss) return [["it", 1], i];
-  if (big) for (k = S.length - 1; k >= 0; k--) if (S[k][4] === "b" && rqCan(u, S[k]) && S[k][3] <= u.m && S[k][7].split("").every(function (c) { return B.S[i][c] <= 0; }) && u.m > s.M * 0.35) return [["sk", k], 0];
-  for (k = -1; k < S.length; k++) for (j = 0; j < E.length; j++) {
-    if (E[j].h <= 0) continue;
-    if (k >= 0 && (!rqCan(u, S[k]) || S[k][3] > u.m || S[k][4] !== "a" && S[k][4] !== "A" || !big && u.m - S[k][3] < s.M * (u.c === 1 ? 0.5 : 0.25))) continue;
-    v = k < 0 ? (C.m ? s.A / s.G : 1) : S[k][5] * (parseInt(S[k][7], 10) || 1) * (S[k][4] === "A" ? live.length * 0.9 : 1) * (E[j].w === S[k][6] ? 1.8 : 1);
-    if (j === tg) v *= 1.15;
-    if (k >= 0 && !big) v -= S[k][3] / s.M * 2.5;
-    if (v > top) { top = v; best = [k < 0 ? ["atk"] : ["sk", k], j]; }
-  }
-  return best;
-}
-function rqBattle(ui, G, V, now) {                              // every tick while there is a battle
-  var B = V.B, i, a, S;
-  if (now < B.t || B.cur >= 0 && !B.auto) return;
-  if (B.end) { V.B = null; if (G.run.ar) { rqArenaEnd(ui, G, V); return; } V.view = "field"; rqSave(ui.pid); return; }
-  if (!rqAlive(G.P).length) return G.run.ar ? rqArenaEnd(ui, G, V) : rqLost(ui, G, V);
-  if (!rqAlive(B.E).length) return rqWon(ui, G, V, now);
-  if (B.cur < 0) {
-    if (!B.q.length) rqRound(G, B);
-    i = B.q.shift();
-    if (i >= 10) { if (B.E[i - 10].h > 0) rqFoeAct(ui, G, B, i - 10); return; }
-    if (G.P[i].h <= 0) return;
-    S = B.S[i]; S.df = 0;
-    for (a in S) if (a !== "poi" && S[a] > 0) S[a]--;
-    if (S.poi > 0) { S.poi--; rqHurt(G, B, i, rqStat(G.P[i]).H * 0.06); if (G.P[i].h <= 0) return; }
-    B.cur = i;
-    if (!B.auto) { B.msg = ui.t("What will ", "") + rqName(ui, G.P[i]) + ui.t(" do?", " はどうする?"); return; }
-  }
-  a = rqAuto(G, B, B.cur);
-  rqAct(ui, G, B, B.cur, a[0], a[1]);
-}
-function rqLost(ui, G, V) { var n = Math.floor(G.g / 2); G.g -= n; V.lost = [G.run.f, n]; G.run.b = 0; rqTown(ui, G); V.view = "lost"; camSound(ui.pid, "bassattack", 0.5); }
-function rqArenaEnd(ui, G, V) { var n = G.run.ar - 1, isNew = n > G.ar; if (isNew) { G.ar = n; gRankAdd(ui.pid, RQ_RANK2, n); } V.arena = [n, isNew]; rqTown(ui, G); V.view = "arena"; }
-function rqWon(ui, G, V, now) {
-  var B = V.B, r = G.run, L = [], n = r.b === 3 ? 1.5 : 1, xp = Math.round(B.xp * n * (r.ar ? 0.6 : 1)), g = rqGold(G, B.g * n), it, k;
-  L.push(["XP +" + xp + "   " + tagIcon("Gold Coin") + " +" + g + "G", "#7be495"]);
-  if (xp) L = L.concat(rqXP(ui, G, xp));
-  k = r.ar ? (r.ar % 5 ? 0 : 1) : B.boss ? 2 : B.m[2] === RQ_MIMIC || B.m[4] ? 1 : Math.random() < 0.24 ? 1 : 0;
-  while (k-- > 0) { it = rqItem(G, r.f + (B.m[4] ? 2 : 0), B.boss || B.m[2] === RQ_MIMIC || B.m[4]); L.push([rqLoot(ui, G, it), RQ_RARE[it[2]]]); }
-  if (B.boss || B.m[4] || Math.random() < 0.3 && !r.ar) { k = B.boss ? 3 + (r.f >> 2) : B.m[4] ? 2 + (r.f >> 3) : 1; G.o += k; L.push([ui.t("Ore +", "強化石 +") + k, "#8fc4ff"]); }
-  G.P.forEach(function (u) { if (u.h <= 0) u.h = 1; else u.m = Math.min(rqStat(u).M, u.m + 1 + Math.round(rqStat(u).M * 0.04)); });
-  if (r.ar) { rqHealAll(G, 0.3); r.ar++; }
-  V.B = null; V.view = "won"; V.won = L; V.wonAt = now; V.auto = B.auto; camSound(ui.pid, L.length > 2 ? "levelup" : "harp_pling", 0.4); rqSave(ui.pid);
-}
-var RQ_RANK = { id: "rpg", app: "rpg", en: "Abyss Quest", jp: "アビスクエスト" }, RQ_RANK2 = { id: "rpg2", app: "rpg", en: "Abyss Quest arena", jp: "アビスクエスト 闘技場" };
-
-// ---------------------------------------------------------------- 04_drpg_art.js
-// Made by tools/rpg_art.js from tools/rpg_art.txt - change the pictures there.
-// size (half width, height), then for every color its rectangles: from the middle, width, from the top, height
-var RQ_ART = {
-  slime: "8dK074908660201041105210631A06480213076504210531B21223132C16b151a1W3162X02912162",
-  bat: "adK0a44032b0592098191130431069121026231111181217191A0338076202b16342112181314151B4164726252513172714181515161617151817181C1262W02a1X01a11171",
-  mush: "8fK0845051e062c03010731A0744031306310521B0595W014222224252X02c131a2",
-  wolf: "9iK063f09e40935088208d16203431a3121A0844068308e105f1432762f232g13531611151d1B026603e2049302g10151038104e105b15122C42716161W11c131c1X02925161",
-  skel: "8iK060b04e404b253a50824071603d10791A06160724039103b1057102d112f261c2B03e1429152a161b1C4141X025133313141514111713171",
-  zombie: "8iK060g08a6071714g20791A0626058152b4B04a5047106a2016107a1C3242D061122f221215121E11c121e1X02813151",
-  spider: "bgK0849062c0a940b610ba2141152d3921292d2094109810a7192517331812181d121e141e1A05570349066304c1B64a112214122727151d29121813171416151916151b181c191d1C01922292E31622171W21d1X31a1",
-  scorp: "agK0787033d0402825746d309b223126263043104715171A0495024503878163627152812131B0251027154e162c151b181b1C221121a23121X02e111a2",
-  mummy: "8jK060g04g308a608250717619aA051804a5072507a252c2061112g1B074102b114212471016101d132a122c152e112h161c1C3151X234121514151",
-  ghost: "8hK073c0886020h0511030g422eA063b031e0786052151e1B01d32341519302f1213161a141c131d141e1C3161X02922351237121614161",
-  knight: "8kK08980745142i02010311063151i2A053604b50645049151c422g161d161f1B034203d3028101b252a222h2019104e141a161c1C0471D010303e10211X036205614171",
-  golem: "8iK061h085a0501A05144368027613e2317331c1B045114g1018131215171619141a131b151c141f1C019302a12231X1131",
-  dragon: "biK083e0ac50b3309a20a62920353h12212721841216121A044809d25297056371a37222613281c49111515161g1B03a272449124019181316151C05d306d13171D31214131W21c1X217111a1",
-  imp: "agK063a031d07a323d382050952120f04210781087171116121A0545033704b213d1049142a151b131e1B623401b2811402c171216171C2252D11122121W0381X02812161",
-  toad: "8fK082c330f62e12511A0739331243d104c1252161c1B049303c1069105a15161C4222D0581X077141315181",
-  bee: "9hK0837022e0973542306a201g103e104d105c122011211A034a04570593B058105a104c101e2C0352W5234713262814141X0152",
-  lizard: "9hK061e099305010843072634e372c1A05150595074308a1062242e271b1B0295066203a3014202515151C3222X0161313121614161",
-  plant: "9gK0936041f07d30819020107a172b3430153c305b1A072107916244021102a152135281411141a1B02b407e153d103d171c1D0361W05510571X05413153426111511171",
-  robot: "9iK072909e1639523b7020252g20301088151f1A06350495059271b242g1B057101b2629132f171a171d131g1C3242D12b2010122a1X214211713171",
-  drone: "afK0646370304b2020307b152c222d20311033105a107416131A0555034801220211023104a1B011101b15132C0272D51c121d1W45110181X026102912172",
-  flame: "8gK031f074a087506e1043d533211016121A0659033c0775022104e1613211115141B04680585025aC02b303c201a12181X02c12292",
-  angel: "ahK053e04030a45063d093808b207d16221A049705d32281B03230432C03530452124131a2D03010193E626401f131f1W54425166727261a362317192616181616181X1151",
-  bird: "agK062a031e0a2404d20882096213f1820205c107a16211A04340494032102d12272622205b151328111B03935255723302c162448121C0342D0144026121e1X1151",
-  eye: "8hK0847073b030f051153d213e2062161f121g1A031d0747052b0639B0647053961d221e2C0355W043204a23355054105a121512191X01630271",
-  jelly: "9hK095603c30401522e0611083222f262f213b271b241d211f1A0737041208540621B0291312241323291629161b251d261f1C21b211d2417121f1X018142615171",
-  mimic: "8hK082f06010711A0615162d01e1B07f107b116610251423112c151d2C5141D03930492W077143a1X078143915174414111713171",
-  tree: "cnK08bb09180af30b260c33420n02m10cb173l293a1a2e207a109e109k10a110ad10bc10bg1620131m1A09260b3304810a254411B016253610271712221328131314191416151C05c2D039606i206e30ag106a202k172c251c601l1049107f107j192b132k162k172l191c161d1a1f161h141l1E03f123b131a1X05g104i101h121c221h141h1",
-  queen: "clK075d042h0b930bd30b62a2e562g50532a203935283136332085109810ca191g251i231117121A05b60446055406c341a1B65a174e161g48321a1f37231615292617271a1117141718161b1C01c222c201f141d121f1D032101112111E03611153W31h1X02h121d1",
-  sandking: "cnK074j0622085d098484g405110ae108l201010bf1320182k1A06f606420884075803e173f2221202l1a1g24121B011212i242i243l101l1C06g10782066107b12151515111f141f1D036806a3056205d1067291h3519181h1a1i1X04c101b132814191",
-  icedragon: "cmK083d09j20bf30c3345ca04210cj10a820ad20b62a203a2i3632982111311210191i1A044a53c805650ag2633381d68221514252b1a1i246f1a11151k171k1B017703c272559233646202b1a1218141C05g205j114i1228206g1D21121122W01e121e1X01c12181",
-  demonking: "cnK074e06k20c830ad2183305i264h309f20bb233m1a262920484120a41827172k121217121A066604c204i143e2324971f4125141g281h261g1B03f3739404j102k1838372d132k1a17181e141l1C23813191D9212723261428222E01f221311141W04b172j1X03c112b12191",
-  hydra: "clK092807d8051a0bi20b520c23649408e2740183k103c104b109d109g10ah1661151b141c1A042706e609h2622703a205357414729353c202c208g107e107j10ai161b141d191j1B04g401b506h2047102f105g1C134182222151W7151915111913191X813111512171",
-  titan: "cmK0b3e06030ca717j30c342ah1842125i1A041506e14386067183b433g4654205148234a131716131d1B05f1042225k18282419391c241h29141318131c1C02932231D017202c121930281119111b181g1a1g1X11314131",
-  phoenix: "clK053f021k0c5409d207f153i30ab20b92a2230311042106g107h182316241310131i141j1A044503a602g203315364635113918241a131B02b3638442b401i2826242h201e1a1429151717151a131g151j1C72a352d2a163918361i262c22161819141g151h1D0172111221012121X1161",
-  skyking: "clK064h0c46041209g20ad30ba305227321050107i16531A03b905b305h304g122a1B04450391055341e2C01c202d13161D0401022202b101e2043102f121c23121E01i2736731i271e1W614e7333a1467164818491a371b381d39172519271f28161X01812161",
-  stareater: "clK083h0a760ae504k10cb20a33021293d253k1b104a26292h301010b410b810ba10bf10ci143215111a1119121A066b044207780551B644183b173f15122a122828192e161i292i1b1116131913131614171a17141e131f151j1C027804940386D0112W04h3028102d1219406h1119111c1X05i101a201h321h351g141h1",
-  hero: "7hK050g07a40725061714g10691A04a406a123910241B051306225141C05530431028106522341014151b2D22e201e1E04c1X3152",
-  mia: "7hK062f0401074407b30511A05b504130644052723a106b1B0544C0454029151c1D011301e2032102b1E01b302c1X3162",
-  lina: "7hK064d07530793020107d2031104210531A05d302140661043223c103210541B05735193C047401b151d1E01d1214111e1X3182",
-  jin: "7hK050g072607b4061a14g1A062604b4051106b132a1B043101b2054122f1C0444055351c2D04d1E04820581X3162",
-  garo: "7hK051e07a4063514f2071206914201A04a422e1B05234212C055323920281124151a1D06c122f151b1E04c1X3152",
-  noa: "7hK074806e30401062b051dA04a605e23191B0413064405225184C03450553044141b1D0131E01b221f1X3152",
-  chest: "79K07180601A0612067106511561B063141214161D0242",
-  stairs: "78K0708A0625X041302420611016103410521",
-  spring: "78K040807240616A04160624B04240532W01413131",
-  altar: "7aK044603040682041205420571A035205810451B03120231W1121",
-  shop: "79K0509061807630722A067105120621B066112112221C0542D0242",
-  event: "69K05090617A0517B0425W01230161",
-  tower: "9oK055j066608l3021306g307j201010331044109n1A048b33j4058405g2127161l2417121j1B034201i1045131b111d141i151m1C02f21292D0112X02k3",
-  house: "9dK084904010952051106210731A04150742063105210851B03b1212141411151C077134842181D428201a1E029102b111a1"
-};
-
-// ---------------------------------------------------------------- 04_drpg_draw.js
+// ---------------------------------------------------------------- 04_dmon_battle.js
 // ============================================================================
-// 04_drpg_draw.js  -  ABYSS QUEST: pictures made of real blocks (gk in 04_dgames.js)
+// 04_dmon_battle.js  -  BLOKEMON: one turn of a battle. Nothing here knows about the screen.
 // ----------------------------------------------------------------------------
-//   A phone may use about 290 pieces (st.room), every block name 96. Boxes take over when there is no room, when many phones are open,
-//   or when the player chose simple pictures.
-//   Where the game puts a block mesh (its bottom or its middle) is not documented: the player clicks once on the picture that looks right.
+//   B     { k "wild" "trainer" "vs", S [side, side], E [events], need [side 0 has to choose a new one, side 1], over: null | 0 | 1 = who won | 2 = got away | 3 = caught }
+//   side  { T creatures, i who fights, rk [ranks -6 ... 6, places like bmStats], smart 0 - 1, n name (the other trainer, both players) }
+//   action  ["mv", place] ["sw", place] ["it", item, place] ["run"]
+//   bmTurn(B, [action, action]) does everything at once and writes down events; every phone shows them at its own speed, in its own language:
+//     m text (x = [en, jp, what {0} {1} mean])   h HP   t status   s another one comes   f falls   a attacks   l level   x XP   b ball   u rank
 // ============================================================================
-var RQ_GFX = "phone_rpg_gfx";                                 // "b1" = a piece stands on its place, "c1" = its middle is there, "off" = simple pictures
-var RQ_MAT = { c: " Concrete", b: " Baked Clay", h: " Chalk", n: " Neon" };
-var RQ_INK = { W: ["White", "#e9ecec"], O: ["Orange", "#e07a24"], M: ["Magenta", "#b045a5"], L: ["Light Blue", "#56c0e8"], Y: ["Yellow", "#eac03d"], I: ["Lime", "#77b326"], P: ["Pink", "#e9a4b8"], G: ["Gray", "#4a4f54"], S: ["Light Gray", "#9a9a95"], C: ["Cyan", "#1e868a"], U: ["Purple", "#7a35a5"], B: ["Blue", "#3a40a0"], N: ["Brown", "#7a5030"], E: ["Green", "#5a7224"], R: ["Red", "#a52c26"], K: ["Black", "#16171c"] };
-var RQ_ODD = [["Stone", "#7f868f"], ["Magma", "#d8561c"], ["Ice", "#8fd8f0"], ["Obsidian", "#241a38"], ["Block of Gold", "#ffd23a"], ["Block of Diamond", "#6fe0e0"], ["Maple Leaves", "#3a7a2a"], ["Maple Log", "#6a4a2c"], ["Mossy Stone Bricks", "#6a7a5a"], ["Block of Iron", "#d8d4cc"]];
-var RQ_SHAPES = {};
-function rqGfx(pid) {                                         // null = not asked yet
-  var d = PD(pid), v;
-  if (d.rqx === undefined) {
-    v = dbGetP(pid, RQ_GFX) || letterMode(pid) || psafe(function () { return api.getLobbyDbValue(RQ_GFX); }, null);
-    d.rqx = v === "off" ? v : typeof v === "string" && /^[bc]/.test(v) ? v.charAt(0) + "1" : null;
+function bmBattle(k, T0, T1, more) {
+  function side(T) { for (var i = 0; i < T.length && T[i].h <= 0;) i++; return { T: T, i: Math.min(i, T.length - 1), rk: [0, 0, 0, 0, 0, 0], smart: 0.5 }; }
+  var B = { k: k, S: [side(T0), side(T1)], E: [], need: [0, 0], over: null, tries: 0, turn: 0, evo: [] }, q;
+  for (q in more) B[q] = more[q];
+  return B;
+}
+function bmMe(S) { return S.T[S.i]; }
+function bmEv(B, e) { B.E.push(e); }
+function bmSay(B, en, jp) { bmEv(B, { k: "m", x: [en, jp], a: Array.prototype.slice.call(arguments, 3) }); }
+function bmRef(B, s) { return { side: s, s: bmMe(B.S[s]).s }; }
+function bmSnap(u) { return { s: u.s, h: u.h, H: bmMax(u), t: u.t, l: u.l, x: u.x }; }
+function bmHp(B, s, hit) { var u = bmMe(B.S[s]); bmEv(B, { k: "h", s: s, v: u.h, H: bmMax(u), hit: hit }); }
+function bmRankK(r) { return r < 0 ? 2 / (2 - r) : (2 + r) / 2; }
+function bmVal(S, k) { var u = bmMe(S); return Math.max(1, bmStats(u)[k] * bmRankK(S.rk[k]) * (k === 5 && u.t === 2 ? 0.5 : 1)); }
+function bmHurt(B, s, m, crit, roll) {                        // damage of a move of side s
+  var a = B.S[s], d = B.S[1 - s], p = m.k === "p", u = bmMe(a), A = bmVal(a, p ? 1 : 3), D = bmVal(d, p ? 2 : 4), eff = m.id === BM_STRUGGLE ? 1 : bmEff(m.ty, bmMe(d).s);
+  if (crit) { A = Math.max(A, bmStats(u)[p ? 1 : 3]); D = Math.min(D, bmStats(bmMe(d))[p ? 2 : 4]); }
+  if (!eff) return 0;
+  return Math.max(1, Math.floor(((2 * u.l / 5 + 2) * m.pow * A / D / 50 + 2) * (BM_DEX[u.s].ty.indexOf(m.ty) >= 0 && m.id !== BM_STRUGGLE ? 1.5 : 1) * eff * (crit ? 1.5 : 1) * roll * (p && u.t === 3 ? 0.5 : 1)));
+}
+function bmMoveOf(u, i) { return BM_MOVES[u.p.some(function (n) { return n > 0; }) ? u.m[i] : BM_STRUGGLE]; }
+function bmTurn(B, A) {
+  var Q = [0, 1].filter(function (s) { return A[s]; }).map(function (s) {
+    var a = A[s], m = a[0] === "mv" && bmMoveOf(bmMe(B.S[s]), a[1]);
+    return [s, a, m ? (m.fx === "q" ? 1 : 0) : 9, bmVal(B.S[s], 5) + Math.random() * 0.5];
+  }).sort(function (x, y) { return y[2] - x[2] || y[3] - x[3]; });
+  B.turn++; B.flinch = [0, 0];
+  Q.forEach(function (q) { if (B.over === null && bmMe(B.S[q[0]]).h > 0) bmAct(B, q[0], q[1]); });
+  [0, 1].forEach(function (s) {                               // poison and burn
+    var u = bmMe(B.S[s]), n;
+    if (B.over !== null || u.h <= 0 || u.t !== 1 && u.t !== 3) return;
+    n = Math.max(1, Math.floor(bmMax(u) / (u.t === 1 ? 8 : 12))); u.h = Math.max(0, u.h - n);
+    bmSay(B, u.t === 1 ? "{0} is hurt by poison!" : "{0} is hurt by its burn!", u.t === 1 ? "{0}は どくの ダメージを受けた!" : "{0}は やけどの ダメージを受けた!", bmRef(B, s)); bmHp(B, s, 1);
+  });
+  if (B.over === null) bmFallen(B);
+}
+function bmAct(B, s, a) {
+  var S = B.S[s], O = B.S[1 - s], u = bmMe(S);
+  if (a[0] === "sw") { bmSwap(B, s, a[1]); return; }
+  if (a[0] === "it") { bmUse(B, s, a[1], a[2]); return; }
+  if (a[0] === "run") {
+    if (Math.random() < 0.55 + 0.4 * (bmVal(S, 5) / bmVal(O, 5) - 1) + 0.2 * B.tries++) { bmSay(B, "Got away safely!", "うまく にげきれた!"); B.over = 2; } else bmSay(B, "You cannot get away!", "にげられなかった!");
+    return;
   }
-  return d.rqx;
-}
-function rqGfxSet(pid, v) { PD(pid).rqx = v; dbSetP(pid, RQ_GFX, v); if (v !== "off") psafe(function () { api.setLobbyDbValue(RQ_GFX, v); }, null); }
-function rqRoom(pid) {                                        // pieces for the pictures of one screen
-  var ph = PHONES[pid], m = rqGfx(pid), C = PHONE_CONFIG;
-  if (!m || m === "off" || LETTERS_REFUSED || gFew(pid)) return 0;
-  return Math.min(letterShare(Object.keys(PHONES).length), C.TOTAL_MESH_LIMIT - 6 - C.HARD_MESHES - (PMESH_COUNT - phoneBoxes(ph) - ph.nBlocks));
-}
-function rqShape(art) {                                       // { W: half width, H: height, L: [[color, from the middle, width, from the top, height] ...] }
-  var S = RQ_SHAPES[art], s = RQ_ART[art], i, c = 0;
-  function n(k) { return parseInt(s.charAt(k), 36); }
-  if (!S) for (S = RQ_SHAPES[art] = { W: n(0), H: n(1), L: [] }, i = 2; i < s.length;) { if (/[A-Z]/.test(s.charAt(i))) c = "KABCDEWX".indexOf(s.charAt(i++)); else { S.L.push([c, n(i), n(i + 1), n(i + 2), n(i + 3)]); i += 4; } }
-  return S;
-}
-// A picture in w x h, x = its middle, y = where it stands. pal: 2 letters per color of the art (block color + material).
-// o: dz, rows = only so many from the top (a head), max = pieces for a small picture, most = boxes for a simple one, mode, rim, flat: see token
-function rqPic(ui, key, art, pal, x, y, w, h, o) {
-  var S = rqShape(art), st = ui.state, H, px, L = S.L, n = 0, z, big, cap; o = o || {}; z = o.dz || 0.004;
-  H = o.rows || S.H; px = Math.min(w / S.W / 2, h / H);
-  if (o.rows) L = L.filter(function (q) { return q[3] < H; });
-  L.forEach(function (q) { n += q[1] ? 2 : 1; });
-  cap = Math.min(o.max || 99, st.room); big = cap >= Math.min(n, 18);
-  if (big) { st.room -= Math.min(n, cap); paint(); }
-  else st.late.push(function (left) { cap = Math.min(o.most || 14, left); if (cap > 2) paint(); });      // no room for blocks: boxes, when everything else has its place
-  return px * H;
-  function v(q) { return q[2] * q[4] * (q[1] ? 0.8 : 1) * (q[0] > 5 ? 5 : q[0] ? 1 : big || cap > 9 ? 0.7 : 0); }
-  function token() {                                           // few boxes: a dark tile, the main color, a second one, two eyes
-    var A = {}, B; L.forEach(function (q) { var c = q[0] && q[0] < 6 ? pal.substr(q[0] * 2, 2) : ""; if (c) A[c] = (A[c] || 0) + q[2] * q[4]; });
-    B = Object.keys(A).sort(function (a, b) { return A[b] - A[a]; }).map(function (c) { return (/\d/.test(c) ? RQ_ODD[+c.charAt(0)] : RQ_INK[c.charAt(0)])[1]; });
-    var W = S.W * 2 * px, T = H * px; gq(ui, key + "a", x, y + T / 2, W, T, o.rim || "#16161c", z); gq(ui, key + "b", x, y + T / 2, W * 0.76, T * 0.76, B[0] || "#8a8a92", z + 0.003);
-    if (cap > 2 && B[1]) gq(ui, key + "c", x, y + T * 0.24, W * 0.76, T * 0.24, B[1], z + 0.006);
-    if (cap > 4 && !o.flat) [-1, 1].forEach(function (k) { gq(ui, key + "e" + k, x + W * 0.17 * k, y + T * 0.62, W * 0.13, T * 0.17, "#ffffff", z + 0.006); });
+  if (B.flinch[s]) { bmSay(B, "{0} flinched!", "{0}は ひるんで 動けない!", bmRef(B, s)); return; }
+  if (u.t === 4) {
+    if (--u.z > 0) { bmSay(B, "{0} is fast asleep.", "{0}は ぐうぐう ねむっている。", bmRef(B, s)); return; }
+    u.t = 0; bmEv(B, { k: "t", s: s, v: 0 }); bmSay(B, "{0} woke up!", "{0}は 目をさました!", bmRef(B, s));
   }
-  function paint() {
-    if (!big && cap < 9 && n > cap) { token(); return; }
-    if (n > cap) {                                            // the biggest parts and the eyes
-      n = cap; var P = L.slice().sort(function (a, b) { return v(b) - v(a); }).filter(function (q) { n -= q[1] ? 2 : 1; return n >= 0 && v(q); });
-      L = L.filter(function (q) { return P.indexOf(q) >= 0; });
+  if (u.t === 2 && Math.random() < 0.25) { bmSay(B, "{0} is paralyzed! It cannot move!", "{0}は 体がしびれて 動けない!", bmRef(B, s)); return; }
+  bmHit(B, s, bmMoveOf(u, a[1]), a[1]);
+}
+function bmHit(B, s, m, place) {
+  var S = B.S[s], O = B.S[1 - s], u = bmMe(S), e = bmMe(O), c = m.fx.charAt(0), v = Number(m.fx.slice(1)) || 0, eff, crit, n, i, sum = 0, times;
+  if (m.id !== BM_STRUGGLE && !(u.p[place] > 0)) { place = u.p.findIndex(function (q) { return q > 0; }); m = BM_MOVES[u.m[place]]; c = m.fx.charAt(0); v = Number(m.fx.slice(1)) || 0; }
+  if (m.id !== BM_STRUGGLE) u.p[place]--;
+  bmSay(B, "{0} used {1}!", "{0}の {1}!", bmRef(B, s), m.n);
+  if (m.acc && Math.random() * 100 >= m.acc) { bmEv(B, { k: "a", s: s, ty: m.ty, miss: 1 }); bmSay(B, "It missed!", "しかし はずれた!"); return; }
+  bmEv(B, { k: "a", s: s, ty: m.ty, x: m.k === "x" });
+  if (m.pow) {
+    eff = m.id === BM_STRUGGLE ? 1 : bmEff(m.ty, e.s);
+    if (!eff) { bmSay(B, "It has no effect on {0}...", "{0}には 効果が ない...", bmRef(B, 1 - s)); return; }
+    times = c === "m" ? [2, 2, 3, 3, 4, 5][bmRand(6)] : 1;
+    for (i = 0; i < times && e.h > 0; i++) {
+      crit = Math.random() < (c === "c" ? 0.22 : 0.06);
+      n = Math.min(e.h, bmHurt(B, s, m, crit, 0.85 + Math.random() * 0.15)); e.h -= n; sum += n;
+      bmHp(B, 1 - s, eff > 1 ? 2 : 1);
+      if (crit) bmSay(B, "A critical hit!", "急所に 命中!");
     }
-    L.forEach(function (q, i) {
-      var c = q[0] > 5 ? q[0] > 6 ? "Kc" : "Wc" : pal.substr(q[0] * 2, 2) || "Kc", K = /\d/.test(c) ? RQ_ODD[+c.charAt(0)] : RQ_INK[c.charAt(0)], bot = Math.min(H, q[3] + q[4]), wd = q[2] * px * (q[1] ? 1 : 2), ht = (bot - q[3]) * px, cy = y + (H - (q[3] + bot) / 2) * px, cx = q[1] ? (q[1] + q[2] / 2) * px : 0;
-      if (q[0] > 5 && pal.length === 2) K = RQ_INK.K;          // a shadow: everything black
-      for (var k = q[1] ? -1 : 1; k < 2; k += 2) if (big) gk(ui, key + i + (k < 0 ? "l" : "r"), x + cx * k, cy, wd, ht, K[0] + (RQ_ODD.indexOf(K) < 0 ? RQ_MAT[c.charAt(1)] : ""), z + q[0] * 0.0015, o.mode || rqGfx(ui.pid)); else gq(ui, key + i + (k < 0 ? "l" : "r"), x + cx * k, cy, wd, ht, K[1], z + i * 0.0014);
+    if (times > 1) bmSay(B, "Hit " + i + " times!", i + "回 当たった!");
+    if (eff > 1) bmSay(B, "It is super effective!", "効果は バツグンだ!"); else if (eff < 1) bmSay(B, "It is not very effective...", "効果は いまひとつ...");
+    if (c === "k" && u.h > 0) { u.h = Math.min(bmMax(u), u.h + Math.max(1, Math.floor(sum * v / 100))); bmHp(B, s); bmSay(B, "{0} drained HP!", "{0}は HPを すいとった!", bmRef(B, s)); }
+    if (c === "r") { u.h = Math.max(0, u.h - Math.max(1, Math.floor(sum * v / 100))); bmHp(B, s, 1); bmSay(B, "{0} was hurt too!", "{0}も 反動の ダメージ!", bmRef(B, s)); }
+    if (e.h <= 0) return;
+    if (c === "f" && Math.random() * 100 < v) B.flinch[1 - s] = 1;
+  }
+  if (c === "h") {
+    if (u.h >= bmMax(u)) bmSay(B, "The HP are full already.", "HPは もう まんたんだ。");
+    else { u.h = Math.min(bmMax(u), u.h + Math.ceil(bmMax(u) * v / 100)); bmHp(B, s); bmSay(B, "{0} feels better!", "{0}は HPを 回復した!", bmRef(B, s)); }
+  } else if ("PZBS".indexOf(c) >= 0 && c) {
+    if (Math.random() * 100 < v) bmIll(B, 1 - s, "PZBS".indexOf(c) + 1, !m.pow);
+    else if (!m.pow) bmSay(B, "But it failed!", "しかし うまく決まらない!");
+  } else if (c === "u" || c === "d") {
+    v = m.fx.split(":");
+    if (!v[1] || Math.random() * 100 < v[1]) for (i = 1; i < v[0].length; i += 2) bmRank(B, c === "u" ? s : 1 - s, " adces".indexOf(v[0].charAt(i)), (c === "u" ? 1 : -1) * v[0].charAt(i + 1), !m.pow);
+  }
+}
+var BM_ILL = [null, ["{0} was poisoned!", "{0}は どくを あびた!"], ["{0} is paralyzed!", "{0}は まひして 動きにくい!"], ["{0} was burned!", "{0}は やけどを した!"], ["{0} fell asleep!", "{0}は ねむってしまった!"]];
+function bmIll(B, s, t, loud) {
+  var u = bmMe(B.S[s]), no = BM_DEX[u.s].ty.indexOf([0, 7, 4, 2, -1][t]) >= 0;
+  if (u.t || no) { if (loud) bmSay(B, no ? "It has no effect on {0}..." : "But it failed!", no ? "{0}には 効果が ない..." : "しかし うまく決まらない!", bmRef(B, s)); return; }
+  u.t = t; u.z = t === 4 ? 2 + bmRand(3) : 0;
+  bmEv(B, { k: "t", s: s, v: t }); bmSay(B, BM_ILL[t][0], BM_ILL[t][1], bmRef(B, s));
+}
+function bmRank(B, s, k, n, loud) {
+  var R = B.S[s].rk, was = R[k];
+  R[k] = Math.max(-6, Math.min(6, was + n));
+  if (R[k] === was) { if (loud) bmSay(B, n > 0 ? "It cannot go higher!" : "It cannot go lower!", n > 0 ? "これ以上 上がらない!" : "これ以上 下がらない!"); return; }
+  bmEv(B, { k: "u", s: s, n: n });
+  bmSay(B, "{1} of {0} " + (n > 1 ? "rose a lot!" : n > 0 ? "rose!" : n < -1 ? "fell a lot!" : "fell!"), "{0}の {1}が " + (n > 1 ? "ぐーんと 上がった!" : n > 0 ? "上がった!" : n < -1 ? "がくっと 下がった!" : "下がった!"), bmRef(B, s), BM_STATS[k]);
+}
+function bmSwap(B, s, i, first) {
+  var S = B.S[s], was = bmMe(S);
+  if (!S.T[i] || S.T[i].h <= 0) return;
+  if (was.h > 0 && !first) bmSay(B, "{0}, come back!", "{0}は もどった!", bmRef(B, s));
+  S.i = i; S.rk = [0, 0, 0, 0, 0, 0]; B.need[s] = 0;
+  bmEv(B, { k: "s", s: s, u: bmSnap(S.T[i]), i: i });
+  if (B.k === "wild" && s) bmSay(B, "{0} appeared!", "{0}が あらわれた!", bmRef(B, s));
+  else if (S.n) bmSay(B, "{1} sent out {0}!", "{1}は {0}を くり出した!", BM_DEX[S.T[i].s].n, S.n);
+  else bmSay(B, "Go, {0}!", "ゆけっ! {0}!", bmRef(B, s));
+}
+function bmUse(B, s, n, i) {                                  // an item in a battle (only side 0 has a bag)
+  var it = BM_ITEMS[n], c = it[3].charAt(0), v = Number(it[3].slice(1)), S = B.S[s], u = S.T[i], e = bmMe(B.S[1]), H, r, k;
+  B.G.it[n]--;
+  if (c === "o") {
+    H = bmMax(e); r = (3 * H - 2 * e.h) / (3 * H) * BM_DEX[e.s].c * v * (e.t === 4 ? 2 : e.t ? 1.5 : 1); r = Math.min(1, r / 255);
+    bmSay(B, "You threw a {0}!", "{0}を 投げた!", it); r = Math.pow(r, 0.3); for (k = 0; k < 3 && Math.random() < r; k++) { }
+    bmEv(B, { k: "b", n: k, it: n });
+    if (k > 2) { bmSay(B, "Gotcha! {0} was caught!", "やった! {0}を つかまえた!", bmRef(B, 1)); B.over = 3; } else bmSay(B, ["Oh no! It broke free!", "It almost worked!", "So close!"][k], ["だめだ! 出てきてしまった!", "あと少しだったのに!", "おしい! もうちょっと!"][k]);
+    return;
+  }
+  bmSay(B, "You used {0}!", "{0}を 使った!", it); bmItem(u, n);
+  if (i === S.i) { bmEv(B, { k: "t", s: s, v: u.t }); bmHp(B, s); }
+}
+function bmItem(u, n) {                                       // false = it would do nothing
+  var c = BM_ITEMS[n][3].charAt(0), H = bmMax(u);
+  if (c === "h") { if (u.h <= 0 || u.h >= H) return false; u.h = Math.min(H, u.h + Number(BM_ITEMS[n][3].slice(1))); if (n === 5) u.t = 0; }
+  else if (c === "c") { if (!u.t || u.h <= 0) return false; u.t = 0; }
+  else if (c === "r") { if (u.h > 0) return false; u.h = Math.ceil(H / 2); u.t = 0; }
+  else return false;
+  return true;
+}
+function bmFallen(B) {                                        // who has no HP left?
+  [1, 0].forEach(function (s) {
+    var S = B.S[s], u = bmMe(S), n = 0, i;
+    if (u.h > 0 || B.need[s]) return;
+    u.t = 0; bmEv(B, { k: "f", s: s }); bmSay(B, "{0} fainted!", "{0}は たおれた!", bmRef(B, s));
+    if (s && B.k !== "vs") bmXp(B, u);
+    if (!bmAlive(S.T)) { if (B.over === null) B.over = 1 - s; return; }
+    if (s && B.k !== "vs") { for (i = 0; S.T[i].h <= 0;) i++; n = 1; B.later = i; } else B.need[s] = 1;
+    if (n) { bmSwap(B, 1, B.later); }
+  });
+}
+function bmXp(B, e) {                                         // who fought gets all of it, the others half
+  var S = B.S[0], all = bmXpGive(e, B.k !== "wild"), first = S.i;
+  if (!bmAlive(S.T)) return;
+  S.T.forEach(function (u, i) {
+    var l = u.l, was;
+    if (u.h <= 0 || u.l >= BM_TOP) return;
+    u.x += Math.max(1, Math.floor(i === first ? all : all / 2));
+    if (i === first) bmSay(B, "{0} got {1} XP!", "{0}は 経験値を {1} もらった!", { side: 0, s: u.s }, all);
+    while (u.l < BM_TOP && u.x >= bmNeed(u.l + 1)) { bmKeep(u, function () { u.l++; }); }
+    if (i === first) bmEv(B, { k: "x", x: u.x, l: u.l, H: bmMax(u), v: u.h, up: u.l > l });
+    if (u.l === l) return;
+    bmSay(B, "{0} is now level {1}!", "{0}は レベル{1}に 上がった!", { side: 0, s: u.s }, u.l);
+    bmLearn(u.s).forEach(function (q) {
+      if (q[0] <= l || q[0] > u.l || u.m.indexOf(q[1]) >= 0) return;
+      if (u.m.length < 4) { u.m.push(q[1]); u.p.push(BM_MOVES[q[1]].pp); bmSay(B, "{0} learned {1}!", "{0}は {1}を おぼえた!", { side: 0, s: u.s }, BM_MOVES[q[1]].n); }
+      else bmSay(B, "New move {1}: see CHANGE MOVES", "新しい技 {1}! 「技を変更」で使えます", { side: 0, s: u.s }, BM_MOVES[q[1]].n);
     });
-  }
+    was = BM_DEX[u.s]; if (was.ev && u.l >= was.ev && B.evo.indexOf(u) < 0) B.evo.push(u);
+  });
 }
-function rqLate(ui) {                                          // the pictures that are made of boxes share what is left
-  var st = ui.state, ph = PHONES[ui.pid], n = PHONE_CONFIG.HARD_MESHES - 4 - phoneBoxes(ph), k, L = st.late;
-  if (!L.length) return;
-  for (k in st.N) if (k.charAt(0) !== "k") n++;
-  st.L.forEach(function (q) { if (q[0] !== "k") n--; });
-  L.forEach(function (f, i) { k = st.L.length; f(Math.floor(n / (L.length - i))); n -= st.L.length - k; });
-}
-var RQ_GRAY = "KcScGcShGcSc";                                 // a monster whose shield is broken
-function rqHero(ui, key, u, x, y, w, h, o) { var C = RQ_CLASS[u.c]; return rqPic(ui, key, C.u, C.y[u.k ? 1 : 0], x, y, w, h, o); }
-function rqHead(ui, key, u, x, y, s) { var C = RQ_CLASS[u.c]; if (ui.state.room > 26) { rqPic(ui, key, C.u, C.y[u.k ? 1 : 0].replace("Kc", "Kn"), x, y, s, s, { rows: 10, dz: 0.017 }); return true; } }
-function rqMob(ui, key, k, x, y, w, h, o) { return rqPic(ui, key, RQ_FOES[k][2], o && o.pal || RQ_FOES[k][3], x, y, w, h, o); }
-function rqTiles(ui, key, x, y, w, h, nx, ny, pick, dz) {     // a wall of nx x ny blocks around (x, y); pick(i, j) -> block name
-  for (var j = 0; j < ny; j++) for (var i = 0; i < nx; i++) gk(ui, key + i + "_" + j, x - w / 2 + (i + 0.5) * w / nx, y + h / 2 - (j + 0.5) * h / ny, w / nx, h / ny, pick(i, j), dz, rqGfx(ui.pid));
-  ui.state.room -= nx * ny;
-}
-function rqHash(x, y) { return ((x * 73 + y * 179 + x * y * 31) % 97 + 97) % 97; }
-function rqWall(A, x, y, front) { return front ? A[1][2] : A[1][rqHash(x, y) % 5 ? 0 : 1]; }
-function rqGround(A, x, y) { var h = rqHash(x, y) % 20; return A[2][h < 14 ? 0 : h < 19 ? 1 : 2]; }
-var RQ_THING = [["chest", "KcNcYcGcYn"], ["stairs", "KcScScScScSc"], ["spring", "KcScLn"], ["altar", "Kc9xUn"], ["shop", "KcRcWcNcOhNh"], ["event", "KcUcUh"]];
-var RQ_HOUSE = ["KcGcGb0xOnNc", "KcEcIcYhOnNc", "KcBcLcWhYnNc", "KcYcWcWhLnNc"];
-
-function rqBar(ui, key, x, y, w, k, color, h, dz, bare) {    // a bar in 20 steps: fewer changes on the screen
-  k = Math.ceil(Math.max(0, Math.min(1, k)) * 20) / 20; dz = dz || 0.004;
-  if (!bare) gq(ui, key + "b", x, y, w, h, "#3c3d44", dz);
-  if (k > 0) gq(ui, key, x - w / 2 + w * k / 2, y, w * k, h, color === "hp" ? k > 0.5 ? "#4fce5e" : k > 0.25 ? "#f0b030" : "#ff5a50" : color, dz + 0.004);
-}
-function rqTop(ui, left, right, color) {                     // the line at the top: the left side gets what the right one leaves
-  var s = gFit(right, 0.27, 0.046), w = snsEm(right) * s;
-  gt(ui, "h1", -0.29, G_TOP, gFit(left, 0.56 - w, 0.054), left, "#ffffff", "left"); gt(ui, "h2", 0.29, G_TOP, s, right, color || "#ffd860", "right");
-}
-function rqLines(ui, key, L, y, dy, size, color) {           // lines of a text, all equally big
-  L.forEach(function (q) { size = gFit(q, 0.58, size); }); L.forEach(function (q, i) { gt(ui, key + i, 0, y - i * dy, size, q, color); });
-}
-function rqLine(ui, key, y, size, text, color, w) { gt(ui, key, 0, y, gFit(text, w || 0.58, size), text, color); }
-function rqBack(ui) { gb(ui, "back", 0, -0.525, 0.4, 0.07, "#2c2c31", ui.t("BACK", "戻る"), "back"); }
-function rqMenu(ui, L, y, dy, h, size) { L.forEach(function (a, i) { var w = a[4] ? 0.575 : 0.284; gb(ui, a[0], a[4] ? 0 : i % 2 ? 0.148 : -0.148, y - (i >> 1) * dy, w, h, a[1], a[2], a[3] || a[0], size); }); }      // buttons, 2 in a row
-
-// The town: sky, tower, houses, everybody who came along
-function rqScene(ui, G, y, h, crowd) {
-  var day = G && G.deep >= RQ_TOP, st = ui.state, full = st.room > 200, w = 0.588;
-  gq(ui, "sky", 0, y, w, h, day ? "#5aa8e0" : "#1a1230", -0.006); gq(ui, "sun", 0.2, y + h * 0.3, h * 0.2, h * 0.2, day ? "#fff0a0" : "#c0502c", -0.003);
-  if (full) rqTiles(ui, "gr", 0, y - h / 2 + 0.03, w, 0.06, 7, 1, function (i) { return rqHash(i, 3) % 3 ? "Grass Block" : "Messy Dirt"; }, 0.002); else gq(ui, "gr", 0, y - h / 2 + 0.03, w, 0.06, "#3f6b34", 0.002);
-  rqPic(ui, "tw", "tower", "KcSbNbYnRc", 0, y - h / 2 + 0.05, 0.3, h * 0.93, { most: 24, dz: 0.001 });
-  if (full && G) [0, 1, 2, 3].forEach(function (i) { if (st.room > 60 && (crowd || i % 2 < 2)) rqPic(ui, "ho" + i, "house", RQ_HOUSE[i], [-0.235, 0.235, -0.13, 0.13][i], y - h / 2 + (i < 2 ? 0.045 : 0.07), 0.11, 0.09, { dz: i < 2 ? 0.018 : 0.012 }); });
-  if (G) G.P.forEach(function (u, i) { if (st.room > 40) rqHero(ui, "cr" + i, u, (i - (G.P.length - 1) / 2) * 0.09, y - h / 2 + 0.006, 0.075, 0.09, { dz: 0.03 }); });
+function bmAi(B, s) {                                         // the computer chooses a move
+  var S = B.S[s], O = B.S[1 - s], u = bmMe(S), e = bmMe(O), top = -1, best = 0;
+  u.m.forEach(function (id, i) {
+    var m = BM_MOVES[id], v = 0, c = m.fx.charAt(0), k;
+    if (!(u.p[i] > 0)) return;
+    if (m.pow) { v = Math.min(1.1, bmHurt(B, s, m, false, 0.92) * (c === "m" ? 3 : 1) / e.h) * (m.acc || 100) / 100; if (c === "r" && u.h < bmMax(u) / 4) v *= 0.5; }
+    else if (c === "h") v = u.h < bmMax(u) * 0.45 ? 0.6 : 0;
+    else if ("PZBS".indexOf(c) >= 0) v = e.t || BM_DEX[e.s].ty.indexOf([7, 4, 2, -1]["PZBS".indexOf(c)]) >= 0 ? 0 : 0.42 * m.acc / 100;
+    else { k = " adces".indexOf(m.fx.charAt(1)); v = c === "u" ? S.rk[k] < 2 && u.h > bmMax(u) * 0.6 ? 0.3 : 0 : O.rk[k] > -2 ? 0.2 : 0; }
+    v += Math.random() * (1.05 - S.smart);
+    if (v > top) { top = v; best = i; }
+  });
+  return ["mv", best];
 }
 
-// ---------------------------------------------------------------- 04_drpg_ui.js
+// ---------------------------------------------------------------- 04_dmon_draw.js
 // ============================================================================
-// 04_drpg_ui.js  -  ABYSS QUEST: screens and buttons (rules in 04_drpg.js, pictures in 04_drpg_draw.js, gq gt gb gz in 04_dgames.js)
+// 04_dmon_draw.js  -  BLOKEMON: the creatures, balls, bars, panels (drawn with gq / gt / gb of 04_dgames.js: only what changed is sent)
 // ============================================================================
-var RQ_C = 0.0653, RQ_X = -0.2612, RQ_Y = 0.441, RQ_N = 9;        // the map on the screen: 9 x 9 cells
-var RQ_GOOD = "#1f8a46", RQ_BLUE = "#2456b8", RQ_DARK = "#2c2c31", RQ_BROWN = "#7a4a10", RQ_PLUM = "#5b3a78", RQ_BACK = "#1f1f24";
-function rqMoney(ui, G) { return tagIcon("Gold Coin") + pfmt(G.g) + " " + ui.t("ore ", "石") + G.o; }
-
-function rqTitle(ui, G, V) {
-  var t = ui.t;
-  rqScene(ui, G, 0.275, 0.45, false);
-  gt(ui, "n", 0, 0.0, gFit(t("ABYSS QUEST", "アビスクエスト"), 0.56, 0.09), t("ABYSS QUEST", "アビスクエスト"), "#ffcf3a");
-  rqLine(ui, "s", -0.07, 0.042, G ? "Lv " + G.P[0].l + "   " + t("cleared ", "クリア ") + G.deep + "F   " + pfmt(G.g) + "G" : t("A tower, 6 friends, 40 floors ... and more", "40階の塔を登り、うばわれた光を取りもどせ"), "#c3c8d2");
-  gb(ui, "go", 0, -0.18, 0.575, 0.12, RQ_GOOD, G ? t("CONTINUE", "つづきから") : t("START", "はじめる"), G ? "cont" : "new", 0.066);
-  gb(ui, "rk", 0, -0.31, 0.575, 0.085, "#23468c", t("RANKING", "ランキング"), "rank");
-  if (G) gb(ui, "nw", 0, -0.42, 0.575, 0.085, V.sure ? "#a02a34" : RQ_DARK, V.sure ? t("ERASE IT AND START AGAIN?", "本当に消して最初から?") : t("NEW GAME", "最初から"), "new");
-  rqLine(ui, "f", -0.505, 0.034, t("It is saved by itself", "自動でセーブされます"), "#8a8f99");
-}
-function rqGfxView(ui) {                                         // which of the two pictures is in one piece?
-  var t = ui.t, st = ui.state;
-  rqTop(ui, t("Pictures", "絵の設定"), "");
-  rqLine(ui, "a", 0.42, 0.05, t("Which knight looks right?", "きれいに見えるのはどっち?"), "#ffd860");
-  [["b1", "LEFT ONE", "左の絵"], ["c1", "RIGHT ONE", "右の絵"]].forEach(function (a, i) {
-    var x = i ? 0.148 : -0.148;
-    gq(ui, "f" + i, x, 0.17, 0.284, 0.36, "#4a5a72", -0.003); st.room = 99; if (!LETTERS_REFUSED) rqMob(ui, "k" + i, 11, x, 0.02, 0.24, 0.3, { mode: a[0] });
-    gb(ui, "b" + i, x, -0.09, 0.284, 0.11, RQ_BLUE, t(a[1], a[2]), "gfx:" + a[0]);
-  });
-  gb(ui, "s", 0, -0.23, 0.575, 0.1, RQ_DARK, t("NO PICTURES HERE / SIMPLE ONES", "どちらも変・簡単な絵にする"), "gfx:off");
-  rqLine(ui, "b", -0.33, 0.036, t("One knight is broken: its parts are not in place", "片方は体の部品がずれています"), "#c3c8d2"); rqLine(ui, "c", -0.38, 0.036, t("You can change it in the town: OPTIONS", "あとで町の「設定」から変えられます"), "#c3c8d2");
-}
-function rqTownView(ui, G, V) {
-  var t = ui.t, q = G.q.filter(function (a) { return a.c >= a.n; }).length;
-  rqTop(ui, t("Town", "はじまりの町"), rqMoney(ui, G));
-  rqScene(ui, G, 0.325, 0.29, true);
-  rqMenu(ui, [["go", RQ_GOOD, tagIcon("Chunk Map") + " " + t("TO THE TOWER", "塔へ出発"), null, 1]], 0.115, 0, 0.105, 0.06);
-  rqMenu(ui, [["party", RQ_BLUE, tagIcon("Iron Sword") + t(" PARTY", " 仲間")], ["bag", RQ_PLUM, tagIcon("Moonstone Orb") + t(" BAG ", " 持ち物 ") + G.bag.length], ["shop", RQ_BROWN, tagIcon("Gold Coin") + t(" SHOP", " 店")], ["quests", q ? "#1f7a3e" : "#6a4a18", tagIcon("Book") + t(" QUESTS", " 依頼") + (q ? " " + q : "")],
-    ["build", "#4a5a2a", tagIcon("Iron Mace") + t(" BUILD", " 町づくり")], ["arena", "#8a2a34", tagIcon("Knight Sword") + t(" ARENA", " 闘技場")], ["relics", "#6a5a10", tagIcon("Golem Eye") + t(" RELICS", " 秘宝")], ["book", "#2a6a70", tagIcon("Name Tag") + t(" MONSTERS", " 図鑑")], ["goals", "#7a3a6a", tagIcon("fa-solid fa-trophy") + t(" TITLES", " 称号")], ["rank", "#23468c", tagIcon("fa-solid fa-crown") + t(" RANKING", " 順位")]], 0.013, 0.093, 0.085, 0.046);
-  gb(ui, "opt", 0, -0.452, 0.575, 0.075, RQ_DARK, t("OPTIONS", "設定") + "  (" + rqW(ui, RQ_HARD[G.df]) + ")", "opt", 0.042);
-  rqLine(ui, "in", -0.53, 0.038, V.note || t("The inn healed everybody. Cleared: ", "宿屋で全員回復  クリア: ") + G.deep + "F", V.note ? "#ffd860" : "#7be495");
-}
-function rqOptView(ui, G, V) {
-  var t = ui.t, m = rqGfx(ui.pid);
-  rqTop(ui, t("Options", "設定"), "");
-  gb(ui, "mu", 0, 0.38, 0.575, 0.1, G.mus ? RQ_GOOD : RQ_DARK, t("MUSIC: ", "音楽: ") + (G.mus ? t("ON", "オン") : t("OFF", "オフ")), "music");
-  gb(ui, "gx", 0, 0.26, 0.575, 0.1, RQ_BLUE, t("PICTURES: ", "絵: ") + (LETTERS_REFUSED || !m || m === "off" ? t("SIMPLE", "簡単") : t("REAL BLOCKS", "本物のブロック")), "gfxview");
-  rqLine(ui, "d", 0.15, 0.044, t("How strong are the enemies?", "敵の強さ"), "#ffffff");
-  RQ_HARD.forEach(function (h, i) { var ok = G.deep >= i * 20; gb(ui, "df" + i, 0, 0.07 - i * 0.115, 0.575, 0.1, G.df === i ? RQ_GOOD : ok ? RQ_BLUE : RQ_DARK, ok ? rqW(ui, h) + (i ? "  " + t("XP, gold x", "経験と金 x") + h[3] : "") : rqW(ui, h) + t(": clear ", ": ") + i * 20 + t("F", "Fをクリアすると選べる"), "hard:" + i, 0.046); });
-  rqLine(ui, "e", -0.29, 0.036, t("Better equipment is found when it is hard", "むずかしいほど良い装備が出やすくなります"), "#c3c8d2");
-  rqBack(ui);
-}
-function rqGoView(ui, G, V) {
-  var t = ui.t, top = G.deep >> 2, i, n, f, P = Math.floor(top / 5) + 1, A;
-  V.page = (V.page || 0) % P;
-  rqTop(ui, t("Where to?", "どこから登る?"), rqW(ui, RQ_HARD[G.df]));
-  for (n = 0; n < 5 && (i = top - V.page * 5 - n) >= 0; n++) {
-    f = i * 4 + 1; A = RQ_AREA[rqArea(f)]; gb(ui, "f" + n, 0.045, 0.39 - n * 0.115, 0.485, 0.1, i === top ? RQ_GOOD : RQ_DARK, rqAreaName(ui, f), "f:" + f);
-    if (ui.state.room > 99) { gk(ui, "w" + n, -0.245, 0.415 - n * 0.115, 0.08, 0.05, A[1][0], 0.004, rqGfx(ui.pid)); gk(ui, "g" + n, -0.245, 0.365 - n * 0.115, 0.08, 0.05, A[2][0], 0.004, rqGfx(ui.pid)); } else { gq(ui, "w" + n, -0.245, 0.415 - n * 0.115, 0.08, 0.05, A[3], 0.004); gq(ui, "g" + n, -0.245, 0.365 - n * 0.115, 0.08, 0.05, A[4], 0.004); }
+var BM_PARTS = {};
+function bmParts(s) {                                         // the picture of a species -> [[key, color, x, y, w, h, layer] ...] in units, 34 = its height
+  var A = BM_PARTS[s], q, p, i, k, c, two, n = function (j) { return parseInt(p.charAt(i + j), 36); };
+  if (A) return A;
+  A = BM_PARTS[s] = []; q = BM_ART[s].split("|"); p = q[1];
+  for (i = 0; i < p.length; i += 6) {
+    c = p.charAt(i).toLowerCase(); two = c !== p.charAt(i);
+    c = c === "k" ? "#16161c" : c === "w" ? "#ffffff" : "#" + q[0].substr("abcdef".indexOf(c) * 6, 6);
+    for (k = two ? -1 : 1; k < 2; k += 2) A.push([i / 6 + (k < 0 ? "l" : ""), c, (n(1) - 18) * k, n(2), n(3), n(4), n(5)]);
   }
-  if (P > 1) gb(ui, "pg", 0, -0.2, 0.575, 0.08, RQ_BLUE, t("MORE ", "ほかの場所 ") + (V.page + 1) + "/" + P, "page");
-  rqLine(ui, "l1", -0.32, 0.038, t("Each area opens when its boss falls", "ボスを倒すと次の地域から始められます"), "#c3c8d2");
-  rqLine(ui, "l2", -0.38, 0.038, t("If all fall, half of the gold is lost", "全滅すると持っている金が半分になります"), "#ffb35a");
-  rqBack(ui);
+  return A;
 }
-function rqOff(m, r) {                                           // the corner of the map that is shown. It stays until somebody walks near the edge: few pieces have to move
-  function go(o, x) { return o !== undefined && (x - o > 1 || !o) && (x - o < RQ_N - 2 || o === RQ_W - RQ_N) ? o : Math.max(0, Math.min(RQ_W - RQ_N, x - (RQ_N >> 1))); }
-  m.ox = go(m.ox, r.x); m.oy = go(m.oy, r.y);
-  return [m.ox, m.oy];
+// A creature standing on (cx, cy), scale = how high 34 units are. From behind: no face, tail and shell in front of the body.
+// o: key, tint (one color for everything), up (its upper half is a little higher: it breathes), most (so many of its biggest parts), btn
+function drawBlokemonSprite(t, speciesId, cx, cy, scale, isBackView, o) {
+  var px = scale / 34, L = bmParts(speciesId), i, q, z, x; o = o || {};
+  if (isBackView) L = L.filter(function (q) { return q[6] < 6; });
+  if (o.most) {                                               // small pictures: both eyes and the biggest parts
+    x = L.filter(function (q) { return q[1] === "#16161c" && q[6] > 7 && q[2] && q[5] > 1; }).slice(0, 2);
+    L = x.concat(L.filter(function (q) { return x.indexOf(q) < 0 && q[6] < 8; }).sort(function (a, b) { return b[4] * b[5] - a[4] * a[5]; }).slice(0, o.most - x.length));
+  }
+  for (i = 0; i < L.length; i++) {
+    q = L[i]; z = isBackView ? 8 - q[6] : q[6]; x = isBackView ? -q[2] : q[2];
+    gq(t, (o.key || "s") + "_" + q[0], cx + x * px, cy + (q[3] + (o.up && q[3] > 13 ? 0.7 : 0)) * px, q[4] * px, q[5] * px, o.tint || q[1], 0.012 + z * 0.0042 + i * 0.00005, o.btn, o.btn ? "[OK]" : null, 0.016);
+  }
 }
-function rqFieldView(ui, G, V, now) {
-  var r = G.run, A = RQ_AREA[rqArea(r.f)], N = RQ_N, C = RQ_C, m = V.map, o = rqOff(m, r), ox = o[0], oy = o[1], used = {}, x, y, w, h, i, k, q, ok, t = ui.t, n = 0, st = ui.state, mode = rqGfx(ui.pid);
-  function X(a) { return RQ_X + (a - ox) * C; }
-  function Y(b) { return RQ_Y - (b - oy) * C; }
-  function put(a, k, f) { var e = 4.5 * C - k / 2; f(Math.max(-e, Math.min(e, X(a[0]))), Math.min(Y(a[1]) - C * 0.45, RQ_Y + C * 0.5 - k)); }      // a picture never leaves the map
-  function inside(a) { return a[0] >= ox && a[0] < ox + N && a[1] >= oy && a[1] < oy + N; }
-  rqTop(ui, rqAreaName(ui, r.f), rqMoney(ui, G));
-  if (st.room > 170) {                                           // every cell is a real block, walls stand out
-    for (y = oy; y < oy + N; y++) for (x = ox; x < ox + N; x++) { ok = m.w[y * RQ_W + x]; gk(ui, "t" + x + "_" + y, X(x), Y(y), C, C, ok ? rqGround(A, x, y) : rqWall(A, x, y, y + 1 < RQ_W && m.w[(y + 1) * RQ_W + x]), ok ? -0.004 : 0.004, mode); }
-    for (y = Math.max(1, oy); y < oy + N; y++) for (x = ox; x < ox + N; x += w || 1) { for (w = 0; x + w < ox + N && m.w[y * RQ_W + x + w] && !m.w[(y - 1) * RQ_W + x + w]; w++) { } if (w) { gk(ui, "s" + x + "_" + y, X(x + (w - 1) / 2), Y(y) + C * 0.42, w * C, C * 0.16, "Black Concrete", 0, mode); n++; } }      // the shadow of a wall
-    st.room -= N * N + n;
-  } else {
-    gq(ui, "map0", 0, RQ_Y - 4 * C, 0.588, 0.588, A[3], -0.006);
-    for (y = oy; y < oy + N; y++) for (x = ox; x < ox + N; x++) {  // the floor in as few boxes as possible
-      if (used[y * RQ_W + x] || !m.w[y * RQ_W + x]) continue;
-      for (w = 1; x + w < ox + N && m.w[y * RQ_W + x + w] && !used[y * RQ_W + x + w]; w++) { }
-      for (h = 1, ok = true; ok && y + h < oy + N; h += ok ? 1 : 0) for (i = 0; i < w; i++) if (!m.w[(y + h) * RQ_W + x + i] || used[(y + h) * RQ_W + x + i]) ok = false;
-      for (i = 0; i < w * h; i++) used[(y + Math.floor(i / w)) * RQ_W + x + i % w] = 1;
-      if (n < 20) gq(ui, "w" + n++, X(x + (w - 1) / 2), Y(y + (h - 1) / 2), w * C, h * C, A[4], -0.003);
+function bmBall(ui, key, n, x, y, s, dz) {                    // a ball: colored half, white half, belt, button
+  var c = BM_ITEMS[n][6]; dz = dz || 0.03;
+  gq(ui, key + "a", x, y, s * 0.72, s, c, dz); gq(ui, key + "b", x, y, s, s * 0.7, c, dz + 0.001);
+  gq(ui, key + "c", x, y - s * 0.26, s * 0.84, s * 0.42, "#fff4dc", dz + 0.005); gq(ui, key + "d", x, y, s * 1.02, s * 0.14, "#2a2a34", dz + 0.009); gq(ui, key + "e", x, y, s * 0.26, s * 0.26, "#5ad8ff", dz + 0.013);
+}
+function bmItemArt(ui, key, n, x, y, s) {                     // small picture of an item: 2 - 4 boxes
+  var I = BM_ITEMS[n], k = I[3].charAt(0);
+  if (k === "o") { gq(ui, key + "a", x, y, s, s, I[6], 0.018); gq(ui, key + "b", x, y - s * 0.27, s, s * 0.46, "#fff4dc", 0.022); gq(ui, key + "c", x, y, s * 0.34, s * 0.3, "#2a2a34", 0.026); }
+  else if (k === "h") { gq(ui, key + "a", x, y - s * 0.12, s * 0.72, s * 0.76, I[6], 0.018); gq(ui, key + "b", x, y + s * 0.38, s * 0.32, s * 0.24, "#e8edf2", 0.022); }
+  else { gq(ui, key + "a", x, y, s * 0.66, s * 0.9, I[6], 0.018); gq(ui, key + "b", x, y, s * (k === "c" ? 0.5 : 0.3), s * (k === "c" ? 0.18 : 0.5), "#ffffff", 0.022); if (k === "c") gq(ui, key + "c", x, y, s * 0.18, s * 0.5, "#ffffff", 0.0225); }
+}
+function bmBar(ui, key, x, y, w, h, k, color, dz) {           // in 24 steps: fewer changes on the screen. color "hp" = green, yellow, red
+  k = k > 0 ? Math.max(1, Math.round(Math.min(1, k) * 24)) / 24 : 0; dz = dz || 0.012;
+  gq(ui, key + "b", x, y, w, h, "#3c4350", dz);
+  if (k > 0) gq(ui, key, x - w / 2 + w * k / 2, y, w * k, h, color === "hp" ? k > 0.5 ? "#30d060" : k > 0.21 ? "#f0c020" : "#e03838" : color, dz + 0.005);
+}
+function bmText(ui, key, x, y, size, w, text, color, align) { gt(ui, key, x, y, gFit(text, w, size), text, color, align); }
+function bmLines(ui, key, text, y, dy, size, em, color) {     // a text in the middle, wrapped, | = a new line
+  var L = [], line, put = function (w, fine) {                 // new lines at a space or a comma; inside of long Japanese parts before a new word
+    if (snsEm(line + w) <= em) line += w;
+    else if (!fine && snsEm(w) > em) w.replace(/([ぁ-えか-こさ-ん])(?=[ァ-ヶ一-龠「])/g, "$1\u200b").split("\u200b").forEach(function (v) { put(v, true); });
+    else { if (line) L = L.concat(snsWrap(line.trim(), em, 99)); line = w; }
+  };
+  text.split("|").forEach(function (q) {
+    line = ""; q.replace(/([、。!?])(?=[^ 、。!?」])/g, "$1\u200b").split(/(?= )|\u200b/).forEach(function (w) { put(w); });
+    L = L.concat(snsWrap(line.trim(), em, 99));
+  });
+  L.forEach(function (q, i) { bmText(ui, key + i, 0, y + ((L.length - 1) / 2 - i) * dy, size, 0.57, q, color || "#ffffff"); });
+  return L.length;
+}
+function bmBox(ui, key, x, y, w, h) { gq(ui, key + "f", x, y, w + 0.014, h + 0.014, "#ffffff", 0.002); gq(ui, key + "p", x, y, w, h, "#141820", 0.007); }      // dark panel with a white edge
+function bmBack(ui, word) { gb(ui, "back", 0, -0.53, 0.4, 0.072, "#2c2c31", word || ui.t("BACK", "戻る"), "back", 0.046); }
+function bmTop(ui, left, right, color) {
+  var s = right ? gFit(right, 0.27, 0.044) : 0, w = right ? snsEm(right) * s + 0.02 : 0;
+  gt(ui, "h1", -0.29, 0.518, gFit(left, 0.575 - w, 0.054), left, "#ffffff", "left"); if (right) gt(ui, "h2", 0.29, 0.518, s, right, color || "#ffd860", "right");
+}
+function bmTypes(ui, s) { return BM_DEX[s].ty.map(function (k) { return tagInk(BM_TYPES[k][3]) + bmW(ui.t, BM_TYPES[k]); }).join(" "); }
+function bmMon(ui, s) { return bmW(ui.t, BM_DEX[s].n); }
+function bmG0(n) { return pfmt(n) + "G"; }
+function bmScene(ui, a, y, h, most) {                         // sky, ground and a few things of an area
+  var K = BM_LOOK[a];
+  gq(ui, "sky", 0, y, 0.61, h, K[0], -0.004); gq(ui, "gnd", 0, y - h * 0.33, 0.61, h * 0.34, K[1], 0.0005);
+  K.slice(2, 2 + most).forEach(function (q, i) { var w = q[3] * 0.61, b = q[4] * h * 0.9; gq(ui, "sc" + i, q[1] * 0.61, y - h * 0.16 + q[2] * h * 0.9, w, b, q[0], -0.001 + i * 0.0004); });
+}
+// The mark of a status: a small colored plate with its name
+function bmMark2(ui, key, x, y, t) { var q = BM_STATUS[t]; if (!q) return; gq(ui, key, x, y, 0.105, 0.038, q[2], 0.066); bmText(ui, key, x, y, 0.034, 0.094, bmW(ui.t, q), "#ffffff"); }
+// Hides the parts of a creature for a moment (it blinks) without deleting them
+function bmBlink(ui, V, key, off) {
+  var N = ui.state.N, k, m;
+  V.off = V.off || {};
+  if (!!V.off[key] === !!off) return;
+  V.off[key] = off;
+  for (k in N) if (k.indexOf("q" + key + "_") === 0 && (m = PMESH[N[k].id])) { m.hid = !!off; bannerSee(ui.pid, m.id, !off); }
+}
+
+// ---- The battle, the same for wild ones, trainers and other players ------------------------------------------------------
+function bmEase(q, run) {                                     // HP go down (or up) on the screen in a few steps
+  var d = q.h - q.y;
+  return q.y = !run || !(Math.abs(d) > q.H / 12) ? q.h : Math.round(q.y + d / 2);
+}
+function bmPanels(ui, V, B, me, now) {
+  var D = V.D, f = D[1 - me], u = D[me], t = ui.t, run = V.q < B.E.length || now < V.next, i, n, T, k;
+  if (f && !f.off) {
+    gq(ui, "fp", -0.125, 0.473, 0.35, 0.15, "#141820", 0.066);
+    bmText(ui, "fn", -0.29, 0.522, 0.046, 0.33, bmMon(ui, f.s), "#ffffff", "left"); bmText(ui, "fl", -0.29, 0.476, 0.037, 0.33, "Lv" + f.l + " " + bmTypes(ui, f.s), "#ffffff", "left");
+    if (f.t) bmMark2(ui, "ft", 0.0, 0.376, f.t);
+    bmBar(ui, "fh", -0.125, 0.43, 0.325, 0.022, bmEase(f, run) / f.H, "hp", 0.074);
+  }
+  if (u && !u.off) {
+    gq(ui, "up", 0.125, -0.017, 0.35, 0.17, "#141820", 0.066);
+    k = bmEase(u, run); bmText(ui, "un", -0.04, 0.041, 0.046, 0.33, bmMon(ui, u.s), "#ffffff", "left"); gt(ui, "ul", -0.04, -0.004, 0.038, "Lv" + u.l, "#ffffff", "left"); gt(ui, "uh", 0.292, -0.004, 0.038, "HP " + k + "/" + u.H, "#ffffff", "right");
+    if (u.t) bmMark2(ui, "ut", 0.248, 0.09, u.t);
+    bmBar(ui, "uh", 0.125, -0.044, 0.325, 0.022, k / u.H, "hp", 0.074);
+    if (B.k !== "vs") { n = bmNeed(u.l); bmBar(ui, "ux", 0.125, -0.074, 0.325, 0.011, (u.x - n) / (bmNeed(u.l + 1) - n), "#38b6ff", 0.074); }
+  }
+  for (k = 0; k < (B.k === "wild" ? 0 : B.k === "vs" ? 2 : 1); k++) for (T = B.S[k ? me : 1 - me].T, i = 0; i < T.length; i++) gq(ui, "d" + k + i, (k ? -0.03 : -0.284) + i * 0.032, k ? -0.077 : 0.38, 0.022, 0.022, (T[i].h > 0 ? "#ffcf40" : "#59606c"), 0.074);      // how many are left
+}
+function bmFighters(ui, V, B, me, now) {
+  var beat = Math.floor(now / 650) % 2;
+  [1 - me, me].forEach(function (s, k) {
+    var u = V.D[s], a = V.an[s], p = a ? (now - a.at) / a.ms : 2, x = k ? -0.145 : 0.155, y = k ? -0.08 : 0.165, key = k ? "me" : "fo", i, c, sc = k ? 0.28 : 0.265, d = k ? 1 : -1, w;
+    gq(ui, "pl" + k, x, y + 0.004, 0.27, 0.03, pShade(BM_LOOK[B.a][1], 0.72), 0.006);
+    if (a && a.k === "ball" || u && u.ball !== undefined) {
+      c = a && a.k === "ball" ? (now - a.at) : 1e9; w = c > 450 && c < 450 + (a ? a.n : 0) * 550 ? Math.sin((c - 450) / 550 * 6.28) * 0.022 : 0;      // it flies, then it shakes
+      bmBall(ui, "ball", u.ball !== undefined ? u.ball : a.it, x + w + (c < 300 ? (c / 300 - 1) * 0.3 : 0), y + 0.045 + (c < 300 ? Math.sin(c / 300 * 3.14) * 0.09 : 0), 0.075);
+      if (c < 250 && u && !u.off) drawBlokemonSprite(ui, u.s, x, y, sc, !!k, { key: key });
+      return;
     }
-  }
-  put([r.x, r.y], C * 1.3, function (a, b) { rqHero(ui, "p", G.P[0], a, b + (r.n % 2 ? 0 : -0.004), C * 1.15, C * 1.3, { dz: 0.03, most: 6, rim: "#ffffff" }); });
-  for (i = 0; i < m.O.length; i++) if (inside(m.O[i]) && r.op.indexOf(i) < 0) { q = RQ_THING[m.O[i][2] - 1]; rqPic(ui, "o" + i, q[0], q[1], X(m.O[i][0]), Y(m.O[i][1]) - C * 0.45, C * 0.96, C * 0.94, { dz: 0.008, most: 5, flat: 1 }); }
-  r.M.map(function (q, i) { return [Math.abs(q[0] - r.x) + Math.abs(q[1] - r.y), i]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).forEach(function (a) {      // the near ones first, while there is room
-    i = a[1]; q = r.M[i]; if (!inside(q)) return; k = C * (rqIsBoss(q[2]) ? 2 : q[4] ? 1.6 : 1.15);
-    put(q, k, function (a, b) { h = rqMob(ui, "m" + i, q[2], a, b, k, k, { dz: 0.018, max: rqIsBoss(q[2]) ? 60 : q[4] ? 36 : 28, most: 6 });
-    if (q[3] || q[4]) gq(ui, "M" + i, a, Math.min(b + h + C * 0.07, RQ_Y + C * 0.5 - 0.012), 0.012, 0.024, q[4] ? "#ff9a20" : "#ff3030", 0.045); });
-  });
-  gz(ui, 0, RQ_Y - 4 * C, 0.588, 0.588, "z:map");
-  G.P.forEach(function (u, z) {                                   // the party: name, HP, a bar
-    var a = (z - (G.P.length - 1) / 2) * 0.146, s = rqStat(u), c = snsCut(rqName(ui, u), 4.6), d = u.h + "";
-    gt(ui, "pn" + z, a, -0.14, gFit(c, 0.135, 0.034), c, RQ_CLASS[u.c].col); gt(ui, "ph" + z, a, -0.178, gFit(d, 0.135, 0.046), d, u.h > 0 ? "#ffffff" : "#ff8a80"); rqBar(ui, "pb" + z, a, -0.21, 0.13, u.h / s.H, "hp", 0.013);
-  });
-  [["left", "左", "LEFT"], ["up", "上", "UP"], ["down", "下", "DOWN"], ["right", "右", "RIGHT"]].forEach(function (a, z) { gb(ui, a[0], -0.219 + z * 0.146, -0.275, 0.138, 0.092, RQ_DARK, t(a[2], a[1]), "d:" + a[0]); });
-  gb(ui, "pt", -0.148, -0.38, 0.284, 0.092, RQ_BLUE, tagIcon("Iron Sword") + t(" PARTY", " 仲間"), "party"); gb(ui, "bg", 0.148, -0.38, 0.284, 0.092, RQ_PLUM, tagIcon("Moonstone Orb") + t(" BAG", " 持ち物"), "bag");
-  if (now < V.sayEnd) { gq(ui, "say", 0, -0.49, 0.58, 0.085, "#23262e"); rqLine(ui, "tip", -0.49, 0.05, V.say, V.sayC, 0.55); }
-  else rqLine(ui, "tip", -0.49, 0.036, now % 12000 < 6000 ? t("Click a place on the map to walk there", "地図をクリックすると、そこまで歩きます") : t("Find the stairs. Orange mark: a fierce one", "黒い階段で次の階へ  だいだいの印はヌシ"), "#c3c8d2");
-}
-
-// ---- Battle ------------------------------------------------------------------------------------------------
-function rqFoeX(i, n) { return (i - (n - 1) / 2) * (n === 3 ? 0.195 : 0.28); }
-function rqPanel(ui, G, B, y, h) {                              // the party side by side: face, HP, MP, limit
-  var now = Date.now(), rich = ui.state.room > 26, n = G.P.length;
-  G.P.forEach(function (u, i) {
-    var x = (i - (n - 1) / 2) * 0.146, s = rqStat(u), S = B.S[i], on = B.cur === i || B.need && B.need[2](u), nm = rqName(ui, u), c = "", d = u.h + "", lim = (u.lm || 0) >= 100;
-    gq(ui, "pp" + i, x, y, 0.138, h, on ? "#1d5a30" : u.h <= 0 ? "#4a1418" : S.poi > 0 ? "#3a1f4a" : RQ_BACK, 0, "u:" + i, "[" + nm + "]");
-    var face = rqHead(ui, "hd" + i, u, x, y + 0.026 + (B.who && B.who[0] === i && now < B.who[1] ? 0.012 : 0), 0.072);
-    if (!face) { d = snsCut(nm, 4.6); gt(ui, "pn" + i, x, y + 0.055, gFit(d, 0.128, 0.036), d, RQ_CLASS[u.c].col); d = u.h + ""; }
-    if (S.poi > 0) c += tagIcon("Toxin Ball"); if (S.df || S.d > 0) c += tagIcon("fa-solid fa-shield"); if (S.a > 0) c += tagIcon("fa-solid fa-angles-up"); if (S.wk > 0) c += tagIcon("fa-solid fa-arrow-down");
-    if (!face) d = c + d;
-    gt(ui, "ph" + i, x, y, gFit(d, 0.125, 0.044), d, u.h <= 0 ? "#ff8a80" : S.wk > 0 ? "#ffb35a" : "#ffffff"); rqBar(ui, "pb" + i, x, y - 0.029, 0.124, u.h / s.H, "hp", 0.014, 0.016);
-    d = (face ? c : "") + "MP" + u.m; if (face || B.cur === i) gt(ui, "pm" + i, x, y - 0.053, gFit(d, 0.128, 0.032), d, "#8fc4ff");
-    if (rich) { rqBar(ui, "pq" + i, x, y - 0.075, 0.124, u.m / Math.max(1, s.M), "#4a90ff", 0.009, 0.016, true); rqBar(ui, "pl" + i, x, y - 0.09, 0.124, (u.lm || 0) / 100, lim ? "#ffd020" : "#a07818", 0.011, 0.016, true); }
-  });
-}
-function rqFightView(ui, G, V, now) {
-  var st = ui.state, B = V.B, E = B.E, n = E.length, t = ui.t, i, e, x, y, nm, u, L, k, A = RQ_AREA[rqArea(G.run.f)], tg, w = n === 3 ? 0.185 : n === 2 ? 0.26 : B.boss ? 0.46 : 0.34;
-  if (!E[B.tg] || E[B.tg].h <= 0) for (B.tg = 0; B.tg < n - 1 && E[B.tg].h <= 0; B.tg++) { }
-  if (st.room > 200) rqTiles(ui, "bg", 0, 0.32, 0.588, 0.42, 7, 5, function (a, b) { return b < 3 ? rqWall(A, a + G.run.f, b, b === 2) : rqGround(A, a, b + G.run.f); }, -0.008);
-  else { gq(ui, "bg", 0, 0.32, 0.588, 0.42, A[3], -0.006); gq(ui, "fl", 0, 0.18, 0.588, 0.14, A[4], -0.004); }
-  for (i = 0; i < n; i++) {
-    e = E[i]; x = rqFoeX(i, n); tg = B.cur >= 0 && B.tg === i && n > 1;
-    if (e.h > 0) {
-      y = 0.195 + (e.brk ? -0.012 : e.go2 > now ? -0.02 : Math.floor(now / 450) % (n * 2) === i ? 0.006 : 0);
-      rqMob(ui, "e" + i, e.k, x + (e.hit > now ? (Math.floor(now / 60) % 2 ? 0.01 : -0.01) : 0), y, w * (e.el ? 1.1 : 1), B.boss ? 0.292 : (n === 1 ? 0.27 : n === 2 ? 0.23 : 0.2) * (e.el ? 1.1 : 1), { most: 24, pal: e.brk ? RQ_GRAY : null });
-      rqBar(ui, "eh" + i, x, 0.176, n === 3 ? 0.17 : 0.24, e.h / e.H, "hp", 0.016, 0.02);
-      nm = rqFoeName(ui, e); gt(ui, "en" + i, x, 0.141, gFit(nm, n === 3 ? 0.18 : 0.27, 0.04), nm, tg ? "#ffcf3a" : e.el ? "#ffb35a" : "#ffffff");
-      nm = e.go ? tagIcon("fa-solid fa-warning") + t("DANGER", "危険! 防御!") : (e.brk ? t("BROKEN", "くずれた") : tagIcon("fa-solid fa-shield") + e.br) + (e.seen ? " " + t("weak ", "弱点") + (tagIcon(RQ_FLASH[e.w][0])) + rqW(ui, RQ_EL[e.w]) : ""); gt(ui, "es" + i, x, 0.518, gFit(nm, n === 3 ? 0.185 : 0.27, 0.038), nm, e.go ? "#ff6a5a" : e.brk ? "#ffb35a" : "#e6edf2");
-      if (tg) gq(ui, "tg", x, 0.482, 0.034, 0.018, "#ffcf3a", 0.03);
+    if (!u || u.off) { bmBlink(ui, V, key, false); return; }
+    if (p < 1) {
+      if (a.k === "go") x += Math.sin(p * 3.14) * 0.075 * d, y += Math.sin(p * 3.14) * 0.02 * d; else if (a.k === "in") y -= (1 - p) * 0.05; else if (a.k === "fall") { y -= p * 0.06; }
     }
-    gz(ui, x, 0.32, n === 3 ? 0.19 : 0.28, 0.4, "z:e" + i);
-  }
-  if (B.big > now) {                                              // a limit skill, or everything the boss has
-    k = B.cut && G.P[B.cut[0]];
-    if (k) { gq(ui, "cu", 0, 0.33, 0.588, 0.17, RQ_CLASS[k.c].col, 0.033); gq(ui, "cv", 0, 0.33, 0.588, 0.145, "#14101e", 0.036); st.room = Math.max(st.room, 40); rqHero(ui, "ch", k, -0.2, 0.262, 0.16, 0.135, { dz: 0.046 }); gt(ui, "cn", 0.085, 0.33, gFit(B.cut[1], 0.37, 0.075), B.cut[1], "#ffd860"); }
-    else { gq(ui, "cu", 0, 0.505, 0.588, 0.03, "#ff3030", 0.033); gq(ui, "cv", 0, 0.125, 0.588, 0.03, "#ff3030", 0.033); }
-  }
-  gq(ui, "mb", 0, 0.107, 0.588, 0.12, "#17181d", 0.012); gq(ui, "mt", 0, 0.518, 0.588, 0.044, "#17181d", 0.012); rqLine(ui, "msg", 0.078, 0.044, B.need ? t("Who? Click a face", "だれに? 顔をクリック") : B.msg, "#ffffff", 0.56);
-  rqPanel(ui, G, B, -0.06, 0.2);
-  u = G.P[B.cur]; L = B.log || (B.log = []);
-  if (B.msg !== L[0]) { L.unshift(B.msg); L.length = Math.min(L.length, 5); }
-  if (B.auto || !u) for (i = 1; i < L.length; i++) rqLine(ui, "lg" + i, (B.auto ? -0.34 : -0.17) - i * 0.055, 0.036, L[i], ["#b8bec8", "#989ea8", "#787e88", "#5c626c"][i - 1], 0.56);
-  if (B.auto) gb(ui, "au", 0, -0.29, 0.575, 0.11, "#a02a34", t("STOP AUTO", "オートを止める"), "auto");
-  else if (u && B.need) gb(ui, "bk", 0, -0.5, 0.575, 0.08, RQ_DARK, t("BACK", "戻る"), "menu");
-  else if (u && B.mode === "sk") {
-    L = rqSkills(u); k = Math.ceil(L.length / 6); B.pg = (B.pg || 0) % k;
-    L = L.slice(B.pg * 6, B.pg * 6 + 6).map(function (z) { var q = RQ_CLASS[u.c].s[z]; return ["s:" + z, u.m >= q[3] ? ["#2456b8", "#a03a20", "#2a7aa0", "#8a6a10", "#7a7040", "#5b2a78"][q[6]] : RQ_DARK, (q[6] ? tagIcon(RQ_FLASH[q[6]][0]) : "") + t(q[1], q[2]) + " " + q[3]]; });
-    rqMenu(ui, L, -0.215, 0.092, 0.084, 0.042);
-    if (k > 1) gb(ui, "pg", -0.148, -0.505, 0.284, 0.08, RQ_BLUE, t("MORE ", "ほか ") + (B.pg + 1) + "/" + k, "skpg"); gb(ui, "bk", k > 1 ? 0.148 : 0, -0.505, k > 1 ? 0.284 : 0.575, 0.08, "#4a4a52", t("BACK", "戻る"), "menu");
-  } else if (u && B.mode === "it") rqMenu(ui, [0, 1, 2, 4, 5].map(function (z) { return ["i:" + z, G.it[z] ? RQ_BROWN : RQ_DARK, tagIcon(RQ_ITEMS[z][3]) + t(RQ_ITEMS[z][1], RQ_ITEMS[z][2]) + " x" + G.it[z]]; }).concat([["menu", "#4a4a52", t("BACK", "戻る")]]), -0.225, 0.115, 0.105, 0.044);
-  else if (u) {
-    rqMenu(ui, [["atk", "#a02a34", tagIcon(u.e[0] ? rqLook(u.e[0]) : "Iron Sword") + t(" ATTACK", " 攻撃")], ["skm", RQ_BLUE, tagIcon("Fireball") + t(" SKILLS", " 特技")], ["itm", RQ_BROWN, tagIcon("Instant Healing Potion") + t(" ITEMS", " 道具")], ["def", "#1f7a3e", tagIcon("fa-solid fa-shield") + t(" DEFEND", " 防御")], ["run", "#4a4a52", tagIcon("fa-solid fa-person-running") + t(" RUN", " 逃げる")], ["auto", RQ_PLUM, tagIcon("fa-solid fa-robot") + t(" AUTO", " オート")]], -0.214, 0.105, 0.097, 0.052);
-    if (u.lm >= 100) gb(ui, "lim", 0, -0.524, 0.575, 0.08, "#b07a00", tagIcon("fa-solid fa-star") + " " + t(RQ_CLASS[u.c].z[0].toUpperCase(), "必殺 " + RQ_CLASS[u.c].z[1]), "lim", 0.052);
-  }
-  B.an = B.an.filter(function (q) { return now - q.at < 420; }); B.fx = B.fx.filter(function (q) { return now < q.end; });
-  k = 23; st.L.forEach(function (q) { if (q[0] === "t") k--; });    // name tags that are left
-  B.an.forEach(function (q) { if (k-- > 0) gt(ui, "an" + q.e + q.i, q.e ? rqFoeX(q.i, n) : (q.i - (G.P.length - 1) / 2) * 0.146, q.e ? 0.32 : -0.03, (q.e ? n === 3 ? 0.13 : 0.17 : 0.08) * (0.7 + Math.min(0.5, (now - q.at) / 500)), tagIcon(q.p), q.c || "#ffffff"); });
-  B.fx.forEach(function (q, z) { var same = B.fx.slice(0, z).filter(function (o) { return o.e === q.e && o.i === q.i; }).length; if (k-- > 0) gt(ui, "fx" + z, (q.e ? rqFoeX(q.i, n) : (q.i - (G.P.length - 1) / 2) * 0.146) + same * 0.03, (q.e ? 0.35 + same * 0.05 : 0) + Math.max(0, 850 - (q.end - now)) * 0.00006, q.e ? 0.062 : 0.05, q.s, q.c); });
+    drawBlokemonSprite(ui, u.s, x, y, sc, !!k, { key: key, up: beat === k && !(p < 1) });
+    if (p < 1 && a.k === "hit") V.bl[s] = Math.floor((now - a.at) / 100) % 2 === 0; else V.bl[s] = false;
+    a = V.fx[s];
+    if (a && now >= a.at && now - a.at < a.ms) { p = (now - a.at) / a.ms; for (i = 0; i < 4; i++) { w = 0.03 + p * 0.09; gq(ui, "fx" + k + i, x + (i % 2 ? w : -w), y + 0.13 + (i > 1 ? w : -w) + (a.up || 0) * p * 0.05, 0.034, 0.034, a.c, 0.062); } }
+  });
 }
-function rqSkills(u) { return RQ_CLASS[u.c].s.map(function (q, i) { return i; }).filter(function (i) { return rqCan(u, RQ_CLASS[u.c].s[i]); }).reverse(); }      // the newest first
-function rqWonView(ui, G, V) {
-  var L = V.won.slice(0, 8), t = ui.t, r = G.run;
-  rqLine(ui, "v", 0.45, 0.085, r.ar ? t("ROUND ", "第") + (r.ar - 1) + t(" WON", "回戦 突破!") : t("VICTORY", "勝利!"), "#ffcf3a");
-  G.P.forEach(function (u, i) { if (u.h > 0) rqHero(ui, "h" + i, u, (i - (G.P.length - 1) / 2) * 0.14, 0.265, 0.12, 0.13, { most: 9 }); }); gq(ui, "fl", 0, 0.255, 0.575, 0.018, "#ffcf3a");
-  L.forEach(function (q, i) { rqLine(ui, "l" + i, 0.205 - i * 0.066, 0.046, q[0], q[1]); });
-  gb(ui, "ok", 0, r.ar ? -0.39 : -0.45, 0.575, 0.11, RQ_GOOD, r.ar ? t("NEXT ROUND ", "次の相手と戦う ") + r.ar : t("OK", "進む"), "ok", 0.06);
-  if (r.ar) gb(ui, "st", 0, -0.51, 0.575, 0.09, "#4a4a52", t("STOP HERE", "ここでやめる"), "arend");
-}
-function rqTaleView(ui, G, V) {
-  var T = RQ_TALE[V.tale], L = ui.t(T[1], T[2]).split("|"), b = T[0].charAt(0) === "b", n = T[0].length;
-  gq(ui, "bg", 0, 0.415, 0.588, 0.24, b ? "#2a1a2c" : "#1c2438", -0.004); gq(ui, "fl", 0, 0.305, 0.588, 0.02, "#4a4058", -0.002);
-  if (b) rqMob(ui, "b", RQ_AREA[+T[0].charAt(1)][6], 0, 0.312, 0.4, 0.21); else T[0].split("").forEach(function (c, i) { rqHero(ui, "h" + i, rqAll(G).filter(function (u) { return u.c === +c; })[0] || { c: +c }, (i - (n - 1) / 2) * (n > 4 ? 0.095 : 0.14), 0.312, n > 4 ? 0.09 : 0.17, 0.19, { most: 9 }); });
-  rqLines(ui, "l", L, 0.245, 0.063, 0.046, "#f4ecd8");
-  gb(ui, "ok", 0, -0.47, 0.575, 0.11, RQ_GOOD, ui.t("GO ON", "つづける"), "ok", 0.06);
-}
-function rqEventView(ui, V) {
-  var t = ui.t, E = RQ_EVENT[V.ev];
-  gq(ui, "bg", 0, 0.32, 0.588, 0.36, "#1c1a2c", -0.004); gq(ui, "fl", 0, 0.16, 0.588, 0.04, "#4a4058", -0.002);
-  rqPic(ui, "p", E[0], E[1], 0, 0.17, 0.3, 0.28);
-  rqLines(ui, "l", t(E[2], E[3]).split("|"), 0.08, 0.075, 0.052, "#f4ecd8");
-  gb(ui, "yes", 0, -0.17, 0.575, 0.12, RQ_GOOD, t(E[4], E[5]), "yes", 0.06); gb(ui, "no", 0, -0.31, 0.575, 0.12, "#4a4a52", t(E[6], E[7]), "no", 0.06);
+function bmTxt(ui, B, e, me) {
+  return bmW(ui.t, e.x).replace(/\{(\d)\}/g, function (_, i) {
+    var a = e.a[i];
+    if (Array.isArray(a)) return typeof a[0] === "number" ? ui.t(a[1], a[2]) : bmW(ui.t, a);
+    if (a && a.s !== undefined) return (a.side === me ? "" : B.k === "wild" ? ui.t("wild ", "野生の ") : ui.t("foe ", "相手の ")) + bmMon(ui, a.s);
+    return String(a);
+  }).replace(/^[a-z]/, function (c) { return c.toUpperCase(); });
 }
 
-// ---- Party, bag, shop ------------------------------------------------------------------------------------------
-function rqPartyView(ui, G, V) {
-  var t = ui.t, L = G.run ? G.P : rqAll(G);
-  rqTop(ui, V.form ? t("Who fights?", "だれが戦う?") : t("Party", "仲間"), rqMoney(ui, G));
-  L.forEach(function (u, z) {
-    var y = 0.405 - z * 0.113, s = rqStat(u), C = RQ_CLASS[u.c], b = (V.form ? "swap:" : "m:") + z, on = z < G.P.length, a = rqName(ui, u) + "  " + rqJob(ui, u) + " Lv " + u.l, d = V.form ? on ? t("fights", "戦う") : t("waits in the town", "町で待つ") : "HP " + u.h + "/" + s.H + "  MP " + u.m + (u.p ? t("  points ", "  残り点 ") + u.p : "");
-    gq(ui, "r" + z, 0, y, 0.58, 0.106, on ? V.form ? "#1d4a2c" : "#262a34" : RQ_BACK, 0, b, "[" + rqName(ui, u) + "]");
-    if (ui.state.room > 40) rqHero(ui, "h" + z, u, -0.232, y - 0.05, 0.09, 0.1, { dz: 0.017 }); else gq(ui, "c" + z, -0.255, y, 0.03, 0.08, C.col, 0.018);
-    gt(ui, "n" + z, -0.17, y + 0.026, gFit(a, 0.44, 0.044), a, C.col, "left"); gt(ui, "p" + z, -0.17, y - 0.024, gFit(d, 0.44, 0.038), d, u.p && !V.form ? "#ffd860" : "#dbe5ec", "left");
-  });
-  if (V.form) gb(ui, "ok", 0, -0.33, 0.575, 0.1, RQ_GOOD, t("DONE", "決定"), "form");
-  else rqMenu(ui, [["best", RQ_GOOD, t("BEST EQUIPMENT", "さいきょう装備")], G.run ? ["cure", RQ_BLUE, t("HEAL ALL (MP)", "魔法で回復")] : ["form", RQ_BLUE, t("WHO FIGHTS", "メンバー交代")]], -0.33, 0, 0.095, 0.044);
-  if (V.note) rqLine(ui, "nt", -0.43, 0.04, V.note, "#ffd860");
-  rqBack(ui);
+// ---------------------------------------------------------------- 04_dmon_go.js
+// ============================================================================
+// 04_dmon_go.js  -  BLOKEMON: the way through the game: finding, fighting, winning, evolving, badges, league
+// ----------------------------------------------------------------------------
+//   V.B battle, V.q how many of its events were shown, V.D what the screen says about both sides, V.todo screens that come one after another
+// ============================================================================
+function bmStart(ui, G, V, k, T, o) {                         // o: who, say (before), end { ... } for bmWon
+  var B = bmBattle(k, G.P, T, { G: G, a: V.lea ? 9 : G.a, o: o || {} });
+  B.S[1].n = o && o.who; B.S[1].smart = o && o.smart || 0.15;
+  T.forEach(function (u) { bmMark(G, u.s, 1); });
+  if (o && o.say) bmSay(B, "{0}: {1}", "{0}「{1}」", o.who, o.say);
+  bmSwap(B, 1, B.S[1].i, true); bmSwap(B, 0, B.S[0].i, true);
+  bmShow(V, B, 0);
 }
-function rqMemberView(ui, G, V) {
-  var t = ui.t, u = rqAll(G)[V.who], s = rqStat(u), C = RQ_CLASS[u.c], i, y, it, c;
-  rqTop(ui, rqName(ui, u), rqJob(ui, u) + " Lv " + u.l, C.col);
-  [["ST", "能力"], ["GEAR", "装備"], ["SKILLS", "特技"]].forEach(function (a, z) { gb(ui, "tb" + z, -0.195 + z * 0.195, 0.415, 0.185, 0.08, V.tab === z ? RQ_BLUE : RQ_DARK, rqW(ui, a), "tab:" + z); });
-  if (V.tab === 0) {
-    gq(ui, "hb", 0.2, 0.255, 0.17, 0.2, "#2a3246"); rqHero(ui, "me", u, 0.2, 0.165, 0.16, 0.18, { most: 12, dz: 0.012 });
-    gt(ui, "hp", -0.28, 0.33, 0.046, "HP " + s.H + "  MP " + s.M, "#ffffff", "left"); gt(ui, "xp", -0.28, 0.27, 0.038, t("next level: ", "次のレベルまで ") + pfmt(Math.max(0, rqNeed(u.l) - u.x)), "#c3c8d2", "left");
-    gt(ui, "cr", -0.28, 0.215, 0.038, t("critical ", "会心 ") + s.C + "%", "#c3c8d2", "left"); gt(ui, "pl", -0.28, 0.165, 0.038, t("points left ", "残りポイント ") + u.p, u.p ? "#ffd860" : "#c3c8d2", "left");
-    [["ATK", "攻撃", s.A], ["DEF", "守り", s.D], ["MAG", "魔力", s.G], ["SPD", "速さ", s.S]].forEach(function (a, z) { y = 0.093 - z * 0.1; gq(ui, "sb" + z, u.p ? -0.075 : 0, y, u.p ? 0.43 : 0.58, 0.09, RQ_BACK); gt(ui, "sn" + z, -0.265, y, 0.052, rqW(ui, a) + "   " + a[2], "#ffffff", "left"); if (u.p) gb(ui, "sp" + z, 0.218, y, 0.138, 0.09, RQ_GOOD, "+2", "add:" + z); });
-    if (u.p) gb(ui, "ap", 0, -0.305, 0.575, 0.08, RQ_PLUM, t("SHARE THEM FOR ME", "おまかせで振り分け"), "adds");
-    if (!u.k) { c = u.l >= RQ_JOB; gb(ui, "jb", 0, -0.4, 0.575, 0.09, c && !G.run ? "#b07a00" : RQ_DARK, rqW(ui, C.j) + (c ? t(" 3000G (in the town)", "になる 3000G") : " Lv " + RQ_JOB), "job", 0.046); }
-  } else if (V.tab === 1) for (i = 0; i < 3; i++) {
-    it = u.e[i]; y = 0.25 - i * 0.24; gq(ui, "b" + i, 0, y, 0.58, 0.225, RQ_BACK); c = it ? tagIcon(rqLook(it)) + " " + rqItemName(ui, it) : t(["Weapon", "Armor", "Ring"][i], ["武器", "鎧", "指輪"][i]) + ": -";
-    gt(ui, "n" + i, -0.27, y + 0.075, gFit(c, 0.54, 0.05), c, it ? RQ_RARE[it[2]] : "#8a8f99", "left");
-    if (it) gt(ui, "i" + i, -0.27, y + 0.018, gFit(rqItemInfo(ui, it), 0.54, 0.038), rqItemInfo(ui, it), "#c3c8d2", "left");
-    gb(ui, "c" + i, -0.19, y - 0.062, 0.18, 0.076, RQ_BLUE, t("CHANGE", "変更"), "ch:" + i);
-    if (it && !G.run) { c = rqUp(G, it); if (it[4] < 10) gb(ui, "u" + i, 0.095, y - 0.062, 0.37, 0.076, G.g >= c[0] && G.o >= c[1] ? RQ_BROWN : RQ_DARK, t("UPGRADE ", "強化 ") + pfmt(c[0]) + "G " + t("ore ", "石") + c[1], "up:" + i); }
-  } else C.s.concat([[0].concat(C.z.slice(0, 2), 0, C.z.slice(2))]).forEach(function (k, z) {
-    var lim = z === C.s.length, has = lim || rqCan(u, k), y = 0.328 - z * 0.071, d = lim ? tagIcon("fa-solid fa-star") + " " + t("Limit: ", "必殺技: ") + t(k[1], k[2]) : (k[6] ? tagIcon(RQ_FLASH[k[6]][0]) : "") + t(k[1], k[2]) + (has ? "  " + (/[AH]/.test(k[4]) || k[4] === "b" && k[7] !== "t" ? t("all ", "全体 ") : "") + "MP " + k[3] : "  Lv " + k[0] + (k[0] > 39 && !u.k ? " " + rqW(ui, C.j) : ""));
-    gq(ui, "b" + z, 0, y, 0.58, 0.066, lim ? "#3a2c08" : RQ_BACK); gt(ui, "n" + z, -0.27, y, gFit(d, 0.54, 0.042), d, lim ? "#ffd860" : has ? "#ffffff" : "#767b86", "left");
-  });
-  if (V.note) rqLine(ui, "nt", -0.472, 0.036, V.note, "#ffd860");
-  rqBack(ui);
+function bmShow(V, B, me) { V.B = B; V.me = me; V.q = 0; V.D = [null, null]; V.an = [null, null]; V.fx = [null, null]; V.bl = [false, false]; V.msg = null; V.next = 0; V.view = "fight"; V.sub = "cmd"; V.page = 0; }
+function bmMs(e) { return e.k === "m" ? Math.max(850, Math.min(1700, 420 + (e.x[1].length + 8) * 38)) : { h: 420, s: 380, f: 460, a: 330, x: 380, u: 250 }[e.k] || (e.k === "b" ? 700 + e.n * 550 : 0); }
+var BM_HITS = ["hit2", "grass1", "fireBurn", "splash1", "stunZap", "stone1", "drumSwish1", "waterBubble1", "magicAccent1", "bassattack"];
+// The voice of each line and how high the first stage sounds; later stages are deeper
+var BM_CRIES = "stagGrunt1 1.5,reaverGrunt1 1.6,warperGrunt1 1.4,fennecYip1 1.5,fennecYip2 1.7,fennecYip3 1.4,golemGrunt1 1.3,lavaPop1 1.3,magicAccent2 1.3,bearRoar1 1.6,gorillaIdle1 1.5,sheepBaa1 1.5,fennecYip1 1.2,lavaPop2 1,waterBubble2 1.2,waterSwim1 1.1,pigOink1 1.4,wraithGrunt1 1.4,catHiss1 1.1,rpgMetalClick 1,stalkerIdle1 1.2,dogBark1 1.4,bearRoar2 0.9,skeletonRattle1 1.2,harp_pling 1,deerGrunt1 1.4,fennecYip2 0.9,cowMoo1 0.7,bearRoar3 0.8,horseIdle1 0.7,golemGrunt2 0.7".split(",");
+function bmCry(ui, s, k) {
+  var b = s, n = 0, i, q;
+  while (b && BM_DEX[b - 1].ev) b--;
+  for (i = 0; i < b; i++) if (!BM_DEX[i].ev) n++;
+  q = BM_CRIES[n].split(" "); gSound(ui, q[0], 0.35, q[1] * (1 - (s - b) * 0.17) * (k || 1));
 }
-function rqBagList(G, V) { var L = []; G.bag.forEach(function (it, i) { if (!V.pick || rqFits(rqAll(G)[V.who], it, V.pick - 1)) L.push(i); }); return L.sort(function (a, b) { return rqWorth(G.bag[b]) - rqWorth(G.bag[a]); }); }
-function rqBagView(ui, G, V) {
-  var t = ui.t, L = rqBagList(G, V), pages = Math.max(1, Math.ceil(L.length / 4)), i, it, y, k, nm, w, old = V.pick ? rqAll(G)[V.who].e[V.pick - 1] : 0, full = V.pick || G.run;
+function bmEvent(ui, V, B, e, now) {                          // shows one event
+  var s = e.s, D = V.D, ms = bmMs(e), me = V.me, snd = V.mute ? function () {} : gSound;
+  if (e.k === "m") V.msg = e;
+  else if (e.k === "s") { D[s] = { s: e.u.s, h: e.u.h, H: e.u.H, t: e.u.t, l: e.u.l, x: e.u.x }; V.an[s] = { k: "in", at: now, ms: ms }; if (!V.mute) bmCry(ui, e.u.s); }
+  else if (!D[s] && e.k !== "x" && e.k !== "b") return 0;
+  else if (e.k === "h") { D[s].h = e.v; D[s].H = e.H; if (e.hit) { V.an[s] = { k: "hit", at: now, ms: 400 }; snd(ui, e.hit > 1 ? "hit3" : "hit1", e.hit > 1 ? 0.5 : 0.3); } }
+  else if (e.k === "t") D[s].t = e.v;
+  else if (e.k === "f") { D[s].off = true; D[s].t = 0; if (!V.mute) bmCry(ui, D[s].s, 0.7); }
+  else if (e.k === "a") { V.an[s] = { k: "go", at: now, ms: ms }; if (!e.miss) V.fx[e.x ? s : 1 - s] = { at: now + 120, ms: 330, c: BM_TYPES[e.ty][3] }; snd(ui, BM_HITS[e.ty], 0.3); }
+  else if (e.k === "u") { V.fx[s] = { at: now, ms: 330, c: e.n > 0 ? "#ff9a50" : "#6aa8ff", up: e.n > 0 ? 1 : -1 }; snd(ui, "magicAccent1", 0.25, e.n > 0 ? 1.1 : 0.8); }
+  else if (e.k === "x") { D[0].x = e.x; D[0].l = e.l; D[0].H = e.H; D[0].h = e.v; snd(ui, e.up ? "levelup" : "exp_collect", 0.35); }
+  else if (e.k === "b") { V.an[1 - me] = { k: "ball", at: now, ms: ms, n: e.n, it: e.it }; if (e.n > 2) D[1 - me].ball = e.it; snd(ui, "bow", 0.35); }
+  return ms;
+}
+function bmBusy(V) { return !!V.B && V.q < V.B.E.length || Date.now() < V.next; }
+function bmCatchUp(ui, V) {                                   // the phone was put away during a battle: nothing is shown twice, nothing piles up
+  var B = V.B, now = Date.now();
+  if (!B || B.k !== "vs" || B.E.length - V.q < 12) return;
+  V.mute = true; while (V.q < B.E.length - 1) bmEvent(ui, V, B, B.E[V.q++], now); V.mute = false;
+  V.an = [null, null]; V.fx = [null, null]; V.next = now;
+}
+function bmPlay(ui, G, V, now) {                              // shows what happened; afterwards somebody may choose
+  var B = V.B, n = 0;
+  while (V.q < B.E.length && now >= V.next && n++ < 9) V.next = now + bmEvent(ui, V, B, B.E[V.q++], now);
+  if (V.q < B.E.length || now < V.next) return;
+  V.an[0] = V.an[1] = null;
+  if (B.k === "vs") { if (B.over !== null) { V.last = B; V.B = null; V.view = "vend"; V.off = {}; gSound(ui, B.over === V.me ? "levelup" : "bassattack", 0.4); } else if (B.need[V.me] && !B.act[V.me]) V.sub = "sw"; return; }
+  if (B.over !== null) { bmDone(ui, G, V); return; }
+  if (B.need[0] && V.sub !== "sw") { V.sub = "sw"; V.page = 0; }
+}
+function bmAct0(ui, G, V, act) {                              // the player has chosen
+  var B = V.B;
+  if (B.k === "vs") { bmVsPick(ui.pid, act); V.sub = "cmd"; return; }
+  if (B.need[0]) { if (act[0] === "sw") { bmSwap(B, 0, act[1], true); V.sub = "cmd"; } return; }
+  V.sub = "cmd"; bmTurn(B, [act, bmAi(B, 1)]);
+}
+function bmMoney(G, n) { G.m = Math.min(9999999, G.m + n); return n; }
+function bmDone(ui, G, V) {                                   // a battle is over
+  var B = V.B, o = B.o, T = V.todo = V.todo || [], w = B.over, n, a = G.a, prize;
+  V.B = null; V.view = "field"; V.off = {};
+  B.evo.forEach(function (u) { var was = u.s, l = u.l; if (!BM_DEX[was].ev || l < BM_DEX[was].ev) return; bmKeep(u, function () { u.s++; }); bmMark(G, u.s, 2); T.push(["evo", was, u.s]); });
+  if (w === 1) { bmLost(ui, G, V); return; }
+  if (w === 3) {
+    n = bmMe(B.S[1]); prize = G.dx.charAt(n.s) !== "2"; bmMark(G, n.s, 2);
+    T.unshift(["caught", n.s, bmGet(G, n), prize]); gSound(ui, "jobComplete", 0.45);
+  } else if (w === 0 && B.k === "trainer") {
+    n = B.S[1].T; prize = bmMoney(G, o.prize || n[n.length - 1].l * 40); T.unshift(["won", o.who, o.bye || ["What a battle!", "いい勝負だった!"], prize]); gSound(ui, "levelup", 0.4);
+    if (o.kind === "story" && G.tr[a] < 3) G.tr[a]++;
+    if (o.kind === "gym" && a === G.b) { G.b++; T.push(["badge", a]); if (G.b === BM_GYMS) T.push(["tale", "league"]); }
+    if (o.kind === "league") bmLeagueWon(ui, G, V, T);
+  }
+  bmSave(ui.pid); bmNext(ui, G, V);
+}
+function bmLost(ui, G, V) {
+  var n = Math.floor(G.m / 5);
+  G.m -= n; G.le = 0; V.lea = false; G.P.forEach(bmFull);
+  V.todo = [["lost", n]].concat((V.todo || []).filter(function (q) { return q[0] === "evo"; })); gSound(ui, "bassattack", 0.35); bmSave(ui.pid); bmNext(ui, G, V);
+}
+function bmLeagueWon(ui, G, V, T) {
+  if (G.le < 5) { G.le++; return; }
+  G.le = 0; V.lea = false; G.lg++; G.hf.unshift({ t: Date.now(), n: G.lg, T: G.P.map(function (u) { return [u.s, u.l]; }) }); G.hf.length = Math.min(5, G.hf.length);
+  if (G.lg === 1) T.push(["tale", "end"]);
+  T.push(["hall", 0]); G.P.forEach(bmFull);
+}
+function bmNext(ui, G, V) {                                   // the next screen that waits
+  var q = (V.todo || []).shift();
+  V.note = ""; V.sure = null;
+  if (!q) { V.view = V.lea ? "league" : "field"; return; }
+  V.item = q; V.at = Date.now(); V.view = q[0]; V.page = 0;
+  if (q[0] === "tale") V.tale = q[1];
+  if (q[0] === "evo") bmCry(ui, q[1]);
+  if (q[0] === "hall") gSound(ui, "trumpetFlare", 0.4);
+  if (q[0] === "badge") gSound(ui, "jobComplete", 0.5);
+}
+function bmFit(G) { return bmAlive(G.P); }
+function bmNo(ui, V) { V.note = ui.t("Your team is exhausted. Go to the Center!", "手持ちが全員たおれています。センターへ!"); }
+
+// ---- Buttons of an area ---------------------------------------------------------------------------------------
+function bmGrass(ui, G, V) {
+  var a = G.a, A = BM_AREAS[a], L = bmWild(a), sum = 0, r, i, s = 0, n, l;
+  if (!bmFit(G)) return bmNo(ui, V);
+  if (Math.random() < 0.1) {
+    n = [0, 0, 3, 3, 6, 1, 4, 7][bmRand(8)]; G.it[n] = Math.min(99, G.it[n] + 1); V.note = ui.t("Found: ", "見つけた: ") + ui.t(BM_ITEMS[n][1], BM_ITEMS[n][2]) + "!"; gSound(ui, "coinsDrop", 0.3); bmSave(ui.pid);
+    return;
+  }
+  if (a === 8) L = [57, 58, 59].filter(function (k) { return G.dx.charAt(k) !== "2"; }).map(function (k) { return [k, 5]; }).concat(L);
+  L.forEach(function (q) { sum += q[1]; }); r = Math.random() * sum;
+  for (i = 0; i < L.length; i++) if ((r -= L[i][1]) < 0) { s = L[i][0]; break; }
+  l = s > 56 ? 65 : A.l[0] + bmRand(A.l[1] - A.l[0] + 1);
+  bmStart(ui, G, V, "wild", [bmMake(s, l)]);
+  if (s > 56) V.B.S[1].smart = 0.7;
+}
+function bmTrainer(ui, G, V) {
+  var a = G.a, A = BM_AREAS[a], q, n, W, T = [], l = Math.max(A.l[1], G.lg ? Math.min(75, A.l[1] + 6 + G.lg * 2) : 0);
+  if (!bmFit(G)) return bmNo(ui, V);
+  if (G.tr[a] < A.t.length - 1) { q = A.t[G.tr[a]].split("|"); bmStart(ui, G, V, "trainer", bmTeam(G, q[2]), { who: [q[0], q[1]], kind: "story", smart: 0.55, say: q[3] && [q[3], q[4]], bye: q[5] && [q[5], q[6]] }); return; }
+  W = bmWild(a); n = a ? 2 + bmRand(a > 3 ? 3 : 2) : 1 + bmRand(2);
+  while (T.length < n) { q = W[bmRand(W.length)][0]; T.push(bmMake(bmForm(q, l), l - bmRand(3))); }
+  q = BM_NAMES[bmRand(BM_NAMES.length)]; W = BM_CALLS[bmRand(BM_CALLS.length)];
+  bmStart(ui, G, V, "trainer", T, { who: [W[0] + " " + q[0], W[1]  + "の " + q[1]], kind: "any", smart: 0.55 });
+}
+function bmGymOpen(G) { return G.tr[G.a] >= 3; }
+function bmLeagueHere(G) { return G.b >= BM_GYMS && G.a >= 7; }
+function bmGym(ui, G, V) {
+  var a = G.a, q;
+  if (!bmFit(G)) return bmNo(ui, V);
+  if (bmLeagueHere(G)) { V.view = "league"; return; }
+  if (!bmGymOpen(G)) { V.note = ui.t("First win against " + (3 - G.tr[a]) + " more trainer(s) here", "あと" + (3 - G.tr[a]) + "人 トレーナーに勝つと挑戦できます"); return; }
+  q = BM_AREAS[a].t[3].split("|");
+  bmStart(ui, G, V, "trainer", bmTeam(G, q[2]), { who: [q[0], q[1]], kind: "gym", smart: 0.85, say: [q[3], q[4]], bye: [q[5], q[6]], prize: a < G.b ? 500 : 1500 + a * 800 });
+}
+function bmLeague(ui, G, V) {
+  var q;
+  if (!bmFit(G)) return bmNo(ui, V);
+  if (!G.le) G.le = 1;
+  V.lea = true; q = BM_LEAGUE[G.le - 1].split("|");
+  bmStart(ui, G, V, "trainer", bmTeam(G, q[2]), { who: [q[0], q[1]], kind: "league", smart: 0.92, say: [q[3], q[4]], bye: [q[5], q[6]], prize: 4000 + G.le * 1000 });
+}
+function bmOpenTo(G) { return G.lg ? 8 : Math.min(7, G.b); }      // the last area that can be entered
+function bmWalk(ui, G, V, d) {
+  var n = G.a + d;
+  if (n < 0) return;
+  if (n > bmOpenTo(G)) { V.note = n > 8 ? ui.t("This is the end of the world", "ここが 世界の はてです") : n === 8 ? ui.t("Win the Blokemon League to go on", "ブロモンリーグに勝つと 進めます") : ui.t("Win the badge of this area to go on", "このエリアの バッジを取ると 進めます"); return; }
+  G.a = n; gSound(ui, "rpgFootstep02", 0.4); bmSave(ui.pid);
+}
+
+// ---------------------------------------------------------------- 04_dmon_ui.js
+// ============================================================================
+// 04_dmon_ui.js  -  BLOKEMON: screens and buttons
+// ============================================================================
+var BM_GO = "#1f8a46", BM_BLUE = "#2456b8", BM_GRAY = "#2c2c31", BM_BROWN = "#7a4a10", BM_PLUM = "#5b3a78", BM_RED = "#a02a34", BM_TEAL = "#14707a", BM_CARD = "#1f2229";
+var BM_BATTLE_SONG = "Epic1", BM_SONGS = ["TownTheme", "The Suspense Ambient", "Shuffling Crypt", "TownTheme", "Molten Rift", "The Suspense Ambient", "snowflake-Ethereal-Space", "Molten Rift", "snowflake-Ethereal-Space"];
+
+// ---- Title, story, first partner -----------------------------------------------------------------------------------------
+function bmTitleView(ui, G, V, now) {
+  var t = ui.t, L = G ? G.P.slice(0, 1).map(function (u) { return u.s; }) : [], s = L.length ? L[0] : Math.floor(now / 2600) % 3 * 3;
+  bmScene(ui, 0, 0.13, 0.38, 2); gq(ui, "tb", 0, 0.425, 0.61, 0.21, "#1a2a5c", 0); gq(ui, "tl", 0, 0.315, 0.61, 0.012, "#ff9a40", 0.006);
+  bmText(ui, "ti", 0, 0.455, 0.13, 0.57, t("BLOKEMON", "ブロモン"), "#ffe25a"); bmText(ui, "ts", 0, 0.36, 0.042, 0.55, t("Catch, raise, battle: 60 kinds", "つかまえて 育てて 対戦! 全60種"), "#ffffff");
+  drawBlokemonSprite(ui, s, 0, 0.0, 0.3, false, { key: "ti", up: Math.floor(now / 650) % 2 === 1 });
+  if (G) gb(ui, "go", 0, -0.17, 0.575, 0.13, BM_GO, t("CONTINUE", "つづきから"), "cont", 0.068);
+  gb(ui, "new", 0, G ? -0.33 : -0.22, 0.575, G ? 0.1 : 0.14, G ? BM_GRAY : BM_GO, V.sure === "new" ? t("REALLY? Everything is lost", "本当に? 今の記録は消えます") : t("NEW GAME", "はじめから"), "new", 0.056);
+  if (G) bmText(ui, "in", 0, -0.445, 0.042, 0.57, t("Badges ", "バッジ ") + G.b + "/8   " + t("Book ", "図鑑 ") + bmCount(G, 2) + "/60", "#ffd860");
+}
+function bmTaleView(ui, G, V) {
+  var T = BM_TALES[V.tale], q = T[(V.page || 0) + 1], s = V.tale === "rival" ? [3, 6, 0][G.st] : V.tale === "start" ? [9, 14, 47][V.page || 0] : V.tale === "league" ? 26 : 57;
+  bmScene(ui, V.tale === "end" ? 8 : V.tale === "league" ? 9 : 0, 0.3, 0.48, 3); drawBlokemonSprite(ui, V.tale === "rival" ? 61 : 60, -0.14, 0.1, 0.34, false, { key: "ta" }); drawBlokemonSprite(ui, s, 0.16, 0.1, 0.24, false, { key: "tm" });
+  bmBox(ui, "tb", 0, -0.18, 0.58, 0.36); bmText(ui, "tw", -0.27, -0.045, 0.046, 0.5, bmW(ui.t, T[0]), "#ffd860", "left");
+  bmW(ui.t, q).split("|").forEach(function (l, i, L) { bmText(ui, "l" + i, 0, -0.125 - i * 0.07, L.reduce(function (a, z) { return gFit(z, 0.55, a); }, 0.05), 0.55, l, "#ffffff"); });
+  gb(ui, "ok", 0, -0.46, 0.575, 0.12, BM_GO, ui.t("NEXT", "つぎへ"), "ok", 0.062);
+}
+function bmStarterView(ui, G, V, now) {
+  var t = ui.t, c = V.pick;
+  bmTop(ui, t("Choose your partner", "相棒を えらぼう"));
+  [0, 3, 6].forEach(function (s, i) {
+    var y = 0.335 - i * 0.255, D = BM_DEX[s];
+    gq(ui, "c" + i, 0, y, 0.59, 0.24, c === i ? "#1c4a34" : BM_CARD, 0, "pick:" + i, "[" + bmMon(ui, s) + "]"); gq(ui, "cp" + i, -0.18, y, 0.2, 0.21, "#a8d8ec", 0.016, "pick:" + i, "[OK]");
+    drawBlokemonSprite(ui, s, -0.18, y - 0.098, 0.2, false, { key: "st" + i, up: c === i && Math.floor(now / 500) % 2 === 1, btn: "pick:" + i });
+    bmText(ui, "n" + i, -0.06, y + 0.045, 0.056, 0.34, bmMon(ui, s), "#ffffff", "left"); bmText(ui, "t" + i, -0.06, y - 0.025, 0.046, 0.33, bmTypes(ui, s), "#ffffff", "left");
+  });
+  bmLines(ui, "d", c >= 0 ? bmW(t, BM_DEX[c * 3].d) : t("Look at one and click it", "見て クリックしてください"), -0.345, 0.052, 0.04, 14, "#dbe5ec");
+  if (c >= 0) gb(ui, "ok", 0, -0.46, 0.575, 0.12, BM_GO, bmMon(ui, c * 3) + t(": I choose you!", " に決めた!"), "ok", 0.056);
+}
+// ---- The area ---------------------------------------------------------------------------------------------------------------
+function bmFieldView(ui, G, V, now) {
+  var t = ui.t, a = G.a, A = BM_AREAS[a], L = bmWild(a), u = G.P.filter(function (q) { return q.h > 0; })[0] || G.P[0], w = L[Math.floor(now / 6000) % L.length][0], beat = Math.floor(now / 700) % 2, i, y = function (r) { return -0.088 - r * 0.099; }, h = 0.09, left = Math.max(0, 3 - G.tr[a]), gym;
+  bmTop(ui, bmW(t, A.n), t("Badges ", "バッジ ") + G.b + "/8");
+  bmText(ui, "mo", -0.29, 0.462, 0.044, 0.28, bmG0(G.m), "#ffe25a", "left"); bmText(ui, "bk", 0.29, 0.462, 0.04, 0.27, t("Book ", "図鑑 ") + bmCount(G, 2) + "/60", "#c3c8d2", "right");
+  for (i = 0; i < 6; i++) if (G.P[i]) bmBar(ui, "ph" + i, -0.248 + i * 0.099, 0.414, 0.09, 0.024, G.P[i].h / bmMax(G.P[i]), "hp");
+  bmScene(ui, a, 0.197, 0.37, 3);
+  drawBlokemonSprite(ui, u.s, -0.15, 0.035, 0.235, false, { key: "ld", up: beat === 0 }); drawBlokemonSprite(ui, w, 0.165, 0.06, 0.2, false, { key: "wd", up: beat === 1, most: 13 });
+  bmText(ui, "nt", 0, -0.013, 0.042, 0.59, V.note || (left && a < 8 ? t(left + " trainers to beat before the gym", "ジムまで あと" + left + "人の トレーナーに勝とう") : a === G.b && a < 8 ? t("The gym is open!", "ジムに 挑戦できます!") : a === 8 ? t("Legends live here...", "伝説のブロモンの けはいがする...") : t("Lv ", "野生のレベル ") + A.l.join("-") + t(" wild ones", "")), V.note ? "#ffd860" : "#dbe5ec");
+  gym = bmLeagueHere(G) ? t("LEAGUE", "ブロモンリーグ") : a < G.b ? t("GYM AGAIN", "ジムと再戦") : t("GYM", "ジムに挑戦");
+  gb(ui, "w", -0.148, y(0), 0.284, h, BM_GO, t("SEARCH GRASS", "くさむらを探索"), "grass"); gb(ui, "t", 0.148, y(0), 0.284, h, BM_RED, t("TRAINER", "トレーナー戦"), "trainer");
+  gb(ui, "g", -0.17, y(1), 0.24, h, bmLeagueHere(G) || bmGymOpen(G) ? "#8a5a00" : BM_GRAY, gym, "gym"); gb(ui, "c", 0.126, y(1), 0.328, h, "#a83a6a", t("BLOKEMON CENTER", "ブロモンセンター"), "center");
+  gb(ui, "s", -0.148, y(2), 0.284, h, BM_BLUE, t("SHOP", "ショップ"), "shop"); gb(ui, "v", 0.148, y(2), 0.284, h, BM_PLUM, t("ONLINE", "通信対戦"), "vs");
+  gb(ui, "p", -0.148, y(3), 0.284, h, BM_TEAL, t("< AREA", "まえのエリア"), "walk:-1"); gb(ui, "n", 0.148, y(3), 0.284, h, a < bmOpenTo(G) ? BM_TEAL : BM_GRAY, t("NEXT AREA >", "つぎのエリアへ"), "walk:1");
+  gb(ui, "m", 0, y(4), 0.58, h, "#3a4658", t("MY TEAM / BOOK", "手持ち / 図鑑"), "team");
+}
+// ---- The battle ---------------------------------------------------------------------------------------------------------------
+function bmLeft(B, now) { return B.k === "vs" ? "  " + Math.max(0, Math.min(30, Math.ceil((B.dl - now) / 1000))) : ""; }      // seconds to choose
+function bmFightView(ui, G, V, now) {
+  var B = V.B, t = ui.t, me = V.me, busy = V.q < B.E.length || now < V.next, u = bmMe(B.S[me]), i, m, x, y, wait = B.k === "vs" && !busy && (B.act[me] || B.need[1 - me] && !B.need[me]), s, left;
+  bmScene(ui, B.a, 0.225, 0.655, 2); bmFighters(ui, V, B, me, now); bmPanels(ui, V, B, me, now);
+  if (busy || wait || B.over !== null) {
+    bmBox(ui, "mg", 0, -0.33, 0.586, 0.4);
+    s = wait ? t("Waiting for the choice of the other player...", "相手の選択を|待っています...") : V.msg ? bmTxt(ui, B, V.msg, me) : "";
+    bmLines(ui, "ms", s, wait ? -0.29 : -0.32, 0.075, 0.056, 10.4);
+    if (wait) bmText(ui, "tm", 0, -0.45, 0.044, 0.5, t("Time", "のこり") + bmLeft(B, now) + t(" s", "秒"), "#ffd860");
+    else if (busy) bmText(ui, "sk", 0, -0.495, 0.034, 0.5, t("click = faster", "クリックで 早送り"), "#aab4c0");
+    return;
+  }
+  left = bmLeft(B, now);
+  if (V.sub === "sw") return;                                   // drawn by bmTeamView
+  bmBox(ui, "mg", 0, -0.175, 0.586, 0.105);
+  bmText(ui, "ms", 0, -0.175, 0.05, 0.56, V.sub === "mv" ? t("Which move?", "どの技を 使う?") + left : V.sure === "giveup" ? t("Click again to give up", "もう一度押すと 降参します") : t("What will " + bmMon(ui, u.s) + " do?", bmMon(ui, u.s) + "は どうする?") + left, "#ffffff");
+  if (V.sub === "mv") {
+    for (i = 0; i < 4; i++) {
+      m = BM_MOVES[u.m[i]]; x = i % 2 ? 0.148 : -0.148; y = -0.3 - (i >> 1) * 0.117;
+      gq(ui, "m" + i, x, y, 0.284, 0.108, m ? u.p[i] ? BM_TYPES[m.ty][2] : "#3a3a40" : BM_CARD, 0, m ? "mv:" + i : null, m ? "[" + bmW(t, m.n) + "]" : null);
+      if (!m) continue;
+      bmText(ui, "m" + i, x, y + 0.021, 0.046, 0.265, bmW(t, m.n), "#ffffff"); bmText(ui, "p" + i, x, y - 0.028, 0.037, 0.265, bmW(t, BM_TYPES[m.ty]) + "  " + u.p[i] + "/" + m.pp, "#fff2cc");
+    }
+    bmBack(ui); return;
+  }
+  gb(ui, "f", -0.148, -0.315, 0.284, 0.13, BM_RED, t("FIGHT", "たたかう"), "fight", 0.058); gb(ui, "b", 0.148, -0.315, 0.284, 0.13, B.k === "vs" ? BM_GRAY : "#8a5a00", B.k === "vs" ? t("GIVE UP", "降参") : t("BAG", "バッグ"), B.k === "vs" ? "giveup" : "bag", 0.058);
+  gb(ui, "k", -0.148, -0.46, 0.284, 0.13, BM_GO, t("TEAM", "ブロモン"), "swap", 0.058); gb(ui, "r", 0.148, -0.46, 0.284, 0.13, BM_BLUE, t("RUN", "にげる"), "run", 0.058);
+}
+// ---- Team, one creature, book, boxes --------------------------------------------------------------------------------------------
+// why: "team" menu, "sw" who fights next, "use" who gets the item V.use
+function bmTeamView(ui, G, V, now) {
+  var t = ui.t, B = V.B, why = V.view === "fight" ? V.sub : V.view, T = B ? B.S[V.me].T : G.P, must = B && why === "sw" && B.need[V.me], left = B ? bmLeft(B, now) : "", i, u, y, on;
+  bmTop(ui, why === "sw" ? t("Who fights?", "だれを 出す?") + left : why === "use" ? t("Use it on whom?", "だれに 使う?") : t("My team", "手持ち") + " " + T.length + "/6", why === "use" ? t(BM_ITEMS[V.use][1], BM_ITEMS[V.use][2]) + " x" + G.it[V.use] : V.note || "");
+  for (i = 0; i < 6; i++) {
+    u = T[i]; y = 0.415 - i * 0.137; on = B && B.S[V.me].i === i;
+    if (!u) { gq(ui, "c" + i, 0, y, 0.59, 0.127, "#17191e"); continue; }
+    gq(ui, "c" + i, 0, y, 0.59, 0.127, u.h <= 0 ? "#4a1f26" : on ? "#1f5a3a" : BM_CARD, 0, "u:" + i, "[" + bmMon(ui, u.s) + "]");
+    drawBlokemonSprite(ui, u.s, -0.227, y - 0.052, 0.108, false, { key: "i" + i, most: T.length > 5 ? 5 : T.length > 4 ? 6 : 8, btn: "u:" + i });
+    bmText(ui, "n" + i, -0.165, y + 0.03, 0.046, 0.45, bmMon(ui, u.s) + tagInk("#ffe25a") + "  Lv" + u.l, "#ffffff", "left");
+    bmBar(ui, "h" + i, -0.05, y - 0.026, 0.23, 0.02, u.h / bmMax(u), "hp", 0.017);
+    bmText(ui, "p" + i, 0.285, y - 0.026, 0.038, 0.2, (u.t ? tagInk("#ffb0a0") + bmW(t, BM_STATUS[u.t]) + " " + tagInk("#ffffff") : "") + u.h + "/" + bmMax(u), "#ffffff", "right");
+  }
+  if (why === "team") {
+    gb(ui, "dx", -0.197, -0.43, 0.185, 0.095, BM_PLUM, t("BOOK", "図鑑"), "dex"); gb(ui, "bg", 0, -0.43, 0.185, 0.095, "#8a5a00", t("BAG", "バッグ"), "bag"); gb(ui, "op", 0.197, -0.43, 0.185, 0.095, BM_GRAY, t("OTHER", "その他"), "other");
+  }
+  if (!must) bmBack(ui); else if (B.k === "vs") gb(ui, "back", 0, -0.47, 0.58, 0.09, BM_GRAY, V.sure === "giveup" ? t("REALLY GIVE UP?", "本当に 降参する?") : t("GIVE UP", "降参"), "giveup", 0.05);
+}
+function bmStatLines(ui, u, x, y, dy) {                       // the six values, what the nature raises is red, what it lowers is blue
+  var S = bmStats(u), N = BM_NATURES[u.n];
+  S.forEach(function (v, i) { bmText(ui, "sv" + i, x + (i % 2) * 0.17, y - (i >> 1) * dy, 0.038, 0.155, bmW(ui.t, BM_SHORT[i]) + " " + v, i && N[2] === i ? "#ff9a80" : i && N[3] === i ? "#80b8ff" : "#ffffff", "left"); });
+}
+function bmNatInk(ui, n) { var q = BM_NATURES[n]; return q[2] ? tagInk("#ff9a80") + bmW(ui.t, BM_SHORT[q[2]]) + ui.t("+10% ", " +10%  ") + tagInk("#80b8ff") + bmW(ui.t, BM_SHORT[q[3]]) + ui.t("-10%", " -10%") : ui.t("no change", "補正なし"); }
+function bmHim(G, V) { return (V.box ? G.X : G.P)[V.who]; }
+function bmOneView(ui, G, V, now) {
+  var u = bmHim(G, V), t = ui.t, i, m, x, y, n;
+  gq(ui, "bg", -0.17, 0.325, 0.25, 0.3, BM_LOOK[G.a][0], 0.001); drawBlokemonSprite(ui, u.s, -0.17, 0.195, 0.25, false, { key: "on", up: Math.floor(now / 650) % 2 === 1 });
+  bmTop(ui, bmMon(ui, u.s), "Lv" + u.l, "#ffe25a");
+  bmText(ui, "ty", -0.03, 0.452, 0.04, 0.32, bmTypes(ui, u.s), "#ffffff", "left"); bmText(ui, "na", -0.03, 0.402, 0.038, 0.32, t("Nature: ", "性格: ") + bmW(t, BM_NATURES[u.n]), "#ffd860", "left");
+  bmStatLines(ui, u, -0.03, 0.345, 0.05);
+  n = bmNeed(u.l); gt(ui, "xt", -0.03, 0.197, 0.034, u.l < BM_TOP ? t("next Lv: ", "つぎのLvまで ") + pfmt(bmNeed(u.l + 1) - u.x) : "MAX", "#a8dcff", "left"); bmBar(ui, "xb", 0, 0.158, 0.58, 0.012, (u.x - n) / (bmNeed(u.l + 1) - n), "#38b6ff");
+  for (i = 0; i < 4; i++) {
+    m = BM_MOVES[u.m[i]]; x = i % 2 ? 0.148 : -0.148; y = 0.09 - (i >> 1) * 0.1;
+    gq(ui, "m" + i, x, y, 0.284, 0.09, m ? BM_TYPES[m.ty][2] : BM_CARD, 0, "moves:" + i, "[" + t("CHANGE MOVES", "技を変更") + "]");
+    bmText(ui, "m" + i, x, y, 0.042, 0.268, m ? bmW(t, m.n) + " " + tagInk("#fff2cc") + u.p[i] + "/" + m.pp : t("(empty)", "(あき)"), "#ffffff");
+  }
+  if (V.note) bmText(ui, "nt", 0, -0.085, 0.038, 0.58, V.note, "#ffd860");
+  gb(ui, "a", -0.148, -0.175, 0.284, 0.115, "#a83a6a", t("CHANGE NATURE", "性格を変更"), "nature", 0.05); gb(ui, "b", 0.148, -0.175, 0.284, 0.115, BM_BLUE, t("CHANGE MOVES", "技を変更"), "moves", 0.05);
+  if (V.box) { gb(ui, "c", -0.148, -0.305, 0.284, 0.115, BM_GO, t("TO MY TEAM", "手持ちに入れる"), "take", 0.05); gb(ui, "d", 0.148, -0.305, 0.284, 0.115, BM_RED, V.sure === "free" ? t("REALLY?", "本当に にがす?") : t("LET IT GO", "にがす"), "free", 0.05); }
+  else { gb(ui, "c", -0.148, -0.305, 0.284, 0.115, BM_GO, t("FIRST IN TEAM", "先頭にする"), "first", 0.05); gb(ui, "d", 0.148, -0.305, 0.284, 0.115, BM_BROWN, t("TO THE BOX", "ボックスへ"), "put", 0.05); }
+  gb(ui, "e", 0, -0.42, 0.58, 0.085, BM_GRAY, t("NEXT ONE", "つぎの ブロモン"), "whonext", 0.046);
+  bmBack(ui);
+}
+function bmNatureView(ui, G, V) {
+  var u = bmHim(G, V), t = ui.t, per = 5, pages = Math.ceil(BM_NATURES.length / per), i, n, y;
+  bmTop(ui, t("Change nature", "性格を変更"), t("free", "無料"), "#7be495");
+  gq(ui, "bg", -0.2, 0.36, 0.18, 0.2, BM_LOOK[G.a][0], 0.001); drawBlokemonSprite(ui, u.s, -0.2, 0.272, 0.17, false, { key: "na" });
+  bmText(ui, "nm", -0.09, 0.44, 0.044, 0.38, bmMon(ui, u.s) + ": " + bmW(t, BM_NATURES[u.n]), "#ffd860", "left"); bmStatLines(ui, u, -0.09, 0.385, 0.05);
+  for (i = 0; i < per; i++) {
+    n = V.page * per + i; y = 0.195 - i * 0.117;
+    if (!BM_NATURES[n]) break;
+    gq(ui, "c" + i, 0, y, 0.59, 0.107, u.n === n ? "#1f5a3a" : BM_CARD, 0, "nat:" + n, "[" + bmW(t, BM_NATURES[n]) + "]");
+    bmText(ui, "n" + i, -0.28, y, 0.046, 0.21, bmW(t, BM_NATURES[n]), "#ffffff", "left"); bmText(ui, "e" + i, 0.285, y, 0.038, 0.33, bmNatInk(ui, n), "#ffffff", "right");
+  }
+  bmPages(ui, -0.425, V.page, pages); bmBack(ui);
+}
+function bmPages(ui, y, n, all) {                             // the page before, the next page
+  if (all < 2) return;
+  gb(ui, "p1", -0.2, y, 0.18, 0.085, BM_BLUE, ui.t("BEFORE", "まえ"), "page:-1:" + all, 0.046); gb(ui, "p2", 0.097, y, 0.386, 0.085, BM_BLUE, ui.t("NEXT PAGE ", "つぎのページ ") + (n + 1) + "/" + all, "page:1:" + all, 0.046);
+}
+function bmMoveInfo(ui, m) { var t = ui.t; return m.k === "x" ? t("status", "変化") : (m.k === "p" ? t("phys ", "物理 ") : t("spec ", "特殊 ")) + t("pow", "威力") + m.pow; }
+function bmMoveHint(ui, m) {                                 // what a move does besides damage
+  var t = ui.t, f = m.fx, c = f.charAt(0), v = f.slice(1), q = f.split(":"), i, out;
+  if (!f) return m.k === "x" ? "" : t("damage only", "追加効果なし");
+  if ("PZBS".indexOf(c) >= 0) return bmW(t, BM_STATUS["PZBS".indexOf(c) + 1]) + " " + v + "%";
+  if (c === "u" || c === "d") { out = ""; for (i = 1; i < q[0].length; i += 2) out += (out ? " " : "") + bmW(t, BM_SHORT[" adces".indexOf(q[0].charAt(i))]) + (c === "u" ? "+" : "-") + q[0].charAt(i + 1); return (c === "u" ? t("own ", "自分の ") : t("foe ", "相手の ")) + out + (q[1] ? " " + q[1] + "%" : ""); }
+  return c === "q" ? t("acts first", "先に 攻撃できる") : c === "c" ? t("many critical hits", "急所に 当たりやすい") : c === "f" ? t("flinch ", "ひるみ ") + v + "%" : c === "r" ? t("hurts itself ", "反動 ") + v + "%" : c === "k" ? t("drains HP", "HPを すいとる") : c === "h" ? t("heals ", "HP回復 ") + v + "%" : t("2-5 hits", "2-5回 当たる");
+}
+function bmMovesView(ui, G, V) {
+  var u = bmHim(G, V), t = ui.t, P = bmPool(u), per = 4, pages = Math.ceil(P.length / per), i, m, x, y, q, on;
   V.page = Math.min(V.page || 0, pages - 1);
-  rqTop(ui, V.pick ? t("Choose one", "どれにする?") : t("Bag ", "持ち物 ") + G.bag.length + "/" + RQ_BAG, rqMoney(ui, G));
-  for (i = 0; i < 4 && (it = G.bag[L[V.page * 4 + i]]); i++) {
-    y = 0.4 - i * 0.135; w = full ? 0.58 : 0.42; nm = tagIcon(rqLook(it)) + " " + rqItemName(ui, it); gq(ui, "b" + i, full ? 0 : -0.08, y, w, 0.124, RQ_BACK, 0, V.pick ? "w:" + L[V.page * 4 + i] : null, "[" + rqItemName(ui, it) + "]");
-    gt(ui, "n" + i, -0.275, y + 0.028, gFit(nm, V.pick ? 0.42 : w - 0.03, 0.046), nm, RQ_RARE[it[2]], "left"); gt(ui, "i" + i, -0.275, y - 0.03, gFit(rqItemInfo(ui, it), V.pick ? 0.42 : w - 0.03, 0.036), rqItemInfo(ui, it), "#c3c8d2", "left");
-    if (V.pick) { k = Math.round((rqWorth(it) / Math.max(1, rqWorth(old)) - 1) * 100); gt(ui, "s" + i, 0.275, y, 0.044, k > 0 ? t("better", "強い") : k < 0 ? t("weaker", "弱い") : "=", k > 0 ? "#7be495" : "#ff8a80", "right"); }
-    else if (!G.run) gb(ui, "s" + i, 0.213, y, 0.15, 0.124, RQ_BROWN, t("SELL ", "売る ") + rqPrice(it), "sell:" + L[V.page * 4 + i], 0.04);
+  bmTop(ui, t("Moves of ", "技を変更: ") + tagInk("#ffe25a") + bmMon(ui, u.s));
+  for (i = 0; i < 4; i++) {
+    m = BM_MOVES[u.m[i]]; x = i % 2 ? 0.148 : -0.148; y = 0.425 - (i >> 1) * 0.098;
+    if (V.slot === i) gq(ui, "sl", x, y, 0.296, 0.097, "#ffffff", -0.002);
+    gq(ui, "m" + i, x, y, 0.28, 0.084, m ? BM_TYPES[m.ty][2] : "#3a3a42", 0, "slot:" + i, "[" + (m ? bmW(t, m.n) : "-") + "]"); bmText(ui, "m" + i, x, y, 0.044, 0.265, m ? bmW(t, m.n) : t("(empty)", "(あき)"), "#ffffff");
   }
-  if (!L.length) rqLine(ui, "no", 0.2, 0.046, t("Nothing here yet", "まだ何もありません"), "#8a8f99");
-  if (pages > 1) gb(ui, "pg", 0, -0.12, 0.575, 0.075, RQ_DARK, t("NEXT ", "次へ ") + (V.page + 1) + "/" + pages, "page");
-  if (!V.pick) {
-    if (G.run) rqMenu(ui, [0, 1, 2, 4, 3].map(function (z) { return ["use:" + z, G.it[z] ? RQ_BROWN : RQ_DARK, tagIcon(RQ_ITEMS[z][3]) + t(RQ_ITEMS[z][1], RQ_ITEMS[z][2]) + " x" + G.it[z]]; }), -0.21, 0.085, 0.078, 0.04);
-    else if (L.length) gb(ui, "all", 0, -0.24, 0.575, 0.095, "#a02a34", t("SELL ALL WORSE THAN WORN", "今の装備より弱い物を全部売る"), "sellall");
+  bmText(ui, "hp", 0, 0.258, 0.036, 0.58, V.note || t("1. Click a place above  2. Click a new move", "1. 上の技を えらぶ  2. 入れたい技を クリック"), V.note ? "#ffd860" : "#dbe5ec");
+  for (i = 0; i < per; i++) {
+    q = P[V.page * per + i]; y = 0.166 - i * 0.146;
+    if (!q) break;
+    m = BM_MOVES[q[0]]; on = u.m.indexOf(m.id) >= 0;
+    gq(ui, "c" + i, 0, y, 0.59, 0.137, on ? "#1f5a3a" : BM_CARD, 0, "learn:" + m.id, "[" + bmW(t, m.n) + "]"); gq(ui, "k" + i, -0.277, y, 0.02, 0.12, BM_TYPES[m.ty][3], 0.015, "learn:" + m.id, "[OK]");
+    bmText(ui, "n" + i, -0.255, y + 0.041, 0.046, 0.54, bmW(t, m.n) + "  " + tagInk(BM_TYPES[m.ty][3]) + bmW(t, BM_TYPES[m.ty]) + (on ? tagInk("#9cf0b4") + t("  (in use)", "  使用中") : ""), "#ffffff", "left");
+    bmText(ui, "t" + i, -0.255, y - 0.005, 0.039, 0.54, bmMoveInfo(ui, m) + (m.acc ? t(" acc", " 命中") + m.acc : "") + " PP" + m.pp, "#dbe5ec", "left");
+    bmText(ui, "e" + i, -0.255, y - 0.047, 0.039, 0.54, tagInk("#ffe08a") + bmMoveHint(ui, m) + "  " + tagInk("#9ad0ff") + (q[1] ? "Lv" + q[1] : t("machine", "マシン")), "#dbe5ec", "left");
   }
-  if (V.note) rqLine(ui, "nt", -0.455, 0.038, V.note, "#ffd860");
-  rqBack(ui);
+  bmPages(ui, -0.43, V.page, pages); bmBack(ui);
 }
-function rqShopView(ui, G, V) {
-  var t = ui.t, i, y, q, c, nm, f = Math.max(1, G.run ? G.run.f : G.deep + 1);
-  if (!V.offer) { V.offer = []; for (i = 0; i < 3; i++) { q = rqItem(G, f, i === 2 || G.tw[2] > gRnd(6)); if (i < 2) { q[0] = i; q[3] = i ? 0 : G.P[gRnd(G.P.length)].c; } V.offer.push(q); } }
-  rqTop(ui, G.run ? t("Merchant", "旅の商人") : t("Shop", "店"), rqMoney(ui, G));
-  rqMenu(ui, RQ_ITEMS.map(function (q, z) { return ["buy:" + z, G.g >= q[0] && G.it[z] < 9 ? RQ_BROWN : RQ_DARK, tagIcon(q[3]) + t(q[1], q[2]) + " " + q[0] + "G"]; }), 0.415, 0.09, 0.083, 0.04);
-  rqLine(ui, "hv", 0.158, 0.036, t("You have: ", "持っている数: ") + G.it.map(function (n, z) { return tagIcon(RQ_ITEMS[z][3]) + n; }).join(" "), "#c3c8d2");
-  for (i = 0; i < 3; i++) if ((q = V.offer[i])) {
-    y = 0.062 - i * 0.145; c = rqPrice(q) * 4; nm = tagIcon(rqLook(q)) + " " + rqItemName(ui, q);
-    gq(ui, "g" + i, 0, y, 0.58, 0.134, RQ_BACK, 0, "gear:" + i, "[" + t("BUY", "買う") + "] " + rqItemName(ui, q)); gt(ui, "gn" + i, -0.275, y + 0.03, gFit(nm, 0.37, 0.046), nm, RQ_RARE[q[2]], "left");
-    gt(ui, "gi" + i, -0.275, y - 0.03, gFit(rqItemInfo(ui, q), 0.37, 0.036), rqItemInfo(ui, q), "#c3c8d2", "left"); gt(ui, "gp" + i, 0.275, y, gFit(pfmt(c) + "G", 0.17, 0.048), pfmt(c) + "G", G.g >= c ? "#ffd860" : "#8a8f99", "right");
+function bmBoxView(ui, G, V) {
+  var t = ui.t, pages = Math.max(1, Math.ceil(G.X.length / 8)), i, u, n, x, y;
+  V.page = Math.min(V.page || 0, pages - 1);
+  bmTop(ui, t("Computer: box", "パソコン: ボックス"), G.X.length + "/" + BM_BOX);
+  if (!G.X.length) bmLines(ui, "no", t("The box is empty.|When your team is full, new ones come here.", "ボックスは からっぽです。|手持ちが6体のとき、つかまえた|ブロモンが ここに入ります。"), 0.15, 0.065, 0.044, 14);
+  for (i = 0; i < 8; i++) {
+    n = V.page * 8 + i; u = G.X[n]; x = i % 2 ? 0.148 : -0.148; y = 0.39 - (i >> 1) * 0.182;
+    if (!u) break;
+    gq(ui, "c" + i, x, y, 0.284, 0.172, BM_TYPES[BM_DEX[u.s].ty[0]][2], 0, "x:" + n, "[" + bmMon(ui, u.s) + "]"); drawBlokemonSprite(ui, u.s, x - 0.075, y - 0.078, 0.108, false, { key: "i" + i, most: 5, btn: "x:" + n });
+    bmText(ui, "n" + i, x, y + 0.055, 0.044, 0.268, bmMon(ui, u.s), "#ffffff"); gt(ui, "l" + i, x + 0.06, y - 0.03, 0.044, "Lv" + u.l, "#ffe25a");
   }
-  rqLine(ui, "nt", -0.41, 0.038, V.note || t("New goods after every trip", "塔から帰るたびに品物が変わります"), V.note ? "#ffd860" : "#8a8f99");
-  rqBack(ui);
+  bmText(ui, "h", 0, -0.33, 0.036, 0.58, V.note || t("Click one: look, change, put into the team", "クリック: くわしく見る・手持ちに入れる"), "#dbe5ec");
+  bmPages(ui, -0.42, V.page, pages); bmBack(ui);
+}
+function bmDexView(ui, G, V, now) {
+  var t = ui.t, s = V.dex, D = BM_DEX[s], k = Number(G.dx.charAt(s)), no = ("00" + (s + 1)).slice(-3), W = bmWhere(s), e;
+  bmTop(ui, t("Book", "図鑑") + " No." + no, t("caught ", "捕獲 ") + bmCount(G, 2) + " / " + t("seen ", "発見 ") + bmCount(G, 1));
+  gq(ui, "bg", 0, 0.29, 0.59, 0.36, BM_LOOK[W.length ? W[0] : 0][0], 0.001); gq(ui, "bf", 0, 0.14, 0.59, 0.06, BM_LOOK[W.length ? W[0] : 0][1], 0.005);
+  drawBlokemonSprite(ui, s, 0, 0.13, 0.32, V.back, { key: "dx", tint: k ? null : "#141418", up: k > 0 && Math.floor(now / 650) % 2 === 1 });
+  bmText(ui, "nm", 0, 0.068, 0.056, 0.57, k ? bmMon(ui, s) : "? ? ?", "#ffffff"); if (k) bmText(ui, "ty", 0, 0.008, 0.042, 0.5, bmTypes(ui, s), "#ffffff");
+  e = k > 1 ? bmW(t, D.d) : k ? t("Catch it to read more.", "つかまえると 説明が 読めます。") : t("Not found yet.", "まだ 見つけていません。");
+  bmLines(ui, "de", e, -0.08, 0.052, t(0.037, 0.042), t(15.4, 13.6), "#ffffff");
+  bmText(ui, "ev", 0, -0.166, 0.038, 0.58, k && D.ev ? t("Evolves at Lv ", "進化: レベル ") + D.ev : k ? t("Does not evolve", "これ以上 進化しない") : "", "#7be495");
+  bmText(ui, "wh", 0, -0.212, 0.038, 0.58, W.length ? t("Lives: ", "すみか: ") + W.slice(0, 3).map(function (a) { return a > bmOpenTo(G) ? "???" : bmW(t, BM_AREAS[a].n); }).filter(function (q, i, L) { return L.indexOf(q) === i; }).join(", ") : t("Only by evolution", "進化で あらわれる"), "#ffd860");
+  gb(ui, "a", -0.222, -0.3, 0.135, 0.11, BM_BLUE, "-10", "dx:-10", 0.05); gb(ui, "b", -0.074, -0.3, 0.135, 0.11, BM_BLUE, "<", "dx:-1", 0.06); gb(ui, "c", 0.074, -0.3, 0.135, 0.11, BM_BLUE, ">", "dx:1", 0.06); gb(ui, "d", 0.222, -0.3, 0.135, 0.11, BM_BLUE, "+10", "dx:10", 0.05);
+  gb(ui, "t", 0, -0.42, 0.58, 0.09, BM_GRAY, V.back ? t("SHOW THE FRONT", "前から見る") : t("SHOW THE BACK", "後ろから見る"), "turn", 0.046); bmBack(ui);
+}
+function bmOtherView(ui, G, V) {
+  var t = ui.t, h = G.hf[0];
+  bmTop(ui, t("Other", "その他"));
+  [0, 4].forEach(function (k) { if (k < Math.max(1, G.b)) bmText(ui, "a" + k, 0, k ? 0.39 : 0.445, 0.044, 0.57, (k ? "" : t("Badges: ", "バッジ: ")) + (G.b ? BM_BADGES.slice(k, Math.min(k + 4, G.b)).map(function (q) { return bmW(t, q); }).join("  ") : "-"), "#ffd860"); });
+  bmText(ui, "b", 0, 0.33, 0.044, 0.57, t("League wins: ", "殿堂入り: ") + G.lg + t("", "回") + (h ? "   " + phoneDate(h.t, ui.pid).slice(0, 10) : ""), "#ffffff"); bmText(ui, "c", 0, 0.27, 0.044, 0.57, t("Online: ", "通信対戦: ") + G.w + t(" won ", "勝 ") + G.l + t(" lost", "敗"), "#ffffff");
+  gb(ui, "mu", 0, 0.14, 0.58, 0.12, BM_BLUE, t("MUSIC: ", "音楽: ") + (G.mu ? "ON" : "OFF"), "music", 0.054); gb(ui, "ha", 0, 0.0, 0.58, 0.12, h ? "#8a5a00" : BM_GRAY, t("HALL OF FAME", "殿堂入りの記録"), "hall", 0.054);
+  gb(ui, "ne", 0, -0.14, 0.58, 0.12, BM_RED, V.sure === "new" ? t("REALLY? Everything is lost", "本当に? 今の記録は消えます") : t("START AGAIN", "はじめから やり直す"), "new", 0.05); bmText(ui, "s", 0, -0.26, 0.04, 0.57, V.note || t("The game is saved by itself", "自動で セーブされています"), "#7be495"); bmBack(ui);
+}
+// ---- Center, shop, bag -----------------------------------------------------------------------------------------------------------
+function bmCenterView(ui, G, V, now) {
+  var t = ui.t;
+  bmTop(ui, t("Blokemon Center", "ブロモンセンター"));
+  gq(ui, "wa", 0, 0.29, 0.61, 0.34, "#f4d8e2", -0.003); gq(ui, "fl", 0, 0.13, 0.61, 0.05, "#c06a88", 0.003); gq(ui, "cr", 0, 0.39, 0.12, 0.036, "#e03a5a", 0.004); gq(ui, "cq", 0, 0.39, 0.036, 0.12, "#e03a5a", 0.0045);
+  G.P.slice(0, 2).forEach(function (u, i) { drawBlokemonSprite(ui, u.s, i ? 0.17 : -0.17, 0.12, 0.22, false, { key: "ce" + i, up: Math.floor(now / 500) % 2 === i }); });
+  bmText(ui, "n", 0, 0.06, 0.044, 0.58, V.note || t("Welcome! What can I do for you?", "ようこそ! ご用は なんですか?"), V.note ? "#7be495" : "#ffffff");
+  gb(ui, "a", 0, -0.045, 0.58, 0.125, "#a83a6a", t("HEAL EVERYBODY", "全回復"), "heal", 0.062); gb(ui, "b", 0, -0.185, 0.58, 0.125, BM_BLUE, t("TRAINING: NATURE / MOVES", "育成・調整 (性格 / 技)"), "team", 0.054); gb(ui, "c", 0, -0.325, 0.58, 0.125, BM_TEAL, t("COMPUTER (BOX)", "パソコン (ボックス)"), "box", 0.054); bmBack(ui);
+}
+function bmGoods(ui, G, V, shop) {                            // the 8 items, for sale or in the bag
+  var t = ui.t, i, I, x, y, b = V.B, c, ok;
+  for (i = 0; i < 8; i++) {
+    I = BM_ITEMS[i]; c = I[3].charAt(0); x = i % 2 ? 0.148 : -0.148; y = 0.375 - (i >> 1) * 0.165; ok = shop ? G.m >= I[0] * (V.many || 1) : G.it[i] > 0 && (b ? c !== "o" || b.k === "wild" : c !== "o");
+    gq(ui, "c" + i, x, y, 0.284, 0.155, ok ? BM_CARD : "#17181c", 0, (shop ? "buy:" : "use:") + i, "[" + t(I[1], I[2]) + "]"); bmItemArt(ui, "a" + i, i, x - 0.1, y - 0.022, 0.06);
+    bmText(ui, "n" + i, x, y + 0.045, 0.042, 0.27, t(I[1], I[2]), ok ? "#ffffff" : "#aab0ba"); bmText(ui, "p" + i, x + 0.13, y - 0.027, 0.04, 0.17, (shop ? tagInk("#ffe25a") + bmG0(I[0] * (V.many || 1)) + tagInk("#dbe5ec") + "  " : "") + "x" + G.it[i], "#ffffff", "right");
+  }
+}
+function bmShopView(ui, G, V) {
+  var t = ui.t;
+  bmTop(ui, t("Shop", "ショップ"), bmG0(G.m), "#ffe25a"); bmGoods(ui, G, V, true);
+  bmText(ui, "nt", 0, -0.235, 0.042, 0.58, V.note || t("Click = buy", "クリックで 買う"), V.note ? "#ffd860" : "#dbe5ec");
+  [1, 5, 10].forEach(function (n, i) { gb(ui, "q" + i, -0.197 + i * 0.197, -0.33, 0.185, 0.1, (V.many || 1) === n ? BM_GO : BM_GRAY, "x" + n, "many:" + n, 0.056); }); bmBack(ui);
+}
+function bmBagView(ui, G, V) {
+  var t = ui.t;
+  bmTop(ui, t("Bag", "バッグ"), V.B && V.view === "fight" ? t("one item per turn", "1ターンに 1つ") : "", "#c3c8d2"); bmGoods(ui, G, V, false);
+  if (V.note) bmText(ui, "nt", 0, -0.25, 0.042, 0.58, V.note, "#ffd860"); else bmLines(ui, "nt", t("Balls catch wild ones: make them weak first.|Potions heal your team.", "ボールは 野生のブロモンに。|弱らせてから 投げよう!|くすりは 手持ちに 使えます。"), -0.31, 0.058, 0.042, 15, "#dbe5ec");
+  bmBack(ui);
+}
+// ---- What happens after a battle -----------------------------------------------------------------------------------------------------
+function bmCaughtView(ui, G, V, now) {
+  var q = V.item, s = q[1], t = ui.t;
+  bmTop(ui, q[3] ? t("New in the book!", "図鑑に 登録しました!") : t("Caught!", "つかまえた!")); bmScene(ui, G.a, 0.27, 0.42, 3); drawBlokemonSprite(ui, s, 0, 0.1, 0.34, false, { key: "ca", up: Math.floor(now / 400) % 2 === 1 });
+  bmText(ui, "n", 0, 0.0, 0.066, 0.57, bmMon(ui, s), "#ffffff"); bmText(ui, "t", 0, -0.065, 0.046, 0.5, bmTypes(ui, s), "#ffffff"); bmLines(ui, "d", bmW(t, BM_DEX[s].d), -0.16, 0.055, 0.044, 13, "#ffffff");
+  bmText(ui, "w", 0, -0.275, 0.042, 0.57, q[2] === "party" ? t("It joins your team.", "手持ちに 加わった!") : q[2] ? t("It was sent to the box.", "ボックスに 送られた!") : t("The box is full. It went home.", "ボックスが いっぱい! にがしてしまった..."), "#7be495"); gb(ui, "ok", 0, -0.42, 0.575, 0.13, BM_GO, t("OK", "OK"), "ok", 0.064);
+}
+function bmWonView(ui, G, V) {
+  var q = V.item, t = ui.t;
+  bmText(ui, "w", 0, 0.36, 0.12, 0.56, t("YOU WIN!", "勝利!"), "#ffe25a"); bmBox(ui, "b", 0, 0.14, 0.57, 0.22); bmText(ui, "n", -0.26, 0.205, 0.044, 0.5, bmW(t, q[1]), "#ffd860", "left"); bmLines(ui, "s", bmW(t, q[2]), 0.115, 0.058, 0.05, 11.4);
+  bmText(ui, "m", 0, -0.09, 0.064, 0.55, "+" + bmG0(q[3]), "#7be495"); gb(ui, "ok", 0, -0.32, 0.575, 0.14, BM_GO, t("OK", "OK"), "ok", 0.064);
+}
+function bmBadgeView(ui, G, V, now) {
+  var a = V.item[1], c = BM_TYPES[BM_AREAS[a].ty], t = ui.t, k = Math.floor(now / 300) % 2 ? 1 : 1.08;
+  gq(ui, "a", 0, 0.27, 0.2 * k, 0.3 * k, c[3], 0.004); gq(ui, "b", 0, 0.27, 0.3 * k, 0.2 * k, c[3], 0.005); gq(ui, "c", 0, 0.27, 0.18, 0.18, c[2], 0.012); gq(ui, "d", 0, 0.27, 0.07, 0.07, "#ffffff", 0.018);
+  bmText(ui, "n", 0, 0.03, 0.068, 0.57, bmW(t, BM_BADGES[a]) + t(" Badge", "バッジ"), "#ffffff"); bmText(ui, "s", 0, -0.05, 0.044, 0.57, t("Badge " + (a + 1) + " of 8!", "8個のうち " + (a + 1) + "個目の バッジ!"), "#ffd860"); if (a < 7) bmText(ui, "o", 0, -0.12, 0.042, 0.57, t("Open now: ", "行けるように なった: ") + bmW(t, BM_AREAS[a + 1].n), "#7be495");
+  gb(ui, "ok", 0, -0.32, 0.575, 0.14, BM_GO, t("OK", "OK"), "ok", 0.064);
+}
+function bmEvoView(ui, G, V, now) {                          // its outline blinks between both shapes, then the new one is there
+  var q = V.item, t = ui.t, p = now - V.at, done = p > 2700, s = done || Math.floor(p / Math.max(130, 420 - p / 9)) % 2 ? q[2] : q[1];
+  if (done && !V.item.said) { V.item.said = true; gSound(ui, "trumpetFlare", 0.4); }
+  gq(ui, "bg", 0, 0.2, 0.61, 0.62, done ? "#3a4a8a" : "#181a2e", -0.004); gq(ui, "gl", 0, 0.2, 0.4, 0.44, done ? "#5a78c8" : "#262a4a", -0.001);
+  drawBlokemonSprite(ui, s, 0, 0.0, 0.38, false, { key: "ev", tint: done ? null : "#f4f8ff" });
+  bmLines(ui, "m", done ? t(bmMon(ui, q[1]) + " became " + bmMon(ui, q[2]) + "!", bmMon(ui, q[1]) + "は|" + bmMon(ui, q[2]) + "に 進化した!") : t("What? " + bmMon(ui, q[1]) + " is evolving!", "おや? " + bmMon(ui, q[1]) + "の|ようすが...!"), -0.2, 0.07, 0.056, 10.6);
+  if (done) gb(ui, "ok", 0, -0.42, 0.575, 0.13, BM_GO, "OK", "ok", 0.064);
+}
+function bmLostView(ui, G, V) {
+  var t = ui.t;
+  bmText(ui, "a", 0, 0.3, 0.08, 0.57, t("Your team fainted", "全員 たおれてしまった..."), "#ff9a90"); bmLines(ui, "b", t("You ran to the Center. Everybody is healed.", "いそいで センターへ 運んだ。|みんな 元気になった!"), 0.12, 0.065, 0.046, 12.4); bmText(ui, "c", 0, -0.02, 0.05, 0.5, "-" + bmG0(V.item[1]), "#ffd860");
+  bmText(ui, "d", 0, -0.1, 0.038, 0.58, t("Tip: use moves of the right type", "ヒント: 相性のよい技で 戦おう"), "#c3c8d2"); gb(ui, "ok", 0, -0.32, 0.575, 0.14, BM_GO, "OK", "ok", 0.064);
+}
+function bmLeagueView(ui, G, V) {
+  var t = ui.t, n = G.le || 1, q = BM_LEAGUE[n - 1].split("|"), i;
+  bmTop(ui, t("Blokemon League", "ブロモンリーグ"), n + "/5"); bmScene(ui, 9, 0.29, 0.36, 3); drawBlokemonSprite(ui, bmTeam(G, q[2])[0].s, 0, 0.14, 0.27, false, { key: "le" });
+  for (i = 0; i < 5; i++) gq(ui, "d" + i, -0.12 + i * 0.06, 0.075, 0.045, 0.026, i < n - 1 ? "#7be495" : i === n - 1 ? "#ffe25a" : "#3a3f48", 0.004);
+  bmText(ui, "a", 0, 0.015, 0.05, 0.57, V.note || t("Next: " + q[0], "つぎの相手: " + q[1]), V.note ? "#ffd860" : "#ffffff");
+  gb(ui, "f", 0, -0.09, 0.58, 0.13, BM_RED, t("BATTLE", "戦う"), "lgo", 0.064); gb(ui, "t", -0.148, -0.225, 0.284, 0.115, BM_TEAL, t("TEAM", "手持ち"), "team", 0.054); gb(ui, "b", 0.148, -0.225, 0.284, 0.115, "#8a5a00", t("BAG", "バッグ"), "bag", 0.054);
+  bmText(ui, "h", 0, -0.32, 0.036, 0.58, t("5 battles. Leaving = start from the first", "5連戦。やめると 最初からです"), "#dbe5ec"); gb(ui, "x", 0, -0.42, 0.58, 0.09, BM_GRAY, G.le ? V.sure === "leave" ? t("REALLY LEAVE?", "本当に やめる?") : t("LEAVE THE LEAGUE", "リーグを やめる") : t("BACK", "戻る"), "leave", 0.05);
+}
+function bmHallView(ui, G, V, now) {                          // the winners one after another, like a film
+  var h = G.hf[V.hi || 0], t = ui.t, n = Math.floor((now - V.at) / 1900) % h.T.length, q = h.T[n], k = Math.floor(now / 250) % 2;
+  bmText(ui, "a", 0, 0.49, 0.07, 0.57, t("HALL OF FAME", "殿堂入り!"), k ? "#ffe25a" : "#fff6c0"); bmScene(ui, 9, 0.24, 0.4, 3); drawBlokemonSprite(ui, q[0], 0, 0.08, 0.34, false, { key: "ha", up: k === 1 });
+  bmText(ui, "n", 0, 0.0, 0.056, 0.57, bmMon(ui, q[0]) + "  Lv" + q[1], "#ffffff");
+  h.T.forEach(function (z, i) { gq(ui, "d" + i, -0.15 + i * 0.06, -0.055, 0.045, 0.026, i === n ? "#ffe25a" : BM_TYPES[BM_DEX[z[0]].ty[0]][2], 0.004); });
+  bmText(ui, "c", 0, -0.125, 0.046, 0.57, t("Champion ", "チャンピオン ") + snsCut(pname(ui.pid), 12), "#ffd860"); bmText(ui, "d", 0, -0.19, 0.04, 0.57, t("Win No. ", "") + h.n + t("", "回目  ") + "  " + phoneDate(h.t, ui.pid), "#dbe5ec");
+  if (V.item && V.item[0] === "hall" && G.lg === 1) bmText(ui, "e", 0, -0.25, 0.042, 0.57, t("Game clear! Thank you for playing!", "ゲームクリア! 遊んでくれて ありがとう!"), "#7be495");
+  gb(ui, "ok", 0, -0.4, 0.575, 0.13, BM_GO, "OK", "ok", 0.064);
 }
 
-// ---- Quests, town, relics, book, titles, arena, ranking -----------------------------------------------------------
-function rqQuestText(ui, q) { return q.t === 3 ? ui.t("Defeat fierce monsters", "ヌシ(だいだいの印)を倒す") : q.t === 2 ? ui.t("Clear floor ", "") + q.k + ui.t("", "Fをクリアする") : q.t ? ui.t("Open chests", "宝箱を開ける") : ui.t("Defeat: ", "") + ui.t(RQ_FOES[q.k][0], RQ_FOES[q.k][1]) + ui.t("", "を倒す"); }
-function rqQuestView(ui, G) {
-  var t = ui.t;
-  rqTop(ui, t("Quests", "依頼"), rqMoney(ui, G));
-  G.q.forEach(function (q, i) {
-    var y = 0.34 - i * 0.24, s = rqQuestText(ui, q), ok = q.c >= q.n;
-    gq(ui, "b" + i, 0, y, 0.58, 0.222, ok ? "#173a24" : RQ_BACK); if (q.t) rqPic(ui, "m" + i, q.t === 1 ? "chest" : q.t === 2 ? "stairs" : "imp", q.t === 1 ? RQ_THING[0][1] : q.t === 2 ? RQ_THING[1][1] : "KcRcRbYnGc", -0.215, y - 0.015, 0.11, 0.115, { dz: 0.017, most: 6 }); else rqMob(ui, "m" + i, q.k, -0.215, y - 0.015, 0.11, 0.115, { dz: 0.017, most: 6 });
-    gt(ui, "n" + i, -0.14, y + 0.07, gFit(s, 0.41, 0.046), s, "#ffffff", "left"); s = "+" + pfmt(q.g) + "G  " + t("ore +", "石 +") + q.o; gt(ui, "r" + i, -0.14, y + 0.012, 0.038, s, "#ffd860", "left"); gt(ui, "c" + i, 0.27, y + 0.012, 0.044, q.c + "/" + q.n, "#8fc4ff", "right");
-    gb(ui, "k" + i, 0, y - 0.064, 0.54, 0.076, ok ? RQ_GOOD : RQ_DARK, ok ? t("TAKE THE REWARD", "ほうびを受け取る") : t("CHANGE THIS QUEST", "別の依頼にする"), "q:" + i);
-  });
-  rqBack(ui);
-}
-function rqBuildView(ui, G, V) {
-  var t = ui.t;
-  rqTop(ui, t("Build the town", "町づくり"), rqMoney(ui, G));
-  RQ_TOWN.forEach(function (T, i) {
-    var y = 0.37 - i * 0.195, l = G.tw[i], c = RQ_COST[l], s = T[0] && rqW(ui, T) + " Lv " + l, d = t(T[2], T[3]) + (l ? t(" each", " / Lvごと") : "");
-    gq(ui, "b" + i, 0, y, 0.58, 0.185, RQ_BACK); rqPic(ui, "h" + i, "house", RQ_HOUSE[i], -0.205, y - 0.055, 0.14, 0.12, { dz: 0.012, most: 8 });
-    gt(ui, "n" + i, -0.12, y + 0.062, 0.046, s, "#ffffff", "left"); gt(ui, "d" + i, -0.12, y + 0.014, gFit(d, 0.39, 0.036), d, "#c3c8d2", "left");
-    gb(ui, "u" + i, 0.085, y - 0.047, 0.4, 0.076, c && G.g >= c[0] && G.o >= c[1] ? RQ_GOOD : RQ_DARK, c ? t("BUILD ", "建てる ") + pfmt(c[0]) + "G " + t("ore ", "石") + c[1] : t("FINISHED", "完成"), "tw:" + i, 0.042);
-  });
-  if (V.note) rqLine(ui, "nt", -0.44, 0.04, V.note, "#ffd860");
-  rqBack(ui);
-}
-function rqSlots(G) { return 2 + (G.deep >= 20 ? 1 : 0) + (G.deep >= RQ_TOP ? 1 : 0); }
-function rqRelicView(ui, G) {
-  var t = ui.t;
-  rqTop(ui, t("Relics", "秘宝"), t("in use ", "使用中 ") + G.eq.length + "/" + rqSlots(G));
-  RQ_RELIC.forEach(function (R, i) {
-    var y = 0.42 - i * 0.082, has = G.rel.indexOf(i) >= 0, on = rqRel(G, i), s = has ? tagIcon(R[4]) + " " + rqW(ui, R) + ": " + t(R[2], R[3]) : "???  (" + (i * 4 + 4) + "F)";
-    gb(ui, "r" + i, 0, y, 0.58, 0.075, on ? RQ_GOOD : has ? "#33405a" : RQ_BACK, s, has ? "rel:" + i : "z:", 0.042);
-  });
-  rqLine(ui, "nt", -0.43, 0.036, t("Every boss leaves one. Click = use it or not", "ボスが1つずつ持っています。クリックで使う・外す"), "#c3c8d2");
-  rqBack(ui);
-}
-function rqBookView(ui, G, V) {
-  var t = ui.t, n = RQ_FOES.length, k, K, c, has, A, s;
-  V.page = ((V.page || 0) % n + n) % n; k = RQ_ORDER[V.page]; K = RQ_FOES[k]; c = G.bk[k] || 0; has = c > 0; A = RQ_AREA.filter(function (a) { return k >= a[5] && k < a[5] + 4 || k === a[6]; })[0];
-  rqTop(ui, t("Monsters ", "図鑑 ") + (V.page + 1) + "/" + n, rqKinds(G) + t(" found", " 種類"));
-  if (ui.state.room > 160 && A && has) rqTiles(ui, "bg", 0, 0.28, 0.588, 0.36, 7, 4, function (a, b) { return b < 3 ? rqWall(A, a, b, b === 2) : rqGround(A, a, b); }, -0.006); else gq(ui, "bg", 0, 0.28, 0.588, 0.36, has && A ? A[3] : "#56627a", -0.006);
-  rqPic(ui, "m", K[2], has ? K[3] : "Kn", 0, 0.13, 0.5, 0.31, { most: 26 });
-  s = has ? t(K[0], K[1]) : "? ? ?"; rqLine(ui, "n", 0.055, 0.066, s, rqIsBoss(k) ? "#ffcf3a" : "#ffffff");
-  rqLine(ui, "a", -0.01, 0.04, A ? rqW(ui, A[0]) + (rqIsBoss(k) ? t(" - boss", " のボス") : "") : t("Anywhere, very rare", "どこかにまれに出る"), "#c3c8d2");
-  rqLine(ui, "b", -0.065, 0.042, has ? t("beaten: ", "倒した数: ") + c + "   " + t("weak: ", "弱点: ") + (c > 2 ? tagIcon(RQ_FLASH[+K[8]][0]) + rqW(ui, RQ_EL[+K[8]]) : t("beat 3", "3回倒すとわかる")) : t("Not beaten yet", "まだ倒していません"), "#ffd860");
-  if (has) rqLine(ui, "s", -0.12, 0.038, [["HP", "HP"], ["ATK", "攻撃"], ["DEF", "守り"], ["SPD", "速さ"]].map(function (a, i) { return rqW(ui, a) + " " + Math.round(+K[4 + i] * 100); }).join("  "), "#dbe5ec");
-  rqMenu(ui, [["prev", RQ_BLUE, t("BEFORE", "前へ")], ["next", RQ_BLUE, t("NEXT", "次へ")]], -0.23, 0, 0.11, 0.056);
-  rqLine(ui, "z", -0.35, 0.036, t("+1% damage for every 5 kinds: now +", "5種類ごとに与えるダメージ +1%  今 +") + Math.floor(rqKinds(G) / 5) + "%", "#7be495");
-  rqBack(ui);
-}
-var RQ_ORDER = [];                                              // area by area, the boss last
-RQ_AREA.slice(0, 10).forEach(function (a) { RQ_ORDER.push(a[5], a[5] + 1, a[5] + 2, a[5] + 3, a[6]); }); RQ_ORDER.push(RQ_GOLD, RQ_MIMIC);
-function rqGoalView(ui, G) {
-  var t = ui.t;
-  rqTop(ui, t("Titles", "称号"), "");
-  RQ_GOAL.forEach(function (q, i) {
-    var y = 0.42 - i * 0.082, l = G.ti[q[0]] || 0, s = t(q[1], q[2]) + "  " + pfmt(G.st[q[0]] || 0) + (l < 3 ? " / " + pfmt(q[3 + l]) : "");
-    gq(ui, "b" + i, 0, y, 0.58, 0.075, RQ_BACK); gq(ui, "m" + i, -0.255, y, 0.045, 0.045, l ? MEDALS[l - 1] : "#3a3a42", 0.006); gt(ui, "n" + i, -0.215, y, gFit(s, 0.48, 0.044), s, l > 2 ? "#ffcf3a" : "#ffffff", "left");
-  });
-  rqLine(ui, "nt", -0.43, 0.036, t("Bronze, silver, gold: gold and ore as a prize", "銅・銀・金になるたびに金と強化石がもらえます"), "#c3c8d2");
-  rqBack(ui);
-}
-function rqArenaView(ui, G, V) {
-  var t = ui.t, a = V.arena;
-  rqTop(ui, t("Arena", "闘技場"), t("best: ", "最高 ") + G.ar);
-  gq(ui, "bg", 0, 0.3, 0.588, 0.34, "#3a2418", -0.004); gq(ui, "fl", 0, 0.15, 0.588, 0.05, "#c9a45a", -0.002); gq(ui, "tp", 0, 0.45, 0.588, 0.03, "#8a2a34", 0);
-  G.P.slice(0, 2).forEach(function (u, i) { rqHero(ui, "h" + i, u, -0.22 + i * 0.13, 0.15, 0.13, 0.16, { most: 9 }); }); rqMob(ui, "m", RQ_AREA[rqLand(1 + Math.floor((G.ar + 1) * 1.5))][6], 0.14, 0.15, 0.28, 0.27, { most: 16 });
-  rqLine(ui, "a", 0.07, 0.052, a ? t("You won ", "") + a[0] + t(" rounds!", "回戦まで勝った!") + (a[1] ? t(" New record", " 新記録!") : "") : t("How many in a row?", "何人まで勝ちぬける?"), "#ffd860");
-  rqLine(ui, "b", 0.005, 0.038, t("They get stronger, every 5th is a boss", "相手は強くなり、5回戦ごとにボスが来ます"), "#ffffff"); rqLine(ui, "c", -0.045, 0.038, t("XP and gold are yours, nothing is lost", "経験と金がもらえます。負けても何も失いません"), "#ffffff");
-  gb(ui, "go", 0, -0.16, 0.575, 0.12, "#a02a34", t("FIGHT", "戦う"), "arstart", 0.066); gb(ui, "rk", 0, -0.29, 0.575, 0.09, "#23468c", t("RANKING", "ランキング"), "rank:1");
-  rqBack(ui);
-}
-function rqRankView(ui, V) {
-  var t = ui.t, L = gRank(V.rk ? "rpg2" : "rpg"), i, y;
-  rqTop(ui, V.rk ? t("Arena rounds", "闘技場") : t("Highest floor", "いちばん高い階"), "");
-  rqMenu(ui, [["rank:0", V.rk ? RQ_DARK : RQ_BLUE, t("TOWER", "塔")], ["rank:1", V.rk ? RQ_BLUE : RQ_DARK, t("ARENA", "闘技場")]], 0.41, 0, 0.085, 0.046);
-  for (i = 0; i < 5; i++) { y = 0.29 - i * 0.12; gq(ui, "r" + i, 0, y, 0.58, 0.108, RQ_BACK); gq(ui, "k" + i, -0.245, y, 0.066, 0.066, i < 3 ? MEDALS[2 - i] : "#3a3a42", 0.006); gt(ui, "k" + i, -0.245, y, 0.046, i + 1, "#ffffff"); if (L[i]) { gt(ui, "w" + i, -0.19, y, 0.046, snsCut(L[i][1], 7), "#ffffff", "left"); gt(ui, "s" + i, 0.275, y, 0.05, L[i][2] + (V.rk ? "" : "F"), "#ffd860", "right"); } }
-  rqBack(ui);
-}
-function rqLostView(ui, V) {
-  var t = ui.t;
-  gq(ui, "bg", 0, 0.31, 0.588, 0.36, "#1a1014", -0.004); rqPic(ui, "g", "ghost", "KcScGhKc", 0, 0.16, 0.3, 0.27); rqLine(ui, "a", 0.08, 0.07, t("ALL HAVE FALLEN", "全滅..."), "#ff8a80");
-  rqLine(ui, "b", -0.01, 0.044, V.lost[0] + "F   -" + pfmt(V.lost[1]) + "G", "#ffffff"); rqLine(ui, "c", -0.08, 0.038, t("Upgrade your equipment, break shields!", "装備を強化して、弱点で盾をくずそう"), "#c3c8d2"); rqLine(ui, "d", -0.13, 0.038, t("DEFEND when a boss gathers power", "ボスが力をためたら「防御」"), "#c3c8d2");
-  gb(ui, "ok", 0, -0.45, 0.575, 0.11, RQ_GOOD, t("TO THE TOWN", "町へ戻る"), "town", 0.06);
-}
-function rqNextView(ui, G, V) {
-  var t = ui.t, r = G.run, R = RQ_RELIC[V.newRel], A = RQ_AREA[rqArea(r.f + 1)];
-  if (ui.state.room > 60) rqTiles(ui, "bg", 0, 0.4, 0.588, 0.24, 7, 3, function (a, b) { return b < 2 ? rqWall(A, a, b, b) : rqGround(A, a, b); }, -0.006); else { gq(ui, "bg", 0, 0.4, 0.588, 0.24, A[3], -0.006); gq(ui, "fl", 0, 0.31, 0.588, 0.06, A[4], -0.004); }
-  G.P.forEach(function (u, i) { rqHero(ui, "h" + i, u, (i - (G.P.length - 1) / 2) * 0.13, 0.3, 0.12, 0.14, { most: 6 }); });
-  rqLine(ui, "a", 0.22, 0.07, t("Floor cleared!", "ボスを倒した!"), "#ffcf3a"); rqLine(ui, "b", 0.15, 0.044, rqAreaName(ui, r.f + 1) + t(" is open", " への道が開いた"), "#ffffff");
-  if (R) { gq(ui, "rb", 0, 0.045, 0.58, 0.125, "#3a2c08"); rqLine(ui, "r1", 0.075, 0.046, t("Relic: ", "秘宝: ") + tagIcon(R[4]) + " " + rqW(ui, R), "#ffd860", 0.55); rqLine(ui, "r2", 0.02, 0.038, t(R[2], R[3]), "#ffffff", 0.55); }
-  gb(ui, "up", 0, -0.12, 0.575, 0.13, RQ_GOOD, t("GO ON", "先へ進む"), "down", 0.062); gb(ui, "tw", 0, -0.28, 0.575, 0.13, RQ_BLUE, t("BACK TO THE TOWN", "町へ戻る"), "town", 0.062);
-}
-function rqMusic(pid, song) {                                    // null = what was there before
-  var V = rqV(pid);
+// ---- Which screen, music, the app ---------------------------------------------------------------------------------------------------------
+var BM_VIEWS = { field: bmFieldView, team: bmTeamView, use: bmTeamView, one: bmOneView, nature: bmNatureView, moves: bmMovesView, box: bmBoxView, dex: bmDexView, other: bmOtherView, center: bmCenterView, shop: bmShopView, bag: bmBagView, caught: bmCaughtView, won: bmWonView, badge: bmBadgeView, evo: bmEvoView, lost: bmLostView, league: bmLeagueView, hall: bmHallView };
+function bmMusic(pid, song) {                                 // null = what was there before
+  var V = bmV(pid);
   if (V.song === song || !V.song && !song) return;
   psafe(function () { if (!V.song) V.was = api.getClientOption(pid, "music"); api.setClientOption(pid, "music", song || V.was || null); }, null);
   V.song = song;
 }
-var RQ_VIEWS = { town: rqTownView, opt: rqOptView, go: rqGoView, field: rqFieldView, fight: rqFightView, won: rqWonView, tale: rqTaleView, party: rqPartyView, member: rqMemberView, bag: rqBagView, shop: rqShopView, quests: rqQuestView, build: rqBuildView, relics: rqRelicView, book: rqBookView, goals: rqGoalView, arena: rqArenaView, next: rqNextView };
-function rqDraw(ui, now) {
-  var pid = ui.pid, st = ui.state, G = rqG(pid), V = rqV(pid), v = V.view, r = G && G.run, t = ui.t;
-  st.N = st.N || {}; st.dirty = false; st.room = rqRoom(pid); st.late = [];
-  if (gFew(pid)) { gBegin(st); rqLine(ui, "f1", 0.1, 0.05, t("Too many phones are open", "開いているスマホが多すぎます"), "#ffd860"); rqLine(ui, "f2", 0.03, 0.04, t("Open it again in a moment", "少し待ってから開き直してください"), "#ffffff"); gFlush(ui); st.drawn = now; return; }
-  if (v === "field" && r && V.path && now >= V.walk) { V.walk = now + 150; rqStep(ui, G, V, V.path.shift()); if (V.path && !V.path.length) V.path = null; }
-  if (v === "fight") rqBattle(ui, G, V, now);
-  if (v === "won" && V.auto && now - V.wonAt > 1500) rqOn(ui, G, V);
+function bmDraw(ui, now) {
+  var pid = ui.pid, st = ui.state, G = bmG(pid), V = bmV(pid), v, t = ui.t;
+  st.N = st.N || {}; st.dirty = false;
+  if (gFew(pid)) { gBegin(st); bmText(ui, "f1", 0, 0.1, 0.05, 0.57, t("Too many phones are open", "開いているスマホが多すぎます"), "#ffd860"); bmText(ui, "f2", 0, 0.03, 0.04, 0.57, t("Open it again in a moment", "少し待ってから開き直してください"), "#ffffff"); gFlush(ui); st.drawn = now; return; }
+  if (G && BM_CALL[pid] && /^(title|field|center|shop|team|vs|other|dex|box|bag)$/.test(V.view)) V.view = "asked";
+  if (V.view === "fight" && V.B) bmPlay(ui, G, V, now);
   if (!PHONES[pid]) return;
-  v = V.view; r = G && G.run; gBegin(st);
-  if (G) rqMusic(pid, !G.mus || !PD(pid).sound || v === "title" ? null : r ? V.B && V.B.boss ? "Epic1" : RQ_AREA[rqArea(r.f)][7] : "TownTheme");
-  if (v === "gfx") rqGfxView(ui); else if (v === "event") rqEventView(ui, V); else if (v === "rank") rqRankView(ui, V); else if (v === "lost") rqLostView(ui, V);
-  else if (G && RQ_VIEWS[v]) RQ_VIEWS[v](ui, G, V, now); else rqTitle(ui, G, V);
-  rqLate(ui); gFlush(ui); st.drawn = now;
+  v = V.view; gBegin(st);
+  if (!G && !/^(start|tale)$/.test(v)) v = V.view = "title";
+  if (G) bmMusic(pid, !G.mu || !PD(pid).sound || v === "title" ? null : V.B && V.B.k !== "wild" || V.lea ? BM_BATTLE_SONG : BM_SONGS[G.a]);
+  if (v === "tale") bmTaleView(ui, G, V); else if (v === "start") bmStarterView(ui, G, V, now); else if (v === "title") bmTitleView(ui, G, V, now);
+  else if (BM_VS_VIEWS[v]) BM_VS_VIEWS[v](ui, G, V, now);
+  else if (v === "fight" && V.B) { if (V.B.over === null && !(V.q < V.B.E.length || now < V.next) && !(V.B.k === "vs" && V.B.act[V.me]) && /^(sw|bag|use)$/.test(V.sub)) (V.sub === "bag" ? bmBagView : bmTeamView)(ui, G, V, now); else bmFightView(ui, G, V, now); }
+  else (BM_VIEWS[v] || bmFieldView)(ui, G, V, now);
+  gFlush(ui); st.drawn = now;
+  if (V.bl && V.view === "fight") { bmBlink(ui, V, "fo", V.bl[1 - V.me]); bmBlink(ui, V, "me", V.bl[V.me]); }
 }
-function rqOn(ui, G, V) { if (G.run && G.run.ar) { V.auto ? (rqArena(ui, G, G.run.ar), V.B.auto = true) : rqArena(ui, G, G.run.ar); } else V.view = "field"; }      // after a battle
-
 registerApp({
-  id: "rpg", name: "Abyss Quest", jp: "アビスクエスト", word: "QUEST", wordJp: "クエスト", iconColor: "#4a2a78",
-  icon: [0, 0, 0.1, 0.6, "#e8ecf2"],
+  id: "rpg", name: "Blokemon", jp: "ブロモン", word: "BLOKEMON", wordJp: "ブロモン", iconColor: "#e07a24",
+  icon: [0, 0.19, 0.62, 0.26, "#ff9a40"],
   defaultInstalled: false, price: 0, realText: true, fast: true,
-  description: "A long RPG: 6 heroes, 40 floors, 10 bosses.", descJp: "本格RPG。6人の仲間、40階の塔、10体のボス。",
+  description: "Catch, raise and battle 60 kinds.", descJp: "つかまえて育てて対戦! 全60種",
+  onNote: function (pid, ui) { ui.state.dirty = true; },
   render: function (pid, ui) {
-    ui.state.N = {};
-    var G = rqG(pid), V = rqV(pid);
-    if (G && G.run && !V.map) V.map = rqMap(G.run.f, G.run.s);
-    if (V.B) V.B.t = Math.max(V.B.t, Date.now() + 600);
-    psafe(function () { rqDraw(ui, Date.now()); }, null);
-    ui.hud([ui.t("Abyss Quest", "アビスクエスト"), ui.t("It is saved by itself.", "自動でセーブされます。")]);
+    var V = bmV(pid);
+    ui.state.N = {}; V.off = {}; bmCatchUp(ui, V);
+    psafe(function () { bmDraw(ui, Date.now()); }, null);
+    ui.hud([ui.t("Blokemon", "ブロモン"), ui.t("It is saved by itself.", "自動でセーブされます。")]);
   },
   onFrame: function (pid, ui, now) {
-    var st = ui.state, V = rqV(pid), v = V.view;
-    if (!st.N || !(st.dirty || V.path && now >= V.walk || now - st.drawn >= (v === "fight" ? 100 : v === "field" || v === "won" ? 400 : 1000))) return;
-    rqDraw(ui, now);
+    var st = ui.state, V = bmV(pid), v = V.view, B = V.B, run = v === "fight" && B && (V.q < B.E.length || now < V.next);
+    if (st.run !== run) { st.run = run; st.dirty = true; }      // the buttons are there at once
+    if (!st.N || !(st.dirty || now - st.drawn >= (run || v === "evo" && now - V.at < 3000 ? 100 : v === "fight" || v === "badge" || v === "hall" || v === "title" || v === "wait" ? 300 : v === "nature" || v === "moves" || v === "shop" || v === "bag" ? 1500 : 650))) return;
+    bmDraw(ui, now);
   },
-  onLeave: function (ph) { var V = rqV(ph.pid); V.path = null; rqSave(ph.pid); rqMusic(ph.pid, null); },
-  onClick: function (pid, btn, ui) {
-    var G = rqG(pid), V = rqV(pid), B = V.B, r = G && G.run, st = ui.state, p = btn.split(":"), n = Number(p[1]), t = ui.t, home = r ? "field" : "town", h, i, u, k, c, A;
-    st.dirty = true; k = p[0]; V.note = "";
-    if (k === "gfx") { rqGfxSet(pid, p[1]); V.view = V.after || "title"; return false; }
-    if (V.view === "title") {
-      if (k === "cont") V.view = home; else if (k === "rank") V.view = k;
-      else if (k === "new") { if (G && !V.sure) { V.sure = true; return false; } V.sure = false; V.B = V.map = V.offer = null; G = rqNew(pid); rqEnter(ui, G, 1); rqTale(ui, G, "start", "field"); }
-      if (V.view !== "title" && k !== "rank" && !rqGfx(pid) && !LETTERS_REFUSED) { V.after = V.view; V.view = "gfx"; }
-      return false;
-    }
-    if (V.view === "rank" && k === "back" && !G) { V.view = "title"; return false; }
-    if (k === "rank") { V.view = k; V.rk = n || 0; return false; }
-    if (!G) { V.view = "title"; return false; }
-    A = rqAll(G);
-    if (k === "back") { V.view = V.view === "member" ? "party" : V.view === "bag" && V.pick ? "member" : home; V.pick = 0; V.form = 0; V.arena = null; }
-    else if (k === "ok") { V.auto = false; if (V.view === "tale") V.view = V.next; else rqOn(ui, G, V); }
-    else if (k === "town") { if (r) rqTown(ui, G); else V.view = "town"; }
-    else if (k === "down") rqEnter(ui, G, r.f + 1);
-    else if (k === "arstart") rqArena(ui, G, 1);
-    else if (k === "arend") rqArenaEnd(ui, G, V);
-    else if (V.view === "event") rqAnswer(ui, G, V, k === "yes");
-    else if (V.view === "fight") rqFightClick(ui, G, V, B, k, n, btn);
-    else if (V.view === "field" && (btn === "z:map" || k === "d")) {
-      if (k === "d") { h = SN_DIR[p[1]]; V.path = []; for (i = 1; V.map.w[(r.y + h[1] * i) * RQ_W + r.x + h[0] * i]; i++) V.path.push(h); if (!V.path.length) V.path = null; }
-      else if ((h = gLook(pid))) V.path = rqPath(V, r, V.map.ox + Math.round((h[0] - RQ_X) / RQ_C), V.map.oy + Math.round((RQ_Y - h[1]) / RQ_C));
-      V.walk = 0;
-    }
-    else if (k === "gfxview") { V.view = "gfx"; V.after = "opt"; }
-    else if (k === "hard") { if (G.deep >= n * 20) { G.df = n; rqSave(pid); } }
-    else if (k === "form") { V.form = V.form ? 0 : 1; rqSave(pid); }
-    else if (k === "swap") {
-      if (n >= G.P.length) { if (G.P.length < 4) G.P.push(G.R.splice(n - G.P.length, 1)[0]); else V.note = t("4 can fight. Click one who shall wait", "戦えるのは4人。先に待つ人をクリック"); }
-      else if (n && G.P.length > 1) G.R.push(G.P.splice(n, 1)[0]); else V.note = t("The hero always fights", "勇者は外せません");
-    }
-    else if (k === "tw") { c = RQ_COST[G.tw[n]]; if (c && G.g >= c[0] && G.o >= c[1]) { G.g -= c[0]; G.o -= c[1]; G.tw[n]++; rqSync(G); rqRest(G); gSound(ui, "jobComplete", 0.5); V.offer = null; V.note = rqW(ui, RQ_TOWN[n]) + " Lv " + G.tw[n] + "!"; rqSave(pid); } else V.note = c ? t("Not enough gold or ore", "金か強化石が足りません") : t("Finished already", "もう完成しています"); }
-    else if (k === "rel") { i = G.eq.indexOf(n); if (i >= 0) G.eq.splice(i, 1); else { if (G.eq.length >= rqSlots(G)) G.eq.shift(); G.eq.push(n); } gSound(ui, "magicAccent1", 0.3); rqSave(pid); }
-    else if (k === "prev" || k === "next") V.page += k === "prev" ? -1 : 1;
-    else if (k === "job") { u = A[V.who]; if (u.l >= RQ_JOB && !r) { if (G.g < 3000) V.note = t("Not enough gold", "金が足りません"); else { G.g -= 3000; u.k = 1; rqRest(G); gSound(ui, "levelup", 0.5); V.note = rqJob(ui, u) + "!"; rqSave(pid); } } else V.note = r ? t("Only in the town", "町でできます") : "Lv " + RQ_JOB; }
-    else if (k === "f") { V.offer = null; rqEnter(ui, G, n); }
-    else if (RQ_VIEWS[k]) { V.view = k; V.page = 0; V.pick = 0; }
-    else if (k === "music") { G.mus = G.mus ? 0 : 1; rqSave(pid); }
-    else if (k === "m") { V.view = "member"; V.who = n; V.tab = V.tab || 0; }
-    else if (k === "tab") V.tab = n;
-    else if (k === "page") V.page = V.view === "bag" ? ((V.page || 0) + 1) % Math.max(1, Math.ceil(rqBagList(G, V).length / 4)) : (V.page || 0) + 1;
-    else if (k === "best") { n = rqBest(G); V.note = n ? n + t(" changes made", "か所を付けかえました") : t("You wear the best already", "もう一番強い装備です"); if (n) gSound(ui, "equip_leather1", 0.5); rqSave(pid); }
-    else if (k === "cure") rqCureAll(ui, G, V);
-    else if (k === "add") { u = A[V.who]; if (u.p > 0) { u.p--; u.a[n]++; gSound(ui, "exp_collect", 0.3); rqSave(pid); } }
-    else if (k === "adds") { rqShare(A[V.who]); rqSave(pid); }
-    else if (k === "ch") { V.view = "bag"; V.pick = n + 1; V.page = 0; }
-    else if (k === "w") { if (G.bag[n]) { rqWear(G, A[V.who], V.pick - 1, n); gSound(ui, "equip_leather1", 0.5); rqSave(pid); } V.pick = 0; V.view = "member"; }
-    else if (k === "up") {
-      i = A[V.who].e[n]; c = rqUp(G, i);
-      if (i[4] < 10 && G.g >= c[0] && G.o >= c[1]) { G.g -= c[0]; G.o -= c[1]; i[4]++; gSound(ui, "rpgMetalPot1", 0.4); V.note = rqItemName(ui, i) + "!"; rqSave(pid); } else V.note = t("Not enough gold or ore", "金か強化石が足りません");
-    }
-    else if (k === "sell") { if (G.bag[n] && !r) { G.g += rqPrice(G.bag[n]); G.bag.splice(n, 1); gSound(ui, "coinsDrop", 0.4); rqSave(pid); } }
-    else if (k === "sellall") {
-      c = G.g;
-      G.bag = G.bag.filter(function (it) { var keep = it[2] > 3 || !A.every(function (q) { return it[0] === 0 && it[3] !== q.c || rqWorth(q.e[it[0]]) >= rqWorth(it); }) || it[0] === 0 && !A.some(function (q) { return q.c === it[3]; }); if (!keep) G.g += rqPrice(it); return keep; });
-      V.note = "+" + pfmt(G.g - c) + "G"; gSound(ui, "coinsDrop", 0.4); rqSave(pid);
-    }
-    else if (k === "buy") { c = RQ_ITEMS[n][0]; if (G.g >= c && G.it[n] < 9) { G.g -= c; G.it[n]++; gSound(ui, "tillPurchase", 0.4); rqSave(pid); } else V.note = G.it[n] < 9 ? t("Not enough gold", "金が足りません") : t("9 is the most", "9個までです"); }
-    else if (k === "gear") { i = V.offer && V.offer[n]; c = i && rqPrice(i) * 4; if (i && G.g >= c && G.bag.length < RQ_BAG) { G.g -= c; G.bag.push(i); V.offer[n] = null; V.note = t("Bought. Wear it in PARTY", "買いました。「仲間」で付けられます"); gSound(ui, "tillPurchase", 0.4); rqSave(pid); } else if (i) V.note = G.g < c ? t("Not enough gold", "金が足りません") : t("The bag is full", "持ち物がいっぱいです"); }
-    else if (k === "use") rqUseClick(ui, G, V, n);
-    else if (k === "q") { u = G.q[n]; if (u.c >= u.n) { G.g += u.g; G.o += u.o; gSound(ui, "jobComplete", 0.5); } G.q.splice(n, 1); G.q.splice(n, 0, rqQuest(G)); rqSave(pid); }
-    return false;
-  }
+  onLeave: function (ph) { var V = bmV(ph.pid); if (V.view === "wait") bmVsStop(ph.pid); bmSave(ph.pid); bmMusic(ph.pid, null); },
+  onClick: function (pid, btn, ui) { ui.state.dirty = true; bmClick(pid, btn, ui); return false; }
 });
-function rqShare(u) { var W = [[0, 0, 1, 3], [2, 1, 2, 1], [2, 2, 3, 2], [0, 3, 0, 1], [0, 0, 1, 0], [2, 2, 1, 3]][u.c]; while (u.p > 0) { u.a[W[u.p % 4]]++; u.p--; } }
-function rqUseClick(ui, G, V, n) {                               // an item on the way: for the one who needs it most
-  var j = -1, low = 1, t = ui.t;
-  if (!G.run || !G.it[n]) { V.note = t("You have none", "持っていません"); return; }
-  if (n === 3) { G.it[3]--; gSound(ui, "warperPhase1", 0.4); rqTown(ui, G); return; }
-  G.P.forEach(function (u, i) { var s = rqStat(u), k = n === 2 ? u.h > 0 ? 1 : 0 : n === 1 ? u.m / s.M : n === 4 ? (u.h / s.H + u.m / s.M) / 2 : u.h > 0 ? u.h / s.H : 1; if (k < low) { low = k; j = i; } });
-  if (j < 0) { V.note = t("Nobody needs it now", "今は必要ありません"); return; }
-  G.it[n]--; rqUse(G, null, n, j); gSound(ui, "drink", 0.4); V.note = rqName(ui, G.P[j]) + "  HP " + G.P[j].h + "  MP " + G.P[j].m; rqSave(ui.pid);
-}
-function rqCureAll(ui, G, V) {                                   // whoever knows a healing skill heals until all are well or the MP are gone
-  var n = 0, used = 0;
-  G.P.forEach(function (u) {
-    var k = RQ_CLASS[u.c].s.filter(function (q) { return /h/i.test(q[4]) && rqCan(u, q); })[0], s = rqStat(u);
-    while (k && u.h > 0 && u.m >= k[3] && n++ < 90) {
-      var j = -1, low = 0.95; G.P.forEach(function (q, i) { var z = q.h / rqStat(q).H; if (q.h > 0 && z < low) { low = z; j = i; } });
-      if (j < 0) break;
-      u.m -= k[3]; used += k[3]; if (k[4] === "h") rqCure(G, null, j, s.G * k[5] + 12); else G.P.forEach(function (q, i) { rqCure(G, null, i, s.G * k[5] + 10); });
-    }
-  });
-  V.note = used ? ui.t("Used MP: ", "使ったMP: ") + used : ui.t("No need, or no MP", "必要ないか、MPが足りません");
-  if (used) { gSound(ui, "magicAccent1", 0.4); rqSave(ui.pid); }
-}
-function rqFightClick(ui, G, V, B, k, n, btn) {
-  var i = B.cur, u = G.P[i], s;
-  if (k === "auto") { B.auto = !B.auto; B.need = null; B.mode = ""; return; }
-  if (btn.indexOf("z:e") === 0) { n = Number(btn.slice(3)); if (B.E[n] && B.E[n].h > 0) B.tg = n; return; }
-  if (i < 0 || B.auto || !u) return;
-  if (k === "menu") { B.need = null; B.mode = ""; }
-  else if (k === "atk" || k === "run") rqAct(ui, G, B, i, [k], B.tg);
-  else if (k === "def") rqAct(ui, G, B, i, ["df"], 0);
-  else if (k === "lim") { if (u.lm >= 100) rqAct(ui, G, B, i, ["sk", -1], B.tg); }
-  else if (k === "skm") { B.mode = "sk"; B.pg = 0; } else if (k === "skpg") B.pg++; else if (k === "itm") B.mode = "it";
-  else if (k === "s") {
-    s = RQ_CLASS[u.c].s[n];
-    if (u.m < s[3]) { gSound(ui, "bass", 0.3); B.msg = ui.t("Not enough MP", "MPが足りない"); }
-    else if (s[4] === "h" || s[4] === "r") B.need = ["sk", n, s[4] === "r" ? rqIsDead : rqIsUp]; else rqAct(ui, G, B, i, ["sk", n], B.tg);
+function bmClick(pid, btn, ui) {
+  var G = bmG(pid), V = bmV(pid), v = V.view, p = btn.split(":"), k = p[0], n = Number(p[1]), t = ui.t, u, i, sure = V.sure;
+  V.sure = null;
+  if (v === "fight" && V.B) { bmFightClick(ui, G, V, k, n, sure); return; }
+  V.note = "";
+  if (k === "new") { if (G && sure !== "new") { V.sure = "new"; return; } V.view = "tale"; V.tale = "start"; V.page = 0; V.pick = -1; V.todo = []; V.lea = false; return; }
+  if (v === "title") { if (k === "cont") { V.view = "field"; if (G.le) { V.lea = true; V.view = "league"; } } return; }
+  if (v === "tale") {
+    if (k !== "ok") return;
+    if (++V.page < BM_TALES[V.tale].length - 1) return;
+    V.page = 0;
+    if (V.tale === "start") V.view = "start";
+    else if (V.tale === "rival") bmStart(ui, G, V, "trainer", [bmMake([3, 6, 0][G.st], 5)], { who: BM_REN, kind: "rival", smart: 0.3, prize: 500, bye: ["What? I lost?! I will train!", "なに! 負けた!? もっと特訓だ!"] });
+    else bmNext(ui, G, V);
+    return;
   }
-  else if (k === "i") { if (G.it[n] > 0) { if (n === 5) rqAct(ui, G, B, i, ["it", 5], 0); else B.need = ["it", n, n === 2 ? rqIsDead : n === 4 ? rqIsAny : rqIsUp]; } }
-  else if (k === "u" && B.need && G.P[n] && B.need[2](G.P[n])) { s = B.need; B.need = null; rqAct(ui, G, B, i, [s[0], s[1]], n); }
+  if (v === "start") {
+    if (k === "pick") { V.pick = n; bmCry(ui, n * 3); }
+    else if (k === "ok" && V.pick >= 0) { G = bmNew(pid, V.pick); bmSave(pid); V.B = null; V.view = "tale"; V.tale = "rival"; V.page = 0; gSound(ui, "jobComplete", 0.4); }
+    return;
+  }
+  if (!G) { V.view = "title"; return; }
+  if (BM_VS_VIEWS[v]) { bmVsClick(ui, G, V, k, p, sure); return; }
+  if (k === "ok") { if (v === "evo" && Date.now() - V.at < 2700) return; if (v === "hall" && !(V.item && V.item[0] === "hall")) { V.view = "other"; return; } V.item = null; bmNext(ui, G, V); return; }
+  if (/^(caught|won|badge|evo|lost|hall)$/.test(v)) return;
+  if (k === "back") {
+    V.page = 0;
+    V.view = v === "nature" || v === "moves" ? "one" : v === "one" ? V.box ? "box" : "team" : v === "use" ? "bag" : v === "bag" || v === "dex" || v === "other" ? "team" : v === "box" ? "center" : V.lea ? "league" : "field";
+  }
+  else if (k === "grass") bmGrass(ui, G, V);
+  else if (k === "trainer") bmTrainer(ui, G, V);
+  else if (k === "gym") bmGym(ui, G, V);
+  else if (k === "walk") bmWalk(ui, G, V, n);
+  else if (k === "lgo") bmLeague(ui, G, V);
+  else if (k === "leave") { if (G.le && sure !== "leave") { V.sure = "leave"; return; } G.le = 0; V.lea = false; V.view = "field"; bmSave(pid); }
+  else if (k === "center" || k === "shop" || k === "team" || k === "bag" || k === "other" || k === "box" || k === "dex") { V.view = k; V.page = 0; V.box = k === "box"; if (k === "dex" && V.dex === undefined) V.dex = G.P[0].s; }
+  else if (k === "vs") bmVsOpen(ui, G, V);
+  else if (k === "heal") { G.P.forEach(bmFull); V.note = t("Everybody is well again!", "みんな 元気に なりました!"); gSound(ui, "magicAccent1", 0.45); bmSave(pid); }
+  else if (k === "many") V.many = n;
+  else if (k === "buy") {
+    i = V.many || 1; u = BM_ITEMS[n];
+    if (G.it[n] + i > 99) V.note = t("You cannot carry more", "これ以上 持てません"); else if (G.m < u[0] * i) V.note = t("Not enough G", "お金が 足りません");
+    else { G.m -= u[0] * i; G.it[n] += i; V.note = t(u[1], u[2]) + " +" + i; gSound(ui, "tillPurchase", 0.35); bmSave(pid); }
+  }
+  else if (k === "use") {
+    if (!(G.it[n] > 0)) V.note = t("You have none", "持っていません"); else if (n < 3) V.note = t(BM_ITEMS[n][4], BM_ITEMS[n][5]); else { V.use = n; V.view = "use"; }
+  }
+  else if (k === "u" && v === "use") {
+    if (G.it[V.use] > 0 && bmItem(G.P[n], V.use)) { G.it[V.use]--; gSound(ui, "drink", 0.4); bmSave(pid); if (!G.it[V.use]) V.view = "bag"; } else { V.note = t("It would do nothing", "使っても 効果がありません"); V.view = "bag"; }
+  }
+  else if (k === "u" && G.P[n]) { V.view = "one"; V.who = n; V.box = false; }
+  else if (k === "x" && G.X[n]) { V.view = "one"; V.who = n; V.box = true; }
+  else if (k === "page") V.page = ((V.page || 0) + n + Number(p[2])) % Number(p[2]);
+  else if (k === "dx") { V.dex = (V.dex + n + 60) % 60; V.back = false; if (G.dx.charAt(V.dex) > 0) bmCry(ui, V.dex); }
+  else if (k === "turn") V.back = !V.back;
+  else if (k === "music") { G.mu = G.mu ? 0 : 1; bmSave(pid); }
+  else if (k === "hall") { if (G.hf.length) { V.view = "hall"; V.item = null; V.hi = 0; V.at = Date.now(); } else V.note = t("Win the league first", "まず リーグで 優勝しよう"); }
+  else if (bmHim(G, V)) bmOneClick(ui, G, V, k, n, sure);
 }
-function rqIsDead(u) { return u.h <= 0; }
-function rqIsUp(u) { return u.h > 0; }
-function rqIsAny() { return true; }
+function bmOneClick(ui, G, V, k, n, sure) {
+  var u = bmHim(G, V), t = ui.t, i;
+  if (k === "nature") { V.view = k; V.page = Math.floor(u.n / 5); }
+  else if (k === "moves") { V.view = k; V.page = 0; V.slot = Math.min(n || 0, u.m.length); }
+  else if (k === "nat" && BM_NATURES[n]) { bmKeep(u, function () { u.n = n; }); gSound(ui, "magicAccent1", 0.35); bmSave(ui.pid); }
+  else if (k === "slot") V.slot = Math.min(n, u.m.length);
+  else if (k === "learn") {
+    if (!bmPool(u).some(function (q) { return q[0] === n; })) return;
+    i = u.m.indexOf(n);
+    if (i === V.slot) V.note = t("It is there already", "もう そこに あります");
+    else if (i >= 0) { if (V.slot < u.m.length) { u.m[i] = u.m[V.slot]; u.m[V.slot] = n; k = u.p[i]; u.p[i] = u.p[V.slot]; u.p[V.slot] = k; V.note = t("Places changed", "場所を 入れかえました"); } else V.note = t("It knows this move", "もう おぼえています"); }
+    else { u.m[V.slot] = n; u.p[V.slot] = BM_MOVES[n].pp; V.note = t("Learned ", "おぼえた: ") + bmW(t, BM_MOVES[n].n) + "!"; gSound(ui, "exp_collect", 0.4); }
+    bmSave(ui.pid);
+  }
+  else if (k === "whonext") V.who = (V.who + 1) % (V.box ? G.X : G.P).length;
+  else if (k === "first") { G.P.splice(V.who, 1); G.P.unshift(u); V.who = 0; V.note = t("It fights first now", "先頭に なりました"); bmSave(ui.pid); }
+  else if (k === "put") {
+    if (G.le) V.note = t("Not during the league", "リーグの間は できません");
+    else if (!G.P.some(function (q) { return q !== u && q.h > 0; })) V.note = t("Somebody healthy has to stay", "元気なブロモンが いなくなります");
+    else if (G.X.length >= BM_BOX) V.note = t("The box is full", "ボックスが いっぱいです");
+    else { G.X.push(G.P.splice(V.who, 1)[0]); V.view = "team"; gSound(ui, "chestClose", 0.3); bmSave(ui.pid); }
+  }
+  else if (k === "take") { if (G.le) V.note = t("Not during the league", "リーグの間は できません"); else if (G.P.length > 5) V.note = t("Your team is full (6)", "手持ちは 6体までです"); else { G.P.push(G.X.splice(V.who, 1)[0]); V.view = "box"; gSound(ui, "chestOpen", 0.3); bmSave(ui.pid); } }
+  else if (k === "free") { if (sure !== "free") { V.sure = "free"; return; } G.X.splice(V.who, 1); V.view = "box"; bmSave(ui.pid); }
+}
+function bmFightClick(ui, G, V, k, n, sure) {
+  var B = V.B, now = Date.now(), S = B.S[V.me], u = bmMe(S), t = ui.t;
+  if (V.q < B.E.length || now < V.next) { V.next = now; return; }      // faster
+  if (B.over !== null || B.k === "vs" && B.act[V.me]) return;
+  V.note = "";
+  if (B.need[V.me] && k !== "u" && k !== "giveup") return;
+  if (k === "fight") { if (u.p.some(function (q) { return q > 0; })) V.sub = "mv"; else bmAct0(ui, G, V, ["mv", 0]); }
+  else if (k === "swap") { V.sub = "sw"; }
+  else if (k === "bag" && B.k !== "vs") V.sub = "bag";
+  else if (k === "back") V.sub = V.sub === "use" ? "bag" : "cmd";
+  else if ((k === "giveup" || k === "run") && B.k === "vs") { if (sure !== "giveup") { V.sure = "giveup"; return; } bmVsEnd(B, 1 - V.me, "gave"); }
+  else if (k === "run") {
+    if (B.k === "wild") bmAct0(ui, G, V, ["run"]); else bmSay(B, "You cannot run from this battle!", "この戦いからは にげられない!");
+  }
+  else if (k === "mv" && V.sub === "mv" && u.m[n] !== undefined) { if (u.p[n] > 0) bmAct0(ui, G, V, ["mv", n]); else gSound(ui, "bass", 0.2); }
+  else if (k === "u" && V.sub === "sw") { if (S.T[n] && S.T[n].h > 0 && n !== S.i) bmAct0(ui, G, V, ["sw", n]); else V.note = n === S.i ? t("is fighting", "もう 戦っています") : t("cannot fight", "戦えません"); }
+  else if (k === "use" && V.sub === "bag") {
+    if (!(G.it[n] > 0)) V.note = t("You have none", "持っていません");
+    else if (n < 3) { if (B.k !== "wild") V.note = t("Not in a battle with a trainer", "トレーナー戦では 使えません"); else if (G.P.length > 5 && G.X.length >= BM_BOX) V.note = t("The box is full", "ボックスが いっぱいです"); else bmAct0(ui, G, V, ["it", n, 0]); }
+    else { V.use = n; V.sub = "use"; }
+  }
+  else if (k === "u" && V.sub === "use") {
+    u = S.T[n];
+    if (u && bmItem(bmOpen(bmPack(u)), V.use)) { gSound(ui, "drink", 0.4); bmAct0(ui, G, V, ["it", V.use, n]); } else { V.note = t("It would do nothing", "使っても 効果がありません"); V.sub = "bag"; }
+  }
+}
+
+// ---------------------------------------------------------------- 04_dmon_vs.js
+// ============================================================================
+// 04_dmon_vs.js  -  BLOKEMON: battles between two players of this server
+// ----------------------------------------------------------------------------
+//   BM_CALL[who is asked] = { from, flat, at }      BM_FIGHTS = battles that run (B with pid [a, b], act [what they chose], dl = time limit)
+//   Both fight with copies of their creatures, so HP, PP and status of the real ones stay as they were.
+//   Both choose, then bmTurn does everything at once; both phones show the same events.
+// ============================================================================
+var BM_CALL = {}, BM_FIGHTS = [], BM_TURN_MS = 30000, BM_CALL_MS = 60000;
+function bmVsFree(pid) { var V = PPD[pid] && bmV(pid), G = V && appOwned(pid, "rpg") && bmG(pid); return !!G && !(V.B && V.view === "fight") && !V.lea && !/^(tale|start|evo|asked|wait)$/.test(V.view); }
+function bmVsOthers(pid) { return onlineIds().filter(function (q) { return q !== pid && PPD[q]; }); }
+function bmVsOpen(ui, G, V) { V.view = "vs"; V.page = 0; V.flat = V.flat === undefined ? true : V.flat; }
+function bmVsStop(pid) { var V = bmV(pid), to = V.callTo, C = to && BM_CALL[to]; if (C && C.from === pid) { delete BM_CALL[to]; if (PPD[to] && bmV(to).view === "asked") bmV(to).view = "vs"; } V.callTo = null; if (V.view === "wait") V.view = "vs"; }
+function bmVsCall(ui, G, V, to) {
+  var pid = ui.pid, t = ui.t;
+  if (BM_CALL[pid] && BM_CALL[pid].from === to) bmVsYes(ui, G, V);      // both asked each other
+  else if (!to || !PPD[to] || !appOwned(to, "rpg") || !bmG(to)) V.note = t("This player has no Blokemon yet", "この人は まだ ブロモンを始めていません");
+  else if (BM_CALL[to] || !bmVsFree(to)) V.note = t("This player is busy right now", "この人は いま 手が はなせません");
+  else {
+    BM_CALL[to] = { from: pid, flat: V.flat, at: Date.now() }; V.callTo = to; V.view = "wait"; V.at = Date.now();
+    pmsg(to, "[" + tl(to, "BLOKEMON", "ブロモン") + "] " + pname(pid) + tl(to, " wants a battle! Open Blokemon on the phone and press ACCEPT.", " から対戦の申し込み! スマホの「ブロモン」を開いて「受ける」を押してください。"), "#ffd860");
+    phoneNotify(to, "rpg", tl(to, "Battle request", "対戦の申し込み"), pname(pid)); gSound({ pid: to }, "jobComplete", 0.4);
+  }
+}
+function bmVsYes(ui, G, V) {
+  var pid = ui.pid, C = BM_CALL[pid], a = C && C.from;
+  delete BM_CALL[pid]; V.view = "vs";
+  if (!a || !PPD[a] || bmV(a).callTo !== pid || bmV(a).view !== "wait") { V.note = ui.t("The other player is gone", "相手が いなくなりました"); return; }
+  bmV(a).callTo = null; bmVsStart(a, pid, C.flat);
+}
+function bmVsNo(pid) {
+  var C = BM_CALL[pid], a = C && C.from; delete BM_CALL[pid];
+  if (bmV(pid).view === "asked") bmV(pid).view = "field";
+  if (a && PPD[a] && bmV(a).callTo === pid) { bmV(a).callTo = null; if (bmV(a).view === "wait") bmV(a).view = "vs"; bmV(a).note = tl(a, "The request was declined", "対戦は ことわられました"); bmVsDirty(a); }
+}
+function bmVsDirty(pid) { var ph = PHONES[pid]; if (ph && ph.app === "rpg" && ph.appState.rpg) ph.appState.rpg.dirty = true; }
+function bmVsStart(a, b, flat) {
+  var T = [a, b].map(function (p) { return bmG(p).P.map(function (u) { var q = bmOpen(JSON.parse(JSON.stringify(bmPack(u)))); if (flat) { q.l = 50; q.x = bmNeed(50); } bmFull(q); return q; }); });
+  var B = bmBattle("vs", T[0], T[1], { a: 9, pid: [a, b], act: [null, null], idle: [0, 0], flat: flat, why: "" });
+  B.S[0].n = pname(a); B.S[1].n = pname(b);
+  bmSwap(B, 0, 0, true); bmSwap(B, 1, 0, true);
+  BM_FIGHTS.push(B);
+  [a, b].forEach(function (p, s) { var V = bmV(p); if (BM_CALL[p]) bmVsNo(p); bmShow(V, B, s); V.note = ""; V.callTo = null; gSound({ pid: p }, "trumpetFlare", 0.35); if (!PHONES[p] || PHONES[p].app !== "rpg") phoneNotify(p, "rpg", tl(p, "The battle begins", "対戦が はじまります"), B.S[1 - s].n); bmVsDirty(p); });
+  bmVsClock(B, 0);
+}
+function bmVsClock(B, from) {                                 // 30 seconds to choose, after everything was shown
+  var ms = 0, i;
+  for (i = from; i < B.E.length; i++) ms += bmMs(B.E[i]);
+  B.dl = Date.now() + ms + 600 + BM_TURN_MS;
+}
+function bmVsPick(pid, act) {
+  var B = bmV(pid).B, s = B && B.pid ? B.pid.indexOf(pid) : -1;
+  if (s < 0 || B.over !== null) return;
+  B.idle[s] = 0; bmVsDo(B, s, act);
+}
+function bmVsDo(B, s, act) {
+  var from = B.E.length, act2;
+  if (B.need[0] || B.need[1]) {                               // somebody has to send a new one first
+    if (!B.need[s] || act[0] !== "sw") return;
+    B.act[s] = act;
+    if (B.need[1 - s] && !B.act[1 - s]) return;
+    act2 = B.act; B.act = [null, null]; [0, 1].forEach(function (k) { if (act2[k]) bmSwap(B, k, act2[k][1], true); }); bmVsClock(B, from);
+  } else {
+    if (act[0] !== "mv" && act[0] !== "sw") return;
+    B.act[s] = act;
+    if (!B.act[1 - s]) return;
+    act2 = B.act; B.act = [null, null]; bmTurn(B, act2); bmVsClock(B, from);
+    if (B.over !== null) bmVsEnd(B, B.over, "ko");
+  }
+  B.pid.forEach(bmVsDirty);
+}
+function bmVsEnd(B, win, why) {                               // the result counts once
+  if (B.done) return;
+  B.done = true; B.over = win; B.why = why;
+  if (why !== "ko") bmSay(B, why === "gave" ? "{0} gave up!" : why === "time" ? "{0} did not choose for too long!" : "{0} left the game!", why === "gave" ? "{0}は 降参した!" : why === "time" ? "{0}は ずっと 選ばなかった!" : "{0}は いなくなった!", String(B.S[1 - win].n));
+  bmSay(B, "{0} wins!", "{0}の 勝ち!", String(B.S[win].n));
+  B.pid.forEach(function (p, s) { var G = PPD[p] && bmG(p); if (!G) return; if (s === win) G.w++; else G.l++; bmSave(p); bmVsDirty(p); });
+  BM_FIGHTS = BM_FIGHTS.filter(function (q) { return q !== B; });
+}
+function bmVsTick(now) {                                      // every tick, also when the phones are closed
+  var i, B, k, L = BM_FIGHTS;
+  for (k in BM_CALL) if (now - BM_CALL[k].at > BM_CALL_MS) bmVsNo(k);
+  for (i = 0; i < L.length; i++) {
+    B = L[i];
+    if (B.over === null && now > B.dl) [0, 1].forEach(function (s) {
+      var u = bmMe(B.S[s]), j = 0, need = B.need[0] || B.need[1];
+      if (B.over !== null || now <= B.dl || B.act[s] || need && !B.need[s]) return;
+      if (++B.idle[s] >= 3) { bmVsEnd(B, 1 - s, "time"); return; }
+      if (need) { while (B.S[s].T[j].h <= 0) j++; bmVsDo(B, s, ["sw", j]); }
+      else { while (j < u.m.length - 1 && !(u.p[j] > 0)) j++; bmVsDo(B, s, ["mv", j]); }
+    });
+  }
+}
+function bmVsLeave(pid) {                                     // the player leaves the server: that is a loss
+  BM_FIGHTS.slice().forEach(function (B) { var s = B.pid.indexOf(pid); if (s >= 0) bmVsEnd(B, 1 - s, "left"); });
+  if (PPD[pid] && PPD[pid].bmv) bmVsStop(pid);
+  if (PPD[pid] && PPD[pid].bm) bmSave(pid);
+  if (BM_CALL[pid]) bmVsNo(pid);
+}
+
+// ---- Screens --------------------------------------------------------------------------------------------------------
+var BM_VS_VIEWS = {
+  vs: function (ui, G, V) {
+    var t = ui.t, L = bmVsOthers(ui.pid), pages = Math.max(1, Math.ceil(L.length / 4)), i, p, y, ok;
+    V.page = Math.min(V.page || 0, pages - 1); V.list = L.slice(V.page * 4, V.page * 4 + 4);
+    bmTop(ui, t("Online battle", "通信対戦"), G.w + t(" won ", "勝 ") + G.l + t(" lost", "敗"));
+    gb(ui, "f1", -0.148, 0.405, 0.284, 0.12, V.flat ? BM_GO : BM_GRAY, t("FLAT", "フラット対戦"), "flat:1", 0.048); gb(ui, "f0", 0.148, 0.405, 0.284, 0.12, V.flat ? BM_GRAY : BM_GO, t("FREE", "フリー対戦"), "flat:0", 0.048);
+    bmText(ui, "r", 0, 0.315, 0.038, 0.58, V.flat ? t("Everybody fights with level 50", "Lv50統一: 全員 同じレベルで 戦います") : t("Everybody fights with their own level", "そのままのLv: 育てた レベルで 戦います"), "#dbe5ec");
+    if (!L.length) bmLines(ui, "no", t("Nobody else is here.|Ask a friend to come to this world!", "ほかの人が いません。|同じワールドに 友だちを 呼ぼう!"), 0.05, 0.07, 0.048, 13);
+    for (i = 0; i < V.list.length; i++) {
+      p = V.list[i]; y = 0.225 - i * 0.137; ok = appOwned(p, "rpg") && bmG(p);
+      gq(ui, "c" + i, 0, y, 0.59, 0.127, ok ? "#3a2a58" : "#17191e", 0, "call:" + i, "[" + t("ASK FOR A BATTLE", "対戦を申し込む") + "]");
+      bmText(ui, "n" + i, -0.275, y + 0.026, 0.05, 0.54, snsCut(pname(p), 14), "#ffffff", "left"); bmText(ui, "s" + i, -0.275, y - 0.03, 0.036, 0.3, !ok ? t("no Blokemon yet", "まだ 始めていません") : ok.w + t(" won ", "勝 ") + ok.l + t(" lost", "敗") + t("  Badges ", "  バッジ ") + ok.b, ok ? "#ffd860" : "#aab0ba", "left");
+      if (ok) bmText(ui, "g" + i, 0.28, y - 0.03, 0.038, 0.24, bmVsFree(p) ? t("ASK TO BATTLE", "対戦を申し込む") : t("busy", "いま 対戦できません"), bmVsFree(p) ? "#7be495" : "#aab0ba", "right");
+    }
+    bmText(ui, "h", 0, -0.335, 0.04, 0.58, V.note || t("Click a player to ask for a battle", "名前を クリックすると 申し込みます"), V.note ? "#ffd860" : "#dbe5ec");
+    bmPages(ui, -0.425, V.page, pages);
+    bmBack(ui);
+  },
+  wait: function (ui, G, V, now) {
+    var t = ui.t, n = Math.floor(now / 400) % 3, i;
+    bmTop(ui, t("Online battle", "通信対戦")); drawBlokemonSprite(ui, G.P[0].s, 0, 0.12, 0.32, false, { key: "wa", up: n === 1 });
+    for (i = 0; i < 3; i++) gq(ui, "d" + i, -0.07 + i * 0.07, 0.06, 0.04, 0.04, i === n ? "#7be495" : "#33343a");
+    bmLines(ui, "w", snsCut(pname(V.callTo), 12) + t("|has to press ACCEPT on the phone", "さんの|返事を 待っています..."), -0.07, 0.068, 0.05, 12); bmText(ui, "s", 0, -0.2, 0.042, 0.5, Math.max(0, Math.ceil((BM_CALL_MS - now + V.at) / 1000)) + t(" s", "秒"), "#ffd860");
+    gb(ui, "x", 0, -0.42, 0.58, 0.12, BM_GRAY, t("STOP", "とりけす"), "stop", 0.054);
+  },
+  asked: function (ui, G, V, now) {
+    var t = ui.t, C = BM_CALL[ui.pid], O;
+    if (!C) { V.view = "field"; bmFieldView(ui, G, V, now); return; }
+    O = bmG(C.from); bmTop(ui, t("Battle request!", "対戦の 申し込み!")); if (O) drawBlokemonSprite(ui, O.P[0].s, 0, 0.13, 0.32, false, { key: "wa" });
+    bmText(ui, "n", 0, 0.05, 0.062, 0.57, snsCut(pname(C.from), 12), "#ffffff"); bmText(ui, "r", 0, -0.025, 0.044, 0.57, C.flat ? t("Flat battle: all Lv50", "フラット対戦 (Lv50統一)") : t("Free battle: own levels", "フリー対戦 (そのままのLv)"), "#ffd860"); bmText(ui, "s", 0, -0.085, 0.04, 0.5, Math.max(0, Math.ceil((BM_CALL_MS - now + C.at) / 1000)) + t(" s", "秒"), "#c3c8d2");
+    gb(ui, "y", 0, -0.2, 0.58, 0.14, BM_GO, t("ACCEPT", "受ける"), "yes", 0.066); gb(ui, "x", 0, -0.36, 0.58, 0.12, BM_RED, t("DECLINE", "断る"), "no", 0.056);
+  },
+  vend: function (ui, G, V, now) {
+    var t = ui.t, B = V.last, w = B.over === V.me, k = Math.floor(now / 400) % 2;
+    bmText(ui, "a", 0, 0.42, 0.11, 0.57, w ? t("YOU WIN!", "あなたの勝ち!") : t("YOU LOSE", "あなたの負け"), w ? k ? "#ffe25a" : "#fff6c0" : "#a8c0e0"); bmScene(ui, 9, 0.17, 0.36, 3); drawBlokemonSprite(ui, bmMe(B.S[V.me]).s, 0, 0.02, 0.29, false, { key: "ve", up: w && k === 1 });
+    bmText(ui, "v", 0, -0.075, 0.046, 0.57, t("against ", "相手: ") + snsCut(String(B.S[1 - V.me].n), 12), "#ffffff"); bmText(ui, "r", 0, -0.145, 0.05, 0.57, t("Online: ", "通算: ") + G.w + t(" won ", "勝 ") + G.l + t(" lost", "敗"), "#ffd860"); bmText(ui, "h", 0, -0.21, 0.038, 0.57, t("Your team is as it was before", "手持ちの HP・PPは 対戦前のままです"), "#7be495");
+    gb(ui, "ok", 0, -0.38, 0.575, 0.13, BM_GO, "OK", "vok", 0.064);
+  }
+};
+function bmVsClick(ui, G, V, k, p) {
+  var pid = ui.pid;
+  V.note = "";
+  if (k === "back") V.view = "field";
+  else if (k === "flat") V.flat = p[1] === "1";
+  else if (k === "page") V.page = ((V.page || 0) + Number(p[1]) + Number(p[2])) % Number(p[2]);
+  else if (k === "call") bmVsCall(ui, G, V, (V.list || [])[Number(p[1])]);
+  else if (k === "stop") bmVsStop(pid);
+  else if (k === "yes") bmVsYes(ui, G, V);
+  else if (k === "no") bmVsNo(pid);
+  else if (k === "vok") { V.view = "vs"; V.last = null; V.page = 0; }
+}
+
+// ---------------------------------------------------------------- 04_dmon_world.js
+// ============================================================================
+// 04_dmon_world.js  -  BLOKEMON: 8 areas and the hidden one, trainers, gyms, league, story
+// ----------------------------------------------------------------------------
+//   w  wild ones  number in the book : how often      t  the three trainers, then the leader of the gym: name | number.level ... | words before | words after the win
+//   "R26" instead of a team = the rival with a team of about that level      ty  the type of the gym
+// ============================================================================
+var BM_AREAS = [
+  { n: ["Green Meadow", "みどりの草原"], l: [3, 7], w: "10:30,13:28,48:15,30:15,20:12", ty: 0,
+    t: ["Kid Tom|草原の子 トム|10.5", "Mia|ピクニックの ミア|30.6,13.6", "Farmer Gen|農家の ゲン|48.8,20.8", "Leader Hal|リーダー ハル|13.10,48.12|Simple is strong. Come on!|シンプルが いちばん強いのよ!|You fight with your heart!|心のこもった いい勝負!"] },
+  { n: ["Whisper Forest", "ささやきの森"], l: [9, 14], w: "28:25,30:15,41:20,15:15,43:15,22:10", ty: 1,
+    t: ["Scout Leo|森の探検家 レオ|28.11,28.12", "Nana|虫めがねの ナナ|41.13,13.13", "Woodcutter Bo|きこりの ボー|15.14,43.14", "Leader Wakaba|リーダー ワカバ|30.16,28.17,2.19|The forest is on my side.|森は わたしの味方です。|Even the trees applaud you.|木々も 拍手していますよ。"] },
+  { n: ["Boulder Pass", "ごつごつ山"], l: [15, 20], w: "17:30,51:20,34:15,41:12,32:12,25:5,14:6", ty: 5,
+    t: ["Hiker Dan|山男の ダン|17.18,17.18", "Miner Yuki|採掘師 ユキ|34.19,51.19", "Climber Al|登山家 アル|14.21,11.21", "Leader Gonta|リーダー ゴンタ|17.22,51.23,18.26|You cannot move this rock!|この岩は びくともしねえぞ!|Ha ha! You broke through!|ガハハ! うち破られたか!"] },
+  { n: ["Tide Harbor", "なぎさの港"], l: [22, 27], w: "36:25,39:25,38:10,51:15,11:21,57:4", ty: 3,
+    t: ["Sailor Roku|船乗り ロク|39.25,36.25", "Fisher Tetsu|つり人 テツ|36.26,11.26", "Rival Ren|ライバル レン|R27|I trained hard. Look!|特訓の成果を 見せてやる!|Next time I will win!|つぎは ぜったい勝つからな!", "Leader Nagisa|リーダー ナギサ|36.28,39.29,38.31|Can you swim in my storm?|わたしの大波 泳ぎきれる?|What a big wave you are!|きみこそ 大きな波だったよ!"] },
+  { n: ["Volt Works", "いなずま発電所"], l: [29, 34], w: "45:30,15:18,16:15,47:5,20:15,46:7,38:10", ty: 4,
+    t: ["Engineer Koji|技師の コウジ|45.31,45.31,16.32", "Guard Sam|警備員 サム|21.33,45.33", "Dr. Volta|ボルタ博士|47.34,14.34", "Leader Raiko|リーダー ライコ|16.34,46.36,47.38|1000 volts for you!|1000ボルトの あいさつだ!|My fuse is burnt out!|こっちの ヒューズが飛んだ!"] },
+  { n: ["Murk Swamp", "もやの沼"], l: [35, 39], w: "21:18,43:25,44:4,29:15,42:18,37:15,50:5", ty: 7,
+    t: ["Healer Oto|薬草師 オト|29.37,43.37", "Ranger Kai|沼の番人 カイ|44.39,42.39", "Rival Ren|ライバル レン|R40|The league is near. Ready?|リーグは もうすぐだ。行くぞ!|You get better and better.|どんどん 強くなるな...。", "Leader Kumoi|リーダー クモイ|37.40,21.41,44.43|Breathe in... if you dare.|さあ 息を すってごらん...。|The fog clears up for you.|きりが 晴れていく...。"] },
+  { n: ["Mirage Tower", "まぼろしの塔"], l: [41, 45], w: "23:22,54:18,55:10,53:10,26:10,31:15,49:15", ty: 8,
+    t: ["Mage Ruri|見習い ルリ|55.43,23.43", "Monk Sen|修行僧 セン|53.44,31.44", "Lady Iris|令嬢 アイリス|49.45,24.45", "Leader Yume|リーダー ユメ|31.45,55.46,24.48|I dreamed of this battle.|この勝負 夢で見ました。|I did not dream this end...|この結末は 夢になかった...。"] },
+  { n: ["Ember Volcano", "ほむらの火山"], l: [46, 50], w: "35:20,33:20,56:5,19:15,26:14,52:14,12:12", ty: 2,
+    t: ["Smith Gou|鍛冶屋 ゴウ|35.48,33.48", "Explorer Rin|探検家 リン|52.49,19.49", "Dragon Keeper Zed|竜使い ゼド|26.50,56.50", "Leader Homura|リーダー ホムラ|33.50,35.51,56.52,6.53|My heart burns! Burn with me!|燃えてるか? 全力で 来い!|You are hotter than lava!|マグマより 熱いやつだ!"] },
+  { n: ["Hidden Sanctuary", "ひみつの聖地"], l: [55, 60], w: "1:10,4:10,7:10,27:8,46:14,44:14,24:12,40:12,47:10", ty: 9, t: [] }
+];
+// sky, far things, ground, then boxes behind the fighters: color, x, y, w, h (x from the middle, y from the ground line; 1 = the width of the screen)
+var BM_LOOK = [["#8fd0f2", "#6db04c", ["#4b8f3c", -0.33, 0.1, 0.3, 0.12], ["#5da346", 0.28, 0.08, 0.4, 0.1], ["#fff2b0", 0.38, 0.62, 0.1, 0.1]],
+  ["#3d6e56", "#3f7a38", ["#234a30", -0.4, 0.3, 0.16, 0.6], ["#234a30", 0.06, 0.34, 0.12, 0.7], ["#2c5a38", 0.42, 0.3, 0.14, 0.6]],
+  ["#a8c8dc", "#94836a", ["#7c7468", -0.3, 0.2, 0.36, 0.34], ["#686056", 0.3, 0.26, 0.3, 0.5], ["#f0f4f8", 0.3, 0.47, 0.14, 0.08]],
+  ["#9adcf4", "#e8d49c", ["#2f86c8", 0, 0.1, 1, 0.18], ["#f4faff", -0.2, 0.2, 0.14, 0.06], ["#a86838", 0.34, 0.2, 0.2, 0.08]],
+  ["#39404e", "#5a616c", ["#252a34", -0.32, 0.26, 0.22, 0.5], ["#ffd840", -0.32, 0.4, 0.1, 0.06], ["#252a34", 0.34, 0.2, 0.26, 0.38]],
+  ["#5a5472", "#4c5a40", ["#7d7898", 0, 0.16, 1, 0.1], ["#37402e", -0.36, 0.26, 0.06, 0.5], ["#8a4aa0", 0.3, 0.02, 0.36, 0.05]],
+  ["#3a2a5e", "#75649c", ["#251a42", -0.3, 0.3, 0.12, 0.6], ["#251a42", 0.36, 0.3, 0.12, 0.6], ["#f0e4b4", 0.06, 0.52, 0.12, 0.12]],
+  ["#7a2c22", "#4c3632", ["#33221f", 0.2, 0.26, 0.5, 0.48], ["#ff7a24", 0.2, 0.48, 0.16, 0.08], ["#ff7a24", -0.3, 0.02, 0.3, 0.05]],
+  ["#171a3c", "#4a6a8c", ["#ffe890", 0.3, 0.6, 0.1, 0.1], ["#8ad4ff", -0.36, 0.24, 0.08, 0.46], ["#8ad4ff", 0.36, 0.2, 0.08, 0.38]],
+  ["#2a1c4a", "#8a6a34", ["#ffd240", -0.38, 0.32, 0.05, 0.62], ["#ffd240", 0.4, 0.32, 0.05, 0.62], ["#4a3478", 0, 0.34, 0.5, 0.5]]];      // the last one: the league
+var BM_BADGES = [["Meadow", "草原"], ["Leaf", "若葉"], ["Rock", "岩石"], ["Wave", "大波"], ["Thunder", "雷鳴"], ["Fog", "毒霧"], ["Dream", "夢幻"], ["Flame", "火炎"]];
+var BM_LEAGUE = ["Elite Tsubasa|四天王 ツバサ|12.49,42.49,47.50,55.51|The sky belongs to me!|空は わたしの庭だ!|You flew higher than me.|わたしより 高く飛んだな。",
+  "Elite Iwao|四天王 イワオ|19.50,52.50,46.51,53.52|My wall never falls.|わしの壁は くずれぬぞ。|The wall has fallen!|みごとに くずされたわい!",
+  "Elite Umi|四天王 ウミ|40.51,37.51,38.52,57.53|The deep sea is waiting.|深海へ ようこそ。|You came up again. Well done.|よく うかび上がったわね。",
+  "Elite Ryuga|四天王 リュウガ|44.52,26.52,57.53,27.55|Face the wrath of dragons!|竜の怒りを 受けてみよ!|The dragons accept you.|竜が おまえを みとめた。",
+  "Champion Ren|チャンピオン レン|R54|I am the Champion now! Come!|今は ぼくがチャンピオンだ! 来い!|You are the new Champion!|きみが 新しいチャンピオンだ!"];
+var BM_CALLS = [["Traveller", "旅人"], ["Trainer", "トレーナー"], ["Collector", "コレクター"], ["Student", "学生"], ["Artist", "芸術家"], ["Cook", "料理人"], ["Runner", "ランナー"], ["Builder", "建築士"]], BM_NAMES = [["Aki", "アキ"], ["Ben", "ベン"], ["Chika", "チカ"], ["Dai", "ダイ"], ["Emi", "エミ"], ["Fumi", "フミ"], ["Gil", "ギル"], ["Hana", "ハナ"], ["Jun", "ジュン"], ["Lala", "ララ"], ["Nico", "ニコ"], ["Saki", "サキ"]];
+var BM_PROF = ["Prof. Cube", "キューブ博士"], BM_REN = ["Ren", "レン"];
+// stories: who speaks, then pages (| = a new line)
+var BM_TALES = {
+  start: [BM_PROF, ["Welcome! I am Prof. Cube.|Blokemon live in this world,|in forests, seas and volcanoes.", "ようこそ! わしがキューブ博士じゃ。|この世界には「ブロモン」という|ふしぎな生き物がくらしておる。"], ["People play, travel and battle|together with them.|There are 60 kinds. Find them all!", "人はブロモンと遊び、旅をし、|力をくらべてくらしている。|60種類を ぜんぶ見つけておくれ!"], ["Win 8 badges and beat the|Blokemon League. But first:|choose your partner!", "8つのバッジを集めて|ブロモンリーグをめざすのじゃ。|まずは 相棒をえらんでおくれ!"]],
+  rival: [BM_REN, ["Hey! I got one from the|professor too.|Let us see who is better!", "よう! ぼくも博士から|ブロモンをもらったんだ。|さっそく勝負しようぜ!"]],
+  league: [BM_PROF, ["You have all 8 badges!|The Blokemon League is open:|5 battles, one after another.", "8つのバッジが そろったな!|ブロモンリーグの門が開いたぞ。|5人と 続けて戦うのじゃ。"], ["You can use your bag between|the battles, but you cannot go|back to the Center. Good luck!", "戦いの間に バッグは使えるが、|センターには もどれん。|しっかり準備して行くのじゃ!"]],
+  end: [BM_PROF, ["Congratulations! You are the|new Champion. Your team enters|the Hall of Fame.", "おめでとう! きみが|新しいチャンピオンじゃ。|殿堂に 名前をきざもう。"], ["One more thing: a hidden place|has opened behind the volcano.|Legends are said to live there...", "それからもう1つ。火山のおくに|「ひみつの聖地」が あらわれた。|伝説のブロモンが いるそうじゃ...。"]]
+};
+function bmWild(a) { return BM_AREAS[a].w.split(",").map(function (q) { q = q.split(":"); return [q[0] - 1, Number(q[1])]; }); }
+function bmWhere(s) {                                         // areas where a species or one it evolves from lives
+  var L = [], a;
+  for (; s >= 0; s--) {
+    for (a = 0; a < 9; a++) if (bmWild(a).some(function (q) { return q[0] === s; }) || a === 8 && s > 56) L.push(a);
+    if (L.length || !s || !BM_DEX[s - 1].ev) return L;
+  }
+  return L;
+}
+function bmForm(s, l) { while (BM_DEX[s].ev && l >= BM_DEX[s].ev) s++; return s; }
+function bmTeam(G, str) {                                     // "13.10,48.12" or "R26" -> creatures
+  var l, b;
+  if (str.charAt(0) === "R") {                                // the rival took the one that is strong against yours
+    l = Number(str.slice(1)); b = [3, 6, 0][G.st];
+    return [[bmForm(9, l), l - 2]].concat(l > 30 ? [[bmForm(14, l), l - 1]] : [], l > 50 ? [[49, l - 1], [23, l - 1], [26, l]] : [], [[bmForm(b, l), l + (l > 50 ? 2 : 1)]]).map(function (q) { return bmMake(q[0], q[1], bmBest(q[0], q[1], l > 30)); });
+  }
+  return str.split(",").map(function (q) { q = q.split("."); return bmMake(q[0] - 1, Number(q[1]), bmBest(q[0] - 1, Number(q[1]), q[1] > 40)); });
+}
 
 // ---------------------------------------------------------------- 04_estock.js
 // ============================================================================
@@ -11968,6 +12199,7 @@ PHONE_CB.onPlayerJoin = function (playerId) {
 };
 
 PHONE_CB.onPlayerLeave = function (playerId) {
+  psafe(function () { bmVsLeave(playerId); }, null);
   camViewClose(playerId);
   camRealEnd(playerId);
   closePhone(playerId, true);
@@ -12061,6 +12293,7 @@ PHONE_CB.tick = function (ms) {
     camJobsTick(now);
     recTick(now);
     photoFilesTick();
+    bmVsTick(now);
     // timed actions of open phones (download animation etc.)
     PHONE_SHARE = Math.max(1, Math.ceil(Object.keys(PHONES).length / 2));
     for (var k in PHONES) {

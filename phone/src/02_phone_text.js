@@ -227,13 +227,17 @@ function labelWrite(ph, id, str, size, color) {
 // Pictures of the game inside a text: tagIcon("Iron Sword") is one letter that stands for the picture
 var TAG_ICONS = [], TAG_ICON = /[\ue000-\uefff] ?/g;
 function tagIcon(name) { var i = TAG_ICONS.indexOf(name); return String.fromCharCode(0xe000 + (i < 0 ? TAG_ICONS.push(name) - 1 : i)); }
+// tagInk("#ff8060") + "text": the words after it have this color
+var TAG_INKS = [];
+function tagInk(color) { var i = TAG_INKS.indexOf(color); return String.fromCharCode(0xee00 + (i < 0 ? TAG_INKS.push(color) - 1 : i)); }
 function tagParts(str, style) {
-  var out = [], s = "";
+  var out = [], s = "", k, c;
   for (var i = 0; i <= str.length; i++) {
     var n = i < str.length ? str.charCodeAt(i) : 0xe000;
     if (n < 0xe000 || n > 0xefff) { s += str.charAt(i); continue; }
     if (s) out.push({ str: s, style: style });
-    if (i < str.length) out.push({ icon: TAG_ICONS[n - 0xe000], style: style });
+    if (n >= 0xee00) { c = {}; for (k in style) c[k] = style[k]; c.color = TAG_INKS[n - 0xee00]; style = c; }
+    else if (i < str.length) out.push({ icon: TAG_ICONS[n - 0xe000], style: style });
     s = "";
   }
   return out;
@@ -634,7 +638,7 @@ var APP_ART = {
   calc: [[0, 0.26, 0.56, 0.2, "#c8f0d0"], [0, -0.1, 0.06, 0.36, "#3a3f48"], [0, -0.1, 0.56, 0.06, "#3a3f48"]],
   blozon: [[-0.02, 0.14, 0.44, 0.26, "#d0a060"], [-0.02, 0.14, 0.08, 0.26, "#f0e0b0"]],
   games: [[-0.18, 0, 0.18, 0.08, "#ffffff"], [-0.18, 0, 0.08, 0.18, "#ffffff"], [0.18, 0, 0.12, 0.12, "#ff5060"]],
-  rpg: [[0, 0.08, 0.12, 0.6, "#e8ecf2"], [0, -0.2, 0.44, 0.1, "#ffcf3a"], [0, -0.32, 0.12, 0.16, "#a8692a"]]
+  rpg: [[0, -0.17, 0.62, 0.28, "#fff4dc"], [0, 0, 0.7, 0.1, "#2a2a34"], [0, 0, 0.22, 0.22, "#2a2a34"], [0, 0, 0.12, 0.12, "#5ad8ff"]]
 };
 function drawIconArt(ui, a, x, y, size, btnId, prompt, spare) {
   var art = APP_ART[a.id];

@@ -67,7 +67,7 @@ registerApp({
       ui.icon(-0.23, y, 0.12, 0.012, a.iconColor, appName(pid, a), null); drawIconArt(ui, a, -0.23, y, 0.12, null, null, 0);
       if (a.icon) ui.part(-0.23 + a.icon[0] * 0.12, y + a.icon[1] * 0.12, a.icon[2] * 0.12, a.icon[3] * 0.12, a.icon[4], 0.016, 0.008, pShade(a.icon[4], 0.7));
       s = appName(pid, a); ui.line(-0.155, y + 0.045, Math.min(0.05, 0.27 / snsEm(s)), s, "#ffffff", "left", snsEm(s));
-      for (k = 0, s = snsWrap(appDesc(pid, a), 8); k < 2 && s[k]; k++) ui.line(-0.155, y - 0.007 - k * 0.04, 0.034, k && s[2] ? snsCut(s[1] + s[2], 8) : s[k], "#dfe4ec", "left", snsEm(k && s[2] ? snsCut(s[1] + s[2], 8) : s[k]));
+      for (k = 0, s = snsWrap(appDesc(pid, a), 8); k < 2 && s[k]; k++) ui.line(-0.155, y - 0.007 - k * 0.04, 0.034, k && s[2] ? snsCut(s[1] + t(" ", "") + s[2], 8) : s[k], "#dfe4ec", "left", snsEm(k && s[2] ? snsCut(s[1] + t(" ", "") + s[2], 8) : s[k]));
       s = m ? t("REMOVE", "削除") : appPrice(pid, a) ? pfmt(a.price) : t("GET", "入手");
       ui.button(0.212, y, 0.15, 0.075, m ? PCOL.RED : PCOL.BLUE, (m ? t("[REMOVE] ", "[削除] ") : t("[GET] ", "[入手] ")) + appName(pid, a) + (m ? "" : " (" + priceText(pid, a) + ")"), (m ? "remove:" : "get:") + a.id, s);
     }

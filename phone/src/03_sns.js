@@ -28,7 +28,7 @@ function snsEm(s) {
   var w = 0;
   for (var i = 0; i < s.length; i++) {
     var c = s.charAt(i), n = s.charCodeAt(i);
-    w += n >= 0xff61 && n <= 0xff9f ? 0.5 : n > 0x2e7f || n >= 0x2010 && n < 0x2700 ? 1 : SNS_WIDE[c] || (c >= "A" && c <= "Z" ? 0.7 : 0.58);
+    w += n >= 0xee00 && n < 0xf000 ? 0 : n >= 0xff61 && n <= 0xff9f ? 0.5 : n > 0x2e7f || n >= 0x2010 && n < 0x2700 ? 1 : SNS_WIDE[c] || (c >= "A" && c <= "Z" ? 0.7 : 0.58);
   }
   return w;
 }

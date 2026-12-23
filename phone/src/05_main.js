@@ -304,6 +304,7 @@ PHONE_CB.onPlayerJoin = function (playerId) {
 };
 
 PHONE_CB.onPlayerLeave = function (playerId) {
+  psafe(function () { bmVsLeave(playerId); }, null);
   camViewClose(playerId);
   camRealEnd(playerId);
   closePhone(playerId, true);
@@ -397,6 +398,7 @@ PHONE_CB.tick = function (ms) {
     camJobsTick(now);
     recTick(now);
     photoFilesTick();
+    bmVsTick(now);
     // timed actions of open phones (download animation etc.)
     PHONE_SHARE = Math.max(1, Math.ceil(Object.keys(PHONES).length / 2));
     for (var k in PHONES) {

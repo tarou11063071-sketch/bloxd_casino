@@ -1,0 +1,200 @@
+// ============================================================================
+// 04_dmon.js  -  BLOKEMON: collect, raise and battle 60 creatures (data and rules of one creature)
+//   04_dmon_art.js the pictures   04_dmon_battle.js one turn of a battle   04_dmon_go.js the way through the game   04_dmon_ui.js screens
+//   04_dmon_vs.js battles between two players   04_dmon_world.js areas, trainers, story
+// ----------------------------------------------------------------------------
+//   bmG(pid)   everything that is saved (BM_DB, the boxes in BM_DB_box): a area, b badges, m money, P party (6 at most), X boxes, dx seen / caught, it items,
+//              tr [beaten trainers of every area], lg wins in the league, hf hall of fame, w l wins and losses against players, st starter
+//   creature   { s species 0 - 59, l level, x XP, h HP, n nature, i 6 hidden values (0 - 31), m [4 moves], p [their PP], t status 0 - 4, z turns asleep }
+//   bmV(pid)   what is on the screen (not saved): view, B (battle) ...
+//   move       8 of every type: number = type * 8 + place, so 80 moves; effects see BM_MOVES
+// ============================================================================
+var BM_DB = "phone_blokemon_v1", BM_BOX = 90, BM_TOP = 100, BM_GYMS = 8;
+// name, color of buttons, color of words
+var BM_TYPES = [["Normal", "ノーマル", "#6e6a5e", "#dcd6c4"], ["Grass", "くさ", "#2f7d32", "#8cf07a"], ["Fire", "ほのお", "#b8401a", "#ffa066"], ["Water", "みず", "#1f5fb8", "#86c4ff"], ["Electric", "でんき", "#8f6a00", "#ffe25a"], ["Rock", "いわ", "#74582e", "#e0be84"], ["Flying", "ひこう", "#4a5fa8", "#b8ccff"], ["Poison", "どく", "#7a3090", "#e29aff"], ["Psychic", "エスパー", "#a82a68", "#ff9ac8"], ["Dragon", "ドラゴン", "#4336a8", "#b4a4ff"]];
+// attacking type (row) against defending type: 0 = nothing, 5 = half, 1 = normal, 2 = double
+var BM_CHART = ["1111151111", "1552125515", "1255151115", "1525121115", "1512502115", "1521252111", "1211551111", "1211151511", "1111111251", "1111151122"];
+var BM_STATUS = [null, ["PSN", "どく", "#8a3aa8"], ["PAR", "まひ", "#a88400"], ["BRN", "やけど", "#c04418"], ["SLP", "ねむり", "#55607a"]];
+var BM_STATS = [["HP", "HP"], ["Attack", "攻撃"], ["Defense", "防御"], ["Sp. Atk", "特攻"], ["Sp. Def", "特防"], ["Speed", "素早さ"]], BM_SHORT = [["HP", "HP"], ["ATK", "攻撃"], ["DEF", "防御"], ["S.ATK", "特攻"], ["S.DEF", "特防"], ["SPD", "素早さ"]];
+// nature: name, stat x 1.1, stat x 0.9 (0 = none)
+var BM_NATURES = [["Serious", "まじめ", 0, 0], ["Adamant", "いじっぱり", 1, 3], ["Jolly", "ようき", 5, 3], ["Modest", "ひかえめ", 3, 1], ["Timid", "おくびょう", 5, 1], ["Bold", "ずぶとい", 2, 1], ["Impish", "わんぱく", 2, 3], ["Calm", "おだやか", 4, 1], ["Careful", "しんちょう", 4, 3], ["Brave", "ゆうかん", 1, 5], ["Quiet", "れいせい", 3, 5], ["Relaxed", "のんき", 2, 5], ["Sassy", "なまいき", 4, 5]];
+// name | kind p = physical s = special x = no damage | power | hits of 100 | PP | effect | level it is learned from
+//   P Z B S + chance: poison, paralysis, burn, sleep    u / d + stat (a d c e s) + steps: own stats up / stats of the other down, ":" chance
+//   q acts first   c many critical hits   f + chance: the other flinches   r + part: hurts itself   k + part: takes HP   h + part: heals   m 2 - 5 hits
+var BM_MOVES = ("Bump|ぶつかる|p|40|100|35||1;Dash Strike|とつげき|p|40|100|30|q|8;Chomp|がぶりつき|p|60|100|25|f30|14;Rampage|あばれだい|p|90|90|15|r25|26;Mega Crash|メガクラッシュ|p|130|85|5|r33|44;Growl|おどかす|x|0|100|40|da1|1;Power Up|パワーアップ|x|0|0|20|ua2|22;Rest Up|ひとやすみ|x|0|0|10|h50|30;" +
+  "Leaf Cut|はっぱカット|p|45|100|25||1;Seed Shot|タネショット|p|25|100|25|m|9;Life Sap|いのちすい|s|50|100|20|k50|15;Vine Storm|ツルあらし|p|70|95|15||20;Leaf Saber|リーフセイバー|p|95|95|12|c|34;Sun Cannon|ソーラーほう|s|120|85|6||44;Sleep Dust|ねむりかふん|x|0|75|15|S100|17;Sunbathe|ひなたぼっこ|x|0|0|10|h50|28;" +
+  "Small Flame|ちびほのお|s|45|100|25|B10|1;Flame Claw|ほのおのツメ|p|55|95|20|B10|10;Flame Dash|かえんダッシュ|p|70|100|20|B10|18;Fire Bomb|ばくえんだん|s|85|95|15|B15|27;Hell Dive|れんごくダイブ|p|115|90|8|r25|40;Volcano|ボルケーノ|s|120|85|6|B20|45;Hot Smoke|あつあつけむり|x|0|85|15|B100|20;Burning Soul|もえるたましい|x|0|0|20|ua1c1|24;" +
+  "Water Ball|みずだま|s|45|100|25||1;Splash Hit|みずタックル|p|55|100|20||10;Bubble Burst|あわバースト|s|65|100|20|ds1:30|17;Aqua Fang|アクアファング|p|80|95|15|f15|26;Tidal Wave|おおつなみ|s|95|95|12||34;Ocean Cannon|オーシャンほう|s|120|85|6||45;Quick Stream|はやせアタック|p|40|100|25|q|14;Water Veil|みずのころも|x|0|0|20|ud1e1|21;" +
+  "Zap|ビリビリ|s|45|100|25|Z10|1;Volt Punch|でんげきパンチ|p|60|100|20|Z10|12;Spark Run|スパークラン|p|45|100|25|q|16;Lightning|いなずま|s|85|100|15|Z10|27;Volt Dive|ボルトダイブ|p|110|90|8|r25|38;Thunderfall|かみなりおとし|s|120|80|6|Z30|45;Stun Wave|しびれでんぱ|x|0|90|20|Z100|18;Charge|じゅうでん|x|0|0|20|uc2|24;" +
+  "Pebble Toss|いしころなげ|p|45|95|25||1;Rock Punch|いわパンチ|p|60|100|20||12;Crystal Ray|クリスタルレイ|s|75|100|15||20;Rockfall|らくせき|p|80|90|15|f20|26;Earth Break|だいちくだき|p|100|95|10||36;Gaia Hammer|ガイアハンマー|p|125|80|6||46;Stone Guard|いしのまもり|x|0|0|20|ud2|10;Sand Cloud|すなけむり|x|0|100|20|ds1|14;" +
+  "Peck|くちばし|p|40|100|30||1;Wind Blade|かぜのやいば|s|55|100|20|c|12;Falcon Jab|はやぶさづき|p|45|100|25|q|16;Wing Slash|つばさぎり|p|75|95|20||24;Tornado|たつまき|s|95|90|10||34;Sky Dive|てんくうダイブ|p|120|85|6||45;Ride the Wind|かぜにのる|x|0|0|20|us2|20;Preen|はねづくろい|x|0|0|10|h50|30;" +
+  "Venom Thorn|どくトゲ|p|40|100|30|P25|1;Acid Spray|さんのしぶき|s|50|100|25|de1:20|10;Toxic Claw|どくのツメ|p|70|100|20|P20|20;Sludge Ball|ヘドロだま|s|90|100|10|P30|33;Deadly Fang|もうどくのキバ|p|95|95|10|P30|36;Toxic Storm|どくのあらし|s|120|80|6|P30|46;Poison Mist|どくのきり|x|0|90|25|P100|12;Corrode|ようかいえき|x|0|100|20|dd2|23;" +
+  "Tele Pulse|テレパルス|s|50|100|25||1;Dream Bite|ゆめかじり|s|60|100|15|k50|16;Mind Blade|こころのやいば|p|75|100|15|c|22;Psycho Blast|サイコブラスト|s|85|100|12|de1:10|28;Star Fall|ほしくずおとし|p|100|95|8||38;Warp Ray|じげんこうせん|s|115|90|6||43;Lullaby|ねむりのうた|x|0|65|15|S100|14;Clear Mind|めいそう|x|0|0|20|uc1e1|20;" +
+  "Dragon Puff|りゅうのいき|s|50|100|20|Z10|1;Tail Swing|りゅうのしっぽ|p|60|95|20||12;Scale Storm|ウロコのあらし|p|25|95|20|m|18;Dragon Flare|ドラゴンフレア|s|85|100|12||29;Dragon Sword|りゅうのつるぎ|p|90|100|12|c|34;Dragon Star|りゅうせいほう|s|130|85|5||48;Dragon Prayer|りゅうのいのり|x|0|0|20|ua1s1|30;Dragon Glare|りゅうのにらみ|x|0|100|20|da2|15;" +
+  "Struggle|わるあがき|p|50|0|1|r25|999").split(";").map(function (q, i) { q = q.split("|"); return { id: i, n: [q[0], q[1]], ty: i < 80 ? i >> 3 : 0, k: q[2], pow: +q[3], acc: +q[4], pp: +q[5], fx: q[6], lv: +q[7] }; });
+var BM_STRUGGLE = 80;
+// name | types | types of the machines it can use too | HP attack defense sp.atk sp.def speed | level of its evolution into the next one, 0 = none | how easy to catch (255 = very) | text
+var BM_DEX = [].concat(("Leaflin|リーフリン|1|5|48,52,50,60,55,45|16|45|The leaves on its head turn to the sun, even indoors.|頭の葉っぱは部屋の中でも太陽の方を向く。;" +
+  "Leafgard|リーフガルド|1|5|64,68,70,75,70,60|34|45|It parries blows with the leaves on its arms.|腕の葉っぱを盾にして、仲間を守る。;" +
+  "Forestrex|フォレストレックス|15|9|88,95,95,95,85,72|0|45|A small forest with its own birds grows on its back.|背中の森には鳥が巣を作って暮らしている。;" +
+  "Flizard|ヒノトカゲ|2|9|44,54,43,62,48,62|16|45|The flame on its tail shows its mood.|しっぽの炎の大きさで気分がわかる。;" +
+  "Blazard|ブレイズリザード|2|9|58,68,58,80,62,80|34|45|When it runs, it leaves a line of fire.|走ったあとに炎の道が残る。;" +
+  "Flamedrake|フレイムドラゴン|29|6|78,88,75,108,80,101|0|45|It flies above the clouds and melts the snow of mountains.|雲の上を飛び、山の雪をとかしてしまう。;" +
+  "Aquaturt|アクアガメ|3|5|50,50,65,54,60,42|16|45|It fills its shell with water for a long walk.|散歩の前に、こうらへ水をためておく。;" +
+  "Tideshell|タイドシェル|3|5|66,65,82,70,78,55|34|45|It feels the tides with the fins on its head.|頭のヒレで、潮の満ち引きを感じる。;" +
+  "Oceannon|オーシャンキャノン|3|50|90,85,103,98,96,68|0|45|Water from its cannons breaks a wall of rock.|大砲の水は、岩の壁もつらぬく。;" +
+  "Chirpin|ピヨバード|06|1|42,46,40,35,38,56|18|255|It cannot fly far yet, but it never stops trying.|まだ遠くへ飛べないが、毎日練習している。;" +
+  "Galewing|ハヤテドリ|06|1|62,64,56,50,54,76|36|120|It rides the wind and hardly moves its wings.|風に乗り、ほとんど羽ばたかずに飛ぶ。;" +
+  "Stormhawk|ストームホーク|06|4|82,92,74,68,70,104|0|60|It lives inside storms and feeds on lightning.|嵐の中にすみ、かみなりを追いかける。;" +
+  "Nibblit|コロネズミ|0|15|40,54,38,28,36,66|20|255|It nibbles at everything, even at stones.|何でもかじってみる。石でもかじる。;" +
+  "Gnawrat|ガブネズミ|0|157|65,88,64,45,64,94|0|120|Its front teeth cut through a tree in one night.|じまんの前歯で一晩に大木をたおす。;" +
+  "Zapham|ビリハム|4|0|42,48,42,60,48,72|24|190|It rolls in its wheel to charge its cheeks.|回し車で走って、ほおに電気をためる。;" +
+  "Raidenham|ライデンハム|4|05|70,82,66,95,74,103|0|75|One hit of its tail lights up a whole town.|しっぽの一撃で、町じゅうの明かりがつく。;" +
+  "Pebblon|イシコロン|5|0|45,62,75,25,35,25|25|255|Looks like a stone. People often sit on it.|石にそっくりで、よく人にすわられる。;" +
+  "Bouldron|ゴロゴーレム|5|0|65,84,98,38,50,35|36|120|It rolls down the mountain when it is in a hurry.|急ぐときは、山を転がっておりる。;" +
+  "Gigolem|ギガゴーレム|5|24|92,115,128,55,75,45|0|45|The fire of the earth burns in its chest.|胸の中で、大地の炎が燃えている。;" +
+  "Slimelet|ドロスライム|7|3|55,45,45,52,50,30|26|190|Soft and sticky. It eats rubbish and is happy.|やわらかくてベタベタ。ゴミを食べて喜ぶ。;" +
+  "Toxiking|ドクスラキング|7|38|100,75,80,90,85,48|0|75|Whoever wears the crown is the king of the swamp.|王冠をかぶった者が、沼の王さまになる。;" +
+  "Dozelle|ネムリン|8|1|45,25,35,66,55,50|22|200|It sleeps 20 hours a day and walks in its dreams.|1日20時間ねむり、夢の中を歩く。;" +
+  "Dreamelle|ユメミン|8|1|55,35,48,90,72,72|40|100|It draws good dreams with its wand.|つえで、楽しい夢をかいてくれる。;" +
+  "Psyqueen|サイクイーン|8|42|72,50,65,125,98,95|0|45|She knows what you will do before you do it.|相手が何をするか、先に知っている。;" +
+  "Dracub|ドラゴチ|9|2|48,64,50,55,50,50|30|60|It practises its roar where nobody can hear it.|だれもいない所で、ほえる練習をしている。;" +
+  "Dragard|ドラガード|9|23|66,88,72,72,70,68|45|45|Its armor grows with every battle.|戦うたびに、ヨロイが大きくなる。;" +
+  "Draglord|ドラグロード|96|234|94,122,92,100,92,92|0|45|One beat of its wings moves the clouds.|ひと羽ばたきで、空の雲を動かす。;" +
+  "Shroomie|キノポン|17|8|52,48,52,55,55,32|24|190|Its hat is soft. Do not touch it, it itches.|ふわふわのカサにさわると、かゆくなる。;" +
+  "Shroomkong|ドクキノコング|17|50|85,98,84,72,78,52|0|75|It drums on its chest and spreads spores.|胸をドンドンたたき、胞子をまく。;" +
+  "Budlet|ツボミン|1|8|46,38,48,62,58,48|22|200|Sing to it and its bud opens a little.|歌を聞かせると、つぼみが少し開く。").split(";"), (
+  "Florabelle|フラワリン|18|7|70,58,68,102,95,78|0|75|Its scent makes enemies become friends.|花の香りで、けんかもおさまる。;" +
+  "Foxfire|ヒギツネ|2|0|44,52,40,60,52,66|28|190|It warms travellers with its tail in winter.|冬になると、旅人をしっぽであたためる。;" +
+  "Infernox|ゴウエンギツネ|2|8|72,80,65,104,84,100|0|75|A new tail of fire grows every hundred years.|100年ごとに炎のしっぽがふえる。;" +
+  "Lavaball|ヨウガンマル|25|0|50,62,72,62,45,30|32|150|You can fry an egg on its head.|頭の上で目玉焼きが作れる。;" +
+  "Volcanor|ヴォルガノン|25|9|88,100,108,95,68,46|0|60|It sleeps for years, then erupts.|何年もねむり、起きると噴火する。;" +
+  "Puffish|プクフィッシュ|37|0|50,48,55,55,50,48|27|200|It blows itself up when it is surprised.|おどろくと風船のようにふくらむ。;" +
+  "Spikepuff|トゲフグオー|37|5|80,82,92,85,72,65|0|75|Its spines are longer than its patience.|おこりっぽく、トゲはとても長い。;" +
+  "Jellyvolt|デンキクラゲン|34|78|82,55,70,102,98,80|0|60|It drifts through the night sea like a lamp.|夜の海をランプのようにただよう。;" +
+  "Octopop|タコボン|3|7|48,60,48,58,48,52|28|190|It has eight hands and cannot decide which to use.|8本の足の、どれを使うかいつも迷う。;" +
+  "Krakking|オクトキング|3|75|82,98,78,92,75,76|0|70|Sailors give it gold so that it lets them pass.|船乗りは、金貨をわたして通してもらう。;" +
+  "Duskbat|ヨルコウモリ|76|0|42,50,40,42,42,66|22|255|It says good morning when the sun goes down.|日がしずむと「おはよう」と鳴く。;" +
+  "Nightfang|ヤミバット|76|8|76,88,72,75,74,108|0|90|You do not hear it. You only see its eyes.|音はしない。赤い目だけが見える。;" +
+  "Venosnek|ドクヘビン|7|1|46,62,48,45,46,56|28|190|It looks dangerous but likes to be stroked.|こわそうに見えて、なでられるのが好き。;" +
+  "Hydraconda|ダイジャオー|79|1|84,104,82,80,78,82|0|60|It waits in the swamp for a hundred years.|沼の底で、100年も獲物を待っている。;" +
+  "Voltcube|デンキューブ|4|5|44,45,62,66,52,50|30|190|Old toy robot that woke up in a storm.|嵐の夜に動き出した古いおもちゃ。;" +
+  "Mechavolt|メカデンゴー|45|0|78,102,112,90,75,48|0|60|One of them runs a whole power plant.|1体だけで、発電所をまるごと動かす。;" +
+  "Thunderoc|ライチョー|46|0|80,88,68,98,75,106|0|45|Thunder rolls where it lands.|おり立つ所で、かならずかみなりが鳴る。;" +
+  "Puplet|ワンタロウ|0|2|50,58,48,35,48,58|26|200|It brings back everything you throw, and more.|投げた物も、ほかの物も拾ってくる。;" +
+  "Houndgard|バウガード|0|259|82,98,85,55,82,86|0|75|It never forgets whom it promised to guard.|守ると決めた人を一生わすれない。;" +
+  "Snoozebear|グースカベア|0|5123|135,98,80,62,98,30|0|40|It eats a mountain of honey, then blocks the road.|ハチミツを食べると、道の上でねむる。;" +
+  "Rockrab|イワガニ|53|0|46,62,72,38,42,42|30|190|It looks for a house in every stone.|気に入った石を家にしてくらす。;" +
+  "Armocrab|ヨロイガニ|53|0|74,105,122,55,70,58|0|70|Its claws hold on for three days.|ハサミでつかむと、3日間はなさない。;" +
+  "Crystalon|クリスタロン|58|4|75,62,98,105,92,72|0|45|Its song sounds like glass in the wind.|風のない日も、すんだ音で鳴っている。;" +
+  "Owlet|フクロン|86|0|48,38,45,60,55,54|30|190|It reads books, but often upside down.|本を読むのが好き。よく逆さに持っている。;" +
+  "Sageowl|ケンジャフクロ|86|1|82,60,72,106,96,82|0|75|It remembers every star it has seen.|一度見た星は、ぜんぶおぼえている。;" +
+  "Phoenibird|フェニバード|26|8|80,85,70,108,85,97|0|40|When it grows old, it lights itself and is young again.|年をとると炎になり、若くよみがえる。;" +
+  "Seadrake|タツノオー|39|4|82,95,82,98,82,86|0|40|Ships follow it, because it knows the way.|海の道を知るので、船があとについていく。;" +
+  "Solarion|アマテリオン|28|905|100,105,90,130,95,100|0|8|Legend: the first morning began when it opened its eyes.|伝説。目を開けたとき、最初の朝が来た。;" +
+  "Lunaris|ツクヨミル|38|74|105,85,100,125,120,85|0|8|Legend: it pulls the moon across the sky.|伝説。夜空の月を引いてめぐらせる。;" +
+  "Blozeus|ブロゼウス|98|1234567|110,120,105,125,105,105|0|5|Legend: it built the world, one block at a time.|伝説。ブロックを積んで世界を作った。").split(";")).map(function (q, i) {
+  q = q.split("|");
+  return { id: i, n: [q[0], q[1]], ty: q[2].split("").map(Number), more: q[3].split("").map(Number), b: q[4].split(",").map(Number), ev: +q[5], c: +q[6], d: [q[7], q[8]] };
+});
+// price, name, what it does (kind + strength): o ball, h HP, c status, r back from K.O.
+var BM_ITEMS = [[200, "Blo Ball", "ブロボール", "o1", "Catches wild Blokemon", "野生のブロモンをつかまえる", "#e07a24"], [500, "Silver Ball", "シルバーボール", "o1.6", "Catches better", "ブロボールよりつかまえやすい", "#c3ccd8"], [1000, "Gold Ball", "ゴールドボール", "o2.5", "Catches best", "いちばんつかまえやすい", "#ffd23a"], [150, "Potion", "ヒールポーション", "h40", "HP +40", "HPを40回復", "#ff6a9a"], [500, "Hi Potion", "ハイポーション", "h120", "HP +120", "HPを120回復", "#5ab0ff"], [1200, "Full Potion", "フルポーション", "h999", "All HP", "HPをぜんぶ回復", "#b07aff"], [250, "Cure", "ばんのう薬", "c", "Heals poison, paralysis, burn, sleep", "どく・まひ・やけど・ねむりを治す", "#5ad07a"], [900, "Life Stone", "いのちの石", "r", "Wakes up a K.O. Blokemon", "たおれたブロモンを復活させる", "#ffb03a"]];
+
+function bmW(t, a) { return t(a[0], a[1]); }
+function bmRand(n) { return Math.floor(Math.random() * n); }
+// ---- One creature ------------------------------------------------------------------------------------------
+function bmStats(u) {                                         // [HP, attack, defense, sp.atk, sp.def, speed]
+  var b = BM_DEX[u.s].b, N = BM_NATURES[u.n], out = [], k, v;
+  for (k = 0; k < 6; k++) { v = Math.floor((2 * b[k] + u.i[k]) * u.l / 100); out.push(k ? Math.floor((v + 5) * (N[2] === k ? 1.1 : N[3] === k ? 0.9 : 1)) : v + u.l + 10); }
+  return out;
+}
+function bmMax(u) { return bmStats(u)[0]; }
+function bmNeed(l) { return Math.floor(l * l * l * 0.8); }     // XP of a level
+function bmLearn(s) {                                         // [[level, move] ...] of a species: moves of its own types that suit its stronger attack
+  var D = BM_DEX[s], d = D.b[1] - D.b[3], L = [[1, 0], [1, 5]];
+  D.ty.forEach(function (ty, i) {
+    BM_MOVES.forEach(function (m) { if (m.id < 80 && m.ty === ty && (m.k === "x" || (m.k === "p" ? d >= -8 : d <= 8) || m.lv < 2) && (ty || m.id !== 0 && m.id !== 5)) L.push([i && m.lv < 2 ? 5 : m.lv + (i ? 2 : 0), m.id]); });
+  });
+  return L.sort(function (a, b) { return a[0] - b[0]; });
+}
+function bmPool(u) {                                          // [[move, level or 0 = machine] ...] it can use at its level
+  var D = BM_DEX[u.s], own = {}, L = [];
+  bmLearn(u.s).forEach(function (q) { if (q[0] <= u.l) { own[q[1]] = true; L.push([q[1], q[0]]); } });
+  BM_MOVES.forEach(function (m) { if (m.id < 80 && !own[m.id] && m.lv <= u.l && (!m.ty || D.ty.indexOf(m.ty) >= 0 || D.more.indexOf(m.ty) >= 0)) L.push([m.id, 0]); });
+  return L;
+}
+function bmBest(s, l, all) {                                  // 4 good moves: two types, something that helps
+  var D = BM_DEX[s], K = all ? bmPool({ s: s, l: l }).map(function (q) { return q[0]; }) : bmLearn(s).filter(function (q) { return q[0] <= l; }).map(function (q) { return q[1]; }), out = [], T = {};
+  function v(id) { var m = BM_MOVES[id]; return m.pow * (/m/.test(m.fx) ? 3 : 1) * (m.acc / 100) * (D.ty.indexOf(m.ty) >= 0 ? 1.5 : 1) * (m.k === "p" ? D.b[1] : D.b[3]) * (/r/.test(m.fx) ? 0.85 : 1); }
+  var H = K.filter(function (id) { return BM_MOVES[id].pow; }).sort(function (a, b) { return v(b) - v(a); }), X = K.filter(function (id) { return !BM_MOVES[id].pow; });
+  H.forEach(function (id) { if (out.length < 3 && !T[BM_MOVES[id].ty] && v(id) > v(H[0]) * 0.4) { T[BM_MOVES[id].ty] = 1; out.push(id); } });
+  if (X.length) out.push(X[X.length - 1]);
+  H.concat(X.reverse()).forEach(function (id) { if (out.length < 4 && out.indexOf(id) < 0) out.push(id); });
+  return out;
+}
+function bmMake(s, l, moves) {
+  var u = { s: s, l: l, x: bmNeed(l), h: 0, n: bmRand(BM_NATURES.length), i: [0, 0, 0, 0, 0, 0].map(function () { return bmRand(32); }), m: moves || bmBest(s, l), p: [], t: 0, z: 0 };
+  bmFull(u);
+  return u;
+}
+function bmFull(u) { u.h = bmMax(u); u.t = u.z = 0; u.p = u.m.map(function (id) { return BM_MOVES[id].pp; }); }
+function bmKeep(u, f) { var was = bmMax(u), up; f(); up = bmMax(u) - was; if (u.h > 0) u.h = Math.max(1, Math.min(bmMax(u), u.h + Math.max(0, up))); }      // level, species or nature changes: the damage stays as it is
+function bmAlive(T) { for (var i = 0; i < T.length; i++) if (T[i].h > 0) return true; return false; }
+function bmEff(ty, s) { return BM_DEX[s].ty.reduce(function (a, d) { var c = BM_CHART[ty].charAt(d); return a * (c === "5" ? 0.5 : Number(c)); }, 1); }
+function bmXpGive(e, own) { var b = BM_DEX[e.s].b.reduce(function (a, q) { return a + q; }, 0); return Math.floor(b / 2.7 * e.l / 6 * (own ? 1.5 : 1)); }
+function bmTotal(D) { return D.b.reduce(function (a, q) { return a + q; }, 0); }
+
+// ---- The saved game ----------------------------------------------------------------------------------------
+var BM_KEYS = ["s", "l", "x", "h", "n", "i", "m", "p", "t", "z"];
+function bmPack(u) { return BM_KEYS.map(function (k) { return u[k]; }); }
+function bmOpen(a) {                                          // null when it is broken
+  if (!a || !BM_DEX[a[0]] || !(a[1] > 0)) return null;
+  var u = {};
+  BM_KEYS.forEach(function (k, i) { u[k] = a[i]; });
+  u.m = (u.m || []).filter(function (id) { return id >= 0 && id < 80; }); if (!u.m.length) u.m = bmBest(u.s, u.l);
+  u.p = u.m.map(function (id, i) { return u.p && u.p[i] >= 0 ? u.p[i] : BM_MOVES[id].pp; });
+  if (!BM_NATURES[u.n]) u.n = 0;
+  if (!Array.isArray(u.i)) u.i = [15, 15, 15, 15, 15, 15];
+  u.h = Math.max(0, Math.min(bmMax(u), u.h || 0));
+  return u;
+}
+function bmG(pid) {                                           // null = no game yet
+  var d = PD(pid), G, s;
+  if (d.bm === undefined) {
+    G = dbGetJSON(pid, BM_DB, null);
+    if (G && Array.isArray(G.P)) {
+      s = dbGetJSON(pid, BM_DB + "_box", []);
+      G.P = G.P.map(bmOpen).filter(Boolean); G.X = (Array.isArray(s) ? s : []).map(bmOpen).filter(Boolean);
+      if (!G.P.length) G = null; else { s = bmTexts(G); d.bms = s[0]; d.bmx = s[1]; }
+    } else G = null;
+    d.bm = G;
+  }
+  return d.bm;
+}
+function bmV(pid) { var d = PD(pid); return d.bmv || (d.bmv = { view: "title" }); }
+function bmTexts(G) {                                         // what is written: [everything but the boxes, the boxes]
+  var O = {}, k;
+  for (k in G) if (k !== "X") O[k] = k === "P" ? G.P.map(bmPack) : G[k];
+  return [JSON.stringify(O), JSON.stringify(G.X.map(bmPack))];
+}
+function bmSave(pid) {
+  var d = PD(pid), s;
+  if (!d.bm) return;
+  s = bmTexts(d.bm);
+  if (s[1] !== d.bmx) dbSetP(pid, BM_DB + "_box", d.bmx = s[1]);      // the boxes are long and change rarely: a text of their own
+  if (s[0] !== d.bms) dbSetP(pid, BM_DB, d.bms = s[0]);
+}
+function bmNew(pid, starter) {                                // starter 0 grass, 1 fire, 2 water. Wins against players stay
+  var old = bmG(pid), dx = "", i;
+  for (i = 0; i < 60; i++) dx += "0";
+  var G = PD(pid).bm = { a: 0, b: 0, m: 1500, P: [bmMake(starter * 3, 5)], X: [], dx: dx, it: [5, 0, 0, 3, 0, 0, 0, 0], tr: [0, 0, 0, 0, 0, 0, 0, 0, 0], lg: 0, hf: [], w: old ? old.w : 0, l: old ? old.l : 0, st: starter, mu: 1 };
+  bmMark(G, starter * 3, 2);
+  return G;
+}
+function bmMark(G, s, v) { if (Number(G.dx.charAt(s)) < v) G.dx = G.dx.slice(0, s) + v + G.dx.slice(s + 1); }      // 1 seen, 2 caught
+function bmCount(G, v) { var n = 0; for (var i = 0; i < 60; i++) if (Number(G.dx.charAt(i)) >= v) n++; return n; }
+function bmGet(G, u) {                                        // a new one: "party", "box" or null = no room
+  if (G.P.length < 6) { G.P.push(u); return "party"; }
+  if (G.X.length < BM_BOX) { G.X.push(u); return "box"; }
+  return null;
+}

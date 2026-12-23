@@ -45,7 +45,15 @@ function splitVars(code) {
     if (n.type !== "VariableDeclaration") continue;
     let from = code.lastIndexOf("\n", n.start) + 1;
     n.declarations.forEach((d, i) => { const next = n.declarations[i + 1]; if (next && next.end - from > 300) at.push((from = next.start)); });
+    const lists = (q) => {                                    // and inside long lists of texts
+      if (!q || q.end - q.start < 2000) return;
+      const L = q.type === "ArrayExpression" ? q.elements : q.type === "CallExpression" ? q.arguments : [];
+      let k = q.start; for (const e of L) { if (e && e.end - k > 300 && e.start > k + 1) at.push((k = e.start)); lists(e); }
+      if (q.type === "CallExpression") lists(q.callee); else if (q.type === "MemberExpression") lists(q.object);
+    };
+    n.declarations.forEach((d) => lists(d.init));
   }
+  at.sort((a, b) => a - b);
   for (const p of at.reverse()) code = code.slice(0, p) + "\n" + code.slice(p);
   return code;
 }
