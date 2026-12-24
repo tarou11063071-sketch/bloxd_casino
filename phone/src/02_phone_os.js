@@ -75,31 +75,44 @@ function phoneToWorld(fr, lx, ly, lz) {
 // Create one private mesh: hidden for everyone, visible only for the owner.
 // prompt (optional) = text shown when the owner looks at it; btnId = clickable.
 // isLabel = name tag host, counted on its own.
-function phoneBoxes(ph) { return ph.chrome.length + ph.content.length - ph.nBlocks + (ph.lit ? 1 : 0); }      // block letters are another kind of mesh
+function phoneBoxes(ph) { return ph.chrome.length + ph.content.length - ph.nBlocks - (ph.nKeys || 0) + (ph.lit ? 1 : 0); }      // block letters are another kind of mesh; the keys of a PC make room when something else needs it (pcKeyGive)
 function phoneRoom(ph) { var n = phoneBoxes(ph); return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n); }
 function phoneRoomFor(ph, labels) { var n = phoneBoxes(ph); return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n - labels); }      // boxes left when so many name tags are still to come
 // The next screen takes over what stands at the same place and looks the same (task bar, frame, words that stay): no new mesh, no api call.
 // phoneKeep puts the old screen aside, privateBox takes from it, phoneKeepEnd deletes what nobody wanted
 function keepKey(x, y, z, w, h, d, look) { return Math.round(x * 1e4) + "," + Math.round(y * 1e4) + "," + Math.round(z * 1e4) + "," + Math.round(w * 1e4) + "," + Math.round(h * 1e4) + "," + Math.round(d * 1e4) + "," + look; }
 function phoneKeep(ph) {
-  var K = {}, L = ph.content, i, m, k;
+  var K = { left: {}, at: {}, like: {} }, L = ph.content, i, m, k;
+  var put = function (O, k, id) { (O[k] || (O[k] = [])).push(id); };
   phoneKeepEnd(ph);
   if (PMESH_COUNT > PHONE_CONFIG.TOTAL_MESH_LIMIT - 100 || lettersOn(ph.pid)) return;      // hardly any room in the world: the old ones go first
-  for (i = 0; i < L.length; i++) if ((m = PMESH[L[i]]) && m.look && !m.hid) { k = keepKey(m.lx, m.ly, m.lz, m.lw, m.h, m.ld, m.look); (K[k] || (K[k] = [])).push(m.id); L[i] = null; }
+  for (i = 0; i < L.length; i++) if ((m = PMESH[L[i]]) && m.look && !m.hid) { put(K.at, keepKey(m.lx, m.ly, m.lz, m.lw, m.h, m.ld, m.look), m.id); put(K.like, keepKey(0, 0, 0, m.lw, m.h, m.ld, m.look), m.id); K.left[m.id] = m; L[i] = null; }
   ph.keep = K;
 }
-function phoneKeepEnd(ph) { var K = ph.keep, k; ph.keep = null; for (k in K) pDeleteList(K[k]); }
+function phoneKeepEnd(ph) { var K = ph.keep, k; ph.keep = null; if (K) for (k in K.left) pDelete(K.left[k].id); }
+// An old mesh for this place, or null: the same one, or one that looks the same and stands near, then it is moved (1 call; a new one needs 6)
+function phoneKept(ph, x, y, z, w, h, d, look) {
+  var K = ph.keep, L = K.at[keepKey(x, y, z, w, h, d, look)] || [], best = null, far = 0.45 * ph.S, p, m, i, q;
+  for (i = L.length; i--;) if (K.left[L[i]]) { m = PMESH[L[i]]; delete K.left[m.id]; m.cap = null; return m; }
+  L = K.like[keepKey(0, 0, 0, w, h, d, look)] || [];
+  for (i = L.length; i--;) if (K.left[L[i]]) { m = PMESH[L[i]]; q = Math.abs(m.lx - x) + Math.abs(m.ly - y); if (q < far) { far = q; best = m; } }
+  if (!(m = best)) return null;
+  delete K.left[m.id]; m.cap = m.txt = null;
+  p = phoneToWorld(ph.frame, x, y, z); m.lx = x; m.ly = y; m.lz = z; m.wx = p[0]; m.wy = p[1]; m.wz = p[2];
+  if (m.isLabel) m.size = 0; else pPlace(m, ph);             // words: labelHost sends the place
+  return m;
+}
 function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isLabel) {
   if (!isLabel && phoneRoom(ph) <= 0) { ph.overBudget = (ph.overBudget || 0) + 1; return null; }
   if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT && !letterGive() && !outGive()) return null;
+  if (ph.nKeys) pcKeyGive(ph);
   var S = ph.S;
   lx *= S; ly *= S; lz *= S; w *= S; h *= S; d *= S;
   var fr = ph.frame, side = phoneSide(ph);
   var ww = side ? d : w, wd = side ? w : d;
   var body = ph.inChrome && (color === ph.metal || color === ph.edge), glow = emissive || pShade(color, body ? PHONE_CONFIG.SELF_LIGHT : PHONE_CONFIG.SCREEN_GLOW);
-  var cf = isLabel && phoneTextCfg(ph.pid), look = (cf ? "L" + [cf.mode, cf.up, cf.k, PD(ph.pid).farUp, ph.farTest] : color + glow + (body ? 1 : 0)) + "|" + (prompt || "") + "|" + (btnId || ""), old = ph.keep && ph.keep[keepKey(lx, ly, lz, w, h, d, look)], m;
-  if (old && old.length) {
-    m = PMESH[old.pop()]; m.cap = null;
+  var cf = isLabel && phoneTextCfg(ph.pid), look = (cf ? "L" + [cf.mode, cf.up, cf.k, PD(ph.pid).farUp, ph.farTest] : color + glow + (body ? 1 : 0)) + "|" + (prompt || "") + "|" + (btnId || ""), m = ph.keep && phoneKept(ph, lx, ly, lz, w, h, d, look);
+  if (m) {
     if (prompt && btnId && !ph.inChrome) noteScreenText(ph, prompt);
     return m.id;
   }
@@ -153,15 +166,15 @@ function noteScreenText(ph, text) {
   if (L.length < PHONE_CONFIG.HUD_SCREEN_LINES && L.indexOf(line) < 0) L.push(line);
 }
 
-// Per-player settings can get lost when many meshes are made in one tick: every new mesh gets "visible for the owner" sent twice more, a few per tick
-function visNote(ph, id) { (ph.vis || (ph.vis = [])).push([id, 2]); }
+// Per-player settings can get lost when many meshes are made in one tick: every new mesh gets "visible for the owner" sent once more, a moment later
+function visNote(ph, id) { (ph.vis || (ph.vis = [])).push([id, Date.now() + 300]); }
 function refreshPhoneVisibility(ph, n) {
   if (!PHONE_CONFIG.PRIVATE) return;
   var Q = ph.vis || [], q, m, c = ph.chrome, i;
-  while (n > 0 && (q = Q.shift())) {
+  while (n > 0 && Q.length && Q[0][1] <= Date.now()) {
+    q = Q.shift();
     if (!(m = PMESH[q[0]])) continue;                        // gone already
     if (!m.hid) { pEnt(ph.pid, q[0], "canSee", true); n--; }      // hid: under a banner
-    if (--q[1]) Q.push(q);
   }
   if (Q.length || (ph.visAt = (ph.visAt || 0) + 1) % PHONE_CONFIG.VIS_REFRESH_IDLE || !(i = c.length + ph.content.length)) return;
   i = ph.visIdx = ((ph.visIdx || 0) + 1) % i; q = i < c.length ? c[i] : ph.content[i - c.length];
@@ -341,7 +354,7 @@ function phoneFixed(ph, eye) {
   for (i = 0; i < ph.content.length; i++) if ((m = PMESH[ph.content[i]]) && m.isLabel) pPlace(m, ph);
 }
 function phoneFollow(ph, now) {
-  if (!PHONE_CONFIG.FOLLOW && !ph.fix || now - ph.followAt < PHONE_CONFIG.FOLLOW_MS * (ph.att ? 1 : PHONE_SHARE)) return;
+  if (!PHONE_CONFIG.FOLLOW && !ph.fix || now - ph.followAt < (ph.fix ? 100 : PHONE_CONFIG.FOLLOW_MS) * (ph.att ? 1 : PHONE_SHARE)) return;
   var gap = Math.min(1000, now - ph.followAt) / 1000;
   ph.followAt = now;
   var pid = ph.pid;
@@ -445,7 +458,7 @@ function pDeleteList(list) {
   list.length = 0;
 }
 
-function clearContent(ph) { phoneUnlight(ph); ph.vp = null; ph.words = []; pDeleteList(ph.content); ph.nLabels = 0; ph.nBlocks = 0; ph.nTiles = 0; ph.tiles = []; ph.names = {}; }
+function clearContent(ph) { phoneUnlight(ph); ph.vp = null; ph.words = []; pDeleteList(ph.content); ph.nKeys = ph.nLabels = 0; ph.nBlocks = 0; ph.nTiles = 0; ph.tiles = []; ph.names = {}; }
 
 // Real size and distance x this (it always looks the same): as far away as there is room, because then the words are sharper.
 // Something solid where the phone would be: it comes closer.
@@ -611,6 +624,7 @@ function phoneOpen(pid, appId, pc) {                        // pc: "d" or "l" = 
   PD(pid).put = null;
   if (pc && !P) P = (P = pc === "d" && PC_MODELS[pcNear(pid, 9)]) ? P.c : phoneSpot(pid, 2.8, 2);      // a computer stands somewhere: at the desktop, or where the laptop is put
   if (P && P.length > 3) f = [-P[3], -P[4]];
+  if (P && pc) { if (Math.abs(f[0]) > 0.94) f = [f[0] > 0 ? 1 : -1, 0]; if (Math.abs(f[1]) > 0.94) f = [0, f[1] > 0 ? 1 : -1]; if (!f[0] || !f[1]) free = 0; }      // nearly along the blocks: exactly, then no mesh has to be turned
   var eye = fi.cam || [pos[0], pos[1] + PHONE_CONFIG.EYE_HEIGHT, pos[2]];
   var cx = eye[0] + f[0] * D;
   var cz = eye[2] + f[1] * D;
@@ -825,7 +839,7 @@ function phoneRender(ph) {
   clearContent(ph);                 // screen change: old meshes are always removed
   var ui = makeUI(ph);
   var app = APP_REGISTRY[ph.app];
-  if (ph.pc) { psafe(function () { pcDraw(ph, ui, app); }, null); flushLabels(ph); TL_LOG = null; ph.litAt = 0; return; }
+  if (ph.pc) { psafe(function () { pcDraw(ph, ui, app); }, null); flushLabels(ph); psafe(function () { pcKeys(ph); }, null); TL_LOG = null; ph.litAt = 0; return; }
   phoneWall(ph, ph.app === "home");
   phoneNavText(ph, ui);             // first in line: these two always have their words
   phoneStatus(ph);
@@ -1036,7 +1050,7 @@ function phonePick(pid) {
 // ---- The button under the eyes has a bright edge: one box, a little bigger, behind it ----
 function phoneUnlight(ph) { if (ph.lit) pDelete(ph.lit); ph.lit = null; ph.litBtn = null; }
 function phoneLight(ph, now) {
-  if (!PHONE_CONFIG.LIGHT_MS || now - ph.litAt < PHONE_CONFIG.LIGHT_MS) return;
+  if (!PHONE_CONFIG.LIGHT_MS || now - ph.litAt < (ph.fix ? 100 : PHONE_CONFIG.LIGHT_MS)) return;      // in the same tick as phoneFollow
   ph.litAt = now;
   var id = phonePick(ph.pid), b = id === null ? null : PMESH[id].btnId;
   if (b === "vpic") b = null;       // the picture of a video is no button to look at

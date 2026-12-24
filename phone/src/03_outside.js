@@ -45,6 +45,7 @@ function outSync(pid, now) {
     if (!outNear(pid) || PHONE_TURN_REFUSED) { outEnd(pid); return; }
     if (O) { O.at = now; if (O.n++ < 5) O.chrome.forEach(function (id) { pEnt(pid, id, "canSee", false); }); }      // a setting can get lost when many meshes are made at once
   }
+  if (F && O && O.fix === F && O.at !== now) return;          // stands still
   pos = camPos(pid); g = phoneGaze(pid);
   if (!pos || !g) return;
   if (F) { pos = F; q = PHONES[pid].frame; g = { dir: [-q.Fx, 0, -q.Fz] }; }      // put down: it stands there for the others too

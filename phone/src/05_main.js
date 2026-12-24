@@ -408,7 +408,7 @@ PHONE_CB.onPlayerPressedButton = function (playerId, buttonId) {
   if (String(buttonId).indexOf(CAM_KEY) === 0) psafe(function () { camHandPress(playerId, String(buttonId).slice(CAM_KEY.length), Date.now()); }, null);
 };
 
-function phoneGazeOn(ph) { var g = phoneGaze(ph.pid), h = g && phoneLocalHit(ph, g.o, g.dir, 0); return !!h && Math.abs(h[0]) < (ph.pc ? 0.95 : 0.4) && Math.abs(h[1]) < (ph.pc ? 0.55 : 0.7); }      // a wall may stand between the eyes and the phone
+function phoneGazeOn(ph) { var g = phoneGaze(ph.pid), h = g && phoneLocalHit(ph, g.o, g.dir, 0); return !!h && Math.abs(h[0]) < (ph.pc ? 0.95 : 0.4) && Math.abs(h[1] + (ph.pc ? 0.25 : 0)) < (ph.pc ? 0.8 : 0.7); }      // a wall may stand between the eyes and the phone
 // While the camera is in the hands a click is the shutter: nobody gets hit, no block breaks
 function phoneCameraInHand(pid) { var ph = PHONES[pid]; return !!(ph && ph.hollow || CAM_REAL[pid] || CAM_VIEW[pid] || ph && textTop(pid) && phoneGazeOn(ph)); }
 PHONE_CB.onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingMob = function (playerId) {

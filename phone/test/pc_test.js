@@ -33,10 +33,20 @@ const sees = (s, p) => tags(p).some((t) => t.s.indexOf(s) >= 0), says = (r, from
 const press = (b, p) => { p = p || "p1"; tick(350); check(ph(p) && has(b, p), "button " + b + " in " + (ph(p) && ph(p).app)); if (ph(p)) ctx.phonePressBtn(p, b); if (ph(p)) healthy(p, b); };
 const go = (a, p) => { ctx.phoneOpenApp(p || "p1", "pc:" + a); healthy(p || "p1", a); };
 const EMOJI = /[\u{1F000}-\u{1FAFF}\u2600-\u27BF\u{2B00}-\u{2BFF}]/u;
+// every mesh really stands where the screen thinks it is, also the ones that were moved instead of made again (phoneKept), with its own words, and none is in the screen twice
+function placed(p, what) {
+  const h = ph(p), L = h.content.concat(h.chrome), bottom = ctx.PHONE_CONFIG.MESH_ANCHOR === "bottom"; if (ctx.phoneAttached(h)) return;
+  check(new Set(L).size === L.length, what + ": a mesh is used twice");
+  for (const id of L) { const m = ctx.PMESH[id], M = meshes.get(Number(id)); if (!m || !M || !M.pos) { check(false, what + ": lost mesh"); return; }
+    const w = ctx.phoneToWorld(h.frame, m.lx, m.ly, m.lz), q = m.isLabel ? ctx.labelSpot(m, h) : w, y = bottom && !m.mid ? q[1] - m.h / 2 : q[1];
+    if (Math.hypot(M.pos[0] - q[0], M.pos[1] - y, M.pos[2] - q[2]) > 0.08 || Math.hypot(m.wx - w[0], m.wy - w[1], m.wz - w[2]) > 0.001) { check(false, what + ": not at its place " + (m.btnId || m.color || (m.txt && m.txt[0])) + " " + M.pos + " / " + q); return; }
+    if (m.isLabel && !m.isIcon && m.txt && M.set.nameTagInfo) { const s = M.set.nameTagInfo.content.map((c) => c.str || "").join(""), t = m.txt[0].replace(/[\ue000-\uefff]/g, ""); if (s !== t) check(false, what + ": other words " + s + " / " + t); }
+  }
+}
 // after every click: budget, private, texts inside the screen and not on each other, every button has a text
 function healthy(p, what) {
-  const h = ph(p); if (!h || !h.pc) return; what = h.app + " " + what;
-  const boxes = ctx.phoneBoxes(h); check(boxes <= 99 && !h.overBudget && h.nLabels <= ctx.PC_LABELS, what + ": boxes " + boxes + " over " + h.overBudget + " labels " + h.nLabels);
+  const h = ph(p); if (!h || !h.pc) return; what = h.app + " " + what; placed(p, what);
+  const boxes = ctx.phoneBoxes(h) + h.nKeys; check(boxes <= 99 && !h.overBudget && h.nLabels <= ctx.PC_LABELS, what + ": boxes " + boxes + " over " + h.overBudget + " labels " + h.nLabels);
   let n = 0; for (const k in ctx.PHONES) { const q = ctx.PHONES[k]; n += q.content.length + q.chrome.length + (q.lit ? 1 : 0); } for (const k in ctx.PC_MODELS) n += ctx.PC_MODELS[k].ids.length; for (const k in ctx.OUTS) n += ctx.OUTS[k].chrome.length;
   check(meshes.size === n && ctx.PMESH_COUNT === n, what + ": meshes " + meshes.size + " of " + n + " count " + ctx.PMESH_COUNT);
   for (const id of h.content.concat(h.chrome)) { const m = meshes.get(Number(id)); if (m.everyone !== false || m.seen[p] !== true || Object.keys(m.seen).length !== 1) { check(false, what + ": somebody else sees the screen"); break; } }
@@ -282,7 +292,7 @@ D().lang = "jp"; C().ud = [0, 0, 0, 0]; C().ul = [0, 0, 0, 0];
   // laptop on a desk
   const desk = (x, y, z) => WORLD.set(x + "," + y + "," + z, "Oak Planks"); desk(0, 5, 2); desk(1, 5, 2);
   held.p1 = { name: "Paper", attributes: { customDisplayName: "Laptop" } }; facing.p1 = down; click("p1"); check(ph() && ph().pc === "l" && ph().fix, "the laptop is put down"); tick(600);
-  check(ph().fix.join() === "0.5,6,2.5", "on the desk " + ph().fix); { const low = Math.min(...ph().chrome.map((id) => meshes.get(Number(id)).pos[1])); check(low >= 5.98 && low < 6.15, "it stands on it: " + low); }
+  check(ph().fix.join() === "0.5,6,2.5", "on the desk " + ph().fix); check(ph().nKeys === 14 && all("p1").filter((m) => m.key).length === 14 && all("p1").filter((m) => m.key).every((m) => !m.btnId && !m.prompt), "the keyboard, only to look at: " + ph().nKeys); { const w = meshes.size; aim(0.2, -0.7); tick(400); check(ctx.phonePick("p1") === null, "no key is a button"); click("p1"); check(ph() && meshes.size === w, "a click on the keyboard does nothing"); facing.p1 = down; tick(600); } { const low = Math.min(...ph().chrome.map((id) => meshes.get(Number(id)).pos[1])); check(low >= 5.98 && low < 6.15, "it stands on it: " + low); }
   turnAround("laptop"); healthy("p1", "put down");
   // the buttons work by looking at them, also after walking to the side
   for (const q of [[0.5, 5, 0.5], [1.7, 5, 0.6], [-0.6, 5, 0.2]]) { pos.p1 = q; tick(600); S("home").start = false; ctx.phoneOpenApp("p1", "pc:home"); tick(400); const m = all("p1").find((x) => x.btnId === "start"); aim(m.lx / ph().S, m.ly / ph().S); tick(400); aim(m.lx / ph().S, m.ly / ph().S); check(ctx.phonePick("p1") !== null && ctx.PMESH[ctx.phonePick("p1")].btnId === "start", "start is hit from " + q); const w = where().split(",").slice(0, 6).join(); ctx.onPlayerClick("p1", false, 0, 0, 0, null, null); tick(300); check(S("home", "p1").start || has("__close"), "the start menu opens from " + q); check(where().split(",").slice(0, 6).join() === w, "it stays after a click"); healthy("p1", "from the side"); }
@@ -299,7 +309,7 @@ D().lang = "jp"; C().ud = [0, 0, 0, 0]; C().ul = [0, 0, 0, 0];
   WORLD.clear(); for (const d of [ahead, [1, 0, 0], [0, 0.8, -0.6], [0, -1, 0.01]]) { facing.p1 = d; tick(500); click("p1"); tick(300); check(ph() && ph().fix && ph().fix[1] === 5, "floor " + d + ": " + (ph() && ph().fix)); if (ph()) { check(Math.hypot(ph().frame.ox - 0.5, ph().frame.oz - 0.5) > 0.8, "not inside the player"); turnAround("floor " + d); } ctx.closePhone("p1"); }
   // phone: on top of a block it is put down, in the air it is in the hand and goes along
   held.p1 = { name: "Stick", attributes: { customDisplayName: "Smartphone" } }; desk(0, 5, 2); facing.p1 = down; tick(500); click("p1"); tick(600); check(ph() && !ph().pc && ph().fix && ph().fix.join() === "0.5,6,2.5", "the phone is put on the block " + (ph() && ph().fix));
-  if (ctx.phoneLocked(ph())) ctx.phoneUnlock(ph()); tick(300); turnAround("phone"); { const w = where().split(",").slice(0, 5).join(); for (const a of ["bank", "settings", "home"]) { ctx.phoneOpenApp("p1", a); tick(600); check(where().split(",").slice(0, 5).join() === w, "phone " + a + ": stays"); } ctx.phoneReopen("p1"); tick(300); check(ph() && ph().fix && where().split(",").slice(0, 5).join() === w, "built again: same place"); }
+  if (ctx.phoneLocked(ph())) ctx.phoneUnlock(ph()); tick(300); turnAround("phone"); { const w = where().split(",").slice(0, 5).join(); for (const a of ["bank", "settings", "stock", "store", "stats", "bank", "home"]) { ctx.phoneOpenApp("p1", a); placed("p1", "phone " + a); tick(600); placed("p1", "phone " + a); check(where().split(",").slice(0, 5).join() === w, "phone " + a + ": stays"); } ctx.phoneReopen("p1"); tick(300); check(ph() && ph().fix && where().split(",").slice(0, 5).join() === w, "built again: same place"); }
   facing.p1 = [0, 0, -1]; tick(500); click("p1"); check(!ph(), "phone picked up"); facing.p1 = ahead; tick(500); click("p1"); tick(600); check(ph() && !ph().fix, "into the air: in the hand"); { const a = ph().frame.ox; facing.p1 = [1, 0, 0]; tick(3000); check(ph().frame.ox - a > 0.4, "in the hand it follows the view"); } ctx.closePhone("p1");
   // desktop: the screen stands at the desk
   delete held.p1; C().d = 1; WORLD.clear(); desk(0, 5, 2); facing.p1 = down; cmd("p1", "pc place"); check(C().at && C().at.slice(0, 3).join() === "0.5,6,2.5", "desktop on the desk " + C().at); tick(500); click("p1", model("p1")[0]); tick(500); check(ph() && ph().pc === "d" && Math.hypot(ph().frame.ox - 0.5, ph().frame.oz - 2.5) < 0.01, "the screen is where the desktop is"); turnAround("desktop"); ctx.closePhone("p1");

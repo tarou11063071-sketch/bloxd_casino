@@ -186,10 +186,29 @@ function pcChrome(ph, add) {
   if (desk) {
     add(privateBox(ph, 0, -0.62, -0.02, 0.2, 0.14, 0.04, "#2c2e36", null, null, "#16171b")); add(privateBox(ph, 0, -0.7, 0.05, 0.62, 0.03, 0.26, "#2c2e36", null, null, "#16171b"));
     if (u[3]) add(privateBox(ph, 0, -0.5415, 0.034, 1.88, 0.012, 0.01, glow, null, null, glow));
-  } else {                                                   // the flat half with the keys, toward the player
-    add(privateBox(ph, 0, -0.585, 0.15, 1.96, 0.035, 0.32, c, null, null, pShade(c, 0.6))); add(privateBox(ph, 0, -0.565, 0.13, 1.74, 0.012, 0.2, "#22242b", null, null, u[3] ? pShade(glow, 0.4) : "#101116"));
-    [[0.13, 1.68, 0.14], [0.27, 0.46, 0.06]].forEach(function (q) { add(privateBox(ph, 0, q[0] > 0.25 ? -0.566 : -0.557, q[0], q[1], 0.006, q[2], "#4a4d59", null, null, "#2a2c35")); });      // keys, touch pad
+  } else {                                                   // the flat half toward the player, with a touch pad
+    add(privateBox(ph, 0, -0.585, 0.235, 1.96, 0.035, 0.49, c, null, null, pShade(c, 0.6))); add(privateBox(ph, 0, -0.566, 0.405, 0.5, 0.006, 0.11, "#6a6f7c", null, null, "#454954"));
   }
+  // The keyboard, only to look at: one light board, the dark lines on it (pcKeys) make the keys
+  var K = pcKeyAt(ph);
+  add(privateBox(ph, 0, K.y, K.z, K.w, 0.02, 0.26, "#a9aebb", null, null, "#6d717d"));
+}
+function pcKeyAt(ph) { return ph.pc === "d" ? { y: -0.7, z: 0.42, w: 1.3 } : { y: -0.56, z: 0.185, w: 1.74 }; }
+function pcKeys(ph) {                                        // after the screen: 3 lines across, then as many columns as there is room for. RGB: the lines shine
+  var K = pcKeyAt(ph), ink = pcParts(ph.pid, ph.pc)[3], n = PHONE_CONFIG.HARD_MESHES - 6 - phoneBoxes(ph), i, q;
+  n = n < 0 ? n : n > 10 ? 11 : n > 5 ? 6 : 0;
+  if (ph.keyApp === ph.app) n = Math.min(n, ph.keyN);       // a chart that changes all the time: the keys do not come and go
+  ph.keyApp = ph.app; ph.keyN = n;
+  if (n < 0 || PMESH_COUNT > PHONE_CONFIG.TOTAL_MESH_LIMIT - 100) return;
+  ink = ink ? PC_RGB[ink] : "#15161b";
+  for (i = -3; i < n; i++) {                                 // the last box: the space bar
+    q = i >= 0 && i === n - 1 ? [0, K.y + 0.008, K.z + 0.0985, K.w * 0.4, 0.024, 0.05, "#a9aebb", null, null, "#6d717d"]
+      : i < 0 ? [0, K.y + 0.011, K.z + (i + 2) * 0.065, K.w, 0.006, 0.012, ink, null, null, ink] : [K.w * ((i + 1) / n - 0.5), K.y + 0.011, K.z, 0.012, 0.006, 0.26, ink, null, null, ink];
+    if ((q = privateBox(ph, ...q)) !== null) { PMESH[q].key = 1; ph.content.push(q); ph.nKeys++; }
+  }
+}
+function pcKeyGive(ph) {                                     // the screen gets a new box: is there room beside the keys?
+  for (var L = ph.content, i = L.length; i-- && ph.nKeys && phoneBoxes(ph) + ph.nKeys >= PHONE_CONFIG.HARD_MESHES;) if (PMESH[L[i]] && PMESH[L[i]].key) { pDelete(L[i]); L.splice(i, 1); ph.nKeys--; }
 }
 // One line of text, never wider than max
 function pcT(ui, x, y, size, s, color, align, max) { var em = snsEm(s); ui.line(x, y, max ? Math.min(size, max / em) : size, s, color || "#ffffff", align || "left", em); }
@@ -232,7 +251,7 @@ function pcDraw(ph, ui, app) {
   if (!home && ((i = T.indexOf(ph.app)) < 0 || i < T.length - 3)) { if (i >= 0) T.splice(i, 1); T.push(ph.app); }      // the open one is always seen
   ph.statId = ph.trayIds = null; pcStatusDraw(ph);
   // task bar: dark glass with a light line on top. START, search, pinned apps and open windows, tray
-  pcPart(ui, 0, PC_BAR_Y, 1.86, 0.085, bar, -0.006); pcPart(ui, 0, PC_BAR_Y + 0.0415, 1.86, 0.004, "#5b6983", -0.004);
+  pcPart(ui, 0, PC_BAR_Y, 1.86, 0.085, bar, -0.006); if (!few) pcPart(ui, 0, PC_BAR_Y + 0.0415, 1.86, 0.004, "#5b6983", -0.004);
   c = tagInk("#ffffff"); on = home && ui.state.start;
   pcBtn(ui, -0.828, PC_BAR_Y, 0.19, 0.068, on ? "#3a4560" : bar, tagInk("#5ab8ff") + glyphInk(pid, PC_LOGO) + c + t("Start", "スタート"), "start", null, "[START]");
   if (!few) pcBtn(ui, -0.638, PC_BAR_Y, 0.174, 0.058, pMix(bar, "#ffffff", 0.13), tagInk("#c3ccd8") + glyphInk(pid, "magnifying-glass") + t("Search", "検索"), "find");
