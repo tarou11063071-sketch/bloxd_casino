@@ -89,5 +89,5 @@ function skyTick(V, me, now) {
   q = skySpot(s, me[0], me[1], me[2], -0.08); k = q.p.map(function (v) { return Math.round(v * 50); }).join();
   if (s.me === null || k === s.key) return;
   s.key = k;
-  psafe(function () { api.setPosition(s.me, q.p[0], q.p[1] - phoneTextCfg(V.pid).up, q.p[2]); }, null);
+  apiTry("setPosition", s.me, q.p[0], q.p[1] - phoneTextCfg(V.pid).up, q.p[2]);
 }

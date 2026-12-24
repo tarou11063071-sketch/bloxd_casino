@@ -147,6 +147,18 @@ boot(); join("p1", "jp"); join("p2", "en");
   click("p1"); skip(1800000); tick(600); check(!ph() && says(/バッテリー/), "empty: it closes"); let n = chat.length; click("p1"); check(!ph() && says(/バッテリー/, n), "not without power"); skip(400000); click("p1"); check(ph() && sees("BAT 100%"), "full again");
   facing.p1 = [0, 0, 1]; ctx.closePhone("p1"); click("p1"); tick(500); check(ctx.phoneGazeOn(ph()), "looking at the screen"); click("p1"); check(ph(), "a click on the screen beside the buttons does not close it"); ctx.closePhone("p1"); delete facing.p1; held.p2 = laps("p1")[0]; n = chat.length; click("p2"); check(!ph("p2") && says(/PC SHOP/, n), "somebody else's laptop"); delete held.p2;
 }
+// ---- the view stands still in front of the computer, so the words (name tags, turned toward the view) do not move ----
+{
+  const flag = () => db.p1phone_cam_view, cam = () => view.p1 || { mode: "default" }; C().l = 1; C().bat = 100; C().bt = clock; pos.p1 = [0.5, 5, 0.5]; facing.p1 = [0, -0.4, 0.9]; ctx.closePhone("p1"); check(cam().mode === "default" && !flag(), "normal view without a computer");
+  ctx.pcOpen("p1", "l"); tick(300); const v = cam(), h = ph(), e = ctx.phoneGaze("p1").o, d = [h.frame.ox - e[0], h.frame.oy - e[1], h.frame.oz - e[2]], l = Math.hypot(...d);
+  check(v.mode === "follow" && v.target === "p1" && v.anchor === "eye" && v.playerFacing === "cursor" && !v.playerLook && v.lookDirection.every((x, i) => Math.abs(x - d[i] / l) < 1e-6) && flag() === "fov", "from the eyes to the middle of the screen, mouse pointer " + JSON.stringify(v));
+  const words = () => h.content.filter((id) => ctx.PMESH[id].isLabel && id !== h.statId).map((id) => meshes.get(Number(id)).pos.join()).sort().join("|"), w = words(); for (const q of [[0.4, -0.4, 0.8], [-0.5, -0.1, 0.8], [0, -0.7, 0.7]]) { facing.p1 = q; tick(300); check(words() === w && cam() === v, "the words stay where they are, wherever the pointer is"); }
+  const b = all().find((m) => m.btnId === "start"); tap(b.lx / h.S, b.ly / h.S); check(has("cfg"), "the pointer clicks a button");
+  pos.p1 = [0.5, 5, -0.2]; tick(300); check(cam().mode === "follow", "a small step"); pos.p1 = [0.5, 5, -1.2]; tick(300); check(cam().mode === "default" && !flag() && ph(), "walks away: free view, the computer is still on"); press("start"); check(cam().mode === "follow", "the next click: still again");
+  cmd("p1", "pc look"); check(cam().mode === "default" && C().look === 1 && ph(), "/pc look: off"); press("start"); check(cam().mode === "default", "stays off"); cmd("p1", "pc look"); check(cam().mode === "follow" && !C().look, "on again");
+  ctx.closePhone("p1"); check(cam().mode === "default" && !flag(), "closed: normal view");
+  ctx.pcOpen("p1", "l"); tick(300); check(cam().mode === "follow"); const keep = meshes; boot(); ctx.onPlayerJoin("p1"); tick(400); check(cam().mode === "default" && !flag(), "a new code run gives the view back"); for (const q of [...keep.keys()]) if (!ctx.PMESH[q]) keep.delete(q); ctx.phoneTextCfg("p1").on = true; pos.p1 = [0.5, 5, 0.5]; delete facing.p1; if (pos.p2) ctx.onPlayerJoin("p2");
+}
 // ---- 4) every screen in both languages ----------------------------------------------------------------------
 for (const lang of ["jp", "en"]) for (const kind of ["d", "l"]) {
   D().lang = lang; if (kind === "d") { cmd("p1", "pc place"); C().ud = [5, 5, 5, 5]; } else { C().ul = [3, 3, 3, 3]; } D().coins = 987654; C().bat = 100; C().bt = clock;

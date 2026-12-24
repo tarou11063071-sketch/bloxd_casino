@@ -385,15 +385,15 @@ function tl(pid, en, jp) { if (!isJP(pid)) return en; tlPair(en, jp); return jp;
 function tlPair(en, jp) { if (TL_LOG && jp && jp !== en && TL_LOG.length < 400) TL_LOG.push([String(jp), String(en)]); }
 function coinWord(pid) { return tl(pid, " Coins", "コイン"); }
 function spotName(pid, s) { return s.jp ? tl(pid, s.name, s.jp) : s.name; }
-function pmsg(pid, text, color) { psafe(function () { api.sendMessage(pid, text, { color: color || "#9fd8ff" }); }, null); }
-function pname(pid) { return psafe(function () { return api.getEntityName(pid); }, "Player") || "Player"; }
+function pmsg(pid, text, color) { apiTry("sendMessage", pid, text, { color: color || "#9fd8ff" }); }
+function pname(pid) { return apiTry("getEntityName", pid) || "Player"; }
 // One question or order to the game: null when it refuses. Shorter than psafe(function () { ... })
 function apiTry(name, ...rest) { return psafe(function () { return api[name](...rest); }, null); }
-function onlineIds() { return psafe(function () { return api.getPlayerIds(); }, []) || []; }
+function onlineIds() { return apiTry("getPlayerIds") || []; }
 // notification sound (Settings: sound ON / OFF)
 function pSound(pid, kind) {
   if (!PD(pid).sound) return;
-  psafe(function () { api.playSound(pid, PHONE_CONFIG.SOUND_NOTIFY, kind === "big" ? 0.8 : 0.5, kind === "big" ? 1.3 : 1); }, null);
+  apiTry("playSound", pid, PHONE_CONFIG.SOUND_NOTIFY, kind === "big" ? 0.8 : 0.5, kind === "big" ? 1.3 : 1);
 }
 
 // ---- Player data -----------------------------------------------------------
@@ -908,7 +908,7 @@ function attachTo(pid, id, o, again) {
   apiTry("addFollowingEntityToPlayer", pid, id, o, false);
 }
 function attachEnd(pid, id) { apiTry("removeFollowingEntityFromPlayer", pid, id); }
-function attachTryEnd() { var t = ATT_TRY; ATT_TRY = null; if (t) psafe(function () { api.deleteMeshEntity(t.id); }, null); }
+function attachTryEnd() { var t = ATT_TRY; ATT_TRY = null; if (t) apiTry("deleteMeshEntity", t.id); }
 function attachTry(pid, pos, still) {
   var t = ATT_TRY, p, d, ok;
   if (!t) {
@@ -918,7 +918,7 @@ function attachTry(pid, pos, still) {
     if (p === null || p === undefined) return;
     t = ATT_TRY = { pid: pid, id: p, n: 0, k: 0, off: [0.7, 3, 0.3] };
     psafe(function () { api.setTargetedPlayerSettingForEveryone(p, "canSee", false); api.setPosition(p, pos[0], pos[1] + 6, pos[2]); }, null);
-    psafe(function () { api.addFollowingEntityToPlayer(pid, p, t.off, false); }, null);
+    apiTry("addFollowingEntityToPlayer", pid, p, t.off, false);
     return;
   }
   if (t.pid !== pid || !still) return;                       // the place is read one step late: only looked at while the player stands
@@ -931,7 +931,7 @@ function attachTry(pid, pos, still) {
     psafe(function () { api.removeFollowingEntityFromPlayer(pid, t.id); api.addFollowingEntityToPlayer(pid, t.id, t.off, false); }, null);
     return;
   }
-  if (ok && !t.k) { t.k = 1; t.n = 0; t.off = [-0.6, 4, -0.8]; psafe(function () { api.addFollowingEntityToPlayer(pid, t.id, t.off, false); }, null); return; }
+  if (ok && !t.k) { t.k = 1; t.n = 0; t.off = [-0.6, 4, -0.8]; apiTry("addFollowingEntityToPlayer", pid, t.id, t.off, false); return; }
   PHONE_ATT = ok ? t.k : 0;
   attachTryEnd();
 }
@@ -1031,6 +1031,7 @@ function phoneSpot(pid, far, mode) {
 }
 function phoneFixed(ph, eye) {
   var fr = ph.frame, v = [fr.ox - eye[0], fr.oy - eye[1], fr.oz - eye[2]], w = ph.vec, i, m;
+  if (ph.still && camFar(eye, ph.still) > 1) pcLook(ph, false);
   if (Math.abs(v[0] - w[0]) + Math.abs(v[1] - w[1]) + Math.abs(v[2] - w[2]) < 0.04) return;      // looking around costs nothing
   ph.vec = v;
   for (i = 0; i < ph.content.length; i++) if ((m = PMESH[ph.content[i]]) && m.isLabel) pPlace(m, ph);
@@ -1326,7 +1327,7 @@ function phoneOpen(pid, appId, pc) {                        // pc: "d" or "l" = 
   ph.app = appId && appOwned(pid, appId) ? appId : "home";      // the body depends on the app
   buildChrome(ph);
   var first = ph.app;
-  if (pc) { ph.app = null; pcStarted(ph); phoneOpenApp(pid, first); return ph; }
+  if (pc) { ph.app = null; pcStarted(ph); phoneOpenApp(pid, first); pcLook(ph, true); return ph; }
   ph.app = "home";
   if (langAsk(pid)) openLangScreen(pid, first);            // very first time: English or Japanese
   else if (letterAsk(pid) && (!appId || appId === "home")) openLetterCheck(pid);      // then: which letters can be read (one click)
@@ -1646,7 +1647,7 @@ function phonePressBtn(pid, b) {
   if (now - d.lastClick < (APP_REGISTRY[ph.app] && APP_REGISTRY[ph.app].fast ? PHONE_CONFIG.CLICK_FAST_MS : PHONE_CONFIG.CLICK_COOLDOWN_MS)) return true;   // anti double fire
   d.lastClick = now;
   if (b === "__close") { closePhone(pid); return true; }
-  if (ph.pc && pcPress(ph, b)) return true;
+  if (ph.pc) { pcLook(ph, true); if (pcPress(ph, b)) return true; }
   if (ph.zoom && now < ph.zoom) return true;                                  // an app is just growing out of its icon
   if (phoneLocked(ph)) { if (b.indexOf("__app:") !== 0) { phoneUnlock(ph, true); return true; } ph.appState.home.lock = false; }
   if (ph.app !== "camera" && b.indexOf("z:") !== 0) camSound(pid, PHONE_CONFIG.SOUND_CLICK, 0.35);
@@ -2038,7 +2039,7 @@ function labelSpot(m, ph) {
   if (far && ph.app !== "snsreal") y += PD(ph.pid).farUp || 0;
   var f = far ? 1 - m.F : Math.min(0.5, PHONE_CONFIG.LABEL_FRONT * ph.S / (Math.sqrt(x * x + y * y + z * z) || 1));
   var c = phoneTextCfg(ph.pid);
-  return [m.wx + x * f, m.wy + y * f - c.up - (c.mode === 2 ? 0 : PHONE_CONFIG.LABEL_RISE * m.size * ph.S * (m.F || 1)), m.wz + z * f];
+  return [m.wx + x * f, m.wy + y * f - c.up + (ph.pc ? PC_UP : 0) - (c.mode === 2 ? 0 : PHONE_CONFIG.LABEL_RISE * m.size * ph.S * (m.F || 1)), m.wz + z * f];
 }
 // Sharp words. PD.far = "top": the whole phone is farther away, in front of everything. "on": only the words are far behind the screen, bigger in the same
 // measure (farUp = small correction of their height). "off", or null = not asked yet
@@ -2200,7 +2201,7 @@ function letterMode(pid) {
   var d = PD(pid);
   if (d.letters === undefined) {
     var v = dbGetP(pid, PHONE_CONFIG.DB_LETTERS);
-    if (typeof v !== "string" || !v) v = psafe(function () { return api.getLobbyDbValue(PHONE_CONFIG.DB_LETTERS); }, null);      // somebody else in this world answered already
+    if (typeof v !== "string" || !v) v = apiTry("getLobbyDbValue", PHONE_CONFIG.DB_LETTERS);      // somebody else in this world answered already
     d.letters = v === "off" || LETTER_MODES.indexOf(v) >= 0 ? v : null;
   }
   return d.letters && d.letters !== "off" ? d.letters : null;
@@ -2209,7 +2210,7 @@ function lettersOn(pid) { return !LETTERS_REFUSED && !labelsOn(pid) && !!letterM
 function letterAsk(pid) { letterMode(pid); return PD(pid).letters === null && !labelsOn(pid) && !LETTERS_REFUSED; }
 function letterSet(pid, v) {
   PD(pid).letters = v; dbSetP(pid, PHONE_CONFIG.DB_LETTERS, v);
-  if (v !== "off") { LETTERS_REFUSED = false; psafe(function () { api.setLobbyDbValue(PHONE_CONFIG.DB_LETTERS, v); }, null); }
+  if (v !== "off") { LETTERS_REFUSED = false; apiTry("setLobbyDbValue", PHONE_CONFIG.DB_LETTERS, v); }
 }
 // A letter as few overlapping strokes: { w: width, gap, ink: [[x, y, w, h] ...] }, all in parts of the letter height.
 // font 1 = 7 rows (FONT7), 0 = 5 rows: about a third fewer strokes, for screens with very many words
@@ -3221,7 +3222,7 @@ function skyTick(V, me, now) {
   q = skySpot(s, me[0], me[1], me[2], -0.08); k = q.p.map(function (v) { return Math.round(v * 50); }).join();
   if (s.me === null || k === s.key) return;
   s.key = k;
-  psafe(function () { api.setPosition(s.me, q.p[0], q.p[1] - phoneTextCfg(V.pid).up, q.p[2]); }, null);
+  apiTry("setPosition", s.me, q.p[0], q.p[1] - phoneTextCfg(V.pid).up, q.p[2]);
 }
 
 // ---------------------------------------------------------------- 03_apps_core.js
@@ -4052,7 +4053,7 @@ function camNewJob(opt) {
   opt.step = Math.sqrt(Math.pow(a[0] - b[0], 2) + Math.pow(a[1] - b[1], 2) + Math.pow(a[2] - b[2], 2)) || 0.01;
   return opt;
 }
-function camNearLimit() { return typeof api.isNearInterrupt === "function" && psafe(function () { return api.isNearInterrupt(); }, false) === true; }
+function camNearLimit() { return typeof api.isNearInterrupt === "function" && apiTry("isNearInterrupt") === true; }
 // Works on the photo for one tick. true = finished: job.out = [r,g,b] per pixel, job.seen = { index: true }
 function camJobStep(job, maxPixels, maxReads, maxMs) {
   var w = job.w, h = job.h, all = w * h, t0 = Date.now(), r0 = job.reads, end = Math.min(all, job.i + maxPixels), s;
@@ -5007,7 +5008,7 @@ function camRealBack(pid, opt, photo) {
 function camRealClick(pid, alt) {
   var V = CAM_REAL[pid], now = Date.now();
   if (!V) return false;
-  if (V.movie && alt && V.step === 1 && !(typeof api.isMobile === "function" && psafe(function () { return api.isMobile(pid); }, false))) {      // video: right click = pause (on touch screens a tap is a right click too: it ends there)
+  if (V.movie && alt && V.step === 1 && !(typeof api.isMobile === "function" && apiTry("isMobile", pid))) {      // video: right click = pause (on touch screens a tap is a right click too: it ends there)
     if (now - (V.tap || V.at) > 300) { V.tap = now; moviePause(V, now); }
     return true;
   }
@@ -5022,7 +5023,7 @@ function camRealTick(now) {
     var hp = camHealth(pid), p = camPos(pid);
     if (typeof hp === "number" && typeof V.hp === "number" && hp < V.hp - 0.01) { camRealEnd(pid); continue; }      // under attack: hands free at once
     V.hp = hp;
-    var low = typeof api.isPlayerCrouching === "function" && psafe(function () { return api.isPlayerCrouching(pid); }, false) === true;
+    var low = typeof api.isPlayerCrouching === "function" && apiTry("isPlayerCrouching", pid) === true;
     if (now >= V.until || low && now - V.at > 700 || !p || !V.opt.sky && V.from && camFar(p, V.from) > 0.8) { V.opt.feed = false; camRealClose(pid); }
     else { if (V.movie) movieTick(V, now); if (V.opt.sky) skyTick(V, p, now); realUiTick(V, now); }
   }
@@ -5054,7 +5055,7 @@ var CAM_DIGITS = {        // countdown: no holes, the world shows between the st
 };
 
 function camSay(pid, en, jp, color) { pmsg(pid, "[CAMERA] " + tl(pid, en, jp), color || "#ffffff"); }
-function camSound(pid, name, vol, rate) { if (PD(pid).sound) psafe(function () { api.playSound(pid, name, vol, rate || 1); }, null); }
+function camSound(pid, name, vol, rate) { if (PD(pid).sound) apiTry("playSound", pid, name, vol, rate || 1); }
 function camState(ph) { return ph.appState.camera || (ph.appState.camera = {}); }
 // Settings that stay: { filter, timer, flash, grid }
 function camSet(pid) {
@@ -5151,7 +5152,7 @@ function camResetView(pid) {
     if (how === "fov") pOpt(pid, "gameCamera", { mode: "default", blendInMs: 0 });
     dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "");
   }
-  psafe(function () { api.setCameraZoom(pid, camZoomBase(pid)); }, null);
+  apiTry("setCameraZoom", pid, camZoomBase(pid));
 }
 function camRestoreView(pid) { camViewRestore(pid); if (dbGetP(pid, PHONE_CONFIG.DB_CAM_VIEW)) camResetView(pid); }      // the last run ended while zoomed
 
@@ -5563,7 +5564,7 @@ registerApp({
     var st = camState(ph);
     st.zoom = 1; st.mode = st.mode || "PHOTO"; st.near = []; st.lock = st.count = st.job = st.review = st.plate = st.preview = st.show = null; st.scanAt = 0; st.hudText = null; st.g = {};
     ph.camMode = camLensMode(ph.pid); ph.lensOn = false; ph.camAim = null;
-    psafe(function () { api.setCameraZoom(ph.pid, camZoomBase(ph.pid)); }, null);          // a finder needs the first person view
+    apiTry("setCameraZoom", ph.pid, camZoomBase(ph.pid));          // a finder needs the first person view
   },
   onLeave: function (ph) {
     var st = camState(ph), pid = ph.pid;
@@ -5730,7 +5731,7 @@ function camViewOpen(pid, opt) {
   if (CAM_VIEW[pid]) camViewClose(pid);
   if (PHONES[pid]) closePhone(pid, true);
   var now = Date.now(), V = CAM_VIEW[pid] = { pid: pid, camMode: camLensMode(pid), lensOn: false, zoom: 1, mode: "PHOTO", at: now, low: camCrouch(pid), hp: camHealth(pid), count: null, say: null, text: null, was: {} };
-  psafe(function () { api.setCameraZoom(pid, camZoomBase(pid)); }, null);      // first person
+  apiTry("setCameraZoom", pid, camZoomBase(pid));      // first person
   for (var i = 0; i < CAM_VIEW_TEXTS.length; i++) (function (k) { V.was[k] = apiTry("getClientOption", pid, k); })(CAM_VIEW_TEXTS[i]);
   dbSetP(pid, PHONE_CONFIG.DB_CAM_HINT, true);
   camViewTouch(pid);
@@ -5741,7 +5742,7 @@ function camViewOpen(pid, opt) {
   return V;
 }
 function camViewTouch(pid) { pOpt(pid, "touchscreenActionButton", camVideoOn(pid) ? tl(pid, "RECORD", "録画") : tl(pid, "PHOTO", "撮影")); }
-function camCrouch(pid) { return typeof api.isPlayerCrouching === "function" && psafe(function () { return api.isPlayerCrouching(pid); }, false) === true; }
+function camCrouch(pid) { return typeof api.isPlayerCrouching === "function" && apiTry("isPlayerCrouching", pid) === true; }
 function camViewClose(pid) {
   var V = CAM_VIEW[pid];
   if (!V) return;
@@ -5813,7 +5814,7 @@ function camViewSelfie(V, on) {
   }
   V.mode = "PHOTO"; V.stand = null;
   camResetView(pid);
-  psafe(function () { api.setCameraDirection(pid, [V.face[0], 0, V.face[1]]); }, null);
+  apiTry("setCameraDirection", pid, [V.face[0], 0, V.face[1]]);
 }
 function camViewStand(V, p, blend) {
   var pid = V.pid, e = [p[0], p[1] + PHONE_CONFIG.EYE_HEIGHT, p[2]], far = 0.7;
@@ -6519,7 +6520,7 @@ function movieGround(b) {                                            // name of 
   return /^air|water|lava/i.test(b) ? null : /grass|leaves|moss|hay|dirt|farm/i.test(b) ? "grass" : /sandstone/i.test(b) ? "stone" : /sand/i.test(b) ? "sand" : /gravel|clay/i.test(b) ? "gravel" : /snow/i.test(b) ? "snow" : /wool|carpet|bed/i.test(b) ? "cloth" : /log|plank|wood|chest|door|board|shelf/i.test(b) ? "wood" : "stone";
 }
 function moviePut(p, r, h, turn) {
-  psafe(function () { api.setPosition(p[0], r[0] + Math.sin(h) * p[1] + Math.cos(h) * p[3], r[1] + p[2], r[2] + Math.cos(h) * p[1] - Math.sin(h) * p[3]); }, null);
+  apiTry("setPosition", p[0], r[0] + Math.sin(h) * p[1] + Math.cos(h) * p[3], r[1] + p[2], r[2] + Math.cos(h) * p[1] - Math.sin(h) * p[3]);
   if (turn) apiTry("setEntityRotation", p[0], 0, h, 0);
 }
 function movieSee(V, id, on) { pEnt(V.pid, id, "canSee", on); }
@@ -11720,7 +11721,7 @@ function bmGo(ui, G, V, now) {                                // every tick whil
   return true;
 }
 function bmKeys(ui, G, V) {                                   // the player walks with the keys: the body moves a little, that is the direction
-  var p = psafe(function () { return api.getPosition(ui.pid); }, null), f = psafe(function () { return api.getPlayerFacingInfo(ui.pid); }, null), o = V.keyAt, dx, dz, D, a, b;
+  var p = apiTry("getPosition", ui.pid), f = apiTry("getPlayerFacingInfo", ui.pid), o = V.keyAt, dx, dz, D, a, b;
   if (!p || !f || !f.dir) return;
   V.keyAt = p; if (!o) return;
   dx = p[0] - o[0]; dz = p[2] - o[2];
@@ -13247,12 +13248,29 @@ function pcOpen(pid, kind, app) {
   return openPhone(pid, app || "pc:home", kind);
 }
 function pcStarted(ph) { var p = PCD(ph.pid), b, h = ph.appState["pc:home"]; if (h) h.start = false; if (ph.pc === "l") { delete PHONES[ph.pid]; b = pcBat(ph.pid); PHONES[ph.pid] = ph; p.bat = b; p.bt = Date.now(); } else pcLamp(ph.desk = pcNear(ph.pid, 9)); pcSee(ph.pid, false); }
-function pcClosed(ph) { var p = PCD(ph.pid); if (ph.pc === "l") { p.bat = pcBat(ph.pid); p.bt = Date.now(); } if (PENDING_CHAT[ph.pid] && PENDING_CHAT[ph.pid].pc) delete PENDING_CHAT[ph.pid]; pcSee(ph.pid, true); pcLamp(ph.desk, ph); pcSave(ph.pid); }
+// Words are name tags: the game turns them toward the view, so on a screen that stands still they slide and lean while the player looks around.
+// So the view stands still too (from the eyes, straight at the screen) and the mouse pointer clicks. It ends when the player walks away (1 block), and comes
+// back with the next click on a button. /pc look: on | off
+var PC_UP = 0.022;                                          // the words of the big screens stood this much too low (measured in a screenshot)
+function pcLook(ph, on) {
+  var pid = ph.pid, e = camEye(ph), o = { mode: "default", blendInMs: 200 };
+  if (on ? ph.still || !ph.fix || PCD(pid).look : !ph.still) return;
+  ph.still = on ? e : null;
+  dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, on ? "fov" : "");      // a new code run or the next join puts the view back
+  if (on) { o.mode = "follow"; o.target = pid; o.anchor = "eye"; o.lookDirection = camDir(e, [ph.frame.ox, ph.frame.oy, ph.frame.oz]); o.playerFacing = "cursor"; }
+  pOpt(pid, "gameCamera", o);
+}
+function pcClosed(ph) { pcLook(ph, false); var p = PCD(ph.pid); if (ph.pc === "l") { p.bat = pcBat(ph.pid); p.bt = Date.now(); } if (PENDING_CHAT[ph.pid] && PENDING_CHAT[ph.pid].pc) delete PENDING_CHAT[ph.pid]; pcSee(ph.pid, true); pcLamp(ph.desk, ph); pcSave(ph.pid); }
 function pcCommand(pid, arg) {
   var ph = PHONES[pid];
   if (arg === "place") { if (!pcHas(pid, "d")) pcBuyFirst(pid); else if (!pcPlace(pid)) pcSay(pid, "No room there. Look at a desk or a free floor.", "そこには置けません。机や空いた床を見てください。", "#ffb060"); }
   else if (arg === "remove") pcRemove(pid);
   else if (arg === "item" && pcHas(pid, "l")) pcGive(pid, "l");
+  else if (arg === "look") {
+    var p = PCD(pid); p.look = p.look ? 0 : 1; pcSave(pid);
+    if (ph && ph.pc) pcLook(ph, !p.look);
+    pcSay(pid, "Mouse pointer: " + (p.look ? "off" : "on"), "マウス操作: " + (p.look ? "オフ" : "オン"));
+  }
   else if (ph && ph.pc) closePhone(pid);
   else if (pcNear(pid, 6)) pcOpen(pid, "d");
   else if (pcHas(pid, "l")) pcOpen(pid, "l");
@@ -15291,10 +15309,10 @@ function bsFinish(sl) {
 function bsSave(pid) {
   var mine = [];
   for (var i = 0; i < BSLOTS.length; i++) if (BSLOTS[i].placer === pid) mine.push([BSLOTS[i].x, BSLOTS[i].y, BSLOTS[i].z, BSLOTS[i].fx, BSLOTS[i].fz, BSLOTS[i].saved.filter(function (s) { return s[3] !== "Air"; })]);
-  psafe(function () { api.setPlayerDbValue(pid, BSLOT_CONFIG.DB_LIST, JSON.stringify(mine)); }, null);
+  apiTry("setPlayerDbValue", pid, BSLOT_CONFIG.DB_LIST, JSON.stringify(mine));
 }
 function bsLoad(pid) {
-  var raw = psafe(function () { return api.getPlayerDbValue(pid, BSLOT_CONFIG.DB_LIST); }, null);
+  var raw = apiTry("getPlayerDbValue", pid, BSLOT_CONFIG.DB_LIST);
   var list = [];
   try { list = JSON.parse(raw || "[]") || []; } catch (e) { list = []; }
   for (var i = 0; i < list.length; i++) {

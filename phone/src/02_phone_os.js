@@ -226,7 +226,7 @@ function attachTo(pid, id, o, again) {
   apiTry("addFollowingEntityToPlayer", pid, id, o, false);
 }
 function attachEnd(pid, id) { apiTry("removeFollowingEntityFromPlayer", pid, id); }
-function attachTryEnd() { var t = ATT_TRY; ATT_TRY = null; if (t) psafe(function () { api.deleteMeshEntity(t.id); }, null); }
+function attachTryEnd() { var t = ATT_TRY; ATT_TRY = null; if (t) apiTry("deleteMeshEntity", t.id); }
 function attachTry(pid, pos, still) {
   var t = ATT_TRY, p, d, ok;
   if (!t) {
@@ -236,7 +236,7 @@ function attachTry(pid, pos, still) {
     if (p === null || p === undefined) return;
     t = ATT_TRY = { pid: pid, id: p, n: 0, k: 0, off: [0.7, 3, 0.3] };
     psafe(function () { api.setTargetedPlayerSettingForEveryone(p, "canSee", false); api.setPosition(p, pos[0], pos[1] + 6, pos[2]); }, null);
-    psafe(function () { api.addFollowingEntityToPlayer(pid, p, t.off, false); }, null);
+    apiTry("addFollowingEntityToPlayer", pid, p, t.off, false);
     return;
   }
   if (t.pid !== pid || !still) return;                       // the place is read one step late: only looked at while the player stands
@@ -249,7 +249,7 @@ function attachTry(pid, pos, still) {
     psafe(function () { api.removeFollowingEntityFromPlayer(pid, t.id); api.addFollowingEntityToPlayer(pid, t.id, t.off, false); }, null);
     return;
   }
-  if (ok && !t.k) { t.k = 1; t.n = 0; t.off = [-0.6, 4, -0.8]; psafe(function () { api.addFollowingEntityToPlayer(pid, t.id, t.off, false); }, null); return; }
+  if (ok && !t.k) { t.k = 1; t.n = 0; t.off = [-0.6, 4, -0.8]; apiTry("addFollowingEntityToPlayer", pid, t.id, t.off, false); return; }
   PHONE_ATT = ok ? t.k : 0;
   attachTryEnd();
 }
@@ -349,6 +349,7 @@ function phoneSpot(pid, far, mode) {
 }
 function phoneFixed(ph, eye) {
   var fr = ph.frame, v = [fr.ox - eye[0], fr.oy - eye[1], fr.oz - eye[2]], w = ph.vec, i, m;
+  if (ph.still && camFar(eye, ph.still) > 1) pcLook(ph, false);
   if (Math.abs(v[0] - w[0]) + Math.abs(v[1] - w[1]) + Math.abs(v[2] - w[2]) < 0.04) return;      // looking around costs nothing
   ph.vec = v;
   for (i = 0; i < ph.content.length; i++) if ((m = PMESH[ph.content[i]]) && m.isLabel) pPlace(m, ph);
@@ -644,7 +645,7 @@ function phoneOpen(pid, appId, pc) {                        // pc: "d" or "l" = 
   ph.app = appId && appOwned(pid, appId) ? appId : "home";      // the body depends on the app
   buildChrome(ph);
   var first = ph.app;
-  if (pc) { ph.app = null; pcStarted(ph); phoneOpenApp(pid, first); return ph; }
+  if (pc) { ph.app = null; pcStarted(ph); phoneOpenApp(pid, first); pcLook(ph, true); return ph; }
   ph.app = "home";
   if (langAsk(pid)) openLangScreen(pid, first);            // very first time: English or Japanese
   else if (letterAsk(pid) && (!appId || appId === "home")) openLetterCheck(pid);      // then: which letters can be read (one click)
@@ -964,7 +965,7 @@ function phonePressBtn(pid, b) {
   if (now - d.lastClick < (APP_REGISTRY[ph.app] && APP_REGISTRY[ph.app].fast ? PHONE_CONFIG.CLICK_FAST_MS : PHONE_CONFIG.CLICK_COOLDOWN_MS)) return true;   // anti double fire
   d.lastClick = now;
   if (b === "__close") { closePhone(pid); return true; }
-  if (ph.pc && pcPress(ph, b)) return true;
+  if (ph.pc) { pcLook(ph, true); if (pcPress(ph, b)) return true; }
   if (ph.zoom && now < ph.zoom) return true;                                  // an app is just growing out of its icon
   if (phoneLocked(ph)) { if (b.indexOf("__app:") !== 0) { phoneUnlock(ph, true); return true; } ph.appState.home.lock = false; }
   if (ph.app !== "camera" && b.indexOf("z:") !== 0) camSound(pid, PHONE_CONFIG.SOUND_CLICK, 0.35);

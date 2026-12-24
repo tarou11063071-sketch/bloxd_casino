@@ -289,7 +289,7 @@ function camRealBack(pid, opt, photo) {
 function camRealClick(pid, alt) {
   var V = CAM_REAL[pid], now = Date.now();
   if (!V) return false;
-  if (V.movie && alt && V.step === 1 && !(typeof api.isMobile === "function" && psafe(function () { return api.isMobile(pid); }, false))) {      // video: right click = pause (on touch screens a tap is a right click too: it ends there)
+  if (V.movie && alt && V.step === 1 && !(typeof api.isMobile === "function" && apiTry("isMobile", pid))) {      // video: right click = pause (on touch screens a tap is a right click too: it ends there)
     if (now - (V.tap || V.at) > 300) { V.tap = now; moviePause(V, now); }
     return true;
   }
@@ -304,7 +304,7 @@ function camRealTick(now) {
     var hp = camHealth(pid), p = camPos(pid);
     if (typeof hp === "number" && typeof V.hp === "number" && hp < V.hp - 0.01) { camRealEnd(pid); continue; }      // under attack: hands free at once
     V.hp = hp;
-    var low = typeof api.isPlayerCrouching === "function" && psafe(function () { return api.isPlayerCrouching(pid); }, false) === true;
+    var low = typeof api.isPlayerCrouching === "function" && apiTry("isPlayerCrouching", pid) === true;
     if (now >= V.until || low && now - V.at > 700 || !p || !V.opt.sky && V.from && camFar(p, V.from) > 0.8) { V.opt.feed = false; camRealClose(pid); }
     else { if (V.movie) movieTick(V, now); if (V.opt.sky) skyTick(V, p, now); realUiTick(V, now); }
   }

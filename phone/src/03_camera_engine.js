@@ -398,7 +398,7 @@ function camNewJob(opt) {
   opt.step = Math.sqrt(Math.pow(a[0] - b[0], 2) + Math.pow(a[1] - b[1], 2) + Math.pow(a[2] - b[2], 2)) || 0.01;
   return opt;
 }
-function camNearLimit() { return typeof api.isNearInterrupt === "function" && psafe(function () { return api.isNearInterrupt(); }, false) === true; }
+function camNearLimit() { return typeof api.isNearInterrupt === "function" && apiTry("isNearInterrupt") === true; }
 // Works on the photo for one tick. true = finished: job.out = [r,g,b] per pixel, job.seen = { index: true }
 function camJobStep(job, maxPixels, maxReads, maxMs) {
   var w = job.w, h = job.h, all = w * h, t0 = Date.now(), r0 = job.reads, end = Math.min(all, job.i + maxPixels), s;

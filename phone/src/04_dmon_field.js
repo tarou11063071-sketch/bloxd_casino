@@ -132,7 +132,7 @@ function bmGo(ui, G, V, now) {                                // every tick whil
   return true;
 }
 function bmKeys(ui, G, V) {                                   // the player walks with the keys: the body moves a little, that is the direction
-  var p = psafe(function () { return api.getPosition(ui.pid); }, null), f = psafe(function () { return api.getPlayerFacingInfo(ui.pid); }, null), o = V.keyAt, dx, dz, D, a, b;
+  var p = apiTry("getPosition", ui.pid), f = apiTry("getPlayerFacingInfo", ui.pid), o = V.keyAt, dx, dz, D, a, b;
   if (!p || !f || !f.dir) return;
   V.keyAt = p; if (!o) return;
   dx = p[0] - o[0]; dz = p[2] - o[2];

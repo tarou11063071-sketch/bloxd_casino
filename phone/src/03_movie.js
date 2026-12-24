@@ -261,7 +261,7 @@ function movieGround(b) {                                            // name of 
   return /^air|water|lava/i.test(b) ? null : /grass|leaves|moss|hay|dirt|farm/i.test(b) ? "grass" : /sandstone/i.test(b) ? "stone" : /sand/i.test(b) ? "sand" : /gravel|clay/i.test(b) ? "gravel" : /snow/i.test(b) ? "snow" : /wool|carpet|bed/i.test(b) ? "cloth" : /log|plank|wood|chest|door|board|shelf/i.test(b) ? "wood" : "stone";
 }
 function moviePut(p, r, h, turn) {
-  psafe(function () { api.setPosition(p[0], r[0] + Math.sin(h) * p[1] + Math.cos(h) * p[3], r[1] + p[2], r[2] + Math.cos(h) * p[1] - Math.sin(h) * p[3]); }, null);
+  apiTry("setPosition", p[0], r[0] + Math.sin(h) * p[1] + Math.cos(h) * p[3], r[1] + p[2], r[2] + Math.cos(h) * p[1] - Math.sin(h) * p[3]);
   if (turn) apiTry("setEntityRotation", p[0], 0, h, 0);
 }
 function movieSee(V, id, on) { pEnt(V.pid, id, "canSee", on); }

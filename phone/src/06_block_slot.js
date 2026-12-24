@@ -185,10 +185,10 @@ function bsFinish(sl) {
 function bsSave(pid) {
   var mine = [];
   for (var i = 0; i < BSLOTS.length; i++) if (BSLOTS[i].placer === pid) mine.push([BSLOTS[i].x, BSLOTS[i].y, BSLOTS[i].z, BSLOTS[i].fx, BSLOTS[i].fz, BSLOTS[i].saved.filter(function (s) { return s[3] !== "Air"; })]);
-  psafe(function () { api.setPlayerDbValue(pid, BSLOT_CONFIG.DB_LIST, JSON.stringify(mine)); }, null);
+  apiTry("setPlayerDbValue", pid, BSLOT_CONFIG.DB_LIST, JSON.stringify(mine));
 }
 function bsLoad(pid) {
-  var raw = psafe(function () { return api.getPlayerDbValue(pid, BSLOT_CONFIG.DB_LIST); }, null);
+  var raw = apiTry("getPlayerDbValue", pid, BSLOT_CONFIG.DB_LIST);
   var list = [];
   try { list = JSON.parse(raw || "[]") || []; } catch (e) { list = []; }
   for (var i = 0; i < list.length; i++) {

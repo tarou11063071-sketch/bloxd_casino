@@ -88,12 +88,29 @@ function pcOpen(pid, kind, app) {
   return openPhone(pid, app || "pc:home", kind);
 }
 function pcStarted(ph) { var p = PCD(ph.pid), b, h = ph.appState["pc:home"]; if (h) h.start = false; if (ph.pc === "l") { delete PHONES[ph.pid]; b = pcBat(ph.pid); PHONES[ph.pid] = ph; p.bat = b; p.bt = Date.now(); } else pcLamp(ph.desk = pcNear(ph.pid, 9)); pcSee(ph.pid, false); }
-function pcClosed(ph) { var p = PCD(ph.pid); if (ph.pc === "l") { p.bat = pcBat(ph.pid); p.bt = Date.now(); } if (PENDING_CHAT[ph.pid] && PENDING_CHAT[ph.pid].pc) delete PENDING_CHAT[ph.pid]; pcSee(ph.pid, true); pcLamp(ph.desk, ph); pcSave(ph.pid); }
+// Words are name tags: the game turns them toward the view, so on a screen that stands still they slide and lean while the player looks around.
+// So the view stands still too (from the eyes, straight at the screen) and the mouse pointer clicks. It ends when the player walks away (1 block), and comes
+// back with the next click on a button. /pc look: on | off
+var PC_UP = 0.022;                                          // the words of the big screens stood this much too low (measured in a screenshot)
+function pcLook(ph, on) {
+  var pid = ph.pid, e = camEye(ph), o = { mode: "default", blendInMs: 200 };
+  if (on ? ph.still || !ph.fix || PCD(pid).look : !ph.still) return;
+  ph.still = on ? e : null;
+  dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, on ? "fov" : "");      // a new code run or the next join puts the view back
+  if (on) { o.mode = "follow"; o.target = pid; o.anchor = "eye"; o.lookDirection = camDir(e, [ph.frame.ox, ph.frame.oy, ph.frame.oz]); o.playerFacing = "cursor"; }
+  pOpt(pid, "gameCamera", o);
+}
+function pcClosed(ph) { pcLook(ph, false); var p = PCD(ph.pid); if (ph.pc === "l") { p.bat = pcBat(ph.pid); p.bt = Date.now(); } if (PENDING_CHAT[ph.pid] && PENDING_CHAT[ph.pid].pc) delete PENDING_CHAT[ph.pid]; pcSee(ph.pid, true); pcLamp(ph.desk, ph); pcSave(ph.pid); }
 function pcCommand(pid, arg) {
   var ph = PHONES[pid];
   if (arg === "place") { if (!pcHas(pid, "d")) pcBuyFirst(pid); else if (!pcPlace(pid)) pcSay(pid, "No room there. Look at a desk or a free floor.", "そこには置けません。机や空いた床を見てください。", "#ffb060"); }
   else if (arg === "remove") pcRemove(pid);
   else if (arg === "item" && pcHas(pid, "l")) pcGive(pid, "l");
+  else if (arg === "look") {
+    var p = PCD(pid); p.look = p.look ? 0 : 1; pcSave(pid);
+    if (ph && ph.pc) pcLook(ph, !p.look);
+    pcSay(pid, "Mouse pointer: " + (p.look ? "off" : "on"), "マウス操作: " + (p.look ? "オフ" : "オン"));
+  }
   else if (ph && ph.pc) closePhone(pid);
   else if (pcNear(pid, 6)) pcOpen(pid, "d");
   else if (pcHas(pid, "l")) pcOpen(pid, "l");

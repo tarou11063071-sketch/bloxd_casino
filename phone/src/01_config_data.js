@@ -382,15 +382,15 @@ function tl(pid, en, jp) { if (!isJP(pid)) return en; tlPair(en, jp); return jp;
 function tlPair(en, jp) { if (TL_LOG && jp && jp !== en && TL_LOG.length < 400) TL_LOG.push([String(jp), String(en)]); }
 function coinWord(pid) { return tl(pid, " Coins", "コイン"); }
 function spotName(pid, s) { return s.jp ? tl(pid, s.name, s.jp) : s.name; }
-function pmsg(pid, text, color) { psafe(function () { api.sendMessage(pid, text, { color: color || "#9fd8ff" }); }, null); }
-function pname(pid) { return psafe(function () { return api.getEntityName(pid); }, "Player") || "Player"; }
+function pmsg(pid, text, color) { apiTry("sendMessage", pid, text, { color: color || "#9fd8ff" }); }
+function pname(pid) { return apiTry("getEntityName", pid) || "Player"; }
 // One question or order to the game: null when it refuses. Shorter than psafe(function () { ... })
 function apiTry(name, ...rest) { return psafe(function () { return api[name](...rest); }, null); }
-function onlineIds() { return psafe(function () { return api.getPlayerIds(); }, []) || []; }
+function onlineIds() { return apiTry("getPlayerIds") || []; }
 // notification sound (Settings: sound ON / OFF)
 function pSound(pid, kind) {
   if (!PD(pid).sound) return;
-  psafe(function () { api.playSound(pid, PHONE_CONFIG.SOUND_NOTIFY, kind === "big" ? 0.8 : 0.5, kind === "big" ? 1.3 : 1); }, null);
+  apiTry("playSound", pid, PHONE_CONFIG.SOUND_NOTIFY, kind === "big" ? 0.8 : 0.5, kind === "big" ? 1.3 : 1);
 }
 
 // ---- Player data -----------------------------------------------------------

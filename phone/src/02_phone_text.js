@@ -159,7 +159,7 @@ function labelSpot(m, ph) {
   if (far && ph.app !== "snsreal") y += PD(ph.pid).farUp || 0;
   var f = far ? 1 - m.F : Math.min(0.5, PHONE_CONFIG.LABEL_FRONT * ph.S / (Math.sqrt(x * x + y * y + z * z) || 1));
   var c = phoneTextCfg(ph.pid);
-  return [m.wx + x * f, m.wy + y * f - c.up - (c.mode === 2 ? 0 : PHONE_CONFIG.LABEL_RISE * m.size * ph.S * (m.F || 1)), m.wz + z * f];
+  return [m.wx + x * f, m.wy + y * f - c.up + (ph.pc ? PC_UP : 0) - (c.mode === 2 ? 0 : PHONE_CONFIG.LABEL_RISE * m.size * ph.S * (m.F || 1)), m.wz + z * f];
 }
 // Sharp words. PD.far = "top": the whole phone is farther away, in front of everything. "on": only the words are far behind the screen, bigger in the same
 // measure (farUp = small correction of their height). "off", or null = not asked yet
@@ -321,7 +321,7 @@ function letterMode(pid) {
   var d = PD(pid);
   if (d.letters === undefined) {
     var v = dbGetP(pid, PHONE_CONFIG.DB_LETTERS);
-    if (typeof v !== "string" || !v) v = psafe(function () { return api.getLobbyDbValue(PHONE_CONFIG.DB_LETTERS); }, null);      // somebody else in this world answered already
+    if (typeof v !== "string" || !v) v = apiTry("getLobbyDbValue", PHONE_CONFIG.DB_LETTERS);      // somebody else in this world answered already
     d.letters = v === "off" || LETTER_MODES.indexOf(v) >= 0 ? v : null;
   }
   return d.letters && d.letters !== "off" ? d.letters : null;
@@ -330,7 +330,7 @@ function lettersOn(pid) { return !LETTERS_REFUSED && !labelsOn(pid) && !!letterM
 function letterAsk(pid) { letterMode(pid); return PD(pid).letters === null && !labelsOn(pid) && !LETTERS_REFUSED; }
 function letterSet(pid, v) {
   PD(pid).letters = v; dbSetP(pid, PHONE_CONFIG.DB_LETTERS, v);
-  if (v !== "off") { LETTERS_REFUSED = false; psafe(function () { api.setLobbyDbValue(PHONE_CONFIG.DB_LETTERS, v); }, null); }
+  if (v !== "off") { LETTERS_REFUSED = false; apiTry("setLobbyDbValue", PHONE_CONFIG.DB_LETTERS, v); }
 }
 // A letter as few overlapping strokes: { w: width, gap, ink: [[x, y, w, h] ...] }, all in parts of the letter height.
 // font 1 = 7 rows (FONT7), 0 = 5 rows: about a third fewer strokes, for screens with very many words

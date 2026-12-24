@@ -23,7 +23,7 @@ var CAM_DIGITS = {        // countdown: no holes, the world shows between the st
 };
 
 function camSay(pid, en, jp, color) { pmsg(pid, "[CAMERA] " + tl(pid, en, jp), color || "#ffffff"); }
-function camSound(pid, name, vol, rate) { if (PD(pid).sound) psafe(function () { api.playSound(pid, name, vol, rate || 1); }, null); }
+function camSound(pid, name, vol, rate) { if (PD(pid).sound) apiTry("playSound", pid, name, vol, rate || 1); }
 function camState(ph) { return ph.appState.camera || (ph.appState.camera = {}); }
 // Settings that stay: { filter, timer, flash, grid }
 function camSet(pid) {
@@ -120,7 +120,7 @@ function camResetView(pid) {
     if (how === "fov") pOpt(pid, "gameCamera", { mode: "default", blendInMs: 0 });
     dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "");
   }
-  psafe(function () { api.setCameraZoom(pid, camZoomBase(pid)); }, null);
+  apiTry("setCameraZoom", pid, camZoomBase(pid));
 }
 function camRestoreView(pid) { camViewRestore(pid); if (dbGetP(pid, PHONE_CONFIG.DB_CAM_VIEW)) camResetView(pid); }      // the last run ended while zoomed
 
@@ -532,7 +532,7 @@ registerApp({
     var st = camState(ph);
     st.zoom = 1; st.mode = st.mode || "PHOTO"; st.near = []; st.lock = st.count = st.job = st.review = st.plate = st.preview = st.show = null; st.scanAt = 0; st.hudText = null; st.g = {};
     ph.camMode = camLensMode(ph.pid); ph.lensOn = false; ph.camAim = null;
-    psafe(function () { api.setCameraZoom(ph.pid, camZoomBase(ph.pid)); }, null);          // a finder needs the first person view
+    apiTry("setCameraZoom", ph.pid, camZoomBase(ph.pid));          // a finder needs the first person view
   },
   onLeave: function (ph) {
     var st = camState(ph), pid = ph.pid;

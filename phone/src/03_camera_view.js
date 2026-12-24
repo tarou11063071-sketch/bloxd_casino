@@ -29,7 +29,7 @@ function camViewOpen(pid, opt) {
   if (CAM_VIEW[pid]) camViewClose(pid);
   if (PHONES[pid]) closePhone(pid, true);
   var now = Date.now(), V = CAM_VIEW[pid] = { pid: pid, camMode: camLensMode(pid), lensOn: false, zoom: 1, mode: "PHOTO", at: now, low: camCrouch(pid), hp: camHealth(pid), count: null, say: null, text: null, was: {} };
-  psafe(function () { api.setCameraZoom(pid, camZoomBase(pid)); }, null);      // first person
+  apiTry("setCameraZoom", pid, camZoomBase(pid));      // first person
   for (var i = 0; i < CAM_VIEW_TEXTS.length; i++) (function (k) { V.was[k] = apiTry("getClientOption", pid, k); })(CAM_VIEW_TEXTS[i]);
   dbSetP(pid, PHONE_CONFIG.DB_CAM_HINT, true);
   camViewTouch(pid);
@@ -40,7 +40,7 @@ function camViewOpen(pid, opt) {
   return V;
 }
 function camViewTouch(pid) { pOpt(pid, "touchscreenActionButton", camVideoOn(pid) ? tl(pid, "RECORD", "録画") : tl(pid, "PHOTO", "撮影")); }
-function camCrouch(pid) { return typeof api.isPlayerCrouching === "function" && psafe(function () { return api.isPlayerCrouching(pid); }, false) === true; }
+function camCrouch(pid) { return typeof api.isPlayerCrouching === "function" && apiTry("isPlayerCrouching", pid) === true; }
 function camViewClose(pid) {
   var V = CAM_VIEW[pid];
   if (!V) return;
@@ -112,7 +112,7 @@ function camViewSelfie(V, on) {
   }
   V.mode = "PHOTO"; V.stand = null;
   camResetView(pid);
-  psafe(function () { api.setCameraDirection(pid, [V.face[0], 0, V.face[1]]); }, null);
+  apiTry("setCameraDirection", pid, [V.face[0], 0, V.face[1]]);
 }
 function camViewStand(V, p, blend) {
   var pid = V.pid, e = [p[0], p[1] + PHONE_CONFIG.EYE_HEIGHT, p[2]], far = 0.7;
