@@ -37,7 +37,7 @@ function outBuild(O, k, few) {
   box(0, 0.02, -0.215, 0.66, 0.42, 0.02, c); box(0, 0.025, -0.203, 0.61, 0.36, 0.006, PC_START, PC_START); box(0, 0.03, -0.227, 0.09, 0.09, 0.006, "#eef4ff", "#dfeaff");      // lid, screen: only light, sign
 }
 function outSync(pid, now) {
-  var O = OUTS[pid], k = outKind(pid), few, key, pos, g, l, fx, fz, att, turn, d;
+  var O = OUTS[pid], k = outKind(pid), few, key, pos, g, l, fx, fz, att, turn, d, F = PHONES[pid] && PHONES[pid].fix, q;
   if (!k) { if (O) outEnd(pid); return; }
   few = PMESH_COUNT > PHONE_CONFIG.TOTAL_MESH_LIMIT * 0.6; d = PD(pid); key = k + d.frame + d.theme + (k === "l" ? PCD(pid).ul[3] : "");
   if (O && O.key !== key) { outEnd(pid); O = null; }
@@ -47,17 +47,18 @@ function outSync(pid, now) {
   }
   pos = camPos(pid); g = phoneGaze(pid);
   if (!pos || !g) return;
+  if (F) { pos = F; q = PHONES[pid].frame; g = { dir: [-q.Fx, 0, -q.Fz] }; }      // put down: it stands there for the others too
   if (!O) {
     if (now < OUT_NO || PMESH_COUNT > PHONE_CONFIG.TOTAL_MESH_LIMIT - 50) return;
     O = { pid: pid, key: key, at: now, n: 0, pub: true, frame: phoneFrame(0, 0, 0, 0, -1), free: phoneTurn(pid) === "360b" ? -1 : 1, yaw: 0, S: k === "p" ? OUT_SIZE : 1, max: 9, chrome: [], content: [], nBlocks: 0, nLabels: 0, hideDist: OUT_FAR };
   }
   l = Math.sqrt(g.dir[0] * g.dir[0] + g.dir[2] * g.dir[2]); fx = l > 0.05 ? g.dir[0] / l : -O.frame.Fx; fz = l > 0.05 ? g.dir[2] / l : -O.frame.Fz;
-  turn = !O.base || Math.abs(Math.sin((Math.atan2(-fx, -fz) - O.yaw) / 2)) > 0.05;
+  O.fix = F; turn = !O.base || Math.abs(Math.sin((Math.atan2(-fx, -fz) - O.yaw) / 2)) > 0.05;
   att = !!O.base && phoneAttached(O);
   if (O.base && !turn && O.att === att && (att || camFar(pos, O.base) < 0.02)) return;      // the game carries it
   if (turn) phoneTurnTo(O, -fx, -fz);
-  O.base = pos.slice(); O.att = phoneAttached(O); l = k === "p" ? 0.46 : 0.62;
-  O.frame.ox = pos[0] - O.frame.Fx * l; O.frame.oy = pos[1] + (k === "p" ? 1.3 : 1.12); O.frame.oz = pos[2] - O.frame.Fz * l;
+  O.base = pos.slice(); O.att = phoneAttached(O); l = F ? 0 : k === "p" ? 0.46 : 0.62;
+  O.frame.ox = pos[0] - O.frame.Fx * l; O.frame.oy = pos[1] + (k === "p" ? F ? 0.24 : 1.3 : F ? 0.22 : 1.12); O.frame.oz = pos[2] - O.frame.Fz * l;
   if (OUTS[pid]) pReposition(O); else { OUTS[pid] = O; outBuild(O, k, few); }
 }
 function outTick(now) {

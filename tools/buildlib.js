@@ -31,7 +31,7 @@ const UNPACK = String.raw`function UNPACK_(S, W) {
   for (i = 0; i < o.length; i++) { k = o[i]; if (k === 1) { X.push(T); T = ""; } else T += k > 127 ? W.charAt(k - 128) : k > 1 && k < 9 ? W.charAt(128 + (k - 2) * 256 + o[++i]) : String.fromCharCode(k); }
   X.push(T); return X;
 }`;
-function packTexts(list) {                                    // -> [packed text, letters]
+async function packTexts(list) {                                    // -> [packed text, letters]
   const T = list.join("\u0001"), uses = {}, code = {}, bytes = [];
   if (list.some((q) => /[\u0001-\u0008]/.test(q))) throw new Error("pack: a text with a control letter");
   for (const c of T) for (const u of c.split("")) if (u.charCodeAt(0) > 127) uses[u] = (uses[u] || 0) + 1;
@@ -41,8 +41,11 @@ function packTexts(list) {                                    // -> [packed text
   for (const c of T.split("")) bytes.push(...(code[c] || [c.charCodeAt(0)]));
   const zlib = require("zlib"); let best = null;
   const read = (S, W) => Array.from(vm.runInNewContext("(" + UNPACK + ")(S, W)", { S, W }, { timeout: 1000 }));      // some ways to pack use blocks that UNPACK does not know: it would never end
-  for (let memLevel = 7; memLevel < 10; memLevel++) for (const strategy of [0, 1]) {
-    const z = zlib.deflateRawSync(Buffer.from(bytes), { level: 9, memLevel, strategy, windowBits: 15 }); let b = 0, n = 0, out = "";
+  const tries = [];
+  for (let memLevel = 7; memLevel < 10; memLevel++) for (const strategy of [0, 1]) tries.push(zlib.deflateRawSync(Buffer.from(bytes), { level: 9, memLevel, strategy, windowBits: 15 }));
+  try { const Z = require("@gfx/zopfli"); for (const blocksplittingmax of [15, 40]) tries.push(await Z.deflateAsync(Buffer.from(bytes), { numiterations: 30, blocksplittingmax })); } catch (e) { console.log("[build] without @gfx/zopfli (npm install): a bit longer"); }      // the same format, packed better
+  for (const z of tries) {
+    let b = 0, n = 0, out = "";
     const put = () => { const v = b & 32767; out += String.fromCharCode(v < 6592 ? v + 13312 : v < 27584 ? v + 13376 : v + 16448); b >>= 15; n -= 15; };
     for (const q of z) { b |= q << n; n += 8; if (n >= 15) put(); } while (n > 0) put();
     let same = false; try { same = read(out, W.join("")).join("\u0001") === T; } catch (e) {}
@@ -183,7 +186,7 @@ async function buildOne(title, files, outFile, opt) {
       code = out.slice(0, at) + "\nvar " + twin + " = " + opt.alias + ";\n" + out.slice(at).replace(new RegExp("\\b" + opt.alias + "(?=[.\\[])", "g"), twin);
     }
     let texts = null;
-    if (opt.pack) { const q = pack((await terser.minify(code, { ecma: 2015, compress: { passes: 3, unsafe_arrows: true, unsafe_methods: true }, mangle: false })).code, (opt.keep || [])[0]); code = q.code; texts = packTexts(q.texts); }
+    if (opt.pack) { const q = pack((await terser.minify(code, { ecma: 2015, compress: { passes: 3, unsafe_arrows: true, unsafe_methods: true }, mangle: false })).code, (opt.keep || [])[0]); code = q.code; texts = await packTexts(q.texts); }
     if (opt.short) {                                          // _a, Ab ... : a code block of the world that uses a name like t, i or id does not break anything
       await run(code, names);
       const uses = {}, list = Object.keys(names.vars.props).map((k) => k.slice(1)).filter((k) => !(opt.keep || []).includes(k));

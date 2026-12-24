@@ -173,7 +173,7 @@ function textFarSet(pid, v) { textFar(pid); PD(pid).far = v; PD(pid).farOld = fa
 function farAsk(pid) { textFar(pid); return labelsOn(pid) && PD(pid).farOld && phoneTextCfg(pid).mode !== 2 && PHONE_CONFIG.TEXT_FAR > 0; }
 function labelFar(ph, size, m) {                             // so many times farther away and bigger than on the phone
   var C = PHONE_CONFIG, own = APP_REGISTRY[ph.app], v = ph.vec, c = phoneTextCfg(ph.pid);
-  if (ph.flat || !(m && m.test) && textFar(ph.pid) !== "on" || !C.FOLLOW || c.mode === 2 || ph.app === "camhand" || own && own.aim) return 1;
+  if (ph.flat || ph.fix && !(m && m.test) || !(m && m.test) && textFar(ph.pid) !== "on" || !C.FOLLOW || c.mode === 2 || ph.app === "camhand" || own && own.aim) return 1;
   return Math.max(1, Math.min(C.TEXT_FAR / (Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1), C.TEXT_FAR_PX * c.k / (size * ph.S)));
 }
 // The player starts or stops walking. The step that makes the words smaller comes first, so they never flash up big

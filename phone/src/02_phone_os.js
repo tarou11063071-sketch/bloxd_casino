@@ -204,7 +204,7 @@ function attachMode(pid) { var d = PD(pid), v; if (d.att === undefined) { v = db
 function attachModeSet(pid, v) { PD(pid).att = v === "auto" ? null : v; dbSetP(pid, PHONE_CONFIG.DB_ATTACH, v); if (v !== "off") PHONE_ATT = null; }
 function phoneAttached(ph) {
   var own = APP_REGISTRY[ph.app], v;
-  if (!PHONE_CONFIG.FOLLOW || !ph.base || PHONES[ph.pid] !== ph && !ph.pub || ph.frame.up || own && own.aim) return false;
+  if (!PHONE_CONFIG.FOLLOW || !ph.base || ph.fix || PHONES[ph.pid] !== ph && !ph.pub || ph.frame.up || own && own.aim) return false;
   v = attachMode(ph.pid);
   return v === "on" || v !== "off" && PHONE_ATT > 0;
 }
@@ -301,6 +301,7 @@ function phoneReopen(pid) {
   if (!ph) return;
   var app = ph.app, st = ph.appState[app];
   closePhone(pid, true);
+  PD(pid).put = ph.fix && ph.fix.slice(0, 3).concat(ph.frame.Fx, ph.frame.Fz);                                      // it stays where it was put
   ph = openPhone(pid, app);
   if (ph && app === "settings") { ph.appState.settings = st; phoneRenderApp(ph); }
 }
@@ -314,8 +315,33 @@ function phoneDeadAngle(ph) { return Math.min(1.2, Math.atan(Math.tan(PHONE_CONF
 // The phone always faces the eyes: every mesh is turned with it (ph.free). In the mode with 4 directions
 // the body is built again when the phone swings to another one.
 var PHONE_SHARE = 1;                                            // many open phones take turns: 3 or 4 phones move every 2nd tick, 5 or 6 every 3rd
+// ---- Put down -------------------------------------------------------------------
+// ph.fix = [x, y, z]: the screen stands there and does not move, wherever the player looks or walks. The way it goes: phoneOpen finds the place
+// (computers always, the phone when it was put on a block), setPhoneNear sets it up, phoneFixed keeps the words on their buttons.
+// Free place on the block that the player looks at. mode 0: any side of it (desktop), 1: only on top of it, not on a wall (phone), 2: also in front of the player, down to the floor (laptop)
+function phoneSpot(pid, far, mode) {
+  var g = phoneGaze(pid), d, t, x, y, z, was = null, n, hit = false, free = function (y) { return /^(air|.*tall grass|.*flower)?$/i.test(blockAt(x, y, z)); };
+  if (!g) return null;
+  d = g.dir;
+  if (mode === 2 && d[1] < -0.6) { n = phoneFacing(pid).free; d = [n[0] * 0.75, -0.6, n[1] * 0.75]; }      // not under the feet
+  for (t = 0.4; t < far && !hit; t += 0.1) {
+    x = Math.floor(g.o[0] + d[0] * t); y = Math.floor(g.o[1] + d[1] * t); z = Math.floor(g.o[2] + d[2] * t);
+    if (free(y)) was = [x, y, z]; else hit = true;
+  }
+  if (!hit && mode < 2) return null;
+  if (mode === 1 && (y + 1 > g.o[1] || !free(y + 1))) return null;      // a wall
+  if (hit && free(y + 1)) y++;
+  else if (was) { x = was[0]; y = was[1]; z = was[2]; for (n = 0; n < 4 && free(y - 1); n++) y--; if (n > 3) return null; } else return null;
+  return mode && Math.abs(x + 0.5 - g.o[0]) + Math.abs(z + 0.5 - g.o[2]) < 0.8 ? null : [x + 0.5, y, z + 0.5];
+}
+function phoneFixed(ph, eye) {
+  var fr = ph.frame, v = [fr.ox - eye[0], fr.oy - eye[1], fr.oz - eye[2]], w = ph.vec, i, m;
+  if (Math.abs(v[0] - w[0]) + Math.abs(v[1] - w[1]) + Math.abs(v[2] - w[2]) < 0.04) return;      // looking around costs nothing
+  ph.vec = v;
+  for (i = 0; i < ph.content.length; i++) if ((m = PMESH[ph.content[i]]) && m.isLabel) pPlace(m, ph);
+}
 function phoneFollow(ph, now) {
-  if (!PHONE_CONFIG.FOLLOW || now - ph.followAt < PHONE_CONFIG.FOLLOW_MS * (ph.att ? 1 : PHONE_SHARE)) return;
+  if (!PHONE_CONFIG.FOLLOW && !ph.fix || now - ph.followAt < PHONE_CONFIG.FOLLOW_MS * (ph.att ? 1 : PHONE_SHARE)) return;
   var gap = Math.min(1000, now - ph.followAt) / 1000;
   ph.followAt = now;
   var pid = ph.pid;
@@ -323,6 +349,8 @@ function phoneFollow(ph, now) {
   var pos = camPos(pid);
   if (!info || !info.dir || !pos) return;
   var eye = info.camPos || [pos[0], pos[1] + PHONE_CONFIG.EYE_HEIGHT, pos[2]], was = ph.posWas || pos;
+  if (ph.fix && ((APP_REGISTRY[ph.app] || {}).aim || ph.free && PHONE_TURN_REFUSED)) ph.fix = null;      // the camera: back in the hand
+  if (ph.fix) { phoneFixed(ph, eye); return; }
   var step = [pos[0] - was[0], pos[1] - was[1], pos[2] - was[2]], still = Math.abs(step[0]) + Math.abs(step[1]) + Math.abs(step[2]) < 0.01, att, switched, i, m;
   if (PHONE_ATT === null && attachMode(pid) === "auto") attachTry(pid, pos, still);
   if (ph.att && still) attachCheck(ph, pos, now);
@@ -429,6 +457,11 @@ function sharpFree(pid, eye, D) {                             // nobody stands b
   return true;
 }
 function phoneFit(ph, eye) {
+  if (ph.fix) {                                              // looks nearly as big as in the hand, but not bigger than a big screen
+    var f = ph.fix, x = f[0] - eye[0], y = f[1] + 0.8 - eye[1], z = f[2] - eye[2], k = Math.max(0.7, Math.min(Math.sqrt(x * x + y * y + z * z) / phoneDist(ph.pid), 1.4 / ph.big));
+    while (k > 0.5 && phoneBlocked(ph, eye, k)) k *= 0.85;
+    return k;
+  }
   if (textTop(ph.pid)) return PHONE_CONFIG.TEXT_TOP / phoneDist(ph.pid);      // walls do not hide it
   var L = sharpSteps(ph.pid, phoneDist(ph.pid));
   if (L.length > 1 && !sharpFree(ph.pid, eye, PHONE_CONFIG.SHARP_FAR)) L = [1];
@@ -439,14 +472,23 @@ function phoneFit(ph, eye) {
 function phoneBlocked(ph, eye, k) {
   var S = PHONE_CONFIG.SCALE * k * ph.big / ph.lens, D = phoneDist(ph.pid) * k, v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
   var cx = eye[0] + v[0] / vl * D, cy = eye[1] + v[1] / vl * D, cz = eye[2] + v[2] / vl * D, rx = ph.frame.Rx, rz = ph.frame.Rz;
+  if (ph.fix) { cx = ph.fix[0]; cy = ph.fix[1] + phoneFoot(ph) * S; cz = ph.fix[2]; }
   for (var i = 0; i < 6; i++) {
-    var sx = (i % 2 ? 1 : -1) * (ph.pc ? 0.95 : 0.4) * S, sy = (Math.floor(i / 2) - 1) * (ph.pc ? 0.55 : 0.7) * S;
+    var sx = (i % 2 ? 1 : -1) * (ph.pc ? 0.95 : 0.4) * S, sy = (Math.floor(i / 2) - 1) * (ph.pc || ph.fix ? 0.55 : 0.7) * S;      // not the block it stands on
     var n = blockAt(Math.floor(cx + rx * sx), Math.floor(cy + sy), Math.floor(cz + rz * sx));
     if (n && !/^air$|water|tall grass|flower|carpet/i.test(n)) return true;
   }
   return false;
 }
+function phoneFoot(ph) { return ph.pc ? ph.pc === "d" ? 0.72 : 0.61 : 0.69; }      // middle of the screen above the ground
 function setPhoneNear(ph, k) {
+  if (ph.fix) {
+    var e = camEye(ph), fr = ph.frame;
+    ph.fit = k; ph.near = false; ph.S = PHONE_CONFIG.SCALE * k * ph.big / ph.lens;
+    fr.ox = ph.fix[0]; fr.oy = ph.fix[1] + phoneFoot(ph) * ph.S; fr.oz = ph.fix[2];
+    ph.vec = [fr.ox - e[0], fr.oy - e[1], fr.oz - e[2]];
+    return;
+  }
   var D = phoneDist(ph.pid) * k, v = ph.vec, vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
   ph.fit = k; ph.near = k < 1; ph.S = PHONE_CONFIG.SCALE * k * ph.big / ph.lens;      // big: held closer (camera); lens: the game view is magnified, so the phone gets smaller
   ph.vec = [v[0] / vl * D, v[1] / vl * D, v[2] / vl * D];
@@ -565,7 +607,10 @@ function phoneOpen(pid, appId, pc) {                        // pc: "d" or "l" = 
   if (PHONES[pid]) closePhone(pid, true);
   var pos = camPos(pid);
   if (!pos) return null;
-  var fi = phoneFacing(pid), D = phoneDist(pid), turn = phoneTurn(pid), free = turn === "90" ? 0 : turn === "360b" ? -1 : 1, f = free ? fi.free : fi.f;
+  var fi = phoneFacing(pid), D = phoneDist(pid), turn = phoneTurn(pid), free = turn === "90" ? 0 : turn === "360b" ? -1 : 1, f = free ? fi.free : fi.f, P = PD(pid).put;
+  PD(pid).put = null;
+  if (pc && !P) P = (P = pc === "d" && PC_MODELS[pcNear(pid, 9)]) ? P.c : phoneSpot(pid, 2.8, 2);      // a computer stands somewhere: at the desktop, or where the laptop is put
+  if (P && P.length > 3) f = [-P[3], -P[4]];
   var eye = fi.cam || [pos[0], pos[1] + PHONE_CONFIG.EYE_HEIGHT, pos[2]];
   var cx = eye[0] + f[0] * D;
   var cz = eye[2] + f[1] * D;
@@ -573,10 +618,11 @@ function phoneOpen(pid, appId, pc) {                        // pc: "d" or "l" = 
   var ph = {
     pid: pid, frame: phoneFrame(cx, cy, cz, -f[0], -f[1]), free: free, yaw: free ? Math.atan2(-f[0], -f[1]) : 0, origin: [pos[0], pos[1], pos[2]],
     base: [pos[0], pos[1], pos[2]], vec: [f[0] * D, PHONE_CONFIG.Y_OFFSET, f[1] * D],   // phone center - eyes
-    axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, fit: 1, S: PHONE_CONFIG.SCALE, pc: pc || null, big: pc ? phoneBig(pid, "pc:") : 1, lens: 1, zones: [],
+    axis: [fi.f[0], fi.f[1]], turnAt: 0, followAt: 0, nearAt: Date.now(), near: false, fit: 1, S: PHONE_CONFIG.SCALE, pc: pc || null, big: pc ? phoneBig(pid, "pc:") : 1, lens: 1, zones: [], fix: P || null,
     nLabels: 0, nBlocks: 0, nTiles: 0, names: {}, words: [], tiles: [], labelReq: [], max: PHONE_CONFIG.MAX_MESHES,
     chrome: [], content: [], lit: null, litBtn: null, litAt: 0, app: "home", appState: pc ? pcStates(pid) : {}, timers: [], hud: [], screenText: []
   };
+  if (P && !PD(pid).putSaid) { PD(pid).putSaid = 1; pmsg(pid, tl(pid, "It stands here now. Hold the item and right click beside the screen: pick it up", "ここに置きました。アイテムを持って画面の外を右クリックすると片付きます"), "#80ff90"); }
   phoneMakeRoom(pid);
   setPhoneNear(ph, phoneFit(ph, eye));
   ph.frame.ox = eye[0] + ph.vec[0]; ph.frame.oy = eye[1] + ph.vec[1]; ph.frame.oz = eye[2] + ph.vec[2];
@@ -968,7 +1014,7 @@ function phoneZoneAt(pid) {
 // Ray-pick a button of THIS player's phone (others cannot see it, so never theirs)
 function phonePick(pid) {
   var ph = PHONES[pid], gz = ph && phoneGaze(pid);
-  if (!gz) return null;
+  if (!gz || ph.fix && phoneLocalHit(ph, gz.o, gz.dir, 0) && gz.dir[0] * ph.frame.Fx + gz.dir[2] * ph.frame.Fz > 0) return null;      // not from behind
   var o = gz.o, dir = gz.dir, S = ph.S;
   var best = null, bt = PHONE_CONFIG.RAY_MAX_DIST, fr = ph.frame;
   var all = ph.content.concat(ph.chrome), x = o[0] - fr.ox, z = o[2] - fr.oz, i, m, h = fr.up ? null : phoneLocalHit(ph, o, dir, Z_UI + 0.012), top = -9;
@@ -1051,7 +1097,8 @@ function phoneHandleClick(pid, targetId, altClick) {
     var d = PD(pid), now = Date.now();
     if (now - d.lastClick < PHONE_CONFIG.CLICK_COOLDOWN_MS) return true;
     d.lastClick = now;
-    togglePhone(pid);
+    if (!PHONES[pid]) d.put = phoneSpot(pid, 3.5, 1);        // clicked on top of a block: it is put there
+    togglePhone(pid); d.put = null;
     return true;
   }
   return false;

@@ -69,7 +69,7 @@ function pcGive(pid, kind) {                                 // bought, or the i
   for (i = 0; i < T.length; i++) {
     try { api.giveItem(pid, T[i], 1, { customDisplayName: name }); } catch (e) { phoneError(e); continue; }
     p.l = 1; pcSave(pid);
-    pcSay(pid, "You got a Laptop. Hold it and right click to open it anywhere.", "ノートPC (Laptop) を受け取りました。持って右クリックで、どこでも開けます。", "#80ff90");
+    pcSay(pid, "You got a Laptop. Hold it, look at a desk or the floor and right click: it is put there and opens.", "ノートPC (Laptop) を受け取りました。持って机や床を見ながら右クリックすると、そこに置いて開きます。", "#80ff90");
     return 1;
   }
   return p.l;
@@ -167,17 +167,11 @@ function pcNear(pid, far) {                                   // the nearest des
   return best;
 }
 function pcPlace(pid) {                                      // on the block the player looks at
-  var g = phoneGaze(pid), f, t, x, y, z, was = null, n, p = PCD(pid), free = function (y) { return /^(air)?$/i.test(blockAt(x, y, z)); };
-  for (t = 0.4; g && t < 6; t += 0.1) {
-    x = Math.floor(g.o[0] + g.dir[0] * t); y = Math.floor(g.o[1] + g.dir[1] * t); z = Math.floor(g.o[2] + g.dir[2] * t);
-    if (free(y)) { was = [x, y, z]; continue; }
-    if (free(y + 1)) y++; else if (was) { x = was[0]; y = was[1]; z = was[2]; for (n = 0; n < 4 && free(y - 1); n++) y--; if (n > 3) return false; } else return false;
-    f = phoneFacing(pid).f;
-    p.at = [x + 0.5, y, z + 0.5, -f[0], -f[1]]; pcSave(pid); pcModel(pid);
-    pcSay(pid, "The desktop PC stands here now. Right click it to start.", "デスクトップPCを設置しました。右クリックで起動します。", "#80ff90");
-    return true;
-  }
-  return false;
+  var a = phoneSpot(pid, 6, 0), f = phoneFacing(pid).f, p = PCD(pid);
+  if (!a) return false;
+  p.at = [a[0], a[1], a[2], -f[0], -f[1]]; pcSave(pid); pcModel(pid);
+  pcSay(pid, "The desktop PC stands here now. Right click it to start.", "デスクトップPCを設置しました。右クリックで起動します。", "#80ff90");
+  return true;
 }
 function pcRemove(pid) { var p = PCD(pid); if (!p.at) return; p.at = null; pcSave(pid); pcModelEnd(pid); pcSay(pid, "The desktop PC is put away. /pc place sets it up again.", "デスクトップPCを撤去しました。/pc place で再設置できます。"); }
 function pcJoin(pid) { if (PCD(pid).at) pcModel(pid); if (PCD(pid).l && hasPhoneItem(pid, PHONE_CONFIG.PC_NAMES) === false) pcGive(pid, "l"); }

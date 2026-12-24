@@ -466,7 +466,7 @@ PHONE_CB.tick = function (ms) {
         var pos = camPos(p2.pid);
         if (pos) {
           var dx = pos[0] - p2.origin[0], dy = pos[1] - p2.origin[1], dz = pos[2] - p2.origin[2];
-          if (dx * dx + dy * dy + dz * dz > PHONE_CONFIG.AUTO_CLOSE_DIST * PHONE_CONFIG.AUTO_CLOSE_DIST) {
+          if (dx * dx + dy * dy + dz * dz > PHONE_CONFIG.AUTO_CLOSE_DIST * PHONE_CONFIG.AUTO_CLOSE_DIST * (p2.fix ? 9 : 1)) {
             closePhone(p2.pid);
             continue;
           }
