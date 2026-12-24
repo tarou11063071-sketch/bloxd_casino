@@ -60,7 +60,8 @@ const film = (p) => { if (ctx.CAM_REAL[p || "p1"]) { tick(800); ctx.onPlayerClic
 const style = (p, s) => ctx.camStyleSet(p, s), click = (p) => ctx.onPlayerClick(p || "p1", false, 0, 0, 0, null, null);
 const camera = (p, kind) => { ctx.openPhone(p, "home"); D(p).camVideo = kind !== "photo"; ctx.phoneOpenApp(p, "camera"); tick(600); };
 // a small video made by hand: a block of color walks from left to right
-const fake = (n, seed, o) => { const F = []; for (let k = 0; k < n; k++) { const a = []; for (let y = 0; y < 24; y++) for (let x = 0; x < 36; x++) a.push(y > 10 && y < 18 && x >= k * 5 + 2 && x < k * 5 + 6 ? [250, 40, 40] : y < 12 ? [120, 180, 250 - (seed || 0)] : [80, 180, 60]); F.push(a); } return ctx.vidMake(F, 36, 24, Object.assign({ fps: 2, time: clock + (seed || 0), spots: F.map((_, k) => [k * 5 + 2, 11, k * 5 + 6, 18]) }, o)); };
+const vidMake = (l, w, h, o) => { const M = ctx.vidMakeNew(l, w, h, o); ctx.vidMakeStep(M, null); return M.v; };
+const fake = (n, seed, o) => { const F = []; for (let k = 0; k < n; k++) { const a = []; for (let y = 0; y < 24; y++) for (let x = 0; x < 36; x++) a.push(y > 10 && y < 18 && x >= k * 5 + 2 && x < k * 5 + 6 ? [250, 40, 40] : y < 12 ? [120, 180, 250 - (seed || 0)] : [80, 180, 60]); F.push(a); } return vidMake(F, 36, 24, Object.assign({ fps: 2, time: clock + (seed || 0), spots: F.map((_, k) => [k * 5 + 2, 11, k * 5 + 6, 18]) }, o)); };
 
 // ---- 1) the finder in the phone: MODE, REC, 6 frames with somebody who walks ------------------------------------------------
 boot(); join("p1"); join("p2"); style("p1", "phone"); pos.p1 = [0.5, 5, 0.5];

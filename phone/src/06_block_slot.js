@@ -45,7 +45,7 @@ var BSLOT_STRIPS = [];
 function bsWorld(sl, lx, ly) {          // local -> world block
   return [sl.x + lx * -sl.fz, sl.y + ly, sl.z + lx * sl.fx];
 }
-function bsSet(x, y, z, name) { psafe(function () { api.setBlock(x, y, z, name); }, null); }
+function bsSet(x, y, z, name) { apiTry("setBlock", x, y, z, name); }
 function bsGet(x, y, z) { return psafe(function () { return api.getBlock(x, y, z); }, "Air"); }
 function bsPut(sl, lx, ly, name, role) {
   var p = bsWorld(sl, lx, ly);

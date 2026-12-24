@@ -122,7 +122,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
     emissiveColor: pColor(glow),
     hideDist: ph.hideDist || PHONE_CONFIG.MESH_HIDE_DIST      // a phone in front of the camera may be far from the player
   };
-  var id = psafe(function () { return api.attemptCreateMeshEntity("Box", opts, ""); }, null);
+  var id = apiTry("attemptCreateMeshEntity", "Box", opts, "");
   if (id === null || id === undefined) { PMESH_FAILED++; return null; }     // the game refused this mesh
   PMESH_COUNT++;
   var pid = ph.pid;
@@ -138,7 +138,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
 // Visible for the owner only. prompt = text next to the crosshair while the owner looks at it.
 function privateMesh(pid, id, prompt) {
   if (PHONE_CONFIG.PRIVATE) {
-    psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
+    apiTry("setTargetedPlayerSettingForEveryone", id, "canSee", false);
     pEnt(pid, id, "canSee", true);
   }
   if (textTop(pid)) meshTop(pid, id);
@@ -223,9 +223,9 @@ function phoneAttached(ph) {
 }
 function attachTo(pid, id, o, again) {
   if (again && PHONE_ATT !== 1) attachEnd(pid, id);
-  psafe(function () { api.addFollowingEntityToPlayer(pid, id, o, false); }, null);
+  apiTry("addFollowingEntityToPlayer", pid, id, o, false);
 }
-function attachEnd(pid, id) { psafe(function () { api.removeFollowingEntityFromPlayer(pid, id); }, null); }
+function attachEnd(pid, id) { apiTry("removeFollowingEntityFromPlayer", pid, id); }
 function attachTryEnd() { var t = ATT_TRY; ATT_TRY = null; if (t) psafe(function () { api.deleteMeshEntity(t.id); }, null); }
 function attachTry(pid, pos, still) {
   var t = ATT_TRY, p, d, ok;
@@ -450,7 +450,7 @@ function pDelete(id) {
   if (id === null || id === undefined || !PMESH[id]) return;      // gone already
   if (ENT_Q) delete ENT_Q[id + "|" + PMESH[id].pid];
   delete PMESH[id];
-  psafe(function () { api.deleteMeshEntity(id); }, null);
+  apiTry("deleteMeshEntity", id);
   PMESH_COUNT = Math.max(0, PMESH_COUNT - 1);
 }
 function pDeleteList(list) {
@@ -1078,7 +1078,7 @@ function phoneLight(ph, now) {
 
 function heldIsPhone(pid) { return heldIs(pid, PHONE_CONFIG.ITEM_NAMES); }
 function heldIs(pid, names) {
-  var it = psafe(function () { return api.getHeldItem(pid); }, null);
+  var it = apiTry("getHeldItem", pid);
   if (!it) return false;
   var text = psafe(function () { return JSON.stringify(it); }, "") || "";
   for (var k = 0; k < names.length; k++) if (text.indexOf(names[k]) >= 0) return true;

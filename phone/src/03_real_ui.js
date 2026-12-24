@@ -81,7 +81,7 @@ function realUiTick(V, now) {
   if (s && !p) { camRealClose(pid); return; }                        // deleted meanwhile
   if (s && !s.counted && now - V.cut >= PHONE_CONFIG.SNS_VIEW_MS) { s.counted = true; snsSeen(pid, p); }
   if (!realUiOn(V)) { realUiEnd(V); return; }
-  if (!V.ui) V.ui = { sent: {}, at: 0, was: [psafe(function () { return api.getClientOption(pid, "customButtons"); }, null), psafe(function () { return api.getClientOption(pid, "middleTextTop"); }, null)] };
+  if (!V.ui) V.ui = { sent: {}, at: 0, was: [apiTry("getClientOption", pid, "customButtons"), apiTry("getClientOption", pid, "middleTextTop")] };
   if (now < V.ui.at && !V.ui.now) { if (V.ph) shellDraw(V, now); return; }
   V.ui.at = now + 500; V.ui.now = false;
   if (V.ph) shellDraw(V, now);

@@ -37,7 +37,6 @@ function bmEvent(ui, V, B, e, now) {                          // shows one event
   else if (e.k === "b") { V.an[1 - me] = { k: "ball", at: now, ms: ms, n: e.n, it: e.it }; if (e.n > 2) D[1 - me].ball = e.it; snd(ui, "bow", 0.35); }
   return ms;
 }
-function bmBusy(V) { return !!V.B && V.q < V.B.E.length || Date.now() < V.next; }
 function bmCatchUp(ui, V) {                                   // the phone was put away during a battle: nothing is shown twice, nothing piles up
   var B = V.B, now = Date.now();
   if (!B || B.k !== "vs" || B.E.length - V.q < 12) return;

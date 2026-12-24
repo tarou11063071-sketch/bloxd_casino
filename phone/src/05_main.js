@@ -28,11 +28,6 @@ function phoneCommand(pid, command) {
     case "phone_coins":
       pmsg(pid, "[PHONE] " + tl(pid, "wallet ", "財布 ") + pfmt(PD(pid).coins) + "   " + tl(pid, "bank ", "銀行 ") + pfmt(PD(pid).bank));
       return true;
-    case "phone_held": {                // debug: show what api.getHeldItem returns
-      var it = psafe(function () { return api.getHeldItem(pid); }, "ERROR");
-      pmsg(pid, "[DEBUG] held: " + psafe(function () { return JSON.stringify(it); }, String(it)) + "  isPhone=" + heldIsPhone(pid));
-      return true;
-    }
     case "mark": {                      // "/mark my house": a mark on the map where the player stands
       if (!appNeed(pid, "map")) return true;
       var mk = mapMe(pid), mn = mapNameClean(parts.slice(1).join(" ")), mq2 = mapAdd(pid, mk[0], mk[1], mk[2]);
@@ -62,7 +57,7 @@ function phoneCommand(pid, command) {
     }
     case "phone_turn": {                // the phone faces the eyes at every angle: 360 | 360b (other way round) | 90 (4 directions)
       if (PHONE_TURNS.indexOf(arg) >= 0) phoneTurnSet(pid, arg);
-      var tp = PHONES[pid], tm = tp && tp.free ? tp.chrome[0] : null, tg = tm ? psafe(function () { return api.getEntityRotation(tm); }, null) : null;
+      var tp = PHONES[pid], tm = tp && tp.free ? tp.chrome[0] : null, tg = tm ? apiTry("getEntityRotation", tm) : null;
       pmsg(pid, "[PHONE] " + tl(pid, "turn ", "向き ") + phoneTurn(pid) + (tg ? "   (" + Math.round(tp.free * tp.yaw * 180 / Math.PI) + " / " + Math.round(tg[1] * 180 / Math.PI) + ")" : "") + (PHONE_TURN_REFUSED ? "   (the game refused it: /phone_errors)" : "") +
         "   (/phone_turn 360 | 360b | 90)");
       return true;
@@ -433,6 +428,7 @@ PHONE_CB.tick = function (ms) {
       _phoneInit = true;
       _phoneJackpotAt = now;
       setupLangShop();
+      camCopySweep();
       var ids = onlineIds();
       for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); camRestoreView(ids[i]); walletNews(ids[i]); snsJoin(ids[i]); pcJoin(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
     }

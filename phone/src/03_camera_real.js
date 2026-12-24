@@ -36,7 +36,10 @@ function camRealCast(ents, seen) {
     var e = ents[i];
     if (!seen[i] || (e.mob ? beasts >= PHONE_CONFIG.CAM_REAL_MOBS : people >= PHONE_CONFIG.CAM_REAL_PEOPLE)) continue;
     var w = { p: e.pos.map(function (q) { return camRound(q, 100); }), h: camRound(Math.atan2(e.fwd[0], e.fwd[1]), 100) };
-    if (e.mob) { w.m = e.name; beasts++; } else { w.c = camSkin(e.id); w.s = camHash(e.id); if (e.held) w.i = e.held; people++; }
+    if (e.mob) {
+      w.m = e.name; beasts++;
+      try { var look = api.getMobSetting(e.id, "variation", true); if (look && look !== "default") w.v = look; } catch (x) {}
+    } else { w.c = camSkin(e.id); w.s = camHash(e.id); if (e.held) w.i = e.held; people++; }
     out.push(w);
   }
   return out;
@@ -84,7 +87,7 @@ function openRealPhoto(pid, photo, opt) {
   dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "real");
   if (old && old.chunks) { chunks = old.chunks; old.chunks = null; }
   else if (far) {                                                    // the world around the player, 4 chunks wide (default: 2)
-    chunks = [psafe(function () { return api.getClientOption(pid, "minChunkAddDist"); }, null)];
+    chunks = [apiTry("getClientOption", pid, "minChunkAddDist")];
     pOpt(pid, "minChunkAddDist", [4, 4]);
   }
   var fade = { colour: opt.color || "#000000", outMs: CAM_REAL_FADE, holdMs: hold, inMs: 350 };
@@ -105,12 +108,12 @@ function openRealPhoto(pid, photo, opt) {
     return false;
   }
   var hp = camHealth(pid);
-  CAM_REAL[pid] = { pid: pid, photo: photo, live: !!opt.live, opt: opt, at: now, cut: now + CAM_REAL_FADE + 50, until: now + (opt.ms || PHONE_CONFIG.CAM_REAL_MS), from: old ? old.from : from, hp: hp, chunks: chunks, ids: [], hidden: [], step: 0, old: old, ui: old ? old.ui : null, pause: null };
+  CAM_REAL[pid] = { pid: pid, photo: photo, live: !!opt.live, opt: opt, at: now, cut: now + CAM_REAL_FADE + 50, until: now + (opt.ms || PHONE_CONFIG.CAM_REAL_MS), from: old ? old.from : from, hp: hp, chunks: chunks, ids: [], mobs: [], hidden: [], step: 0, old: old, ui: old ? old.ui : null, pause: null };
   if (old) { old.ui = null; if (CAM_REAL[pid].ui) CAM_REAL[pid].ui.now = true; }
   if (opt.movie) movieStart(CAM_REAL[pid], now, hold + 100);
   return true;
 }
-function camHealth(pid) { return typeof api.getHealth === "function" ? psafe(function () { return api.getHealth(pid); }, null) : null; }
+function camHealth(pid) { return typeof api.getHealth === "function" ? apiTry("getHealth", pid) : null; }
 
 // The fade covers the screen: change the scene
 function camRealStage(V) {
@@ -118,24 +121,24 @@ function camRealStage(V) {
   V.step = 1;
   if (V.old) { camRealClean(V.old); V.old = null; dbSetP(pid, "phone_mesh_ids", "[]"); }
   if (tint) {
-    V.tint = [psafe(function () { return api.getClientOption(pid, "cameraTint"); }, null)];
+    V.tint = [apiTry("getClientOption", pid, "cameraTint")];
     pOpt(pid, "cameraTint", tint.slice());
   }
   var scene = V.opt.sky ? CAM_SKY_SCENE : CAM_SCENES[V.photo.filter];
   V.scene = [];
   for (var key in scene) (function (k) {
-    var was = psafe(function () { return api.getClientOption(pid, k); }, null);
+    var was = apiTry("getClientOption", pid, k);
     if (psafe(function () { api.setClientOption(pid, k, scene[k]); return true; }, false)) V.scene.push([k, was]);
   })(key);
   if (PHONE_CONFIG.CAM_REAL_LIGHT) {                                  // light and shadows of the game, also when the player has them off
-    V.light = [psafe(function () { return api.getClientOption(pid, "lightingOverride"); }, null)];
+    V.light = [apiTry("getClientOption", pid, "lightingOverride")];
     pOpt(pid, "lightingOverride", true);
   }
   // the photographer is not in the photo; later nobody of today is
   if (V.opt.sky) { skyDraw(V); return; }
   if (!V.live || !selfie) camRealHide(V, pid, "opacity", 0);
   if (V.live) { if (V.opt.shell) shellOpen(V); return; }
-  var ids = onlineIds(), mobs = psafe(function () { return api.getMobIds(); }, null) || [];
+  var ids = onlineIds(), mobs = camMobs();
   for (i = 0; i < ids.length; i++) if (ids[i] !== pid) camRealHide(V, ids[i], "canSee", false);
   for (i = 0; i < mobs.length && i < 300; i++) { var q = camPos(mobs[i]); if (q && camFar(q, r.o) < 100) camRealHide(V, mobs[i], "canSee", false); }
   for (i = 0; r.who && i < r.who.length; i++) camRealActor(V, r.who[i]);
@@ -154,16 +157,37 @@ function camRealHide(V, id, key, value) {
 function camRealActor(V, w) {
   if (!w || !w.p || w.p.length !== 3) return;
   if (w.m) {
-    var P = camMobParts(w.m), fx = Math.sin(w.h || 0), fz = Math.cos(w.h || 0), side = Math.abs(fx) > Math.abs(fz);
-    for (var i = 0; i < P.length; i++) {
-      var q = P[i], c = pColor(q[5]);
-      camRealMesh(V, "Box", { width: 2 * (side ? q[4] : q[2]), height: 2 * q[3], depth: 2 * (side ? q[2] : q[4]), diffuseColor: c, emissiveColor: pColor(pShade(q[5], 0.25)) },
-        [w.p[0] + fx * q[0], w.p[1] + q[1] - (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? q[3] : 0), w.p[2] + fz * q[0]]);
-    }
+    camRealMob(V, w, w.p, w.h || 0).forEach(function (q) { moviePut(q, w.p, w.h || 0, true); });
     return;
   }
   camRealPerson(V, w, w.p, w.h || 0);
 }
+// A real mob of the same kind that only the viewer sees: it stands still, nobody can hit it, it drops nothing. When the game gives
+// none (too many mobs, a kind this world does not allow) it is made of boxes. List of [id, forward, up, right] for moviePut
+function camRealMob(V, w, p, h) {
+  var id = null, L = [], k = ["canSee", "canAttack"];
+  try { id = api.attemptSpawnMob(w.m, p[0], p[1], p[2], { playSoundOnSpawn: false, variation: w.v || "default", physicsOpts: { width: 0.5, height: 0.8, collidesEntities: false } }); } catch (e) {}
+  if (id === null || id === undefined) {
+    camMobParts(w.m).forEach(function (b) {
+      var y = b[1] - (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? b[3] : 0), q = camRealMesh(V, "Box", { width: 2 * b[2], height: 2 * b[3], depth: 2 * b[4], diffuseColor: pColor(b[5]), emissiveColor: pColor(pShade(b[5], 0.25)) }, [p[0], p[1] + y, p[2]]);
+      if (q !== null) L.push([q, b[0], y, b[6] || 0]);
+    });
+    return L;
+  }
+  CAM_COPY[id] = true;
+  V.mobs.push(id);
+  k.forEach(function (q) { apiTry("setTargetedPlayerSettingForEveryone", id, q, false, true); });
+  psafe(function () {
+    api.setMobSetting(id, "metaInfo", "phone");                      // a new code run finds and removes it (camCopySweep)
+    api.setMobSetting(id, "onDeathItemDrops", []);
+    api.setMobAiState(id, "disabled", null, { hold: true });
+  }, null);
+  pEnt(V.pid, id, "canSee", true);
+  pEnt(V.pid, id, "lockHeadToBody", true);
+  return [[id, 0, 0, 0]];
+}
+function camCopyEnd(L) { L.forEach(function (id) { delete CAM_COPY[id]; apiTry("despawnMob", id); }); }
+function camCopySweep() { camCopyEnd(camMobs().filter(function (id) { try { return api.getMobSetting(id, "metaInfo") === "phone"; } catch (e) { return false; } })); }
 // A player: Person mesh with the same skin. Mesh id or null
 function camRealPerson(V, w, p, h) {
   var skin = w.c || {}, basic = {}, k;
@@ -173,7 +197,7 @@ function camRealPerson(V, w, p, h) {
   if (id === null) id = camRealMesh(V, "Person", { size: 1, pose: "standing" }, p);
   if (id === null) return null;
   pEnt(V.pid, id, "lockHeadToBody", true);                    // the body turns too
-  psafe(function () { api.setEntityRotation(id, 0, h, 0); }, null);
+  apiTry("setEntityRotation", id, 0, h, 0);
   if (w.i) camRealHand(id, w.i);
   return id;
 }
@@ -182,16 +206,17 @@ function camRealHand(id, item) {                                     // the bloc
 }
 function camRealMesh(V, type, opts, p, quiet) {
   if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  opts.hideDist = 200;                                               // it is seen from the camera, the player may be far away
   var id = null, make = function () { return api.attemptCreateMeshEntity(type, opts, ""); };
   if (quiet) { try { id = make(); } catch (e) { return null; } } else id = psafe(make, null);
   if (id === null || id === undefined) return null;
   PMESH_COUNT++;
   PMESH[id] = { id: id, pid: V.pid, btnId: null };
   V.ids.push(id);
-  psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
+  apiTry("setTargetedPlayerSettingForEveryone", id, "canSee", false);
   pEnt(V.pid, id, "canSee", true);
-  psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
-  psafe(function () { api.setPosition(id, p[0], p[1], p[2]); }, null);
+  apiTry("setTargetedPlayerSettingForEveryone", id, "canAttack", false);
+  apiTry("setPosition", id, p[0], p[1], p[2]);
   return id;
 }
 
@@ -221,10 +246,11 @@ function camRealClean(V) {                                           // light, c
   for (var s = 0; V.scene && s < V.scene.length; s++) camSceneBack(pid, V.scene[s][0], V.scene[s][1]);
   if (V.chunks) camChunksBack(pid, V.chunks[0]);
   if (V.light) pOpt(pid, "lightingOverride", typeof V.light[0] === "boolean" ? V.light[0] : null);
-  var here = {}, L = onlineIds().concat(V.live ? [] : psafe(function () { return api.getMobIds(); }, null) || []), i;
+  var here = {}, L = onlineIds().concat(V.live ? [] : camMobs()), i;
   for (i = 0; i < L.length; i++) here[L[i]] = true;
   for (i = 0; i < V.hidden.length; i++) if (here[V.hidden[i][0]]) (function (q) { pEnt(pid, q[0], q[1], q[2]); })(V.hidden[i]);
   shellEnd(V);
+  camCopyEnd(V.mobs); V.mobs = [];
   if (V.ids.length) { pDeleteList(V.ids); dbSetP(pid, "phone_mesh_ids", "[]"); }
 }
 function camChunksBack(pid, was) { pOpt(pid, "minChunkAddDist", was && was.length === 2 ? [was[0], was[1]] : [2, 2]); }
@@ -238,7 +264,7 @@ function camRealRestore(pid) {
   for (var k2 in CAM_SKY_SCENE) camSceneBack(pid, k2, null);
   camChunksBack(pid, null);
   realUiOff(pid, null, "");
-  var L = onlineIds().concat(psafe(function () { return api.getMobIds(); }, null) || []);
+  var L = onlineIds().concat(camMobs());
   for (var i = 0; i < L.length; i++) (function (id) { pEnt(pid, id, id === pid ? "opacity" : "canSee", id === pid ? 1 : true); })(L[i]);
 }
 function camRealBack(pid, opt, photo) {

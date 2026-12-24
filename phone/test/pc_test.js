@@ -130,14 +130,16 @@ boot(); join("p1", "jp"); join("p2", "en");
     const q = ctx.PMESH[ph().lit]; check(q && Math.abs(q.lx - m.lx) < 0.01 && Math.abs(q.ly - m.ly) < 0.01 && q.lw < m.lw * 1.2 && q.h < m.h * 1.6, "the edge is around the button that is looked at only");
   }
   delete facing.p1;
-  const send = api.setOtherEntitySetting, bad = "fa-solid fa-globe"; api.setOtherEntitySetting = function (p, id, k, v) { if (k === "nameTagInfo" && v.content.some((c) => c.icon === bad)) throw new Error("unknown icon"); return send.call(this, p, id, k, v); };
+  const send = api.setOtherEntitySetting, bad = "globe"; api.setOtherEntitySetting = function (p, id, k, v) { if (k === "nameTagInfo" && v.content.some((c) => c.icon === bad)) throw new Error("unknown icon"); return send.call(this, p, id, k, v); };
   ctx.phoneOpenApp("p1", "pc:home"); tick(400); const icons = () => ph().content.map((id) => (meshes.get(id).set.nameTagInfo || { content: [] }).content).flat().map((c) => c.icon).filter(Boolean);
-  check(icons().includes("fa-solid fa-heart") && !icons().includes(bad) && ctx.glyphsOn("p1"), "one unknown sign: the others stay"); api.setOtherEntitySetting = send; ctx.glyphSet("p1", true); tick(300); check(icons().includes(bad), "all signs again");
+  check(icons().includes("heart") && !icons().includes(bad) && ctx.glyphsOn("p1"), "one unknown sign: the others stay"); api.setOtherEntitySetting = send; ctx.glyphSet("p1", true); tick(300); check(icons().includes(bad), "all signs again");
   for (let i = errors.length; i--;) if (/icon refused|unknown icon/.test(errors[i])) errors.splice(i, 1);
   const known = new Set(fs.readFileSync(path.join(__dirname, "icons.txt"), "utf8").split("\n")), text = fs.readdirSync(path.join(__dirname, "..", "src")).map((f) => fs.readFileSync(path.join(__dirname, "..", "src", f), "utf8")).join("\n");
   const used = [...text.matchAll(/fa-solid fa-([a-z0-9-]+)|(?:glyphInk|drawGlyph|\.glyph)\([^"\n()]*"([a-z0-9-]+)"/g)].map((m) => m[1] || m[2]).concat(Object.values(ctx.APP_GLYPH), ctx.PC_APPS.map((a) => a.sign), ctx.NET_PAGES.map((q) => q[3]), ctx.PC_LOGO);
   check(used.length > 40 && used.every((n) => known.has(n)), "signs that are not in the list of the game: " + used.filter((n) => !known.has(n))); ctx.closePhone("p1"); C().l = l; C().bat = 100; C().bt = clock;
 }
+{ ctx.openPhone("p1", "home"); tick(400); const signs = ph().content.map((id) => (meshes.get(id).set.nameTagInfo || { content: [] }).content).flat().map((c) => c.icon).filter(Boolean);
+  check(signs.length > 8 && signs.every((n) => !/^fa-/.test(n)), "home: name tags take only the short names, all others are a question mark " + signs); ctx.closePhone("p1"); }
 // ---- 3) the laptop: the item, the battery ----------------------------------------------------------------
 {
   cmd("p1", "pc remove"); held.p1 = laps("p1")[0]; click("p1"); check(ph() && ph().pc === "l", "right click with the Laptop"); check(sees("BAT 100%"), "battery"); check(/^[\ue000-\uefff]? ?[\d,]+ +[\ue000-\uefff]? ?Wi-Fi +BAT 100%$/.test(ph().statText.trim()) && /^\d\d:\d\d$/.test(ph().statTime) && sees(ph().statTime), "status: " + ph().statText);

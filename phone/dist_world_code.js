@@ -124,7 +124,7 @@ var PHONE_CONFIG = {
   CAM_REAL_WIDER: 1.12,           // a little more than the finder showed (black bars cover some of it)
   CAM_REAL_LIGHT: true,           // light and shadows are on while it is open (client option lightingOverride)
   CAM_REAL_PEOPLE: 6,             // people / mobs that are remembered with their place and look
-  CAM_REAL_MOBS: 3,
+  CAM_REAL_MOBS: 5,
   // SAVE in GALLERY (03_photo_file.js)
   CAM_SHOT_MS: 180000,            // SCREENSHOT: longest time without HUD
   SAVE_SIZES: [[480, 320, 48000, 86], [240, 160, 16000, 84]],      // IMAGE FILE, SMALL FILE: width, height, most letters of the text, JPEG quality to start with
@@ -305,7 +305,7 @@ var MAP_SPOTS = [
 
 var PCOL = {
   NOTCH: "#050506", HOME_BAR: "#e8e8ec", CLOSE: "#e03838",
-  PANEL: "#2b2d34", GREEN: "#25a04a", ORANGE: "#e07a10", BLUE: "#0a6cf0", RED: "#d8302a",
+  GREEN: "#25a04a", ORANGE: "#e07a10", BLUE: "#0a6cf0", RED: "#d8302a",
   GOLD: "#e8b923", GREY: "#5a5d66", WHITE: "#f0f0f0", PURPLE: "#8944c8", CYAN: "#1aa6c8", DARK: "#161a22"
 };
 // Wallpapers (Settings app)
@@ -349,7 +349,7 @@ var PHONE_ERRORS = [];
 var ENT_Q = null;
 function pEnt(pid, id, key, v) {
   if (ENT_Q) { var k = id + "|" + pid; (ENT_Q[k] || (ENT_Q[k] = [pid, id, {}]))[2][key] = v; return; }
-  psafe(function () { api.setOtherEntitySetting(pid, id, key, v); }, null);
+  apiTry("setOtherEntitySetting", pid, id, key, v);
 }
 function entBatch(fn) {
   if (ENT_Q) return fn();
@@ -361,7 +361,7 @@ function entSend(pid, id, o) {
   if (L.length > 1) try { api.setOtherEntitySettings(pid, id, o); return; } catch (e) {}      // refused: one by one, so only the bad one is missing
   L.forEach(function (k) { if (k === "nameTagInfo") tagApply(pid, id, o[k]); else pEnt(pid, id, k, o[k]); });
 }
-function pOpt(pid, key, v) { psafe(function () { api.setClientOption(pid, key, v); }, null); }
+function pOpt(pid, key, v) { apiTry("setClientOption", pid, key, v); }
 function phoneError(e) {
   PHONE_ERRORS.push(String(e && e.message || e));
   if (PHONE_ERRORS.length > 10) PHONE_ERRORS.shift();
@@ -387,6 +387,8 @@ function coinWord(pid) { return tl(pid, " Coins", "コイン"); }
 function spotName(pid, s) { return s.jp ? tl(pid, s.name, s.jp) : s.name; }
 function pmsg(pid, text, color) { psafe(function () { api.sendMessage(pid, text, { color: color || "#9fd8ff" }); }, null); }
 function pname(pid) { return psafe(function () { return api.getEntityName(pid); }, "Player") || "Player"; }
+// One question or order to the game: null when it refuses. Shorter than psafe(function () { ... })
+function apiTry(name, ...rest) { return psafe(function () { return api[name](...rest); }, null); }
 function onlineIds() { return psafe(function () { return api.getPlayerIds(); }, []) || []; }
 // notification sound (Settings: sound ON / OFF)
 function pSound(pid, kind) {
@@ -802,7 +804,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
     emissiveColor: pColor(glow),
     hideDist: ph.hideDist || PHONE_CONFIG.MESH_HIDE_DIST      // a phone in front of the camera may be far from the player
   };
-  var id = psafe(function () { return api.attemptCreateMeshEntity("Box", opts, ""); }, null);
+  var id = apiTry("attemptCreateMeshEntity", "Box", opts, "");
   if (id === null || id === undefined) { PMESH_FAILED++; return null; }     // the game refused this mesh
   PMESH_COUNT++;
   var pid = ph.pid;
@@ -818,7 +820,7 @@ function privateBox(ph, lx, ly, lz, w, h, d, color, prompt, btnId, emissive, isL
 // Visible for the owner only. prompt = text next to the crosshair while the owner looks at it.
 function privateMesh(pid, id, prompt) {
   if (PHONE_CONFIG.PRIVATE) {
-    psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
+    apiTry("setTargetedPlayerSettingForEveryone", id, "canSee", false);
     pEnt(pid, id, "canSee", true);
   }
   if (textTop(pid)) meshTop(pid, id);
@@ -903,9 +905,9 @@ function phoneAttached(ph) {
 }
 function attachTo(pid, id, o, again) {
   if (again && PHONE_ATT !== 1) attachEnd(pid, id);
-  psafe(function () { api.addFollowingEntityToPlayer(pid, id, o, false); }, null);
+  apiTry("addFollowingEntityToPlayer", pid, id, o, false);
 }
-function attachEnd(pid, id) { psafe(function () { api.removeFollowingEntityFromPlayer(pid, id); }, null); }
+function attachEnd(pid, id) { apiTry("removeFollowingEntityFromPlayer", pid, id); }
 function attachTryEnd() { var t = ATT_TRY; ATT_TRY = null; if (t) psafe(function () { api.deleteMeshEntity(t.id); }, null); }
 function attachTry(pid, pos, still) {
   var t = ATT_TRY, p, d, ok;
@@ -1130,7 +1132,7 @@ function pDelete(id) {
   if (id === null || id === undefined || !PMESH[id]) return;      // gone already
   if (ENT_Q) delete ENT_Q[id + "|" + PMESH[id].pid];
   delete PMESH[id];
-  psafe(function () { api.deleteMeshEntity(id); }, null);
+  apiTry("deleteMeshEntity", id);
   PMESH_COUNT = Math.max(0, PMESH_COUNT - 1);
 }
 function pDeleteList(list) {
@@ -1758,7 +1760,7 @@ function phoneLight(ph, now) {
 
 function heldIsPhone(pid) { return heldIs(pid, PHONE_CONFIG.ITEM_NAMES); }
 function heldIs(pid, names) {
-  var it = psafe(function () { return api.getHeldItem(pid); }, null);
+  var it = apiTry("getHeldItem", pid);
   if (!it) return false;
   var text = psafe(function () { return JSON.stringify(it); }, "") || "";
   for (var k = 0; k < names.length; k++) if (text.indexOf(names[k]) >= 0) return true;
@@ -2076,6 +2078,7 @@ function iconWrite(ph, id, item, size, color) {
   tagSend(ph.pid, id, [{ icon: item, style: glyphStyle(Math.max(8, Math.min(300, Math.round(size * ph.S * labelFar(ph, size, PMESH[id]) / phoneTextCfg(ph.pid).k))) + "px", color) }]);
 }
 function glyphStyle(px, color) { return color ? { fontSize: px, color: color } : { fontSize: px }; }
+// In a name tag the game knows a sign only by its short name ("heart"); "fa-solid fa-heart" is a "?" there. Items start with a capital letter.
 // Signs like on a real phone (Font Awesome, part of the game): one mesh instead of a picture made of 4 to 7 boxes. /phone_icons on | off
 var GLYPH_BAD = {}, GLYPH_REFUSED = false;                                 // the game does not take them: pictures made of boxes
 function glyphsOn(pid) {
@@ -2084,10 +2087,10 @@ function glyphsOn(pid) {
   return d.glyphs && !GLYPH_REFUSED && labelsOn(pid) && phoneTextCfg(pid).mode !== 2;
 }
 function glyphSet(pid, on) { PD(pid).glyphs = on; dbSetP(pid, "phone_icons", on ? "on" : "off"); if (on) { GLYPH_REFUSED = false; GLYPH_BAD = {}; } if (PHONES[pid]) phoneReopen(pid); }
-function glyphInk(pid, name) { return glyphsOn(pid) && !GLYPH_BAD["fa-solid fa-" + name] ? tagIcon("fa-solid fa-" + name) + " " : ""; }      // inside a text: costs nothing
+function glyphInk(pid, name) { return glyphsOn(pid) && !GLYPH_BAD[name] ? tagIcon(name) + " " : ""; }      // inside a text: costs nothing
 function drawGlyph(ph, x, y, size, name, color) {
-  if (!glyphsOn(ph.pid) || GLYPH_BAD["fa-solid fa-" + name]) return null;
-  var id = drawItemIcon(ph, x, y, size, "fa-solid fa-" + name, color || "#ffffff");
+  if (!glyphsOn(ph.pid) || GLYPH_BAD[name]) return null;
+  var id = drawItemIcon(ph, x, y, size, name, color || "#ffffff");
   return id;
 }
 var APP_GLYPH = { camera: "camera-alt", sns: "heart", map: "globe", bank: "coins", casino: "dice", store: "cart-shopping", settings: "gear", stats: "ranking-star", mail: "comment-dots", cash: "gem", blozon: "truck", games: "gamepad", rpg: "paw" };
@@ -2138,7 +2141,7 @@ function tagParts(str, style) {
 }
 var TAG_BRIGHT = true;                                     // false: the game refused minLighting
 function tagSend(pid, id, content, back) {
-  content = content.filter(function (q) { return !(GLYPH_REFUSED && /^fa-/.test(q.icon) || GLYPH_BAD[q.icon]); });
+  content = content.filter(function (q) { return !(GLYPH_REFUSED && /^[a-z]/.test(q.icon) || GLYPH_BAD[q.icon]); });
   var o = { backgroundColor: back || "transparent", content: content }, b = PHONE_CONFIG.LABEL_BRIGHT, m = PMESH[id], s = m && JSON.stringify(o);
   if (m) { if (m.tag === s) return; m.tag = s; }             // these words are there already
   if (TAG_BRIGHT && typeof b === "number") o.minLighting = b;
@@ -2153,7 +2156,7 @@ function tagApply(pid, id, o) {
 function glyphFail(pid, id, o) {                            // was it the sign? Then the words without it, and the next screen has pictures made of boxes
   var bad = 0;
   o.content.forEach(function (q) {                           // which one? The game refuses the whole text for one sign that it does not know
-    if (/^fa-/.test(q.icon)) try { api.setOtherEntitySetting(pid, id, "nameTagInfo", { content: [q] }); } catch (e) { bad++; GLYPH_BAD[q.icon] = true; PHONE_ERRORS.push("icon refused: " + q.icon); }
+    if (/^[a-z]/.test(q.icon)) try { api.setOtherEntitySetting(pid, id, "nameTagInfo", { content: [q] }); } catch (e) { bad++; GLYPH_BAD[q.icon] = true; PHONE_ERRORS.push("icon refused: " + q.icon); }
   });
   if (!bad) return false;
   if (Object.keys(GLYPH_BAD).length > 4) GLYPH_REFUSED = true;      // all of them, it seems
@@ -3231,7 +3234,7 @@ var PENDING_REOPEN = {};      // pid -> { at, app }
 function warpPlayer(pid, pos, appAfter) {
   if (!PHONE_CONFIG.ALLOW_WARP) { pmsg(pid, tl(pid, "[PHONE] Warp is off on this server.", "[スマホ] このサーバーではワープできません。"), "#ff8080"); return; }
   closePhone(pid, true);
-  psafe(function () { api.setPosition(pid, pos[0], pos[1], pos[2]); }, null);
+  apiTry("setPosition", pid, pos[0], pos[1], pos[2]);
   if (TICK_MEMO) TICK_MEMO = {};
   PENDING_REOPEN[pid] = { at: Date.now() + 400, app: appAfter || "home", pid: pid };
 }
@@ -3245,7 +3248,7 @@ function compassIdx(dx, dz) {               // N = +Z, E = +X: who looks along +
 function compassText(pid, dx, dz) { var i = compassIdx(dx, dz); return isJP(pid) ? COMPASS_JP[i] + " (" + COMPASS_EN[i] + ")" : COMPASS_EN[i]; }
 
 function blockAt(x, y, z) {
-  var b = psafe(function () { return api.getBlock(x, y, z); }, null);
+  var b = apiTry("getBlock", x, y, z);
   if (b && typeof b === "object") b = b.name || b.id || "";
   return typeof b === "string" ? b : "";
 }
@@ -3868,6 +3871,9 @@ function tickMemo(kind, id, ask) {
 }
 function camPos(id) { return tickMemo("p", id, function (q) { return api.getPosition(q); }); }
 function camSee(id) { return tickMemo("d", id, function (q) { return api.getPlayerFacingInfo(q); }); }
+// All mobs of the world, without the ones that only stand in a real photo (CAM_COPY)
+var CAM_COPY = {};
+function camMobs() { return (apiTry("getMobIds") || []).filter(function (id) { return !CAM_COPY[id]; }); }
 // Everybody near a point: [{ id, name, mob, pos, fwd: [x, z], parts, tall }], nearest first
 function camEntities(center, range, self) {
   var out = [], i, ids = onlineIds();
@@ -3878,8 +3884,9 @@ function camEntities(center, range, self) {
     if (d > range) return;
     var f = mob ? null : camSee(id), fx = 0, fz = 1, l;
     if (f && f.dir) { l = Math.sqrt(f.dir[0] * f.dir[0] + f.dir[2] * f.dir[2]) || 1; fx = f.dir[0] / l; fz = f.dir[2] / l; }
-    var type = mob ? psafe(function () { return api.getEntityType(id); }, null) : null;
-    var parts = mob ? camMobParts(type || "") : camPersonParts(id), tall = 0, held = mob || typeof api.getHeldItem !== "function" ? null : psafe(function () { return api.getHeldItem(id); }, null);
+    var type = mob ? apiTry("getEntityType", id) : null;
+    if (mob) { try { l = api.getEntityRotation(id)[1]; if (isFinite(l)) { fx = Math.sin(l); fz = Math.cos(l); } } catch (e) {} }
+    var parts = mob ? camMobParts(type || "") : camPersonParts(id), tall = 0, held = mob || typeof api.getHeldItem !== "function" ? null : apiTry("getHeldItem", id);
     held = held && held.name && !/smartphone|^phone/i.test(held.name) ? String(held.name) : null;
     var thing = held && camHeldPart(held);
     if (thing) parts.push(thing);
@@ -3887,7 +3894,7 @@ function camEntities(center, range, self) {
     out.push({ id: id, name: mob ? String(type || pname(id)) : pname(id), mob: mob, self: id === self, pos: p, fwd: [fx, fz], up: f && f.dir ? f.dir[1] : 0, held: held, parts: parts, tall: tall, dist: d });
   };
   for (i = 0; i < ids.length; i++) add(ids[i], false);
-  var mobs = psafe(function () { return api.getMobIds(); }, null) || [];
+  var mobs = camMobs();
   for (i = 0; i < mobs.length && i < 300; i++) add(mobs[i], true);
   out.sort(function (a, b) { return a.dist - b.dist; });
   return out;
@@ -4747,7 +4754,10 @@ function camRealCast(ents, seen) {
     var e = ents[i];
     if (!seen[i] || (e.mob ? beasts >= PHONE_CONFIG.CAM_REAL_MOBS : people >= PHONE_CONFIG.CAM_REAL_PEOPLE)) continue;
     var w = { p: e.pos.map(function (q) { return camRound(q, 100); }), h: camRound(Math.atan2(e.fwd[0], e.fwd[1]), 100) };
-    if (e.mob) { w.m = e.name; beasts++; } else { w.c = camSkin(e.id); w.s = camHash(e.id); if (e.held) w.i = e.held; people++; }
+    if (e.mob) {
+      w.m = e.name; beasts++;
+      try { var look = api.getMobSetting(e.id, "variation", true); if (look && look !== "default") w.v = look; } catch (x) {}
+    } else { w.c = camSkin(e.id); w.s = camHash(e.id); if (e.held) w.i = e.held; people++; }
     out.push(w);
   }
   return out;
@@ -4795,7 +4805,7 @@ function openRealPhoto(pid, photo, opt) {
   dbSetP(pid, PHONE_CONFIG.DB_CAM_VIEW, "real");
   if (old && old.chunks) { chunks = old.chunks; old.chunks = null; }
   else if (far) {                                                    // the world around the player, 4 chunks wide (default: 2)
-    chunks = [psafe(function () { return api.getClientOption(pid, "minChunkAddDist"); }, null)];
+    chunks = [apiTry("getClientOption", pid, "minChunkAddDist")];
     pOpt(pid, "minChunkAddDist", [4, 4]);
   }
   var fade = { colour: opt.color || "#000000", outMs: CAM_REAL_FADE, holdMs: hold, inMs: 350 };
@@ -4816,12 +4826,12 @@ function openRealPhoto(pid, photo, opt) {
     return false;
   }
   var hp = camHealth(pid);
-  CAM_REAL[pid] = { pid: pid, photo: photo, live: !!opt.live, opt: opt, at: now, cut: now + CAM_REAL_FADE + 50, until: now + (opt.ms || PHONE_CONFIG.CAM_REAL_MS), from: old ? old.from : from, hp: hp, chunks: chunks, ids: [], hidden: [], step: 0, old: old, ui: old ? old.ui : null, pause: null };
+  CAM_REAL[pid] = { pid: pid, photo: photo, live: !!opt.live, opt: opt, at: now, cut: now + CAM_REAL_FADE + 50, until: now + (opt.ms || PHONE_CONFIG.CAM_REAL_MS), from: old ? old.from : from, hp: hp, chunks: chunks, ids: [], mobs: [], hidden: [], step: 0, old: old, ui: old ? old.ui : null, pause: null };
   if (old) { old.ui = null; if (CAM_REAL[pid].ui) CAM_REAL[pid].ui.now = true; }
   if (opt.movie) movieStart(CAM_REAL[pid], now, hold + 100);
   return true;
 }
-function camHealth(pid) { return typeof api.getHealth === "function" ? psafe(function () { return api.getHealth(pid); }, null) : null; }
+function camHealth(pid) { return typeof api.getHealth === "function" ? apiTry("getHealth", pid) : null; }
 
 // The fade covers the screen: change the scene
 function camRealStage(V) {
@@ -4829,24 +4839,24 @@ function camRealStage(V) {
   V.step = 1;
   if (V.old) { camRealClean(V.old); V.old = null; dbSetP(pid, "phone_mesh_ids", "[]"); }
   if (tint) {
-    V.tint = [psafe(function () { return api.getClientOption(pid, "cameraTint"); }, null)];
+    V.tint = [apiTry("getClientOption", pid, "cameraTint")];
     pOpt(pid, "cameraTint", tint.slice());
   }
   var scene = V.opt.sky ? CAM_SKY_SCENE : CAM_SCENES[V.photo.filter];
   V.scene = [];
   for (var key in scene) (function (k) {
-    var was = psafe(function () { return api.getClientOption(pid, k); }, null);
+    var was = apiTry("getClientOption", pid, k);
     if (psafe(function () { api.setClientOption(pid, k, scene[k]); return true; }, false)) V.scene.push([k, was]);
   })(key);
   if (PHONE_CONFIG.CAM_REAL_LIGHT) {                                  // light and shadows of the game, also when the player has them off
-    V.light = [psafe(function () { return api.getClientOption(pid, "lightingOverride"); }, null)];
+    V.light = [apiTry("getClientOption", pid, "lightingOverride")];
     pOpt(pid, "lightingOverride", true);
   }
   // the photographer is not in the photo; later nobody of today is
   if (V.opt.sky) { skyDraw(V); return; }
   if (!V.live || !selfie) camRealHide(V, pid, "opacity", 0);
   if (V.live) { if (V.opt.shell) shellOpen(V); return; }
-  var ids = onlineIds(), mobs = psafe(function () { return api.getMobIds(); }, null) || [];
+  var ids = onlineIds(), mobs = camMobs();
   for (i = 0; i < ids.length; i++) if (ids[i] !== pid) camRealHide(V, ids[i], "canSee", false);
   for (i = 0; i < mobs.length && i < 300; i++) { var q = camPos(mobs[i]); if (q && camFar(q, r.o) < 100) camRealHide(V, mobs[i], "canSee", false); }
   for (i = 0; r.who && i < r.who.length; i++) camRealActor(V, r.who[i]);
@@ -4865,16 +4875,37 @@ function camRealHide(V, id, key, value) {
 function camRealActor(V, w) {
   if (!w || !w.p || w.p.length !== 3) return;
   if (w.m) {
-    var P = camMobParts(w.m), fx = Math.sin(w.h || 0), fz = Math.cos(w.h || 0), side = Math.abs(fx) > Math.abs(fz);
-    for (var i = 0; i < P.length; i++) {
-      var q = P[i], c = pColor(q[5]);
-      camRealMesh(V, "Box", { width: 2 * (side ? q[4] : q[2]), height: 2 * q[3], depth: 2 * (side ? q[2] : q[4]), diffuseColor: c, emissiveColor: pColor(pShade(q[5], 0.25)) },
-        [w.p[0] + fx * q[0], w.p[1] + q[1] - (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? q[3] : 0), w.p[2] + fz * q[0]]);
-    }
+    camRealMob(V, w, w.p, w.h || 0).forEach(function (q) { moviePut(q, w.p, w.h || 0, true); });
     return;
   }
   camRealPerson(V, w, w.p, w.h || 0);
 }
+// A real mob of the same kind that only the viewer sees: it stands still, nobody can hit it, it drops nothing. When the game gives
+// none (too many mobs, a kind this world does not allow) it is made of boxes. List of [id, forward, up, right] for moviePut
+function camRealMob(V, w, p, h) {
+  var id = null, L = [], k = ["canSee", "canAttack"];
+  try { id = api.attemptSpawnMob(w.m, p[0], p[1], p[2], { playSoundOnSpawn: false, variation: w.v || "default", physicsOpts: { width: 0.5, height: 0.8, collidesEntities: false } }); } catch (e) {}
+  if (id === null || id === undefined) {
+    camMobParts(w.m).forEach(function (b) {
+      var y = b[1] - (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? b[3] : 0), q = camRealMesh(V, "Box", { width: 2 * b[2], height: 2 * b[3], depth: 2 * b[4], diffuseColor: pColor(b[5]), emissiveColor: pColor(pShade(b[5], 0.25)) }, [p[0], p[1] + y, p[2]]);
+      if (q !== null) L.push([q, b[0], y, b[6] || 0]);
+    });
+    return L;
+  }
+  CAM_COPY[id] = true;
+  V.mobs.push(id);
+  k.forEach(function (q) { apiTry("setTargetedPlayerSettingForEveryone", id, q, false, true); });
+  psafe(function () {
+    api.setMobSetting(id, "metaInfo", "phone");                      // a new code run finds and removes it (camCopySweep)
+    api.setMobSetting(id, "onDeathItemDrops", []);
+    api.setMobAiState(id, "disabled", null, { hold: true });
+  }, null);
+  pEnt(V.pid, id, "canSee", true);
+  pEnt(V.pid, id, "lockHeadToBody", true);
+  return [[id, 0, 0, 0]];
+}
+function camCopyEnd(L) { L.forEach(function (id) { delete CAM_COPY[id]; apiTry("despawnMob", id); }); }
+function camCopySweep() { camCopyEnd(camMobs().filter(function (id) { try { return api.getMobSetting(id, "metaInfo") === "phone"; } catch (e) { return false; } })); }
 // A player: Person mesh with the same skin. Mesh id or null
 function camRealPerson(V, w, p, h) {
   var skin = w.c || {}, basic = {}, k;
@@ -4884,7 +4915,7 @@ function camRealPerson(V, w, p, h) {
   if (id === null) id = camRealMesh(V, "Person", { size: 1, pose: "standing" }, p);
   if (id === null) return null;
   pEnt(V.pid, id, "lockHeadToBody", true);                    // the body turns too
-  psafe(function () { api.setEntityRotation(id, 0, h, 0); }, null);
+  apiTry("setEntityRotation", id, 0, h, 0);
   if (w.i) camRealHand(id, w.i);
   return id;
 }
@@ -4893,16 +4924,17 @@ function camRealHand(id, item) {                                     // the bloc
 }
 function camRealMesh(V, type, opts, p, quiet) {
   if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  opts.hideDist = 200;                                               // it is seen from the camera, the player may be far away
   var id = null, make = function () { return api.attemptCreateMeshEntity(type, opts, ""); };
   if (quiet) { try { id = make(); } catch (e) { return null; } } else id = psafe(make, null);
   if (id === null || id === undefined) return null;
   PMESH_COUNT++;
   PMESH[id] = { id: id, pid: V.pid, btnId: null };
   V.ids.push(id);
-  psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canSee", false); }, null);
+  apiTry("setTargetedPlayerSettingForEveryone", id, "canSee", false);
   pEnt(V.pid, id, "canSee", true);
-  psafe(function () { api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
-  psafe(function () { api.setPosition(id, p[0], p[1], p[2]); }, null);
+  apiTry("setTargetedPlayerSettingForEveryone", id, "canAttack", false);
+  apiTry("setPosition", id, p[0], p[1], p[2]);
   return id;
 }
 
@@ -4932,10 +4964,11 @@ function camRealClean(V) {                                           // light, c
   for (var s = 0; V.scene && s < V.scene.length; s++) camSceneBack(pid, V.scene[s][0], V.scene[s][1]);
   if (V.chunks) camChunksBack(pid, V.chunks[0]);
   if (V.light) pOpt(pid, "lightingOverride", typeof V.light[0] === "boolean" ? V.light[0] : null);
-  var here = {}, L = onlineIds().concat(V.live ? [] : psafe(function () { return api.getMobIds(); }, null) || []), i;
+  var here = {}, L = onlineIds().concat(V.live ? [] : camMobs()), i;
   for (i = 0; i < L.length; i++) here[L[i]] = true;
   for (i = 0; i < V.hidden.length; i++) if (here[V.hidden[i][0]]) (function (q) { pEnt(pid, q[0], q[1], q[2]); })(V.hidden[i]);
   shellEnd(V);
+  camCopyEnd(V.mobs); V.mobs = [];
   if (V.ids.length) { pDeleteList(V.ids); dbSetP(pid, "phone_mesh_ids", "[]"); }
 }
 function camChunksBack(pid, was) { pOpt(pid, "minChunkAddDist", was && was.length === 2 ? [was[0], was[1]] : [2, 2]); }
@@ -4949,7 +4982,7 @@ function camRealRestore(pid) {
   for (var k2 in CAM_SKY_SCENE) camSceneBack(pid, k2, null);
   camChunksBack(pid, null);
   realUiOff(pid, null, "");
-  var L = onlineIds().concat(psafe(function () { return api.getMobIds(); }, null) || []);
+  var L = onlineIds().concat(camMobs());
   for (var i = 0; i < L.length; i++) (function (id) { pEnt(pid, id, id === pid ? "opacity" : "canSee", id === pid ? 1 : true); })(L[i]);
 }
 function camRealBack(pid, opt, photo) {
@@ -5084,7 +5117,7 @@ function camLensName(pid) {
 // The value that means "normal view" for api.setCameraZoom
 function camZoomBase(pid) {
   if (typeof PHONE_CONFIG.CAM_ZOOM_BASE === "number") return PHONE_CONFIG.CAM_ZOOM_BASE;
-  var v = psafe(function () { return api.getClientOption(pid, "playerZoom"); }, null);
+  var v = apiTry("getClientOption", pid, "playerZoom");
   return typeof v === "number" ? v : 1;
 }
 function camLensMode(pid) { var m = camLensName(pid); return m !== "auto" ? m : camZoomBase(pid) < 1 ? "fov" : "zoom"; }
@@ -5099,7 +5132,7 @@ function camSetView(ph, zoom, dir) {
       api.setClientOption(pid, "gameCamera", { mode: "follow", target: pid, anchor: "eye", lookDirection: dir, playerLook: { maxYaw: 180, maxPitch: 88 }, playerFacing: "camera", fov: Math.round(fov * 10) / 10, blendInMs: 0 });
     } else {
       api.setCameraZoom(pid, zoom);
-      psafe(function () { api.setCameraDirection(pid, dir); }, null);
+      apiTry("setCameraDirection", pid, dir);
     }
     ph.lensOn = true;
     return zoom;
@@ -5698,7 +5731,7 @@ function camViewOpen(pid, opt) {
   if (PHONES[pid]) closePhone(pid, true);
   var now = Date.now(), V = CAM_VIEW[pid] = { pid: pid, camMode: camLensMode(pid), lensOn: false, zoom: 1, mode: "PHOTO", at: now, low: camCrouch(pid), hp: camHealth(pid), count: null, say: null, text: null, was: {} };
   psafe(function () { api.setCameraZoom(pid, camZoomBase(pid)); }, null);      // first person
-  for (var i = 0; i < CAM_VIEW_TEXTS.length; i++) (function (k) { V.was[k] = psafe(function () { return api.getClientOption(pid, k); }, null); })(CAM_VIEW_TEXTS[i]);
+  for (var i = 0; i < CAM_VIEW_TEXTS.length; i++) (function (k) { V.was[k] = apiTry("getClientOption", pid, k); })(CAM_VIEW_TEXTS[i]);
   dbSetP(pid, PHONE_CONFIG.DB_CAM_HINT, true);
   camViewTouch(pid);
   if (opt.selfie) camViewSelfie(V, true);
@@ -6432,14 +6465,10 @@ function movieCast(V) {
   for (var i = 0; i < V.movie.who.length; i++) {
     var q = V.movie.who[i], r = q.rows[0], w = q.w, a = { w: w, rows: q.rows, parts: [], there: true, item: w.i || null, key: "", at: null, h: null, way: trkWay(q.rows), step: 0 };
     if (w.m) {
-      var P = camMobParts(w.m);
-      for (var k = 0; k < P.length; k++) {
-        var b = P[k], id = camRealMesh(V, "Box", { width: 2 * b[2], height: 2 * b[3], depth: 2 * b[4], diffuseColor: pColor(b[5]), emissiveColor: pColor(pShade(b[5], 0.25)) }, [r[0], r[1] + b[1] - (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? b[3] : 0), r[2]]);
-        if (id !== null) a.parts.push([id, b[0], b[1] - (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? b[3] : 0)]);
-      }
+      a.parts = camRealMob(V, w, r, r[3]);
     } else {
       var one = camRealPerson(V, w, r, r[3]);
-      if (one !== null) a.parts.push([one, 0, 0]);
+      if (one !== null) a.parts.push([one, 0, 0, 0]);
     }
     if (a.parts.length) V.cast.push(a);
   }
@@ -6490,8 +6519,8 @@ function movieGround(b) {                                            // name of 
   return /^air|water|lava/i.test(b) ? null : /grass|leaves|moss|hay|dirt|farm/i.test(b) ? "grass" : /sandstone/i.test(b) ? "stone" : /sand/i.test(b) ? "sand" : /gravel|clay/i.test(b) ? "gravel" : /snow/i.test(b) ? "snow" : /wool|carpet|bed/i.test(b) ? "cloth" : /log|plank|wood|chest|door|board|shelf/i.test(b) ? "wood" : "stone";
 }
 function moviePut(p, r, h, turn) {
-  psafe(function () { api.setPosition(p[0], r[0] + Math.sin(h) * p[1], r[1] + p[2], r[2] + Math.cos(h) * p[1]); }, null);
-  if (turn) psafe(function () { api.setEntityRotation(p[0], 0, h, 0); }, null);
+  psafe(function () { api.setPosition(p[0], r[0] + Math.sin(h) * p[1] + Math.cos(h) * p[3], r[1] + p[2], r[2] + Math.cos(h) * p[1] - Math.sin(h) * p[3]); }, null);
+  if (turn) apiTry("setEntityRotation", p[0], 0, h, 0);
 }
 function movieSee(V, id, on) { pEnt(V.pid, id, "canSee", on); }
 function movieHand(V, a, n) {                                        // the block in the hand at the sample n
@@ -6878,7 +6907,7 @@ function photoFileShow(pid) {
 function photoFileClear(pid) {
   var F = PHOTO_FILES[pid];
   delete PHOTO_FILES[pid];
-  if (F && F.shown) psafe(function () { api.resetShopItemForPlayer(pid, PHOTO_FILE_SHOP, PHOTO_FILE_ITEM); }, null);
+  if (F && F.shown) apiTry("resetShopItemForPlayer", pid, PHOTO_FILE_SHOP, PHOTO_FILE_ITEM);
 }
 
 // ---------------------------------------------------------------- 03_real_phone.js
@@ -7200,7 +7229,7 @@ function realUiTick(V, now) {
   if (s && !p) { camRealClose(pid); return; }                        // deleted meanwhile
   if (s && !s.counted && now - V.cut >= PHONE_CONFIG.SNS_VIEW_MS) { s.counted = true; snsSeen(pid, p); }
   if (!realUiOn(V)) { realUiEnd(V); return; }
-  if (!V.ui) V.ui = { sent: {}, at: 0, was: [psafe(function () { return api.getClientOption(pid, "customButtons"); }, null), psafe(function () { return api.getClientOption(pid, "middleTextTop"); }, null)] };
+  if (!V.ui) V.ui = { sent: {}, at: 0, was: [apiTry("getClientOption", pid, "customButtons"), apiTry("getClientOption", pid, "middleTextTop")] };
   if (now < V.ui.at && !V.ui.now) { if (V.ph) shellDraw(V, now); return; }
   V.ui.at = now + 500; V.ui.now = false;
   if (V.ph) shellDraw(V, now);
@@ -7354,7 +7383,7 @@ function snsPhotoCopy(p) {                                   // the post keeps i
 var SNS = null, SNS_LAST = {}, SNS_FAILS = 0, SNS_FLUSH_AT = 0;
 function snsWho(pid) {
   var d = PD(pid);
-  if (!d.snsId) d.snsId = String((typeof api.getPlayerDbId === "function" ? psafe(function () { return api.getPlayerDbId(pid); }, null) : null) || pid);
+  if (!d.snsId) d.snsId = String((typeof api.getPlayerDbId === "function" ? apiTry("getPlayerDbId", pid) : null) || pid);
   return d.snsId;
 }
 function snsOnline(who) { var L = onlineIds(); for (var i = 0; i < L.length; i++) if (snsWho(L[i]) === who) return L[i]; return null; }
@@ -8084,7 +8113,6 @@ function vidMakeStep(M, stop) {                                      // true = f
   if (!M.v) { var o = M.o; o.id = "v_" + o.time; o.w = M.w; o.h = M.h; o.pal = P.pal; o.frames = M.F; M.v = vidCopy(o); if (stop) return false; }
   return true;
 }
-function vidMake(list, w, h, o) { var M = vidMakeNew(list, w, h, o); vidMakeStep(M, null); return M.v; }
 // One frame as a photo (right HUD, small pictures)
 function vidStill(v, k) { return { id: v.id, w: v.w, h: v.h, pal: v.pal, px: v.frames[k || 0], filter: v.filter, mode: v.mode, zoom: v.zoom, subjects: v.subjects, dist: v.dist, pos: v.pos, time: v.time }; }
 // The colors of a photo with w x h pixels
@@ -9432,7 +9460,7 @@ registerOnlineGame({
 // ============================================================================
 var CASH_ROWS = 4, CASH_COUNTS = [1, 10, 64, 0];               // 0 = all
 function cashHave(pid, item) {                                // null: the game does not say. Creative (endless items): nothing to sell
-  var n = typeof api.getInventoryItemAmount === "function" ? psafe(function () { return api.getInventoryItemAmount(pid, item); }, null) : null;
+  var n = typeof api.getInventoryItemAmount === "function" ? apiTry("getInventoryItemAmount", pid, item) : null;
   return typeof n === "number" && isFinite(n) ? Math.max(0, Math.floor(n)) : null;
 }
 function cashSell(pid, it, most) {                            // how many were sold
@@ -9521,7 +9549,7 @@ function blozonShort(ui, it) {                             // block letters: und
 // Give the item. Returns how many really arrived
 function blozonDeliver(pid, name, amount) {
   if (name === "Desktop PC" || name === "Laptop") return pcGive(pid, name === "Laptop" ? "l" : "d");
-  var count = function () { return typeof api.getInventoryItemAmount === "function" ? psafe(function () { return api.getInventoryItemAmount(pid, name); }, null) : null; }, was = count(), got = null;
+  var count = function () { return typeof api.getInventoryItemAmount === "function" ? apiTry("getInventoryItemAmount", pid, name) : null; }, was = count(), got = null;
   try { got = api.giveItem(pid, name, amount); } catch (e) { PHONE_ERRORS.push("giveItem " + name + ": " + String(e && e.message || e)); return 0; }
   if (typeof got === "number") return Math.max(0, Math.min(amount, got));
   var now = count();                                       // no answer: look into the inventory
@@ -12009,7 +12037,6 @@ function bmEvent(ui, V, B, e, now) {                          // shows one event
   else if (e.k === "b") { V.an[1 - me] = { k: "ball", at: now, ms: ms, n: e.n, it: e.it }; if (e.n > 2) D[1 - me].ball = e.it; snd(ui, "bow", 0.35); }
   return ms;
 }
-function bmBusy(V) { return !!V.B && V.q < V.B.E.length || Date.now() < V.next; }
 function bmCatchUp(ui, V) {                                   // the phone was put away during a battle: nothing is shown twice, nothing piles up
   var B = V.B, now = Date.now();
   if (!B || B.k !== "vs" || B.E.length - V.q < 12) return;
@@ -13259,7 +13286,7 @@ function pcModelEnd(pid) {
   for (i = 0; i < L.length; i++) pcModelDrop(L[i]);
   delete PC_MODELS[pid];
 }
-function pcModelDrop(id) { delete PC_IDS[id]; PMESH_COUNT = Math.max(0, PMESH_COUNT - 1); psafe(function () { api.deleteMeshEntity(id); }, null); }
+function pcModelDrop(id) { delete PC_IDS[id]; PMESH_COUNT = Math.max(0, PMESH_COUNT - 1); apiTry("deleteMeshEntity", id); }
 function pcModel(pid) {
   var p = PCD(pid), a = p.at, lv = p.ud[3], glow = PC_RGB[lv], M, B, k;
   pcModelEnd(pid);
@@ -13276,7 +13303,7 @@ function pcModel(pid) {
 function pcModelBox(M, q) {
   var side = Math.abs(M.fr.Fx) > 0.5, w = phoneToWorld(M.fr, q[0], q[1], q[2]);
   var o = { width: side ? q[5] : q[3], height: q[4], depth: side ? q[3] : q[5], diffuseColor: pColor(q[6]), emissiveColor: pColor(q[7] ? q[6] : pShade(q[6], 0.4)), hideDist: 40, interactable: true, interactionPrompt: "PC" };
-  var id = psafe(function () { return api.attemptCreateMeshEntity("Box", o, ""); }, null);
+  var id = apiTry("attemptCreateMeshEntity", "Box", o, "");
   if (id === null || id === undefined) return null;
   PMESH_COUNT++; M.ids.push(id); PC_IDS[id] = M.pid;
   psafe(function () { api.setPosition(id, w[0], w[1] + (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? 0 : q[4] / 2), w[2]); api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);
@@ -14599,11 +14626,6 @@ function phoneCommand(pid, command) {
     case "phone_coins":
       pmsg(pid, "[PHONE] " + tl(pid, "wallet ", "財布 ") + pfmt(PD(pid).coins) + "   " + tl(pid, "bank ", "銀行 ") + pfmt(PD(pid).bank));
       return true;
-    case "phone_held": {                // debug: show what api.getHeldItem returns
-      var it = psafe(function () { return api.getHeldItem(pid); }, "ERROR");
-      pmsg(pid, "[DEBUG] held: " + psafe(function () { return JSON.stringify(it); }, String(it)) + "  isPhone=" + heldIsPhone(pid));
-      return true;
-    }
     case "mark": {                      // "/mark my house": a mark on the map where the player stands
       if (!appNeed(pid, "map")) return true;
       var mk = mapMe(pid), mn = mapNameClean(parts.slice(1).join(" ")), mq2 = mapAdd(pid, mk[0], mk[1], mk[2]);
@@ -14633,7 +14655,7 @@ function phoneCommand(pid, command) {
     }
     case "phone_turn": {                // the phone faces the eyes at every angle: 360 | 360b (other way round) | 90 (4 directions)
       if (PHONE_TURNS.indexOf(arg) >= 0) phoneTurnSet(pid, arg);
-      var tp = PHONES[pid], tm = tp && tp.free ? tp.chrome[0] : null, tg = tm ? psafe(function () { return api.getEntityRotation(tm); }, null) : null;
+      var tp = PHONES[pid], tm = tp && tp.free ? tp.chrome[0] : null, tg = tm ? apiTry("getEntityRotation", tm) : null;
       pmsg(pid, "[PHONE] " + tl(pid, "turn ", "向き ") + phoneTurn(pid) + (tg ? "   (" + Math.round(tp.free * tp.yaw * 180 / Math.PI) + " / " + Math.round(tg[1] * 180 / Math.PI) + ")" : "") + (PHONE_TURN_REFUSED ? "   (the game refused it: /phone_errors)" : "") +
         "   (/phone_turn 360 | 360b | 90)");
       return true;
@@ -15004,6 +15026,7 @@ PHONE_CB.tick = function (ms) {
       _phoneInit = true;
       _phoneJackpotAt = now;
       setupLangShop();
+      camCopySweep();
       var ids = onlineIds();
       for (var i = 0; i < ids.length; i++) if (!PPD[ids[i]]) { loadPhoneData(ids[i]); cleanOldPhoneMeshes(ids[i]); camRestoreView(ids[i]); walletNews(ids[i]); snsJoin(ids[i]); pcJoin(ids[i]); if (PHONE_CB.onReload) PHONE_CB.onReload(ids[i]); }   // the code was replaced while they play
     }
@@ -15128,7 +15151,7 @@ var BSLOT_STRIPS = [];
 function bsWorld(sl, lx, ly) {          // local -> world block
   return [sl.x + lx * -sl.fz, sl.y + ly, sl.z + lx * sl.fx];
 }
-function bsSet(x, y, z, name) { psafe(function () { api.setBlock(x, y, z, name); }, null); }
+function bsSet(x, y, z, name) { apiTry("setBlock", x, y, z, name); }
 function bsGet(x, y, z) { return psafe(function () { return api.getBlock(x, y, z); }, "Air"); }
 function bsPut(sl, lx, ly, name, role) {
   var p = bsWorld(sl, lx, ly);

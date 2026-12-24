@@ -127,7 +127,7 @@ function pcModelEnd(pid) {
   for (i = 0; i < L.length; i++) pcModelDrop(L[i]);
   delete PC_MODELS[pid];
 }
-function pcModelDrop(id) { delete PC_IDS[id]; PMESH_COUNT = Math.max(0, PMESH_COUNT - 1); psafe(function () { api.deleteMeshEntity(id); }, null); }
+function pcModelDrop(id) { delete PC_IDS[id]; PMESH_COUNT = Math.max(0, PMESH_COUNT - 1); apiTry("deleteMeshEntity", id); }
 function pcModel(pid) {
   var p = PCD(pid), a = p.at, lv = p.ud[3], glow = PC_RGB[lv], M, B, k;
   pcModelEnd(pid);
@@ -144,7 +144,7 @@ function pcModel(pid) {
 function pcModelBox(M, q) {
   var side = Math.abs(M.fr.Fx) > 0.5, w = phoneToWorld(M.fr, q[0], q[1], q[2]);
   var o = { width: side ? q[5] : q[3], height: q[4], depth: side ? q[3] : q[5], diffuseColor: pColor(q[6]), emissiveColor: pColor(q[7] ? q[6] : pShade(q[6], 0.4)), hideDist: 40, interactable: true, interactionPrompt: "PC" };
-  var id = psafe(function () { return api.attemptCreateMeshEntity("Box", o, ""); }, null);
+  var id = apiTry("attemptCreateMeshEntity", "Box", o, "");
   if (id === null || id === undefined) return null;
   PMESH_COUNT++; M.ids.push(id); PC_IDS[id] = M.pid;
   psafe(function () { api.setPosition(id, w[0], w[1] + (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? 0 : q[4] / 2), w[2]); api.setTargetedPlayerSettingForEveryone(id, "canAttack", false); }, null);

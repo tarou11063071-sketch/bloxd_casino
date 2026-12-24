@@ -74,7 +74,6 @@ function vidMakeStep(M, stop) {                                      // true = f
   if (!M.v) { var o = M.o; o.id = "v_" + o.time; o.w = M.w; o.h = M.h; o.pal = P.pal; o.frames = M.F; M.v = vidCopy(o); if (stop) return false; }
   return true;
 }
-function vidMake(list, w, h, o) { var M = vidMakeNew(list, w, h, o); vidMakeStep(M, null); return M.v; }
 // One frame as a photo (right HUD, small pictures)
 function vidStill(v, k) { return { id: v.id, w: v.w, h: v.h, pal: v.pal, px: v.frames[k || 0], filter: v.filter, mode: v.mode, zoom: v.zoom, subjects: v.subjects, dist: v.dist, pos: v.pos, time: v.time }; }
 // The colors of a photo with w x h pixels

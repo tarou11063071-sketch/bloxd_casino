@@ -199,6 +199,7 @@ function iconWrite(ph, id, item, size, color) {
   tagSend(ph.pid, id, [{ icon: item, style: glyphStyle(Math.max(8, Math.min(300, Math.round(size * ph.S * labelFar(ph, size, PMESH[id]) / phoneTextCfg(ph.pid).k))) + "px", color) }]);
 }
 function glyphStyle(px, color) { return color ? { fontSize: px, color: color } : { fontSize: px }; }
+// In a name tag the game knows a sign only by its short name ("heart"); "fa-solid fa-heart" is a "?" there. Items start with a capital letter.
 // Signs like on a real phone (Font Awesome, part of the game): one mesh instead of a picture made of 4 to 7 boxes. /phone_icons on | off
 var GLYPH_BAD = {}, GLYPH_REFUSED = false;                                 // the game does not take them: pictures made of boxes
 function glyphsOn(pid) {
@@ -207,10 +208,10 @@ function glyphsOn(pid) {
   return d.glyphs && !GLYPH_REFUSED && labelsOn(pid) && phoneTextCfg(pid).mode !== 2;
 }
 function glyphSet(pid, on) { PD(pid).glyphs = on; dbSetP(pid, "phone_icons", on ? "on" : "off"); if (on) { GLYPH_REFUSED = false; GLYPH_BAD = {}; } if (PHONES[pid]) phoneReopen(pid); }
-function glyphInk(pid, name) { return glyphsOn(pid) && !GLYPH_BAD["fa-solid fa-" + name] ? tagIcon("fa-solid fa-" + name) + " " : ""; }      // inside a text: costs nothing
+function glyphInk(pid, name) { return glyphsOn(pid) && !GLYPH_BAD[name] ? tagIcon(name) + " " : ""; }      // inside a text: costs nothing
 function drawGlyph(ph, x, y, size, name, color) {
-  if (!glyphsOn(ph.pid) || GLYPH_BAD["fa-solid fa-" + name]) return null;
-  var id = drawItemIcon(ph, x, y, size, "fa-solid fa-" + name, color || "#ffffff");
+  if (!glyphsOn(ph.pid) || GLYPH_BAD[name]) return null;
+  var id = drawItemIcon(ph, x, y, size, name, color || "#ffffff");
   return id;
 }
 var APP_GLYPH = { camera: "camera-alt", sns: "heart", map: "globe", bank: "coins", casino: "dice", store: "cart-shopping", settings: "gear", stats: "ranking-star", mail: "comment-dots", cash: "gem", blozon: "truck", games: "gamepad", rpg: "paw" };
@@ -261,7 +262,7 @@ function tagParts(str, style) {
 }
 var TAG_BRIGHT = true;                                     // false: the game refused minLighting
 function tagSend(pid, id, content, back) {
-  content = content.filter(function (q) { return !(GLYPH_REFUSED && /^fa-/.test(q.icon) || GLYPH_BAD[q.icon]); });
+  content = content.filter(function (q) { return !(GLYPH_REFUSED && /^[a-z]/.test(q.icon) || GLYPH_BAD[q.icon]); });
   var o = { backgroundColor: back || "transparent", content: content }, b = PHONE_CONFIG.LABEL_BRIGHT, m = PMESH[id], s = m && JSON.stringify(o);
   if (m) { if (m.tag === s) return; m.tag = s; }             // these words are there already
   if (TAG_BRIGHT && typeof b === "number") o.minLighting = b;
@@ -276,7 +277,7 @@ function tagApply(pid, id, o) {
 function glyphFail(pid, id, o) {                            // was it the sign? Then the words without it, and the next screen has pictures made of boxes
   var bad = 0;
   o.content.forEach(function (q) {                           // which one? The game refuses the whole text for one sign that it does not know
-    if (/^fa-/.test(q.icon)) try { api.setOtherEntitySetting(pid, id, "nameTagInfo", { content: [q] }); } catch (e) { bad++; GLYPH_BAD[q.icon] = true; PHONE_ERRORS.push("icon refused: " + q.icon); }
+    if (/^[a-z]/.test(q.icon)) try { api.setOtherEntitySetting(pid, id, "nameTagInfo", { content: [q] }); } catch (e) { bad++; GLYPH_BAD[q.icon] = true; PHONE_ERRORS.push("icon refused: " + q.icon); }
   });
   if (!bad) return false;
   if (Object.keys(GLYPH_BAD).length > 4) GLYPH_REFUSED = true;      // all of them, it seems

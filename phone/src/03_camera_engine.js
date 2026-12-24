@@ -217,6 +217,9 @@ function tickMemo(kind, id, ask) {
 }
 function camPos(id) { return tickMemo("p", id, function (q) { return api.getPosition(q); }); }
 function camSee(id) { return tickMemo("d", id, function (q) { return api.getPlayerFacingInfo(q); }); }
+// All mobs of the world, without the ones that only stand in a real photo (CAM_COPY)
+var CAM_COPY = {};
+function camMobs() { return (apiTry("getMobIds") || []).filter(function (id) { return !CAM_COPY[id]; }); }
 // Everybody near a point: [{ id, name, mob, pos, fwd: [x, z], parts, tall }], nearest first
 function camEntities(center, range, self) {
   var out = [], i, ids = onlineIds();
@@ -227,8 +230,9 @@ function camEntities(center, range, self) {
     if (d > range) return;
     var f = mob ? null : camSee(id), fx = 0, fz = 1, l;
     if (f && f.dir) { l = Math.sqrt(f.dir[0] * f.dir[0] + f.dir[2] * f.dir[2]) || 1; fx = f.dir[0] / l; fz = f.dir[2] / l; }
-    var type = mob ? psafe(function () { return api.getEntityType(id); }, null) : null;
-    var parts = mob ? camMobParts(type || "") : camPersonParts(id), tall = 0, held = mob || typeof api.getHeldItem !== "function" ? null : psafe(function () { return api.getHeldItem(id); }, null);
+    var type = mob ? apiTry("getEntityType", id) : null;
+    if (mob) { try { l = api.getEntityRotation(id)[1]; if (isFinite(l)) { fx = Math.sin(l); fz = Math.cos(l); } } catch (e) {} }
+    var parts = mob ? camMobParts(type || "") : camPersonParts(id), tall = 0, held = mob || typeof api.getHeldItem !== "function" ? null : apiTry("getHeldItem", id);
     held = held && held.name && !/smartphone|^phone/i.test(held.name) ? String(held.name) : null;
     var thing = held && camHeldPart(held);
     if (thing) parts.push(thing);
@@ -236,7 +240,7 @@ function camEntities(center, range, self) {
     out.push({ id: id, name: mob ? String(type || pname(id)) : pname(id), mob: mob, self: id === self, pos: p, fwd: [fx, fz], up: f && f.dir ? f.dir[1] : 0, held: held, parts: parts, tall: tall, dist: d });
   };
   for (i = 0; i < ids.length; i++) add(ids[i], false);
-  var mobs = psafe(function () { return api.getMobIds(); }, null) || [];
+  var mobs = camMobs();
   for (i = 0; i < mobs.length && i < 300; i++) add(mobs[i], true);
   out.sort(function (a, b) { return a.dist - b.dist; });
   return out;

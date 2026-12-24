@@ -207,14 +207,10 @@ function movieCast(V) {
   for (var i = 0; i < V.movie.who.length; i++) {
     var q = V.movie.who[i], r = q.rows[0], w = q.w, a = { w: w, rows: q.rows, parts: [], there: true, item: w.i || null, key: "", at: null, h: null, way: trkWay(q.rows), step: 0 };
     if (w.m) {
-      var P = camMobParts(w.m);
-      for (var k = 0; k < P.length; k++) {
-        var b = P[k], id = camRealMesh(V, "Box", { width: 2 * b[2], height: 2 * b[3], depth: 2 * b[4], diffuseColor: pColor(b[5]), emissiveColor: pColor(pShade(b[5], 0.25)) }, [r[0], r[1] + b[1] - (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? b[3] : 0), r[2]]);
-        if (id !== null) a.parts.push([id, b[0], b[1] - (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? b[3] : 0)]);
-      }
+      a.parts = camRealMob(V, w, r, r[3]);
     } else {
       var one = camRealPerson(V, w, r, r[3]);
-      if (one !== null) a.parts.push([one, 0, 0]);
+      if (one !== null) a.parts.push([one, 0, 0, 0]);
     }
     if (a.parts.length) V.cast.push(a);
   }
@@ -265,8 +261,8 @@ function movieGround(b) {                                            // name of 
   return /^air|water|lava/i.test(b) ? null : /grass|leaves|moss|hay|dirt|farm/i.test(b) ? "grass" : /sandstone/i.test(b) ? "stone" : /sand/i.test(b) ? "sand" : /gravel|clay/i.test(b) ? "gravel" : /snow/i.test(b) ? "snow" : /wool|carpet|bed/i.test(b) ? "cloth" : /log|plank|wood|chest|door|board|shelf/i.test(b) ? "wood" : "stone";
 }
 function moviePut(p, r, h, turn) {
-  psafe(function () { api.setPosition(p[0], r[0] + Math.sin(h) * p[1], r[1] + p[2], r[2] + Math.cos(h) * p[1]); }, null);
-  if (turn) psafe(function () { api.setEntityRotation(p[0], 0, h, 0); }, null);
+  psafe(function () { api.setPosition(p[0], r[0] + Math.sin(h) * p[1] + Math.cos(h) * p[3], r[1] + p[2], r[2] + Math.cos(h) * p[1] - Math.sin(h) * p[3]); }, null);
+  if (turn) apiTry("setEntityRotation", p[0], 0, h, 0);
 }
 function movieSee(V, id, on) { pEnt(V.pid, id, "canSee", on); }
 function movieHand(V, a, n) {                                        // the block in the hand at the sample n

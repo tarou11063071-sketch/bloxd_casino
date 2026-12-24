@@ -5,7 +5,7 @@
 // ============================================================================
 var CASH_ROWS = 4, CASH_COUNTS = [1, 10, 64, 0];               // 0 = all
 function cashHave(pid, item) {                                // null: the game does not say. Creative (endless items): nothing to sell
-  var n = typeof api.getInventoryItemAmount === "function" ? psafe(function () { return api.getInventoryItemAmount(pid, item); }, null) : null;
+  var n = typeof api.getInventoryItemAmount === "function" ? apiTry("getInventoryItemAmount", pid, item) : null;
   return typeof n === "number" && isFinite(n) ? Math.max(0, Math.floor(n)) : null;
 }
 function cashSell(pid, it, most) {                            // how many were sold

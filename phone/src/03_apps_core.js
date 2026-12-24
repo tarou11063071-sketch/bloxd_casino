@@ -7,7 +7,7 @@ var PENDING_REOPEN = {};      // pid -> { at, app }
 function warpPlayer(pid, pos, appAfter) {
   if (!PHONE_CONFIG.ALLOW_WARP) { pmsg(pid, tl(pid, "[PHONE] Warp is off on this server.", "[スマホ] このサーバーではワープできません。"), "#ff8080"); return; }
   closePhone(pid, true);
-  psafe(function () { api.setPosition(pid, pos[0], pos[1], pos[2]); }, null);
+  apiTry("setPosition", pid, pos[0], pos[1], pos[2]);
   if (TICK_MEMO) TICK_MEMO = {};
   PENDING_REOPEN[pid] = { at: Date.now() + 400, app: appAfter || "home", pid: pid };
 }
@@ -21,7 +21,7 @@ function compassIdx(dx, dz) {               // N = +Z, E = +X: who looks along +
 function compassText(pid, dx, dz) { var i = compassIdx(dx, dz); return isJP(pid) ? COMPASS_JP[i] + " (" + COMPASS_EN[i] + ")" : COMPASS_EN[i]; }
 
 function blockAt(x, y, z) {
-  var b = psafe(function () { return api.getBlock(x, y, z); }, null);
+  var b = apiTry("getBlock", x, y, z);
   if (b && typeof b === "object") b = b.name || b.id || "";
   return typeof b === "string" ? b : "";
 }

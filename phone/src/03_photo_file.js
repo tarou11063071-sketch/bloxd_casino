@@ -245,5 +245,5 @@ function photoFileShow(pid) {
 function photoFileClear(pid) {
   var F = PHOTO_FILES[pid];
   delete PHOTO_FILES[pid];
-  if (F && F.shown) psafe(function () { api.resetShopItemForPlayer(pid, PHOTO_FILE_SHOP, PHOTO_FILE_ITEM); }, null);
+  if (F && F.shown) apiTry("resetShopItemForPlayer", pid, PHOTO_FILE_SHOP, PHOTO_FILE_ITEM);
 }

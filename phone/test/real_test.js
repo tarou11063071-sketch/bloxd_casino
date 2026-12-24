@@ -91,6 +91,19 @@ const open = () => { if (!ctx.PHONES.p1 || ctx.PHONES.p1.app !== "gallery") ctx.
   ctx.phoneHandleClick("p1", null, false); check(ctx.CAM_REAL.p1.step === 1, "too early"); tick(600); ctx.onPlayerClick("p1", false); check(cam().mode === "default" && people().length === 1, "click: fades out first"); tick(300); normal("click"); check(sees("p3") && sees("m2") && !sees("p4"), "who was hidden before stays hidden");
   check(ctx.PHONES.p1 && ctx.PHONES.p1.app === "gallery" && ctx.PHONES.p1.appState.gallery.id === P.id, "back at the same photo");
 }
+// ---- the game gives real mobs: the photo shows a real pig that only the viewer sees, not one of boxes
+{
+  const made = {}, gone = [], put = {}, setAll = api.setTargetedPlayerSettingForEveryone, rot = api.setEntityRotation, rows = [];
+  api.attemptSpawnMob = (t, x, y, z, o) => { const id = "copy" + Object.keys(made).length; made[id] = o; mobs[id] = [t, [x, y, z]]; return id; };
+  api.despawnMob = (id) => { gone.push(id); delete mobs[id]; }; api.setMobSetting = (id, k, v) => { put[id + k] = v; }; api.getMobSetting = (id, k) => (k === "variation" ? "cream" : put[id + k]); api.setMobAiState = (id, s, p, o) => { put[id + "ai"] = s + o.hold; };
+  api.setTargetedPlayerSettingForEveryone = function (id, k, v, n) { if (mobs[id]) { rows.push([id, k, v, n].join()); return; } return setAll.call(this, id, k, v, n); }; api.setEntityRotation = function (id, x, y, z) { if (mobs[id]) { put[id + "h"] = y; return; } return rot.call(this, id, x, y, z); };
+  open(); tick(700); const id = Object.keys(made)[0]; check(Object.keys(made).length === 1 && mobs[id][0] === "Pig" && mobs[id][1].join() === "-1.5,5,9.5", "a real pig at its place"); check(![...meshes.values()].some((m) => m.type === "Box"), "no boxes");
+  check(rows.includes(id + ",canSee,false,true") && rows.includes(id + ",canAttack,false,true") && sees(id) && put[id + "ai"] === "disabledtrue" && put[id + "onDeathItemDrops"].length === 0 && put[id + "metaInfo"] === "phone", "only the viewer sees it, it stands still " + rows);
+  check(!sees("m1") && !ctx.camMobs().includes(id), "the mobs of now are hidden, the copy is in no other photo"); check(ctx.camRealCast([{ mob: true, id: "m1", name: "Cow", pos: [1, 2, 3], fwd: [0, 1] }], { 0: true })[0].v === "cream", "its color is remembered");
+  tick(700); ctx.onPlayerClick("p1", false); tick(500); normal("real mob"); check(gone.join() === id && !mobs[id], "gone with the photo");
+  open(); tick(700); const left = Object.keys(made)[1]; check(mobs[left], "open again"); const old = ctx; ctx = boot(); ctx.onPlayerJoin("p1"); tick(400); ctx.phoneTextCfg("p1").seen = true; check(!mobs[left], "a new code run removes the copy"); for (const q of [...meshes.keys()]) if (!ctx.PMESH[q]) meshes.delete(q);
+  api.attemptSpawnMob = () => null; api.setTargetedPlayerSettingForEveryone = setAll; api.setEntityRotation = rot; delete api.getMobSetting;
+}
 // ---- SUNSET: the light of the world changes for this picture only, and comes back in every case
 {
   const S = Object.assign({}, P, { filter: "SUNSET" }), warm = () => opt.p1skyLightColourOverride === "#ffb884" && opt.p1fogColourOverride === "#f0a878" && opt.p1skyBox && opt.p1skyBox.type === "earth" && !!opt.p1cameraTint;

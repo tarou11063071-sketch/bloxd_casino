@@ -121,7 +121,7 @@ var PHONE_CONFIG = {
   CAM_REAL_WIDER: 1.12,           // a little more than the finder showed (black bars cover some of it)
   CAM_REAL_LIGHT: true,           // light and shadows are on while it is open (client option lightingOverride)
   CAM_REAL_PEOPLE: 6,             // people / mobs that are remembered with their place and look
-  CAM_REAL_MOBS: 3,
+  CAM_REAL_MOBS: 5,
   // SAVE in GALLERY (03_photo_file.js)
   CAM_SHOT_MS: 180000,            // SCREENSHOT: longest time without HUD
   SAVE_SIZES: [[480, 320, 48000, 86], [240, 160, 16000, 84]],      // IMAGE FILE, SMALL FILE: width, height, most letters of the text, JPEG quality to start with
@@ -302,7 +302,7 @@ var MAP_SPOTS = [
 
 var PCOL = {
   NOTCH: "#050506", HOME_BAR: "#e8e8ec", CLOSE: "#e03838",
-  PANEL: "#2b2d34", GREEN: "#25a04a", ORANGE: "#e07a10", BLUE: "#0a6cf0", RED: "#d8302a",
+  GREEN: "#25a04a", ORANGE: "#e07a10", BLUE: "#0a6cf0", RED: "#d8302a",
   GOLD: "#e8b923", GREY: "#5a5d66", WHITE: "#f0f0f0", PURPLE: "#8944c8", CYAN: "#1aa6c8", DARK: "#161a22"
 };
 // Wallpapers (Settings app)
@@ -346,7 +346,7 @@ var PHONE_ERRORS = [];
 var ENT_Q = null;
 function pEnt(pid, id, key, v) {
   if (ENT_Q) { var k = id + "|" + pid; (ENT_Q[k] || (ENT_Q[k] = [pid, id, {}]))[2][key] = v; return; }
-  psafe(function () { api.setOtherEntitySetting(pid, id, key, v); }, null);
+  apiTry("setOtherEntitySetting", pid, id, key, v);
 }
 function entBatch(fn) {
   if (ENT_Q) return fn();
@@ -358,7 +358,7 @@ function entSend(pid, id, o) {
   if (L.length > 1) try { api.setOtherEntitySettings(pid, id, o); return; } catch (e) {}      // refused: one by one, so only the bad one is missing
   L.forEach(function (k) { if (k === "nameTagInfo") tagApply(pid, id, o[k]); else pEnt(pid, id, k, o[k]); });
 }
-function pOpt(pid, key, v) { psafe(function () { api.setClientOption(pid, key, v); }, null); }
+function pOpt(pid, key, v) { apiTry("setClientOption", pid, key, v); }
 function phoneError(e) {
   PHONE_ERRORS.push(String(e && e.message || e));
   if (PHONE_ERRORS.length > 10) PHONE_ERRORS.shift();
@@ -384,6 +384,8 @@ function coinWord(pid) { return tl(pid, " Coins", "コイン"); }
 function spotName(pid, s) { return s.jp ? tl(pid, s.name, s.jp) : s.name; }
 function pmsg(pid, text, color) { psafe(function () { api.sendMessage(pid, text, { color: color || "#9fd8ff" }); }, null); }
 function pname(pid) { return psafe(function () { return api.getEntityName(pid); }, "Player") || "Player"; }
+// One question or order to the game: null when it refuses. Shorter than psafe(function () { ... })
+function apiTry(name, ...rest) { return psafe(function () { return api[name](...rest); }, null); }
 function onlineIds() { return psafe(function () { return api.getPlayerIds(); }, []) || []; }
 // notification sound (Settings: sound ON / OFF)
 function pSound(pid, kind) {

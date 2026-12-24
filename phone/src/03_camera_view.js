@@ -30,7 +30,7 @@ function camViewOpen(pid, opt) {
   if (PHONES[pid]) closePhone(pid, true);
   var now = Date.now(), V = CAM_VIEW[pid] = { pid: pid, camMode: camLensMode(pid), lensOn: false, zoom: 1, mode: "PHOTO", at: now, low: camCrouch(pid), hp: camHealth(pid), count: null, say: null, text: null, was: {} };
   psafe(function () { api.setCameraZoom(pid, camZoomBase(pid)); }, null);      // first person
-  for (var i = 0; i < CAM_VIEW_TEXTS.length; i++) (function (k) { V.was[k] = psafe(function () { return api.getClientOption(pid, k); }, null); })(CAM_VIEW_TEXTS[i]);
+  for (var i = 0; i < CAM_VIEW_TEXTS.length; i++) (function (k) { V.was[k] = apiTry("getClientOption", pid, k); })(CAM_VIEW_TEXTS[i]);
   dbSetP(pid, PHONE_CONFIG.DB_CAM_HINT, true);
   camViewTouch(pid);
   if (opt.selfie) camViewSelfie(V, true);

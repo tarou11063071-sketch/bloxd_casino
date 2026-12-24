@@ -86,7 +86,7 @@ function camLensName(pid) {
 // The value that means "normal view" for api.setCameraZoom
 function camZoomBase(pid) {
   if (typeof PHONE_CONFIG.CAM_ZOOM_BASE === "number") return PHONE_CONFIG.CAM_ZOOM_BASE;
-  var v = psafe(function () { return api.getClientOption(pid, "playerZoom"); }, null);
+  var v = apiTry("getClientOption", pid, "playerZoom");
   return typeof v === "number" ? v : 1;
 }
 function camLensMode(pid) { var m = camLensName(pid); return m !== "auto" ? m : camZoomBase(pid) < 1 ? "fov" : "zoom"; }
@@ -101,7 +101,7 @@ function camSetView(ph, zoom, dir) {
       api.setClientOption(pid, "gameCamera", { mode: "follow", target: pid, anchor: "eye", lookDirection: dir, playerLook: { maxYaw: 180, maxPitch: 88 }, playerFacing: "camera", fov: Math.round(fov * 10) / 10, blendInMs: 0 });
     } else {
       api.setCameraZoom(pid, zoom);
-      psafe(function () { api.setCameraDirection(pid, dir); }, null);
+      apiTry("setCameraDirection", pid, dir);
     }
     ph.lensOn = true;
     return zoom;

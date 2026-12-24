@@ -32,7 +32,7 @@ function blozonShort(ui, it) {                             // block letters: und
 // Give the item. Returns how many really arrived
 function blozonDeliver(pid, name, amount) {
   if (name === "Desktop PC" || name === "Laptop") return pcGive(pid, name === "Laptop" ? "l" : "d");
-  var count = function () { return typeof api.getInventoryItemAmount === "function" ? psafe(function () { return api.getInventoryItemAmount(pid, name); }, null) : null; }, was = count(), got = null;
+  var count = function () { return typeof api.getInventoryItemAmount === "function" ? apiTry("getInventoryItemAmount", pid, name) : null; }, was = count(), got = null;
   try { got = api.giveItem(pid, name, amount); } catch (e) { PHONE_ERRORS.push("giveItem " + name + ": " + String(e && e.message || e)); return 0; }
   if (typeof got === "number") return Math.max(0, Math.min(amount, got));
   var now = count();                                       // no answer: look into the inventory
