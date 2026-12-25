@@ -70,18 +70,21 @@ registerApp({
     }
     st.view = "main"; twLoad(); vmLoad();
     ui.button(0, 0.39, 0.56, 0.11, "#c8502a", "", "place", t("PUT UP A MACHINE ", "自販機を設置 ") + L.length + "/" + vmHas(pid));
-    for (i = 0; i < 5; i++) {
-      y = 0.265 - i * 0.105; s = L[i];
+    st.p = L.length > 5 && st.p ? 1 : 0;
+    for (i = st.p * 5; i < 5 + st.p * 5; i++) {
+      y = 0.265 - i % 5 * 0.105; s = L[i];
       if (s) ui.button(0, y, 0.56, 0.092, VM_COLORS[s.c][3], "", "open:" + s.id, t("MACHINE ", "自販機 ") + s.id + t("", "号") + "  " + t("sales ", "売上 ") + pfmt(s.e));
       else if (i === L.length) ui.line(0, y, 0.038, vmHas(pid) > L.length ? t("On your land: !vending", "自分の土地で !vending") : t("Machines: BLOZON > SHOP GOODS", "自販機は BLOZON のお店用品で販売中"), "#c0c8d8");
     }
     ui.button(0, -0.3, 0.56, 0.11, "#3a6a2a", "", "land", t("LAND IN THE TOWN", "町の土地を見る・買う"));
+    if (L.length > 5) ui.button(0, -0.42, 0.56, 0.085, PCOL.GREY, "", "more", t("MORE MACHINES ", "ほかの自販機 ") + (st.p + 1) + "/2");
     ui.hud([t("My Shop", "お店")]);
   },
   onClick: function (pid, btn, ui) {
     var st = ui.state, k = btn.split(":"), n = Number(k[1]), m = st.m && vmFind(st.m), sure = st.sure;
     st.sure = null;
     if (k[0] === "go") { st.view = k[1]; return true; }
+    if (k[0] === "more") { st.p = 1 - st.p; return true; }
     if (k[0] === "land" || k[0] === "near") { st.view = "land"; st.plot = null; return true; }
     if (k[0] === "buy") { twBuy(pid, TW_PLOTS[n - 1]); return true; }
     if (k[0] === "sell") { if (!sure) st.sure = 1; else twSell(pid, TW_PLOTS[n - 1]); return true; }

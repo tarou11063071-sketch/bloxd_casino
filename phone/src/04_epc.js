@@ -50,7 +50,7 @@ function pcIncome(pid, coins) {                              // for the chart of
   pcSave(pid);
 }
 function pcEarn(pid, coins, en, jp) {
-  PD(pid).bank += coins; statAdd(pid, "earned", coins); pcIncome(pid, coins);
+  PD(pid).bank += coins; statAdd(pid, "earned", coins); ecoCredit(pid, coins); pcIncome(pid, coins);
   pcSay(pid, en + " +" + pfmt(coins) + " Coins (bank)", jp + " +" + pfmt(coins) + "コイン (銀行に入金)", "#ffd860"); pSound(pid, "big");
 }
 // Battery of the laptop: 30 minutes, full again after 5 minutes closed. Calculated from the time, nothing runs

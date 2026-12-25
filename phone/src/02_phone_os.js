@@ -895,11 +895,13 @@ function phoneCaps(ph, ui) {
 function phoneBack(pid) { return PHONE_CONFIG.CALM && labelsOn(pid) ? "#08080a" : pShade(PD(pid).theme, PHONE_CONFIG.APP_BACK); }      // color behind the buttons of an app
 
 // ---- Home screen: date and big clock, 3 x 2 icons per page, dock with 3 apps that is on every page --------------
-var HOME_PER_PAGE = 6, HOME_CLOCK_Y = 0.402, HOME_DOCK = ["sns", "camera", "gallery"];
+var HOME_PER_PAGE = 6, HOME_CLOCK_Y = 0.402, HOME_DOCK = ["mail", "sns", "camera", "gallery"];
 function homeApps(pid) {
   var apps = PD(pid).apps, first = [], added = [];           // apps from the Store come after the built-in ones
   for (var i = 0; i < APP_ORDER.length; i++) if (apps.indexOf(APP_ORDER[i]) >= 0) (APP_REGISTRY[APP_ORDER[i]].defaultInstalled ? first : added).push(APP_REGISTRY[APP_ORDER[i]]);
-  return first.concat(added);
+  first = first.concat(added); apps = APP_REGISTRY.eco;       // Town Life comes first: it shows what to do next
+  if (first.indexOf(apps) > 0) { first.splice(first.indexOf(apps), 1); first.unshift(apps); }
+  return first;
 }
 function homeGrid(pid) { return homeApps(pid).filter(function (a) { return HOME_DOCK.indexOf(a.id) < 0; }); }      // the pages; the others are in the dock
 function homeDock(pid) { return homeApps(pid).filter(function (a) { return HOME_DOCK.indexOf(a.id) >= 0; }); }
@@ -938,16 +940,16 @@ function renderHome(ph, ui) {
   if (ph.max >= 60) ui.line(0, HOME_CLOCK_Y + 0.1, 0.046, homeDate(pid), "#ffffff");
   if (dock.length && ui.meshesLeft() >= 40) ui.part(0, dockY - 0.027, 0.635, 0.234, dockC, -0.004, 0.006, pShade(dockC, PHONE_CONFIG.SCREEN_LIGHT));
   for (var k = 0; k < page.length + dock.length; k++) {
-    var inDock = k >= page.length, di = k - page.length, a = inDock ? dock[di] : page[k];
-    var x = inDock ? (di - (dock.length - 1) / 2) * gapX : ((k % 3) - 1) * gapX, y = inDock ? dockY : top - Math.floor(k / 3) * gapY;
+    var inDock = k >= page.length, di = k - page.length, a = inDock ? dock[di] : page[k], many = inDock && dock.length > 3, sz = many ? 0.135 : size, gx1 = many ? 0.152 : gapX;      // 4 in the dock: a bit smaller
+    var x = inDock ? (di - (dock.length - 1) / 2) * gx1 : ((k % 3) - 1) * gapX, y = inDock ? dockY : top - Math.floor(k / 3) * gapY;
     var prompt = tl(pid, "[OPEN] ", "[開く] ") + appName(pid, a);
-    if (newest === a.id) ui.block(x, y, size + 0.04, size + 0.04, "#fff4a0", tl(pid, "NEW", "新着"), 0.01, null);
+    if (newest === a.id) ui.block(x, y, sz + 0.04, sz + 0.04, "#fff4a0", tl(pid, "NEW", "新着"), 0.01, null);
     var rd = ui.meshesLeft() >= 30 && phoneAlone(ph) ? 0.016 : 0;            // rounded icon
-    ui.icon(x, y, size, rd, a.iconColor, prompt, "__app:" + a.id);
-    ui.label(x, y - size / 2 - (labelsOn(pid) ? 0.037 : 0.032), gapX * (labelsOn(pid) ? 1.05 : 0.99), labelsOn(pid) ? 0.069 : 0.056, textOn(pid) ? appWord(pid, a) : appName(pid, a), inDock ? dockC : theme, "#ffffff", false, [x, y]);
-    var ic = a.icon, gl1 = appGlyph(ui, a, x, y, size);
-    if (ic && !gl1) ui.part(x + ic[0] * size, y + ic[1] * size, ic[2] * size, ic[3] * size, ic[4], 0.016, 0.01, pShade(ic[4], 0.7), prompt, "__app:" + a.id);
-    shown.push([a, x, y, prompt, gl1]);
+    ui.icon(x, y, sz, rd, a.iconColor, prompt, "__app:" + a.id);
+    ui.label(x, y - sz / 2 - (labelsOn(pid) ? 0.037 : 0.032), gx1 * (labelsOn(pid) ? 1.05 : 0.99), labelsOn(pid) ? 0.069 : 0.056, textOn(pid) ? appWord(pid, a) : appName(pid, a), inDock ? dockC : theme, "#ffffff", false, [x, y]);
+    var ic = a.icon, gl1 = appGlyph(ui, a, x, y, sz);
+    if (ic && !gl1) ui.part(x + ic[0] * sz, y + ic[1] * sz, ic[2] * sz, ic[3] * sz, ic[4], 0.016, 0.01, pShade(ic[4], 0.7), prompt, "__app:" + a.id);
+    shown.push([a, x, y, prompt, gl1, sz]);
     names.push(appName(pid, a));
   }
   if (pages > 1) ui.button(0, -0.27, 0.34, 0.07, NAV_BACK, tl(pid, "[NEXT] Page ", "[次へ] ページ ") + (st.page + 1) + "/" + pages, "__page", tl(pid, "NEXT ", "次へ ") + (st.page + 1) + "/" + pages);
@@ -955,8 +957,8 @@ function renderHome(ph, ui) {
   if (pages > 1) ui.sign(0, -0.27, 0.04, (st.page + 1) + "/" + pages + " >", "#ffffff");
   var spare = lettersOn(pid) || !ph.clockText ? 0 : 14 - signCost(ph.clockText);      // a later time may need more boxes than this one
   shown = shown.slice(page.length).concat(shown.slice(0, page.length));      // the dock first
-  for (var bd = 0; bd < shown.length; bd++) drawBadge(ph, ui, shown[bd][1] + size / 2 - 0.004, shown[bd][2] + size / 2 - 0.006, phoneBadge(pid, shown[bd][0].id));
-  for (var s = 0; s < shown.length; s++) if (!shown[s][4]) drawIconArt(ui, shown[s][0], shown[s][1], shown[s][2], size, "__app:" + shown[s][0].id, shown[s][3], spare);
+  for (var bd = 0; bd < shown.length; bd++) drawBadge(ph, ui, shown[bd][1] + shown[bd][5] / 2 - 0.004, shown[bd][2] + shown[bd][5] / 2 - 0.006, phoneBadge(pid, shown[bd][0].id));
+  for (var s = 0; s < shown.length; s++) if (!shown[s][4]) drawIconArt(ui, shown[s][0], shown[s][1], shown[s][2], shown[s][5], "__app:" + shown[s][0].id, shown[s][3], spare);
   ui.hud([tl(pid, "Home", "ホーム") + "  (" + tl(pid, "page ", "ページ ") + (st.page + 1) + "/" + pages + ")",
           tl(pid, "Apps: ", "アプリ: ") + all.length, names.join(" / "),
           tl(pid, "Look at an icon and click it.", "アイコンを見てクリックで開きます。")]);

@@ -103,6 +103,7 @@ registerApp({
       var tg = sendTargets(pid);
       if (!tg.length) { ui.toast(t("Nobody else is online.", "他にオンラインの人がいません。"), "#ff8080"); return false; }
       var to = tg[st.target % tg.length], amt = SEND_AMOUNTS[st.amtIdx], d = PD(pid);
+      if (ecoLoanStop(pid)) return false;
       if (d.bank < amt) { ui.toast(t("Not enough money in the bank.", "銀行の残高が足りません。"), "#ff8080"); return false; }
       var td = PD(to);
       d.bank -= amt; td.bank += amt;

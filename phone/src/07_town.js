@@ -5,7 +5,7 @@
 // something, over water or on steep ground nothing is touched, and the next place around the lobby is tried. Then it is built in small steps.
 // Two streets, a square with a fountain between them, 6 houses, 20 plots of 9 x 9 blocks (yellow post = for sale).
 // Nobody can change blocks in the town, only the owner on the own plot. A shop (vending machines, 08_vending.js) needs a plot.
-// Saved for the world: "town" { x, y, z, n: steps done, t: heights of the tiles }, "town_own" { plot: [owner id, name] }
+// Saved for the world: "town" { x, y, z, n: steps done, t: heights of the tiles, e: steps of the new buildings (11_econ_build.js) }, "town_own" { plot: [owner id, name, first day without land tax paid] }
 // Commands: /town (where is it)   /town here (nothing was built yet: build it around me)   /land (buy, sell)
 // ============================================================================
 var TOWN = {
@@ -33,7 +33,7 @@ var TW_SOFT = /^(air|)$|leaves|log|flower|tall|mushroom|cactus|bush|sapling|vine
 function twLoad() {
   if (TW_OWN) return;
   TW = dbGetJSON(null, "town", null); TW_OWN = dbGetJSON(null, "town_own", null) || {};
-  if (TW && twDone()) twSpot();
+  if (TW && twDone()) { twSpot(); ecoSouth(); }
 }
 function twSave() { dbSetP(null, "town", JSON.stringify(TW)); }
 function twDone() { return !!TW && TW.n < 0; }
@@ -58,14 +58,15 @@ function twMark(p) {
 function twSay(pid, en, jp, color) { pmsg(pid, "[" + tl(pid, "TOWN", "町") + "] " + tl(pid, en, jp), color || "#ffd860"); }
 
 // ---- Buying land ---------------------------------------------------------------------------------------
+function twMost() { return TOWN.MOST + (ecoLevel() > 3 ? 1 : 0); }
 function twOwned(pid) { return TW_PLOTS.filter(function (p) { return twMine(pid, p); }); }
 function twBuy(pid, p) {
   var d = PD(pid), c = twPrice(p);
   if (TW_OWN[p.n]) { twSay(pid, "This plot is sold.", "この土地は売却済みです。", "#ff8080"); return false; }
-  if (twOwned(pid).length >= TOWN.MOST) { twSay(pid, "At most " + TOWN.MOST + " plots for each player.", "土地は1人 " + TOWN.MOST + " つまでです。", "#ff8080"); return false; }
+  if (twOwned(pid).length >= twMost()) { twSay(pid, "At most " + twMost() + " plots for each player.", "土地は1人 " + twMost() + " つまでです。", "#ff8080"); return false; }
   if (d.coins < c) { twSay(pid, "Not enough Coins: " + pfmt(d.coins) + " / " + pfmt(c), "コインが足りません: " + pfmt(d.coins) + " / " + pfmt(c), "#ff8080"); return false; }
   d.coins = d.coins - c; statAdd(pid, "spent", c);
-  TW_OWN[p.n] = [snsWho(pid), pname(pid)]; dbSetP(null, "town_own", JSON.stringify(TW_OWN)); twMark(p); pSound(pid, "big");
+  TW_OWN[p.n] = [snsWho(pid), pname(pid), ecoDays() + ECO.TAX_FREE]; dbSetP(null, "town_own", JSON.stringify(TW_OWN)); twMark(p); pSound(pid, "big");
   twSay(pid, "Plot " + p.n + " is yours. You can build here and put up vending machines (!vending).", "土地" + p.n + "番を購入しました。ここに建築でき、自販機も置けます (!vending)。", "#80ff90");
   return true;
 }
@@ -102,12 +103,12 @@ function twLoaded(x, z, y) {
   for (var i = 0; i < 9; i++) if (apiTry("isBlockInLoadedChunk", x + (i % 3 - 1) * TW_X, y, z + [TW_Z0, 13, TW_Z1][Math.floor(i / 3)]) === false) return false;
   return true;
 }
-function twLook(x, z, y) { return { x: x, z: z, i: 0, y: y + 14, H: [], wet: 0, T: {}, bad: 0 }; }
+function twLook(x, z, y) { return { x: x, z: z, i: 0, y: y + 14, H: [], wet: 0, T: {}, bad: 0, z0: TW_Z0, z1: TW_Z1 }; }      // z0, z1: from, to. fix: the ground must be at this height (11_econ_build.js)
 // Looks at every 3rd column. true = still busy. J.bad: why not here (1 built, 2 water, 3 steep, 4 not loaded)
 function twLookStep(J) {
-  var nx = Math.floor(TW_X * 2 / 3) + 1, nz = Math.floor((TW_Z1 - TW_Z0) / 3) + 1, n = 0, dx, dz, x, z, y, b, top, k;
+  var nx = Math.floor(TW_X * 2 / 3) + 1, nz = Math.floor((J.z1 - J.z0) / 3) + 1, n = 0, dx, dz, x, z, y, b, top, k;
   while (J.i < nx * nz && n < TOWN.LOOK && !camNearLimit()) {
-    dx = -TW_X + J.i % nx * 3; dz = TW_Z0 + Math.floor(J.i / nx) * 3; x = J.x + dx; z = J.z + dz; top = null; y = J.y + 9;
+    dx = -TW_X + J.i % nx * 3; dz = J.z0 + Math.floor(J.i / nx) * 3; x = J.x + dx; z = J.z + dz; top = null; y = J.y + 9;
     for (k = 0; k < 6 && !/^(Air|)$/.test(blockAt(x, y, z).split("|")[0]); k++) { y += 10; n++; }      // under a roof of earth: higher up
     for (k = 0; k < 90; k++, y--) {
       b = blockAt(x, y, z).split("|")[0]; n++;
@@ -118,7 +119,7 @@ function twLookStep(J) {
     }
     if (k >= 90) { J.bad = 4; return false; }
     if (/water|lava/i.test(b)) J.wet++;
-    J.H.push(y); J.y = y; k = Math.floor((dx + TW_X) / TW_TILE) + "," + Math.floor((dz - TW_Z0) / TW_TILE);
+    J.H.push(y); J.y = y; k = Math.floor((dx + TW_X) / TW_TILE) + "," + Math.floor((dz - J.z0) / TW_TILE);
     b = J.T[k] || (J.T[k] = [y, top]); b[0] = Math.min(b[0], y); b[1] = Math.max(b[1], top);
     J.i++;
   }
@@ -127,7 +128,8 @@ function twLookStep(J) {
   if (J.wet > J.H.length * 0.25) J.bad = 2;
   else if (J.H[Math.floor(J.H.length * 0.95)] - J.H[Math.floor(J.H.length * 0.05)] > TOWN.STEEP) J.bad = 3;
   J.level = J.H[Math.floor(J.H.length / 2)]; J.L = [];
-  if (!J.bad) for (k in J.T) { b = k.split(","); y = twHeights(J.T[k][0] - J.level, J.T[k][1] - J.level); J.L.push([J.x - TW_X + b[0] * TW_TILE, J.level + y[0], J.z + TW_Z0 + b[1] * TW_TILE, Math.min(J.x + TW_X, J.x - TW_X + b[0] * TW_TILE + 8), J.level + y[1], Math.min(J.z + TW_Z1, J.z + TW_Z0 + b[1] * TW_TILE + 8)]); }
+  if (J.fix !== undefined) { if (Math.abs(J.level - J.fix) > TOWN.STEEP / 2) J.bad = J.bad || 3; J.level = J.fix; }
+  if (!J.bad) for (k in J.T) { b = k.split(","); y = twHeights(J.T[k][0] - J.level, J.T[k][1] - J.level); J.L.push([J.x - TW_X + b[0] * TW_TILE, J.level + y[0], J.z + J.z0 + b[1] * TW_TILE, Math.min(J.x + TW_X, J.x - TW_X + b[0] * TW_TILE + 8), J.level + y[1], Math.min(J.z + J.z1, J.z + J.z0 + b[1] * TW_TILE + 8)]); }
   return false;
 }
 function twHeights(low, top) { return [Math.max(-20, Math.min(-2, low - 1)), Math.max(12, Math.min(40, top + 8))]; }      // what is replaced in a tile: from, to

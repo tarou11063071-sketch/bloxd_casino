@@ -24,14 +24,15 @@ function world(how, opt) {
   W.right = (what, tol) => { const p = W.ph(), e = [W.pos[0], W.pos[1] + W.up, W.pos[2]]; let worst = 0; for (const m of W.boxes()) { const q = at(M.get(m.id)), w = ctx.phoneToWorld(Object.assign({}, p.frame, { ox: e[0] + p.vec[0], oy: e[1] + p.vec[1], oz: e[2] + p.vec[2] }), m.lx, m.ly, m.lz); worst = Math.max(worst, Math.hypot(q[0] - w[0], q[1] + m.h / 2 - w[1], q[2] - w[2]), Math.hypot(q[0] - m.wx, q[1] + m.h / 2 - m.wy, q[2] - m.wz)); } check(worst < tol, W.how + " " + what + ": off by " + worst.toFixed(3)); return worst; };
   ctx.onPlayerJoin("p1"); return W;
 }
+const ctx_town = (c) => { c.TOWN.ON = false; c.TW = null; c.EC_SPOTS.forEach(c.ecHide); };      // the signs in the town are not part of the phone
 const walk = (W, v) => () => { W.pos = W.pos.map((q, i) => q + v[i]); };
 for (const how of ["new", "first"]) {
   const W = world(how), c = W.ctx; c.openPhone("p1"); const n0 = W.meshes.size; W.tick(how === "new" ? 12 : 20); check(c.PHONE_ATT === (how === "new" ? 1 : 2), how + ": found out " + c.PHONE_ATT); W.tick(3); check(W.meshes.size === c.PMESH_COUNT, how + ": the hidden mesh is gone"); W.right("standing", 0.004);
   check([...W.meshes.values()].every((m) => m.f), how + ": every mesh is carried"); const most = W.tick(60, walk(W, [0.2, 0, 0.13])); check(most === 0, how + ": calls while walking " + most); W.right("walking", 0.004);
   W.late = 0.3; check(W.tick(40, walk(W, [0, 0, 0.3])) === 0, how + ": an older place of the eyes"); W.late = 0; W.right("late", 0.004); check(W.tick(20, walk(W, [0, 0.4, 0])) === 0, how + ": jump"); W.tick(12); W.right("landed", 0.004);
   W.up = 1.3; W.tick(8); W.right("crouching", 0.004); W.dir = [1, 0, 0]; W.tick(20, walk(W, [0.2, 0, 0])); W.tick(8); W.right("turned", 0.004); { const v = W.ph().vec; check(v[0] / Math.hypot(...v) > 0.95, how + ": in front again"); }
-  for (const a of ["games", "bank", "rpg", "home"]) { c.phoneOpenApp("p1", a); W.tick(12, walk(W, [0.1, 0, 0.1])); W.right(a, 0.004); check([...W.meshes.keys()].every((id) => c.PMESH[id]), how + ": nothing left over in " + a); }
-  c.playerCommand("p1", "/phone_attach off"); W.tick(8); check([...W.meshes.values()].every((m) => !m.f), "off"); W.right("off", 0.01); c.playerCommand("p1", "/phone_attach auto"); W.tick(20); check(c.PHONE_ATT > 0 && [...W.meshes.values()].every((m) => m.f), "auto again"); W.right("auto", 0.004);
+  for (const a of ["games", "bank", "rpg", "home"]) { c.phoneOpenApp("p1", a); W.tick(12, walk(W, [0.1, 0, 0.1])); W.right(a, 0.004); check([...W.meshes.keys()].every((id) => c.PMESH[id] || c.EC_IDS[id] !== undefined), how + ": nothing left over in " + a); }
+  c.playerCommand("p1", "/phone_attach off"); W.tick(8); ctx_town(c); check([...W.meshes.values()].every((m) => !m.f), "off"); W.right("off", 0.01); c.playerCommand("p1", "/phone_attach auto"); W.tick(20); check(c.PHONE_ATT > 0 && [...W.meshes.values()].every((m) => m.f), "auto again"); W.right("auto", 0.004);
   W.how = "none"; for (const m of W.meshes.values()) { m.pos = [0, 0, 0]; m.f = null; } W.tick(80); check(c.PHONE_ATT === 0, how + ": it stopped working and is given up"); W.right("back to the old way", 0.01); c.closePhone("p1", true); check(W.meshes.size === 0, "closed " + W.meshes.size);
 }
 for (const how of ["none", "turn"]) {

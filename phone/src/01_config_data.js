@@ -193,11 +193,13 @@ var PHONE_CONFIG = {
   DEFAULT_LANG: "jp",             // new players see Japanese (/lang en)
   START_COINS: 1000,              // the phone has its own money. The Gold Coins of the SMP marketplace are something else
   DB_COIN_OLD: "phone_coins_old", // phone money that was put away while the wallet was the Gold Coin item: it comes back once
-  CASH_ITEMS: [                   // app CASH: [item, Coins for one, Japanese, color]. Keep them well below the prices of BLOZON
-    ["Diamond", 200, "ダイヤモンド", "#40e0e8"], ["Moonstone", 400, "ムーンストーン", "#b080ff"],
-    ["Gold Bar", 50, "金インゴット", "#f0c830"], ["Iron Bar", 25, "鉄インゴット", "#c8ccd4"],
-    ["Copper Bar", 15, "銅インゴット", "#d07a40"], ["Coal", 5, "石炭", "#5a5a64"],
-    ["Raw Gold", 30, "金の原石", "#e0b040"], ["Raw Iron", 15, "鉄の原石", "#c0a090"]],
+  CASH_ITEMS: [                   // app CASH: [item, Coins for one, Japanese, color, step]. Keep them well below the prices of BLOZON
+    ["Diamond", 200, "ダイヤモンド", "#40e0e8", 64], ["Moonstone", 400, "ムーンストーン", "#b080ff", 32],      // step: after so many sold the price drops by 10% (10_econ.js)
+    ["Gold Bar", 50, "金インゴット", "#f0c830", 128], ["Iron Bar", 25, "鉄インゴット", "#c8ccd4", 192],
+    ["Copper Bar", 15, "銅インゴット", "#d07a40", 256], ["Coal", 5, "石炭", "#5a5a64", 384],
+    ["Raw Gold", 30, "金の原石", "#e0b040", 128], ["Raw Iron", 15, "鉄の原石", "#c0a090", 256],
+    ["Wheat", 3, "小麦", "#e0c050", 512], ["Carrot", 4, "ニンジン", "#f08030", 384],
+    ["Corn", 5, "トウモロコシ", "#f0d040", 384], ["Maple Log", 3, "カエデの原木", "#a0703c", 512]],
   MAP_PRICE: 500,                 // Coins for the app MAP in the store
   DB_FLUSH_MS: 1000,
 
@@ -462,7 +464,7 @@ function dbGetJSON(pid, k, def) {
   return v === null || v === undefined ? def : v;
 }
 
-var APPS_VER = 2;                // 1 = Camera and Gallery, 2 = DM and Cash; the map moved to the store
+var APPS_VER = 3;                // 1 = Camera and Gallery, 2 = DM and Cash; the map moved to the store, 3 = Town Life
 function defaultApps() {
   var out = [];
   for (var i = 0; i < APP_ORDER.length; i++) if (APP_REGISTRY[APP_ORDER[i]].defaultInstalled) out.push(APP_ORDER[i]);
@@ -558,7 +560,7 @@ function walletNews(pid) {
 
 // ---- Statistics (STATS app) -------------------------------------------------------
 // earned: Coins won / gained   plays / wins: casino games   maxWin   spent: purchases
-function statAdd(pid, key, v) { var s = PD(pid).stats; s[key] = (s[key] || 0) + v; markDirty(pid); }
+function statAdd(pid, key, v) { var s = PD(pid).stats; s[key] = (s[key] || 0) + v; markDirty(pid); if (key === "earned") ecoHold(pid, v); }      // ecoHold: a loan is paid back from what is earned
 function statMax(pid, key, v) { var s = PD(pid).stats; if (!(s[key] >= v)) { s[key] = v; markDirty(pid); } }
 // one casino game ended: bet taken, payout given (0 = lost)
 function statGame(pid, bet, payout) {

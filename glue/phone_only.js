@@ -17,3 +17,6 @@ onPlayerDamagingMob = PHONE_CB.onPlayerDamagingMob;
 onTouchscreenActionButton = PHONE_CB.onTouchscreenActionButton;
 onPlayerPressedButton = PHONE_CB.onPlayerPressedButton;
 onPlayerJump = PHONE_CB.onPlayerJump;
+onAttemptKillPlayer = PHONE_CB.onAttemptKillPlayer;
+onMobKilledPlayer = PHONE_CB.onMobKilledPlayer;
+onPlayerKilledOtherPlayer = PHONE_CB.onPlayerKilledOtherPlayer;

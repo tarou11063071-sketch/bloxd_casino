@@ -26,7 +26,17 @@ var BLOZON_CATS = [   // item: [Bloxd item name, amount, price, Japanese name, i
   { id: "SHOP GOODS", jp: "お店用品", color: "#c8502a", items: [["Vending Machine", 1, 4000, "自販機", "#d83030", "v"]] }      // 08_vending.js
 ];
 function blozonItemName(pid, it) { return tl(pid, it[0], it[3]); }
-function blozonPrice(it) { return Math.ceil(it[2] * BLOZON_PRICE_RATE); }
+function blozonPrice(it) { return Math.ceil(it[2] * BLOZON_PRICE_RATE * (ecoEvent().sale || 1)); }
+// Shops of the town project (10_econ_life.js): these pages come when the town has built them
+var BLOZON_TOWN = [
+  { id: "FARM SHOP", jp: "農園の店", color: "#5a8a2a", items: [
+    ["Wheat Seeds", 16, 200, "小麦の種", "#c8b050"], ["Carrot Seeds", 16, 300, "ニンジンの種", "#f08030"], ["Corn Seeds", 16, 300, "トウモロコシの種", "#f0d040"],
+    ["Fertiliser", 16, 500, "肥料", "#8a6a4a"], ["Iron Hoe", 1, 800, "鉄のクワ", "#c8ccd4"]] },
+  { id: "SMITHY", jp: "鍛冶屋", color: "#5a4a4a", items: [
+    ["Diamond Crossbow", 1, 12000, "ダイヤのクロスボウ", "#40e0e8"], ["Diamond Hang Glider", 1, 15000, "ダイヤのグライダー", "#40e0e8"], ["Moonstone Spear", 1, 24000, "ムーンストーンの槍", "#b080ff"],
+    ["Moonstone Mace", 1, 26000, "ムーンストーンのメイス", "#b080ff"], ["Moonstone Mining Drill", 1, 60000, "ムーンストーンのドリル", "#b080ff"]] }
+];
+function blozonCats() { return BLOZON_CATS.concat(BLOZON_TOWN.slice(0, ecoLevel())); }
 function blozonShort(ui, it) {                             // block letters: undefined = normal text
   return ui.w(it[0].replace("Diamond ", "Dia ").replace("Moonstone ", "Moon "), it[3].replace("ムーンストーンの", "ムーン ").replace("ダイヤの", "ダイヤ ").replace("チェストプレート", "プレート").replace(/の/g, " "));
 }
@@ -48,13 +58,14 @@ registerApp({
   description: "Online shop: real items delivered to your inventory.", descJp: "通販: 本物のアイテムが持ち物に届きます。",
   render: function (pid, ui) {
     var st = ui.state, t = ui.t;
-    if (st.cat === undefined) st.cat = 0;
-    var cat = BLOZON_CATS[st.cat], coins = PD(pid).coins, letters = lettersOn(pid), poor = letters ? "#ffffff" : "#ff8a80";
+    var L0 = blozonCats();
+    if (!L0[st.cat]) st.cat = 0;
+    var cat = L0[st.cat], coins = PD(pid).coins, letters = lettersOn(pid), poor = letters ? "#ffffff" : "#ff8a80";
     if (cat.items[st.item]) { this.itemRender(pid, ui, cat.items[st.item], coins); return; }
-    var n = BLOZON_CATS.length, prev = (st.cat + n - 1) % n, next = (st.cat + 1) % n;      // category: big arrows left and right
-    ui.button(-0.215, 0.4, 0.12, 0.1, "#3a3a44", t("[BACK TO] ", "[前へ] ") + t(BLOZON_CATS[prev].id, BLOZON_CATS[prev].jp), "cat:" + prev, "<");
+    var n = L0.length, prev = (st.cat + n - 1) % n, next = (st.cat + 1) % n;      // category: big arrows left and right
+    ui.button(-0.215, 0.4, 0.12, 0.1, "#3a3a44", t("[BACK TO] ", "[前へ] ") + t(L0[prev].id, L0[prev].jp), "cat:" + prev, "<");
     ui.block(0, 0.4, 0.29, 0.1, cat.color, "BLOZON - " + t(cat.id, cat.jp) + " " + (st.cat + 1) + "/" + n, 0.012, letters ? ui.w(cat.id, cat.jp) : t(cat.id, cat.jp));
-    ui.button(0.215, 0.4, 0.12, 0.1, "#3a3a44", t("[NEXT] ", "[次へ] ") + t(BLOZON_CATS[next].id, BLOZON_CATS[next].jp), "cat:" + next, ">");
+    ui.button(0.215, 0.4, 0.12, 0.1, "#3a3a44", t("[NEXT] ", "[次へ] ") + t(L0[next].id, L0[next].jp), "cat:" + next, ">");
     for (var i = 0; i < cat.items.length; i++) {
       var it = cat.items[i], y = 0.27 - i * 0.13, price = blozonPrice(it), nm = blozonItemName(pid, it);
       ui.button(0, y, 0.56, 0.115, "#26262c", t("[SEE] ", "[見る] ") + nm + " x" + it[1] + " (" + price + coinWord(pid) + ")", "see:" + i, null);
@@ -93,7 +104,7 @@ registerApp({
     if (btn.indexOf("cat:") === 0) { st.cat = Number(btn.slice(4)); st.item = null; return true; }
     if (btn.indexOf("see:") === 0) { st.item = Number(btn.slice(4)); return true; }
     if (btn === "list") { st.item = null; return true; }
-    var it = BLOZON_CATS[st.cat].items[st.item];
+    var it = blozonCats()[st.cat].items[st.item];
     if (btn !== "buy" || !it) return false;
     if (it[5] && pcHas(pid, it[5])) { pcGive(pid, it[5]); return false; }
     var d = PD(pid), nm = blozonItemName(pid, it), price = blozonPrice(it);

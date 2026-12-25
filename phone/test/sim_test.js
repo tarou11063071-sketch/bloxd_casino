@@ -115,7 +115,7 @@ check(given.length === 2 && given[0][1] === "Paper" && given[0][2] === "Smartpho
 ctx.playerCommand("p1", "/phone_item"); check(given.length === 2, "/phone_item: already has one");
 dropped.p2 = true; tick(31000); check(given.filter((g) => g[0] === "p2").length === 2, "lost phone is given again");
 dropped.p2 = false;
-check(ctx.PPD.p1.coins === 1000 && ctx.PPD.p1.apps.join() === "bank,casino,camera,gallery,sns,store,settings,cash,mail", "defaults " + ctx.PPD.p1.apps.join());
+check(ctx.PPD.p1.coins === 1000 && ctx.PPD.p1.apps.join() === "bank,casino,camera,gallery,sns,store,settings,cash,mail,eco", "defaults " + ctx.PPD.p1.apps.join());
 ctx.PPD.p1.apps = ["map", "bank", "casino", "camera", "gallery", "sns", "store", "settings"];      // the map: bought (cash_test.js)
 check(ctx.PPD.p1.lang === "jp", "Japanese is the default");
 
@@ -253,7 +253,7 @@ for (const name of ["マーケット", "ステータス", "DM", "電卓", "BLOZO
 check(ctx.PPD.p1.apps.length === 14, "14 apps (" + ctx.PPD.p1.apps.length + ")");
 ctx.PHONES.p1.appState.home.page = 0; ctx.PHONES.p1.appState.home.highlight = null; ctx.phoneRenderApp(ctx.PHONES.p1); screenCheck("p1", "home p1");
 check(hasPrompt("p1", "[次へ] ページ 1/2"), "home page button");
-press("p1", "[次へ] ページ 1/2"); check(hasPrompt("p1", "[開く] 電卓") && !hasPrompt("p1", "[開く] 銀行"), "home page 2");
+press("p1", "[次へ] ページ 1/2"); check(hasPrompt("p1", "[開く] " + ctx.appName("p1", ctx.homeGrid("p1")[6])) && !hasPrompt("p1", "[開く] 銀行"), "home page 2 " + ctx.homeGrid("p1").map((a) => a.id));
 press("p1", "[ホーム] ホーム画面");
 
 // ---- market
@@ -494,7 +494,7 @@ ctx.playerCommand("p1", "/phone");
   ctx.playerCommand("p1", "/phone_text off"); check(ctx.PHONES.p1.app === "home" && txt().length <= 2, "labels off " + txt().map((s) => s.str));
   // small budget: every button is still there, signs are left out
   ctx.playerCommand("p1", "/phone_max 35");
-  for (const a of ctx.PPD.p1.apps) { ctx.phoneOpenApp("p1", a); check(phoneMeshes("p1") <= 35 && !ctx.PHONES.p1.overBudget, "35 meshes: " + a + " over " + ctx.PHONES.p1.overBudget); }
+  for (const a of ctx.PPD.p1.apps) { ctx.phoneOpenApp("p1", a); check(phoneMeshes("p1") <= 35 && !ctx.PHONES.p1.overBudget, "35 meshes: " + a + " " + phoneMeshes("p1") + " over " + ctx.PHONES.p1.overBudget); }
   ctx.playerCommand("p1", "/phone_max 90"); ctx.phoneOpenApp("p1", "home");
   // wall 1 block ahead: closer and smaller; wall gone: back again
   const w = () => meshes.get(ctx.PHONES.p1.chrome[0]).o.width; ctx.playerCommand("p1", "/phone_sharp off"); tick(500);
