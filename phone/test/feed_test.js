@@ -40,7 +40,7 @@ const api = {
 process.on("uncaughtException", (e) => { console.log("STOPPED: " + e.stack.split("\n").slice(0, 3).join("\n") + "\n" + [...new Set(errors)].slice(0, 30).join("\n")); process.exit(1); });
 const outer = () => [].concat(...Object.values(ctx.OUTS).map((o) => o.chrome));                       // what the others see of a phone in use (03_outside.js)
 const inner = () => [...meshes].filter(([id]) => !outer().includes(id)).map((q) => q[1]);              // everything else: only for its owner
-let ctx; const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.CAM_MOVIE_FLOW = "frames"; };
+let ctx; const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); }, tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } }, click = (alt, p) => ctx.onPlayerClick(p || "p1", !!alt, 0, 0, 0, null, null);
 const cam = () => cams[cams.length - 1] || { mode: "none" }, real = () => ctx.CAM_REAL.p1, ph = () => ctx.PHONES.p1, press = (b) => { tick(350); ctx.phonePressBtn("p1", b); }, people = () => [...meshes.values()].filter((m) => m.type === "Person"), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), says = (r, n) => chat.slice(n || 0).some((c) => r.test(c));
 const join = (p, at) => { pos[p] = at; db[p + "phone_lang_ok"] = true; db[p + "phone_letters"] = "off"; db[p + "phone_far"] = "on,0,2"; ctx.onPlayerJoin(p); tick(100); };
@@ -56,15 +56,13 @@ const mine = () => { const V = real(); return V.ph.chrome.concat(V.ph.content); 
 const wait = (c, n) => { for (let i = 0; i < (n || 60) && !c(); i++) tick(50); };
 const good = (what) => { for (const id of mine()) { check(meshes.has(id), what + ": mesh exists"); check(meshes.has(id) && !meshes.get(id).everyone && set["p1>" + id + ".canSee"] !== false, what + ": only the owner sees it"); } check(mine().length <= 90, what + ": meshes " + mine().length); check(!real().ph.overBudget, what + ": nothing left out"); check(!/undefined|NaN/.test(shellLabels()), what + ": " + shellLabels()); };
 const M = (p) => ctx.PPD[p];
-// ---- photos, a text, a far one and a video ---------------------------------------------------------------------------------------------
-ctx.PPD.p1.camVideo = false; ctx.camStyleSet && ctx.camStyleSet("p1", "view");
+// ---- photos, a text, a far one and one more photo ---------------------------------------------------------------------------------------------
+ctx.camStyleSet && ctx.camStyleSet("p1", "view");
 ctx.openPhone("p1", "camera"); tick(1000); click(); tick(6000); ctx.closePhone("p1"); if (ctx.CAM_VIEW.p1) ctx.camViewClose("p1"); tick(300); if (ph()) ctx.closePhone("p1"); tick(200);
 const p = ctx.photosOf("p1")[0]; check(p && p.real, "a real photo");
-ctx.PPD.p1.camVideo = true; ctx.openPhone("p1", "camera"); tick(1000); click(); for (let i = 0; i < 60; i++) { pos.p2 = [4 - i * 0.02, 5, 9]; tick(50); } click(); tick(9000); if (real()) ctx.camRealEnd("p1"); if (ctx.CAM_VIEW.p1) ctx.camViewClose("p1"); tick(300); if (ph()) ctx.closePhone("p1"); tick(200);
-const v = ctx.vidsOf("p1")[0]; check(v && v.real, "a real video");
 ctx.openPhone("p1", "sns"); tick(1500); check(ph() && ph().app === "sns" && !real() && sns().view === "feed" && /まだ投稿がありません/.test(labels().join("|")), "no posts: the normal page"); ctx.closePhone("p1"); tick(200);
 const post = (w, t, x) => { const r = ctx.snsPost(w, t, x); tick(16000); return r; };
-const V1 = post("p1", "a video", v), q = JSON.parse(JSON.stringify(p)); q.id = "p_far"; q.real.o = [500, 6, 0];
+const V1 = post("p1", "one more photo", p), q = JSON.parse(JSON.stringify(p)); q.id = "p_far"; q.real.o = [500, 6, 0];
 const F = post("p2", "far away", q), T = post("p2", "only words, nothing else"), A = post("p2", "a real photo #house", p);
 // ---- 1) SNS opens with the real picture ----------------------------------------------------------------------------------------------------
 {
@@ -83,14 +81,14 @@ const F = post("p2", "far away", q), T = post("p2", "only words, nothing else"),
   hit("prev"); tick(100); check(/これが最初です/.test(shellLabels()), "a note at the end of the list"); tick(3000); check(!/これが最初です/.test(shellLabels()), "for a moment");
   const n = cams.length; hit("next"); tick(200); check(real().opt.sns.id === T.id && real().kind === "text" && cams.length === n, "words only: the same camera, a card"); good("text"); check(/only/.test(shellLabels()), shellLabels()); check(!/big/.test(ids()), "nothing to make bigger " + ids()); tick(1500); check(T.impressions === 1, "counted too");
   hit("next"); tick(300); check(real().opt.sns.id === F.id && real().kind === "far" && /本物は \d+m/.test(shellLabels()), "far away: drawn, says how far " + shellLabels()); good("far");
-  const old = mine(); hit("next"); tick(1500); check(real().opt.sns.id === V1.id && real().kind === "video" && /O で再生/.test(shellLabels()), "video: its first real picture " + shellLabels()); check(old.every((i) => !meshes.has(i)), "the phone before is gone"); good("video"); check(people().length >= 1, "with the people of it");
-  hit("big"); tick(1500); check(real() && real().movie && !real().ph, "O: the video, full screen"); click(); wait(() => real() && real().ph); tick(700); check(real() && real().ph && real().opt.sns.id === V1.id, "click: back to the big phone");
-  hit("prev"); tick(300); hit("prev"); tick(300); hit("prev"); tick(1200); check(real().opt.sns.id === A.id && real().kind === "photo", "back to the photo"); hit("big"); tick(1200); check(real() && !real().ph && !real().movie, "O: the photo, full screen"); click(); wait(() => real() && real().ph); tick(500); check(real() && real().ph, "and back");
+  const old = mine(); hit("next"); tick(1500); check(real().opt.sns.id === V1.id && real().kind === "photo" && /one more/.test(shellLabels()), "the photo after it " + shellLabels()); check(old.every((i) => !meshes.has(i)), "the phone before is gone"); good("one more"); check(people().length >= 1, "with the people of it");
+  hit("big"); tick(1500); check(real() && !real().ph, "O: full screen"); click(); wait(() => real() && real().ph); tick(700); check(real() && real().ph && real().opt.sns.id === V1.id, "click: back to the big phone");
+  hit("prev"); tick(300); hit("prev"); tick(300); hit("prev"); tick(1200); check(real().opt.sns.id === A.id && real().kind === "photo", "back to the photo"); hit("big"); tick(1200); check(real() && !real().ph, "O: the photo, full screen"); click(); wait(() => real() && real().ph); tick(500); check(real() && real().ph, "and back");
 }
 // ---- 3) to the phone in the hand and back ------------------------------------------------------------------------------------------------------
 {
   hit("reply"); tick(700); check(!real() && sns() && sns().view === "thread" && sns().post === A.id, "REPLY: the thread"); clean("reply"); press("tl"); wait(() => real() && real().ph); tick(500); check(real() && real().ph && real().opt.sns.id === A.id, "BACK: the real picture again");
-  hit("new"); tick(700); check(sns() && sns().view === "compose", "+ POST"); const y = (b) => Object.values(ctx.PMESH).find((m) => m.btnId === b).ly; check(y("pick") > y("pickv") && y("pickv") > y("text"), "photo first, then video, then text"); press("tl"); wait(() => real() && real().ph); tick(500);
+  hit("new"); tick(700); check(sns() && sns().view === "compose", "+ POST"); const y = (b) => Object.values(ctx.PMESH).find((m) => m.btnId === b).ly; check(y("pick") > y("text") && y("text") > y("camera"), "photo first, then text, then the camera"); press("tl"); wait(() => real() && real().ph); tick(500);
   click(); tick(1500); check(!real() && ph() && ph().app === "sns" && sns().view === "feed" && sns().cur === A.id, "click = the list on the phone, it stays there"); clean("click"); press("photo"); wait(() => real() && real().ph); tick(500); check(real() && real().ph, "the picture in the list opens it");
   hit("exit"); tick(700); check(!real() && !ph(), "CLOSE: no phone"); clean("close"); check(!meshes.size, "no mesh left " + meshes.size);
   ctx.openPhone("p1", "sns"); wait(() => real() && real().ph); tick(600); const P = (ctx.PPD.p1.snsKeep || {}).cur; check(P === A.id, "remembers where");

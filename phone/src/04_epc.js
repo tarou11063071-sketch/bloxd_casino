@@ -4,7 +4,7 @@
 //   The screen is a "phone" with ph.pc = "d" (desktop) or "l" (laptop): it stands in PHONES like every phone, so there is only one of
 //   the two at a time, its meshes are private and follow the eyes, clicks work the same and closing deletes everything.
 //   Its apps are in APP_REGISTRY as "pc:..." (pcApp), not in APP_ORDER: phone and App Store do not show them.
-//   Coins, bank, stocks, SNS, photos and videos are those of the phone.
+//   Coins, bank, stocks, SNS, photos are those of the phone.
 //   Bought in BLOZON > PC SHOP.  /pc   /pc place | remove | item
 //   Saved per player in DB_PC (PCD): what is owned, place of the desktop, upgrades, wallpaper, bar, battery, income of 7 days
 //   The model of the desktop is there for everybody while its owner is online. Whoever clicks it gets the own screen with the own account,

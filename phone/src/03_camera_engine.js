@@ -391,8 +391,7 @@ function camBodyLight(job, d, h) {
 // ---- One photo ------------------------------------------------------------------------------
 // opt: { o: ray start, at(u, v) -> direction (u, v: -0.5..0.5, v up), locate(pos) -> [u, v], w, h, range, ents, flash }
 function camNewJob(opt) {
-  var q = opt.prev, near = q && Math.abs(q.ox - opt.o[0]) < 60 && Math.abs(q.oy - opt.o[1]) < 60 && Math.abs(q.oz - opt.o[2]) < 60;      // the next frame of a video knows the blocks already
-  opt.cache = near ? q.cache : {}; opt.ox = near ? q.ox : Math.floor(opt.o[0]); opt.oy = near ? q.oy : Math.floor(opt.o[1]); opt.oz = near ? q.oz : Math.floor(opt.o[2]); opt.prev = null;
+  opt.cache = {}; opt.ox = Math.floor(opt.o[0]); opt.oy = Math.floor(opt.o[1]); opt.oz = Math.floor(opt.o[2]);
   opt.reads = 0; opt.i = 0; opt.out = []; opt.seen = {}; opt.pass = []; opt.range = Math.min(opt.range, 150); opt.edges = null; opt.all = opt.w * opt.h;
   var a = opt.at(0, 0), b = opt.at(1 / opt.w, 0); opt.sun = opt.sun || camSunFor(a);                    // step = width of a pixel, one block away
   opt.step = Math.sqrt(Math.pow(a[0] - b[0], 2) + Math.pow(a[1] - b[1], 2) + Math.pow(a[2] - b[2], 2)) || 0.01;
@@ -406,7 +405,7 @@ function camJobStep(job, maxPixels, maxReads, maxMs) {
     var col = job.i % w, row = Math.floor(job.i / w);
     try { s = camSample(job, job.at((col + 0.5) / w - 0.5, 0.5 - (row + 0.5) / h)); }
     catch (e) { s = { c: CAM_SKY_LOW, who: -1 }; }                   // one bad pixel must not cost the photo
-    if (s.who >= 0) { job.seen[s.who] = true; if (job.quick) camSpot(job, s.who, col, row); }
+    if (s.who >= 0) job.seen[s.who] = true;
     job.out[job.i] = s.c;
     job.i++;
     if (job.i < all && (job.reads - r0 >= maxReads || Date.now() - t0 >= maxMs || (job.i % 8 === 0 && camNearLimit()))) return false;
@@ -427,16 +426,10 @@ function camJobStep(job, maxPixels, maxReads, maxMs) {
   }
   return true;
 }
-// Video: the area of the frame where somebody is, so the small picture on the phone can show people best. job.spots: who -> [x0, y0, x1, y1]
-function camSpot(job, who, x, y) {
-  var S = job.spots || (job.spots = {}), q = S[who];
-  if (!q) S[who] = [x, y, x + 1, y + 1];
-  else { q[0] = Math.min(q[0], x); q[2] = Math.max(q[2], x + 1); q[3] = y + 1; }
-}
 // Pixels that differ much from a neighbor get two rays more: smooth edges
 function camSmooth(job, t0, r0, maxPixels, maxReads, maxMs) {
   var w = job.w, h = job.h, C = job.out, i, k, x, y, n;
-  if (job.live || job.quick || !PHONE_CONFIG.CAM_SMOOTH) return true;
+  if (job.live || !PHONE_CONFIG.CAM_SMOOTH) return true;
   if (!job.first) { job.first = C.slice(); job.edges = []; job.e = job.look = 0; return false; }      // goes on with the next tick
   if (job.look < w * h) {
     for (n = 0; job.look < w * h; job.look++) {

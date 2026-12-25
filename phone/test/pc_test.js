@@ -250,9 +250,9 @@ D().lang = "jp"; C().ud = [0, 0, 0, 0]; C().ul = [0, 0, 0, 0];
   // the news of the owner, a price that moves
   press("to:market"); const v = S("net").ver; tick(ctx.STOCK_TICK_MS + 1500); check(S("net").ver !== v, "new prices"); healthy("p1", "market"); press("go:pc:trade"); check(ph().app === "pc:trade", "to Trade Pro");
   ctx.pcModelEnd("p1"); tick(6000); check(model("p1"), "the model is made again when it was missing"); if (!ph()) ctx.pcOpen("p1", "d"); go("web"); cmd("p1", "lang en"); tick(600); check(ph() && ph().pc && sees("ANALYTICS"), "another language with the PC open"); healthy("p1", "lang"); cmd("p1", "lang jp"); tick(600); check(sees("分析"), "and back");
-  if (!ctx.vidsOf("p1").length) { check(ctx.vidFromPhotos("p1", ctx.photosOf("p1")), "a video"); tick(4000); check(ctx.vidsOf("p1").length === 1, "in the album"); } ctx.closePhone("p1");
+  ctx.closePhone("p1");
 }
-// ---- 10) BLOXGRAM Web: post, like, reply, photo, video, real photo, analytics ------------------------------------------------------------
+// ---- 10) BLOXGRAM Web: post, like, reply, photo, real photo, analytics ------------------------------------------------------------
 {
   D().sound = true; ctx.pcOpen("p1", "d"); go("web"); press("tab:text"); let n = ctx.snsStore().posts.length; check(ctx.onPlayerChat("p1", "PCから投稿しました") === false && ctx.snsStore().posts.length === n + 1, "a post by chat"); check(ph() && ph().pc, "the PC stays open"); tick(1500); check(sees("PCから投稿しました"), "it is in the list"); healthy("p1", "posted");
   const p = ctx.snsStore().posts[0]; press("like"); check(p.likes.length === 1 && sees("いいね 1"), "liked"); press("reply"); ctx.onPlayerChat("p1", "自分に返信"); tick(1200); 
@@ -260,13 +260,13 @@ D().lang = "jp"; C().ud = [0, 0, 0, 0]; C().ul = [0, 0, 0, 0];
   check(p.replies.length === 1 && sees("自分に返信"), "a reply " + JSON.stringify(p.replies));
   skip(120000); press("tab:pic"); press("k:1"); press("only"); check(ctx.snsStore().posts.length === n + 2 && ctx.snsStore().posts[0].photo, "a photo"); healthy("p1", "photo"); tick(2500);
   ctx.closePhone("p1"); pos.p2 = pos.p1.slice(); D("p2").lang = "en"; ctx.phoneTextCfg("p2").on = true; click("p2", model("p1")[0]); go("web", "p2"); tick(2500); check(ctx.snsStore().posts[0].impressions >= 1, "an impression"); check(!has("del", "p2"), "not somebody else's post"); for (const t of ["hot", "views", "stats", "pic"]) press("tab:" + t, "p2"); ctx.closePhone("p2");
-  skip(120000); ctx.pcOpen("p1", "d"); go("web"); press("tab:pic"); const vi = ctx.pcMedia("p1").findIndex((m) => ctx.snsIsVideo(m)); for (let i = 0; i < 20 && S("web").k !== vi; i++) press("k:1"); press("cap"); ctx.onPlayerChat("p1", "動画つきの長い投稿です。どうぞ最後まで見ていってください。よろしくお願いします。"); tick(1500); go("web"); press("tab:new"); check(ctx.snsVideo(ctx.snsStore().posts[0]), "a video"); tick(3000); healthy("p1", "video");
+  skip(120000); ctx.pcOpen("p1", "d"); go("web"); press("tab:pic"); press("k:1"); press("cap"); ctx.onPlayerChat("p1", "写真つきの長い投稿です。どうぞ最後まで見ていってください。よろしくお願いします。"); tick(1500); go("web"); press("tab:new"); check(ctx.snsStore().posts[0].photo && /長い/.test(ctx.snsStore().posts[0].text), "a photo with a caption"); tick(3000); healthy("p1", "caption");
   press("tab:stats"); check(sees("総インプレッション") && sees("総いいね"), "analytics"); press("tab:new"); n = ctx.snsStore().posts.length; press("del"); press("del"); check(ctx.snsStore().posts.length === n - 1, "deleted"); 
   for (let i = 0; i < 6; i++) { const q = ctx.snsStore(); skip(60000); ctx.snsPost(i % 2 ? "p2" : "p1", "投稿その" + i, null); void q; } if (!ph()) ctx.pcOpen("p1", "d"); go("web"); press("p:4"); press("p:-4"); healthy("p1", "pages");
 }
 // ---- 11) Files: the photo as a real picture and back; settings -----------------------------------------------------------------------
 {
-  go("files"); S("files").tab = "files"; go("files"); const k = ctx.pcMedia("p1").findIndex((m) => !ctx.snsIsVideo(m)); for (let i = 0; i < 20 && S("files").k !== k; i++) press("f:" + (S("files").k + 1));
+  go("files"); S("files").tab = "files"; go("files"); const k = ctx.pcMedia("p1").findIndex((m) => m.real); for (let i = 0; i < 20 && S("files").k !== k; i++) press("f:" + (S("files").k + 1));
   if (has("photo")) { tick(400); ctx.phonePressBtn("p1", "photo"); tick(1500); check(view.p1 && view.p1.mode === "fixed" && !ph(), "the real photo on the full screen"); for (let i = 0; i < 6 && !ph(); i++) { click("p1"); tick(1200); } check(ph() && ph().app === "pc:files" && ph().pc, "and back to the PC " + (ph() && ph().app)); } else check(false, "no photo button");
   if (!ph()) ctx.pcOpen("p1", "d"); press("start"); press("cfg"); press("wall:3"); press("bar:2"); check(JSON.parse(db["p1phone_pc_v1"]).wall === 3 && C().bar === 2, "saved"); press("gone"); check(!C().at && !model("p1"), "put away in the settings"); check(!ph(), "and the screen closes"); check(meshes.size === 0 && ctx.PMESH_COUNT === 0, "nothing is left " + meshes.size);
 }

@@ -54,7 +54,7 @@ for (const how of ["far", "top"]) {
   join({ p1phone_far: (how === "far" ? "on" : "top") + ",0,2", p1phone_apps: JSON.stringify(ctx.APP_ORDER) });
   for (const near of [false, true]) {
     wall = near ? (x, y, z) => Math.hypot(x, z) > 0.9 && y < 9 : null;      // somebody stands in a tiny room
-    for (const app of ctx.APP_ORDER) { if (/^(camera|cammenu|video)$/.test(app)) continue; facing.p1 = [0, 0, 1]; ctx.closePhone("p1", true); ctx.openPhone("p1", app); tick(1500); if (!ph()) continue; check(!near || how === "top" || ph().near, app + ": no room"); place(app + (near ? " near" : "") + " " + how, how); check(biggest() <= 300, app + ": font " + biggest()); }
+    for (const app of ctx.APP_ORDER) { if (/^(camera|cammenu)$/.test(app)) continue; facing.p1 = [0, 0, 1]; ctx.closePhone("p1", true); ctx.openPhone("p1", app); tick(1500); if (!ph()) continue; check(!near || how === "top" || ph().near, app + ": no room"); place(app + (near ? " near" : "") + " " + how, how); check(biggest() <= 300, app + ": font " + biggest()); }
     ctx.closePhone("p1", true); ctx.openPhone("p1", "store"); for (let i = 0; i < 24; i++) { const a = i * 0.9, h = Math.sin(i * 0.7) * 0.5; facing.p1 = [Math.cos(h) * Math.sin(a), Math.sin(h), Math.cos(h) * Math.cos(a)]; for (let k = 0; k < 26; k++) { tick(50); if (k > 1) check(small() > 17, "turning: still sharp " + small()); } place("turn " + i + how, how); }
   }
   wall = null; facing.p1 = [0, 0, 1]; ctx.closePhone("p1", true); ctx.openPhone("p1", "store"); tick(4000);

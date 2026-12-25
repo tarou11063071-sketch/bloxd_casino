@@ -132,11 +132,6 @@ function phoneCommand(pid, command) {
       pmsg(pid, "[SNS] " + (snsRealFirst(pid) ? tl(pid, "opens with the real pictures", "開くと本物の写真が出ます") : tl(pid, "opens with the list on the phone", "開くとスマホの一覧が出ます")) + "   /sns_real on | off");
       return true;
     }
-    case "video_play": {                // real videos: frames = real photos one after another, smooth = without steps
-      if (arg === "frames" || arg === "smooth") movieFlowSet(pid, arg);
-      pmsg(pid, "[VIDEO] " + movieFlow(pid) + (movieFlow(pid) === "frames" ? tl(pid, " = real photos one after another", " = 本物の写真をコマで再生") : tl(pid, " = without steps", " = なめらかに再生")) + "   /video_play frames | smooth");
-      return true;
-    }
     case "photo_text": {                // text photo in the HUD: /photo_text <1-9> (9 = off)
       var fit = parseInt(arg, 10);
       if (fit >= 1 && fit <= PHOTO_FITS.length) photoFitSet(pid, fit - 1);
@@ -305,7 +300,6 @@ function phoneTickOne(k, now) { entBatch(function () {
   if (PHONES[k] !== ph) return;
   var fApp = APP_REGISTRY[ph.app];
   if (fApp && fApp.onFrame) { psafe(function () { fApp.onFrame(ph.pid, makeUI(ph), now); }, null); if (PHONES[k] !== ph) return; }
-  vpTick(ph, now);
   letterTick(ph);
   phoneLight(ph, now);
   bannerTick(ph, now);
@@ -339,7 +333,6 @@ PHONE_CB.onPlayerLeave = function (playerId) {
   camRealEnd(playerId);
   closePhone(playerId, true);
   camJobsEnd(playerId);
-  recEnd(playerId);
   photoFileClear(playerId);
   psafe(function () { pcLeave(playerId); }, null);
   delete PENDING_CHAT[playerId];
@@ -379,7 +372,6 @@ PHONE_CB.onPlayerAltAction = function (playerId, x, y, z, block, targetEId) {
   if (!altHeld(playerId)) phoneHandleClick(playerId, targetEId, true);
 };
 PHONE_CB.onPlayerClick = function (playerId, wasAltClick, x, y, z, block, targetEId) {
-  recClick(playerId);                                                // somebody else records: the arm swings in the video
   phoneHandleClick(playerId, targetEId, !!wasAltClick);
 };
 PHONE_CB.onPlayerDamagingMeshEntity = function (playerId, damagedId) {
@@ -435,7 +427,6 @@ PHONE_CB.tick = function (ms) {
     camViewTick(now);
     camRealTick(now);
     camJobsTick(now);
-    recTick(now);
     photoFilesTick();
     bmVsTick(now);
     // timed actions of open phones (download animation etc.)
@@ -499,7 +490,6 @@ PHONE_CB.onClose = function () {
   for (var v in CAM_REAL) camRealEnd(CAM_REAL[v].pid);
   for (var k in PHONES) closePhone(PHONES[k].pid, true);
   for (var j in CAM_JOBS) camJobsEnd(CAM_JOBS[j].pid);
-  for (var q in CAM_REC) recEnd(CAM_REC[q].pid);
   for (var p in PPD) { savePhoneData(PPD[p].pid); pcLeave(PPD[p].pid); }
   psafe(function () { snsFlush(0); netFlush(Infinity); }, null);
   psafe(dbEnd, null);

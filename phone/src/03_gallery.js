@@ -3,7 +3,6 @@
 //   Photo page   REAL PHOTO (or a click on the photo): the real picture in full screen (03_camera_real.js),
 //                when the place is not too far. PREV / NEXT, MENU. Few words, so the photo on the phone gets
 //                nearly all the pieces there are (about 300 boxes and thin blocks).
-//   VIDEO        the recorded videos, and a video made from 2 - 6 photos (03_video.js)
 //   MENU         SAVE (a real picture: 03_photo_file.js), POST TO SNS, FAVORITE, DELETE (asks once), CAMERA
 //   Right HUD    the photo as text, date, place, zoom, filter and who is in the picture
 // ============================================================================
@@ -17,7 +16,7 @@ function photoExif(pid, p) {
 
 registerApp({
   id: "gallery", name: "GALLERY", jp: "アルバム", iconColor: "#f4f5f8", icon: [0, 0.2, 0.2, 0.3, "#f5a623"], defaultInstalled: true, since: 1, price: 0, closer: true,
-  description: "Your photos (up to 8) and videos (up to 4).", descJp: "撮った写真 (最大8枚) と動画 (最大4本) のアルバム。",
+  description: "Your photos (up to 8).", descJp: "撮った写真 (最大8枚) のアルバム。",
   onEnter: function (ph) {                                               // like SNS: the real pictures first
     var st = ph.appState.gallery || (ph.appState.gallery = {}), pid = ph.pid;
     st.view = null; st.auto = !PD(pid).snsNow && snsRealFirst(pid) && !camPending(pid) && galAll(pid).length > 0;
@@ -29,7 +28,6 @@ registerApp({
     if (st.id === undefined) st.wait = camPending(pid) > 0;             // the newest one is still being calculated
     if (!p) {
       ui.button(0, -0.27, 0.5, 0.12, "#2a6ae0", t("[CAMERA] Take a photo", "[CAMERA] 撮影する"), "camera", t("CAMERA", "カメラ"));
-      this.videoButton(pid, ui, 0, -0.42, 0.5);
       ui.block(0, 0.26, 0.56, 0.38, "#20242c", t("No photos yet. Take one with CAMERA.", "写真がまだありません。CAMERA で撮影できます。"), 0.01, null);
       ui.sign(0, 0.26, 0.09, "0/" + max, "#ffffff", { display: true });
       ui.sign(0, -0.27, 0.05, "CAMERA", "#ffffff");
@@ -50,17 +48,11 @@ registerApp({
     ui.button(0, -0.075, 0.56, 0.115, why ? "#3a3f48" : "#2a6ae0", why || big, "real", why ? ui.w("GO CLOSER", "チカクデ ミレル") || t("GO CLOSER", "近くで見られます") : ui.w("REAL PHOTO", "ホンモノヲ ミル") || t("REAL PHOTO", "本物の写真を見る"));
     ui.button(-0.142, -0.205, 0.276, 0.115, PCOL.GREY, t("[PREV] Newer photo", "[PREV] 新しい写真"), "newer", ui.w("PREV", "マエ") || t("PREV", "前へ"));
     ui.button(0.142, -0.205, 0.276, 0.115, PCOL.GREY, t("[NEXT] Older photo", "[NEXT] 古い写真"), "older", ui.w("NEXT", "ツギ") || t("NEXT", "次へ"));
-    this.videoButton(pid, ui, -0.142, -0.335, 0.276);
-    ui.button(0.142, -0.335, 0.276, 0.115, "#1f8a48", t("[MENU] Save, post, favorite, delete, camera", "[MENU] 保存・投稿・お気に入り・削除・カメラ"), "menu", t("MENU", "メニュー"));
-    if (boxes) { ui.sign(-0.142, -0.205, 0.05, "<", "#ffffff"); ui.sign(0.142, -0.205, 0.05, ">", "#ffffff"); ui.sign(0, -0.075, 0.05, why ? "FAR" : "REAL", "#ffffff"); ui.sign(0.142, -0.335, 0.05, "MENU", "#ffffff"); }
+    ui.button(0, -0.335, 0.56, 0.115, "#1f8a48", t("[MENU] Save, post, favorite, delete, camera", "[MENU] 保存・投稿・お気に入り・削除・カメラ"), "menu", t("MENU", "メニュー"));
+    if (boxes) { ui.sign(-0.142, -0.205, 0.05, "<", "#ffffff"); ui.sign(0.142, -0.205, 0.05, ">", "#ffffff"); ui.sign(0, -0.075, 0.05, why ? "FAR" : "REAL", "#ffffff"); ui.sign(0, -0.335, 0.05, "MENU", "#ffffff"); }
     else ui.words(0, 0.475, 0.04, (i + 1) + "/" + L.length, "#ffd83a");
     drawPhoto(ui, p, 0, y, w, { tiles: PHONES[pid], keep: why ? 80 : 110, dz: 0.008, prompt: why ? E.join("  ") : big, btn: "photo", max: phoneRoomFor(PHONES[pid], PHONES[pid].labelReq.length + (labelsOn(pid) ? 6 : 1)) - (boxes && ui.meshesLeft() > 52 ? PHONE_NAV_BOXES : 0) });
     ui.hud(this.lines(pid, i, L.length, E), p);
-  },
-  videoButton: function (pid, ui, x, y, w) {
-    var n = vidsOf(pid).length, s = ui.t("[VIDEO] Your videos: ", "[VIDEO] 録画した動画: ") + n + "/" + PHONE_CONFIG.CAM_MAX_VIDEOS;
-    if (textOn(pid) || PHONES[pid].max < 60) ui.button(x, y, w, 0.115, "#b42a2a", s, "video", ui.t("VIDEO", "ビデオ") + (n ? " " + n : ""));
-    else snsBtn(ui, x, y, w, 0.115, "#b42a2a", "#ffffff", "VIDEO" + (n ? " " + n : ""), "", s, "video");      // a name tag: the photo needs the boxes
   },
   // MENU: everything that can be done with this photo, on big buttons
   menuRender: function (pid, ui, p, i, n, E) {
@@ -122,8 +114,7 @@ registerApp({
     var st = ui.state, L = photosOf(pid), i = this.index(pid, st.id), p = L[i];
     if (btn !== "delete") st.sure = null;
     st.wait = false;
-    if (btn === "camera") { PD(pid).camVideo = false; ui.open("camera"); return false; }
-    if (btn === "video") { ui.open("video"); return false; }
+    if (btn === "camera") { ui.open("camera"); return false; }
     if (!p) return true;
     if (btn === "real" || btn === "photo") {
       var why = realPhotoWhyNot(pid, p);

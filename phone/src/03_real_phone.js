@@ -4,9 +4,9 @@
 // This is how SNS opens (each player: /sns_real on | off). The camera of the game stands where the photo was taken
 // (03_camera_real.js) and a big phone made of boxes stands in front of it, with a hole exactly as big as the photo: what is
 // in the hole is the world itself. Name, LIKE, REPLY, views and the text are real text around it.
-//   photo      the real picture              video  its first real frame, O plays it in full screen
+//   photo      the real picture
 //   text only  the text on a colored card    far away / old photo: the photo made of boxes, on the same phone
-// Buttons of the game (03_real_ui.js): J / K = previous / next post, L = LIKE, U = REPLY, O = bigger / play, P = + POST, H = close.
+// Buttons of the game (03_real_ui.js): J / K = previous / next post, L = LIKE, U = REPLY, O = bigger, P = + POST, H = close.
 // A click = back to the SNS app on the phone in the hand (tabs, delete). Damage, crouching and walking end it as every real picture.
 // V.ph is a small phone object like the one of 03_camera_hand.js. Lengths: 1 = 1 / 0.66 of the width of the photo.
 //   snsFeedReal(playerId, post, { tab, order })   true = it opened
@@ -23,15 +23,10 @@ function snsRealFirst(pid) {                                 // SNS opens with t
 function snsRealFirstSet(pid, on) { PD(pid).snsReal = on ? "on" : "off"; dbSetP(pid, PHONE_CONFIG.DB_SNS_REAL, on ? "on" : "off"); }
 function shellCan(pid) { return camRealOn(pid) && phoneTurn(pid) !== "90" && !PHONE_TURN_REFUSED && PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT + (PHONES[pid] ? phoneBoxes(PHONES[pid]) : 0) >= 80; }
 
-// What the camera needs for a post: { shot: like a photo, kind: "photo" / "video" / "" = nothing real to see }
+// What the camera needs for a post: { shot: like a photo, kind: "photo" / "" = nothing real to see }
 function shellShot(pid, p) {
-  var x = realMedia(p), M, c, who = [], i, r, info, at;
-  if (x && !realWhyNot(pid, x)) {
-    if (!snsIsVideo(x)) return { kind: "photo", shot: x };
-    M = vidTrack(x); c = M.cam[0];
-    for (i = 0; i < M.who.length; i++) { r = M.who[i].rows[0]; if (r[4] > 0) who.push({ p: r.slice(0, 3), h: r[3], c: M.who[i].w.c, m: M.who[i].w.m, i: M.who[i].w.i }); }
-    return { kind: "video", shot: { id: x.id, filter: x.filter, mode: x.mode, real: { o: c.slice(0, 3), d: movieDir(c), f: c[5], who: who } } };
-  }
+  var x = realMedia(p), info, at;
+  if (x && !realWhyNot(pid, x)) return { kind: "photo", shot: x };
   at = camPos(pid); info = camSee(pid);
   if (!at) return null;
   return { kind: "", shot: { id: "sns" + p.id, filter: "NORMAL", mode: "TEXT", real: { o: (info && info.camPos || [at[0], at[1] + PHONE_CONFIG.EYE_HEIGHT, at[2]]).slice(), d: camDir([0, 0, 0], info && info.dir || [0, 0, 1]), f: 58, who: [] } } };
@@ -48,12 +43,12 @@ function shellGo(pid, p, back, s) {
   var q = shellShot(pid, p);
   return !!q && openRealPhoto(pid, q.shot, { back: back, hud: true, shot: true, free: true, live: !q.kind, shell: q.kind || "text", fov: shellFov(q.shot.real.f), ms: PHONE_CONFIG.SNS_REAL_MS, sns: s });
 }
-// The album opens the same way: photos and videos, newest first. Each one looks like a post for the functions here (s.gal = true)
+// The album opens the same way: the photos, newest first. Each one looks like a post for the functions here (s.gal = true)
 function shellPost(pid, s) { return s.gal ? galPost(pid, s.id) : snsGet(s.id); }
-function galAll(pid) { return photosOf(pid).concat(vidsOf(pid)).sort(function (a, b) { return b.time - a.time; }); }
+function galAll(pid) { return photosOf(pid); }
 function galPost(pid, id) {
   var L = galAll(pid), i;
-  for (i = 0; i < L.length; i++) if (L[i].id === id) return { id: id, photo: isVideo(L[i]) ? null : L[i], video: isVideo(L[i]) ? L[i] : null, vok: true };
+  for (i = 0; i < L.length; i++) if (L[i].id === id) return { id: id, photo: L[i] };
   return null;
 }
 function galFeed(pid, id) {                                  // true = it opened
@@ -139,7 +134,7 @@ function shellPlate(V, ui, y, s, size, color) {              // words on the pic
 function shellDraw(V, now) {
   var pid = V.pid, s = V.opt.sns, p = shellPost(pid, s), T = function (en, jp) { return tl(pid, en, jp); }, x = realMedia(p), why = x ? realWhyNot(pid, x) : null, kind, L, liked, n = s.order.indexOf(s.id) + 1, X0 = -SHELL_W / 2 + 0.012, X1 = SHELL_W / 2 - 0.012, i;
   if (!V.ph || !p) return;
-  kind = !x ? "text" : why || V.photo.id !== x.id ? "far" : snsIsVideo(x) ? "video" : "photo"; V.kind = kind;
+  kind = !x ? "text" : why || V.photo.id !== x.id ? "far" : "photo"; V.kind = kind;
   liked = s.gal ? !!x.fav : p.likes.indexOf(snsWho(pid)) >= 0;
   handIf(V, "time", phoneClock(pid), function (ui) { ui.line(X0 + 0.02, 0.436, 0.036, phoneClock(pid), "#ffffff", "left"); });
   handIf(V, "head", [s.tab, n, s.order.length].join(), function (ui) {
@@ -158,15 +153,10 @@ function shellDraw(V, now) {
   handIf(V, "body", p.id + kind, function (ui) {             // on the picture, or in place of it
     var c, z;
     if (kind === "photo") return;
-    if (kind === "video") {
-      handSoft(V, ui.part(0, 0, 0.16, 0.12, "#101216", 0, 0.004, "#101216"), 0.7);
-      for (i = 0; i < 5; i++) ui.part(-0.022 + i * 0.012, 0, 0.0125, 0.07 - i * 0.014, "#ffffff", 0.006, 0.004, "#ffffff");      // triangle
-      shellPlate(V, ui, -0.17, T("Press O: PLAY", "O で再生"), 0.042); return;
-    }
     if (kind === "far") {
-      c = snsStill(x); if (c.mode === "ART") ui.part(0, 0, SHELL_W, SHELL_H, "#101216", -0.007, 0.004, "#101216");      // a square picture of BloxPaint
+      c = x; if (c.mode === "ART") ui.part(0, 0, SHELL_W, SHELL_H, "#101216", -0.007, 0.004, "#101216");      // a square picture of BloxPaint
       drawPhoto(ui, c, 0, 0, Math.min(SHELL_W, SHELL_H * c.w / c.h), { max: Math.max(12, Math.min(44, phoneRoomFor(V.ph, 14) - 12)), dz: -0.004 });
-      var o = snsIsVideo(x) ? (vidTrack(x) || { cam: [null] }).cam[0] : camRealOk(x.real) ? x.real.o : null, me = camPos(pid);
+      var o = camRealOk(x.real) ? x.real.o : null, me = camPos(pid);
       if (o && me) shellPlate(V, ui, -0.18, T("Real picture: " + Math.round(camFar(me, o)) + "m away", "本物は " + Math.round(camFar(me, o)) + "m 先で見られます"), 0.036, "#ffe070"); return;
     }
     c = SHELL_CARDS[p.id % SHELL_CARDS.length];
@@ -199,7 +189,7 @@ function galWords(V, x, fav, X0, X1, T) {
   handIf(V, "gal", [x.id, fav, isJP(V.pid)].join(), function (ui) {
     var w = photoWho(V.pid, x), at = "X " + x.pos[0] + "  Y " + x.pos[1] + "  Z " + x.pos[2];
     ui.line(X0, 0.274, 0.044, phoneDate(x.time, V.pid), "#ffffff", "left");
-    ui.line(X1, 0.274, 0.036, isVideo(x) ? T("VIDEO", "動画") : camZoomText(x.zoom) + "  " + camWord(V.pid, x.filter), SHELL_DIM, "right");
+    ui.line(X1, 0.274, 0.036, camZoomText(x.zoom) + "  " + camWord(V.pid, x.filter), SHELL_DIM, "right");
     shellHeart(ui, X0 + 0.024, -0.262, 0.046, fav ? "#ff3b5c" : "#6a7280"); ui.line(X0 + 0.07, -0.262, 0.038, at, "#ffffff", "left");
     if (w) { w = snsCut(T("With: ", "写っている人: ") + w, 17); ui.line(X0, -0.325, 0.036, w, "#7db8ff", "left"); }
     ui.line(0, -0.446, 0.034, T("K: next   J: back   Click: menu", "K 次へ / J 前へ / クリック メニュー"), SHELL_DIM);
@@ -211,7 +201,7 @@ function shellButtons(V) {
   if (gal) { if (p && p.photo) add("like", "heart", "L", "FAVORITE", "お気に入り"); add("reply", "camera-alt", "U", "CAMERA", "カメラ"); }
   else if (p && p.likes.indexOf(snsWho(pid)) >= 0) add("like", "heart", "L", "UNLIKE", "いいねを取り消す"); else add("like", "heart", "L", "LIKE", "いいね");
   if (!gal) add("reply", "comment-dots", "U", "REPLY", "返信");
-  if (V.kind === "video") add("big", "play", "O", "PLAY", "再生"); else if (V.kind === "photo") add("big", "expand", "O", "BIGGER", "大きく見る");
+  if (V.kind === "photo") add("big", "expand", "O", "BIGGER", "大きく見る");
   add("new", "plus", "P", "+ POST", gal ? "SNSに投稿する" : "投稿する"); add("exit", "xmark", "H", "CLOSE", "閉じる");
   return L;
 }
@@ -221,12 +211,12 @@ function shellPress(V, b, now) {
   if (b === "next" || b === "prev") { camSound(pid, PHONE_CONFIG.SOUND_CLICK, 0.35); shellMove(V, b === "next" ? 1 : -1); }
   else if (s.gal && b !== "exit") {
     if (b === "like") { if (p.photo) { x.fav = !x.fav; photosSave(pid, x); } }
-    else if (b === "big") { if (p.video) openRealVideo(pid, x, { back: "video", gal: s.id }); else openRealPhoto(pid, x, { back: "gallery", gal: s.id }); }
+    else if (b === "big") openRealPhoto(pid, x, { back: "gallery", gal: s.id });
     else if (b === "new") { d.snsKeep = null; d.snsDraft = x; V.opt.back = "sns"; camRealClose(pid); }
     else if (b === "reply") { V.opt.back = "camera"; camRealClose(pid); }
   }
   else if (b === "like") { if (snsLike(pid, p)) V.heart = now + 700; }
-  else if (b === "big") { if (V.kind === "video" || V.kind === "photo") snsRealOpen(pid, p, { tab: s.tab, order: s.order, feed: true }); }
+  else if (b === "big") { if (V.kind === "photo") snsRealOpen(pid, p, { tab: s.tab, order: s.order, feed: true }); }
   else if (b === "reply") { d.snsKeep = { view: "thread", tab: s.tab, idx: 0, cur: p.id, post: p.id, rep: 0, real: true }; camRealClose(pid); }
   else if (b === "new") { d.snsKeep = { view: "compose", tab: s.tab, idx: 0, cur: p.id, real: true }; camRealClose(pid); }
   else if (b === "exit") { V.opt.back = null; d.snsKeep = null; camRealClose(pid); }

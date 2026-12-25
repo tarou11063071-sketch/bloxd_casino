@@ -140,32 +140,11 @@ var PHONE_CONFIG = {
   CAM_SHADOW: 22,                 // blocks a shadow can reach (0 = no shadows)
   CAM_READS_PER_TICK: 6000,       // brakes: a tick stops earlier after this many api.getBlock calls
   CAM_MS_PER_TICK: 10,            // or this many ms (the photo then takes a few ticks more). The game breaks off ticks that are too long
-  SLICE_MS: 6,                    // the same for saving photos and videos
+  SLICE_MS: 6,                    // the same for saving photos
   CAM_GRAIN: 0.05,                // blocks differ in brightness by this much (0 = flat areas)
   CAM_PHONE_SIZE: 1.2,            // the phone looks this much bigger while the camera is open (at DISTANCE 1.15): bigger finder, wider photo
   CAM_PALETTE: 64,                // colors per saved photo (at most 64)
   CAM_MAX_PHOTOS: 8,              // photos kept per player
-  // REAL VIDEO (03_movie.js): the game plays the video in full screen
-  CAM_TRACK_MS: 100,              // where the camera and everybody is: one note every ... ms
-  CAM_MOVIE_LEAD_MS: 100,         // people are sent this much ahead, because they reach the player later than the camera
-  CAM_MOVIE_FLOW: "smooth",       // a real video is: "frames" = real photos one after another, "smooth" = one flight without steps (each player: button O, /video_play)
-  CAM_MOVIE_FPS: 10,              // real photos per second in "frames" (the track has 10)
-  DB_MOVIE_FLOW: "phone_movie_flow",
-  CAM_MOVIE_HAND: 1,              // a real video looks filmed by hand: how much the picture moves (0 = not at all, 2 = twice as much)
-  CAM_MOVIE_SOUND: 0.35,          // steps in a real video, how loud (0 = none). Also off with SOUND: OFF in Settings
-  CAM_MOVIE_WALK: true,           // arms and legs move (api.animateEntity)
-  // VIDEO (03_video.js): the picture on the phone, a row of small photos
-  CAM_VIDEO_SECONDS: 8,           // longest video (2 - 12)
-  CAM_VIDEO_INTERVAL_MS: 250,     // time between two frames: 4 per second
-  CAM_VIDEO_COLS: 36,             // pixels per frame: 36 x 24 = 864 rays, a quarter of a photo
-  CAM_VIDEO_ROWS: 24,
-  CAM_VIDEO_RANGE: 48,            // farthest block a video can show
-  CAM_VIDEO_PIXELS_PER_TICK: 110, // a frame takes about 8 ticks; the rest is calculated while the player watches the video in full screen
-  CAM_VIDEO_READS_PER_TICK: 1800, // brakes for one tick, like CAM_READS_PER_TICK and CAM_MS_PER_TICK
-  CAM_VIDEO_MS_PER_TICK: 8,
-  CAM_MAX_VIDEOS: 4,              // videos kept per player
-  CAM_SLIDE_MS: 1000,             // SLIDESHOW: time for each photo
-  CAM_SLIDE_MAX: 6,               // and most photos
   CAM_TEXT_MERGE: 20,             // neighbors in the text photo that differ less share one color (0 = exact)
   CAM_TEXT_FIT: 8,                // text photo in the HUD: number in PHOTO_FITS, 8 = none (each player: /photo_text). The lines of
                                   // the HUD are 1.6 letters high, so rows of small blocks have dark gaps between them
@@ -188,12 +167,11 @@ var PHONE_CONFIG = {
   CAM_ZOOM_BASE: null,            // normal value for api.setCameraZoom; null = playerZoom of the game, or 1
   CAM_FOV: 75,                    // normal field of view (degrees), only for the size of the phone in the "fov" lens
   CAM_SOUND_SHUTTER: "cameraShutter",
-  CAM_SOUND_COUNT: "wood1",       // timer, start and end of a video: a soft knock, no beep
+  CAM_SOUND_COUNT: "wood1",       // timer: a soft knock, no beep
   CAM_SOUND_FOCUS: "uiClick",
 
   // ---- Data -----------------------------------------------------------------
   DB_PHOTO: "phone_photo_",       // + 0 ... 7: one photo each (03_camera_engine.js)
-  DB_VIDEO: "phone_video_",       // + 0 ... 3: one video each (03_video.js)
   DB_PHOTOS: "phone_photos_hd",   // JSON list of photos of older versions
   DB_PHOTO_FIT: "phone_photo_fit4",
   DB_PHOTO_REAL: "phone_photo_real",
@@ -257,7 +235,6 @@ var PHONE_CONFIG = {
   SNS_REPLY_MAX: 75,              // letters of a reply (5 lines)
   SNS_BONUS: [[3, 50], [5, 100], [10, 300]],      // likes -> Coins for the author, paid into the bank once per post
   SNS_BONUS_DAY_MAX: 1000,        // most Coins per author and day (Coins of the bank become real Gold Coins)
-  SNS_MAX_VIDEOS: 15,             // posts with a video: the oldest one goes when there are more
   SNS_REAL_MS: 180000,            // longest look at real pictures of posts without a button (the phone opens again)
   PC_NAMES: ["Laptop"],           // held item that opens the laptop; its name
   PC_TYPES: ["Paper", "Stick", "Book"],
@@ -277,7 +254,7 @@ var PHONE_CONFIG = {
   SNS_REAL_FILL: 0.44,            // there: height of the picture, part of the height of the view
   SNS_REAL_DARK: true,            // there: dark around the phone
   DB_SNS_REAL: "phone_sns_real",
-  SNS_REAL_AFTER_POST: true,      // a photo / video that was just posted is shown for real at once
+  SNS_REAL_AFTER_POST: true,      // a photo that was just posted is shown for real at once
   SNS_VIEW_MS: 1000,              // a post that is on the screen this long counts as seen: IMP +1, once per player and post
   SNS_VIEW_KEEP: 300,             // players that are remembered per post
   SNS_IMP_BONUS: [[10, 30], [30, 100], [100, 300]],      // IMP -> Coins for the author, paid into the bank once per post

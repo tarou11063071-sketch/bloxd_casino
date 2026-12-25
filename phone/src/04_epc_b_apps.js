@@ -167,16 +167,14 @@ pcApp("parts", "PC Upgrade", "パーツ強化", "wrench", "#8a4a10", {
   }
 });
 
-// ---- Files & Settings: photos and videos of the phone, look of the desktop, place of the desktop PC ---------------
-function pcMedia(pid) { return snsVideos(pid).concat(snsPhotos(pid)).sort(function (a, b) { return (b.time || 0) - (a.time || 0); }); }      // the camera of the phone, newest first
-function pcShow(ui, m, x, y, h, keep) {                      // a photo or a playing video. keep: name tags that are still to come. The buttons of a video are under it
-  var pid = ui.pid, ph = PHONES[pid], z = y - h / 2 - 0.055;
-  if (!snsIsVideo(m)) { snsPhoto(pid, ui, m, x, y, h, ph.labelReq.length + keep + 2, realPhotoWhyNot(pid, m) || ui.t("[REAL PHOTO] Full screen", "[REAL PHOTO] 本物の画面を全画面で見る"), "photo"); return; }
-  vpStart(ui, m, x, y, h, { max: phoneRoomFor(ph, ph.labelReq.length + keep + 6) - 3, prog: [x - 0.36, z, 0.04], prompt: vpPrompt(ui, m), full: true });
-  vpButtons(ui, x - 0.03, z, 0.075, 0.17, 0.21);
+// ---- Files & Settings: photos of the phone, look of the desktop, place of the desktop PC ---------------
+function pcMedia(pid) { return snsPhotos(pid).slice().sort(function (a, b) { return (b.time || 0) - (a.time || 0); }); }      // the camera of the phone, newest first
+function pcShow(ui, m, x, y, h, keep) {                      // a photo. keep: name tags that are still to come
+  var pid = ui.pid, ph = PHONES[pid];
+  snsPhoto(pid, ui, m, x, y, h, ph.labelReq.length + keep + 2, realPhotoWhyNot(pid, m) || ui.t("[REAL PHOTO] Full screen", "[REAL PHOTO] 本物の画面を全画面で見る"), "photo");
 }
 function pcShowClick(pid, b, ui, m) {                        // true: the click was for the picture
-  if (b !== "photo") return vpClick(pid, b, ui);
+  if (b !== "photo") return false;
   var why = realPhotoWhyNot(pid, m);
   if (why) pcSay(pid, why, why, "#ffb060"); else openRealPhoto(pid, m, { back: PHONES[pid].app });
   return true;
@@ -187,11 +185,11 @@ pcApp("files", "Files & Settings", "ファイルと設定", "folder-open", "#8a6
   render: function (pid, ui) {
     var st = ui.state, t = ui.t, p = PCD(pid), L = pcMedia(pid), i, m, n = L.length, s;
     st.tab = st.tab || "files";
-    pcTabs(ui, [["files", glyphInk(pid, "folder-image") + t("PHOTOS AND VIDEOS", "写真と動画")], ["set", glyphInk(pid, "gear") + t("SETTINGS", "PC設定")]], st.tab);
+    pcTabs(ui, [["files", glyphInk(pid, "folder-image") + t("PHOTOS", "写真")], ["set", glyphInk(pid, "gear") + t("SETTINGS", "PC設定")]], st.tab);
     if (st.tab === "files") {
       st.k = Math.max(0, Math.min(st.k || 0, n - 1)); m = L[st.k];
-      if (!m) { pcT(ui, 0, 0.05, 0.06, t("No photos or videos yet. Take some with the phone.", "写真も動画もまだありません。スマホで撮影してください。"), "#c3ccd8", "center", 1.7); return; }
-      for (i = Math.floor(st.k / 5) * 5; i < n && i < Math.floor(st.k / 5) * 5 + 5; i++) pcBtn(ui, -0.6, 0.265 - i % 5 * 0.105, 0.56, 0.092, i === st.k ? "#24508c" : "#1c2029", glyphInk(pid, snsIsVideo(L[i]) ? "film" : "image") + phoneDate(L[i].time, pid).slice(5), "f:" + i);
+      if (!m) { pcT(ui, 0, 0.05, 0.06, t("No photos yet. Take some with the phone.", "写真がまだありません。スマホで撮影してください。"), "#c3ccd8", "center", 1.7); return; }
+      for (i = Math.floor(st.k / 5) * 5; i < n && i < Math.floor(st.k / 5) * 5 + 5; i++) pcBtn(ui, -0.6, 0.265 - i % 5 * 0.105, 0.56, 0.092, i === st.k ? "#24508c" : "#1c2029", glyphInk(pid, "image") + phoneDate(L[i].time, pid).slice(5), "f:" + i);
       pcBtn(ui, -0.745, -0.3, 0.27, 0.1, "#3a4150", t("PREV", "前へ"), "f:" + (st.k - 1)); pcBtn(ui, -0.455, -0.3, 0.27, 0.1, "#3a4150", t("NEXT", "次へ"), "f:" + (st.k + 1));
       pcT(ui, -0.6, -0.39, 0.04, (st.k + 1) + " / " + n, "#c3ccd8", "center");
       pcShow(ui, m, 0.3, 0.045, 0.52, 0);

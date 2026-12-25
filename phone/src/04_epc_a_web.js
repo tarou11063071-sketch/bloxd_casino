@@ -3,7 +3,7 @@
 // ----------------------------------------------------------------------------
 // The same posts as in the app SNS (snsStore in 03_sns.js): what is posted, liked or answered here is there at once, and the other way round.
 // ============================================================================
-function pcEmpty(ui) { pcT(ui, 0, 0, 0.06, ui.t("No photos or videos yet. Take some with the phone.", "写真も動画もまだありません。スマホで撮影してください。"), "#c3ccd8", "center", 1.7); }
+function pcEmpty(ui) { pcT(ui, 0, 0, 0.06, ui.t("No photos yet. Take some with the phone.", "写真がまだありません。スマホで撮影してください。"), "#c3ccd8", "center", 1.7); }
 
 // ---- BLOXGRAM Web: the posts of the SNS app (03_sns.js), a list and the post side by side --------------------------
 pcApp("web", "BLOXGRAM Web", "BLOXGRAM Web", "heart", "#d6336c", {
@@ -13,7 +13,7 @@ pcApp("web", "BLOXGRAM Web", "BLOXGRAM Web", "heart", "#d6336c", {
   render: function (pid, ui) {
     var st = ui.state, t = ui.t, L, i, j, k, p, y, on, T, pic, who = snsWho(pid), M, m;
     st.tab = st.tab || "new"; st.key = this.key(st); st.at = 0;
-    pcTabs(ui, [["new", t("NEW", "新着")], ["hot", t("HOT", "人気")], ["views", t("VIEWS", "閲覧数")], ["stats", t("ANALYTICS", "分析")], ["pic", t("PHOTO/VIDEO", "写真・動画")], ["text", t("+ POST", "+ 投稿")]], st.tab);
+    pcTabs(ui, [["new", t("NEW", "新着")], ["hot", t("HOT", "人気")], ["views", t("VIEWS", "閲覧数")], ["stats", t("ANALYTICS", "分析")], ["pic", t("PHOTO", "写真")], ["text", t("+ POST", "+ 投稿")]], st.tab);
     if (st.tab === "stats") { this.stats(pid, ui); return; }
     if (st.tab === "pic") {
       M = pcMedia(pid); st.k = Math.max(0, Math.min(st.k || 0, M.length - 1)); m = M[st.k];
@@ -36,14 +36,14 @@ pcApp("web", "BLOXGRAM Web", "BLOXGRAM Web", "heart", "#d6336c", {
     if (L.length > 4) { pcBtn(ui, -0.685, -0.36, 0.41, 0.085, "#3a4150", t("UP", "上へ"), "p:-4"); pcBtn(ui, -0.255, -0.36, 0.41, 0.085, "#3a4150", t("DOWN", "下へ"), "p:4"); }
     pcPart(ui, 0.43, 0.005, 0.92, 0.665, "#151a22");
     pcT(ui, 0, 0.295, 0.044, p.name + tagInk("#c3ccd8") + "  " + snsDate(p.time, pid), "#4fc3f7", "left", 0.86);
-    pic = snsVideo(p) || p.photo; T = snsWrap(p.text, pic ? 20 : 17, 40).slice(0, pic ? 2 : 4); y = 0.245;
+    pic = p.photo; T = snsWrap(p.text, pic ? 20 : 17, 40).slice(0, pic ? 2 : 4); y = 0.245;
     for (i = 0; i < T.length; i++) pcT(ui, 0, y - i * 0.056, 0.043, T[i], "#ffffff", "left", 0.86);
     j = p.replies.slice(pic ? -1 : -3);
     for (i = 0; i < j.length; i++) pcT(ui, 0, -0.285 + (j.length - 1 - i) * 0.055, 0.038, tagInk("#81c784") + snsCut(j[i].name, 8) + ": " + tagInk("#e8eef6") + snsCut(j[i].text, 14), "#ffffff", "left", 0.86);
     on = p.likes.indexOf(who) >= 0;
     pcBtn(ui, 0.12, -0.375, 0.29, 0.08, on ? "#a02848" : "#3a2230", glyphInk(pid, "heart") + t("LIKE ", "いいね ") + snsLikes(p), "like"); pcBtn(ui, 0.425, -0.375, 0.3, 0.08, "#1f5a34", glyphInk(pid, "comment-dots") + t("REPLY ", "返信 ") + p.replies.length, "reply");
     if (p.by === who) pcBtn(ui, 0.735, -0.375, 0.29, 0.08, st.sure === p.id ? "#e02828" : "#5a2020", st.sure === p.id ? t("SURE?", "本当に?") : t("DELETE", "削除"), "del");
-    if (pic) pcShow(ui, pic, 0.43, (snsVideo(p) ? -0.01 : -0.045) - (T.length > 1 ? 0.02 : 0), T.length > 1 ? 0.31 : 0.35, 0);
+    if (pic) pcShow(ui, pic, 0.43, -0.045 - (T.length > 1 ? 0.02 : 0), T.length > 1 ? 0.31 : 0.35, 0);
     st.at = Date.now();
   },
   stats: function (pid, ui) {                                // all of the own posts, and the income of 7 days
@@ -79,7 +79,7 @@ pcApp("web", "BLOXGRAM Web", "BLOXGRAM Web", "heart", "#d6336c", {
     else if (b === "like") snsLike(pid, p);
     else if (b === "reply") { snsAsk(pid, { sns: "reply", post: p.id }); return false; }
     else if (b === "del") { if (p.by !== snsWho(pid)) return false; if (sure !== p.id) st.sure = p.id; else { snsDrop(p); snsSay(pid, "Post deleted.", "投稿を削除しました。", "#ffb060"); snsTouched(pid); } }
-    else { pcShowClick(pid, b, ui, snsVideo(p) || p.photo); return false; }
+    else { pcShowClick(pid, b, ui, p.photo); return false; }
     return true;
   }
 });

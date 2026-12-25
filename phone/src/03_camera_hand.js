@@ -4,9 +4,9 @@
 // Style "hand" of 03_camera_view.js (the controls are the same: left click = photo, right click = zoom, crouch = menu).
 // A phone made of boxes stands in front of the eyes with a real hole; exactly what is inside the hole gets in the photo.
 //   left strip    front camera, time, FLASH, TIMER, FILTER, photos left
-//   right strip   VIDEO / PHOTO / SELFIE, round shutter (red for videos), the last photo
+//   right strip   PHOTO / SELFIE, round shutter, the last photo
 //   picture       grid, zoom row, yellow square: the focus after the view rests, or the face of somebody
-// Buttons of the game (client option customButtons, also on touch screens): J photo / video, K selfie, L filter, U flash, O timer, P album, H close.
+// Buttons of the game (client option customButtons, also on touch screens): K selfie, L filter, U flash, O timer, P album, H close.
 // All lengths are tangents: 1 = 45 degrees off the middle of the view, so the phone looks equally big with every lens.
 // V.ph is a small phone object for the mesh functions of 02_phone_os.js; it is not in PHONES. frame.up: it also leans with the eyes.
 // ============================================================================
@@ -124,19 +124,17 @@ function handRound(ui, x, y, s, color, dz) {                       // a disc of 
 
 // ---- What is on it. Called with every tick, draws only what changed ----
 function camHandDraw(V, now) {
-  var pid = V.pid, set = camSet(pid), video = camVideoOn(pid), R = CAM_REC[pid], on = recActive(pid), selfie = V.mode === "SELFIE", h = handHalf(), w = h * 1.5, sx = w + HAND_R / 2, lx = -w - 0.118, last = photosOf(pid)[0], T = function (en, jp) { return tl(pid, en, jp); };
-  var yellow = "#ffd60a", white = "#ffffff", soft = "#dfe4ea", press = now < (V.press || 0), pop = now < (V.pop || 0), blink = on && Math.floor(now / 500) % 2, i;
-  handIf(V, "shutter", [video, on, press].join(), function (ui) {
+  var pid = V.pid, set = camSet(pid), selfie = V.mode === "SELFIE", h = handHalf(), w = h * 1.5, sx = w + HAND_R / 2, lx = -w - 0.118, last = photosOf(pid)[0], T = function (en, jp) { return tl(pid, en, jp); };
+  var yellow = "#ffd60a", white = "#ffffff", soft = "#dfe4ea", press = now < (V.press || 0), pop = now < (V.pop || 0), i;
+  handIf(V, "shutter", String(press), function (ui) {
     handRound(ui, sx, 0, 0.23, white, 0); handRound(ui, sx, 0, 0.2, "#07080a", 0.006);
-    if (on) ui.part(sx, 0, 0.085, 0.085, "#ff3b30", 0.012, 0.006, "#ff3b30"); else handRound(ui, sx, 0, press ? 0.13 : 0.165, video ? "#ff3b30" : white, 0.012);
+    handRound(ui, sx, 0, press ? 0.13 : 0.165, white, 0.012);
   });
-  handIf(V, "modes", [video, selfie, on, isJP(pid)].join(), function (ui) {
-    if (on) return;
-    var M = [[T("VIDEO", "ビデオ"), video && !selfie], [T("PHOTO", "写真"), !video && !selfie], [T("SELFIE", "自撮り"), selfie]];
-    for (i = 0; i < 3; i++) ui.line(sx, h - 0.03 - i * 0.105, M[i][1] ? 0.074 : 0.06, M[i][0], M[i][1] ? yellow : white);
+  handIf(V, "modes", [selfie, isJP(pid)].join(), function (ui) {
+    var M = [[T("PHOTO", "写真"), !selfie], [T("SELFIE", "自撮り"), selfie]];
+    for (i = 0; i < 2; i++) ui.line(sx, h - 0.03 - i * 0.105, M[i][1] ? 0.074 : 0.06, M[i][0], M[i][1] ? yellow : white);
   });
-  handIf(V, "thumb", (last ? last.id : "") + pop + on, function (ui) {
-    if (on) return;
+  handIf(V, "thumb", (last ? last.id : "") + pop, function (ui) {
     var s = pop ? 0.27 : 0.21, y = -h + 0.1;
     ui.part(sx, y, s + 0.014, s * 2 / 3 + 0.014, white, 0, 0.006, pop ? white : "#c8ccd4");
     if (last) drawPhoto(ui, last, sx, y, s, { max: 16, dz: 0.008 }); else ui.part(sx, y, s, s * 2 / 3, "#1c1e24", 0.008, 0.006, "#1c1e24");
@@ -147,50 +145,40 @@ function camHandDraw(V, now) {
     handSoft(V, ui.part(0, y, n * 0.19 + 0.01, 0.11, "#101216", 0, 0.004, "#101216"), 0.68);
     for (i = 0; i < n; i++) { var me = CAM_ZOOMS[i] === V.zoom; ui.line((i - (n - 1) / 2) * 0.19, y, me ? 0.074 : 0.058, me ? camZoomText(V.zoom) : String(CAM_ZOOMS[i]), me ? yellow : white); }
   });
-  var L = [[h - 0.02, phoneClock(pid), 0.07, white]], left = camLeftNow(pid), info = function (y, name, value, color) { L.push([y, name, 0.046, soft], [y - 0.068, value, 0.062, color]); };
+  var L = [[h - 0.02, phoneClock(pid), 0.07, white]], left = camLeft(pid), info = function (y, name, value, color) { L.push([y, name, 0.046, soft], [y - 0.068, value, 0.062, color]); };
   info(h - 0.16, T("FLASH", "フラッシュ"), set.flash ? "ON" : "OFF", set.flash ? yellow : white); info(h - 0.36, T("TIMER", "タイマー"), set.timer ? set.timer + T("s", "秒") : "OFF", set.timer ? yellow : white);
-  info(-h + 0.45, T("FILTER", "フィルター"), camWord(pid, set.filter), set.filter !== "NORMAL" ? yellow : white); info(-h + 0.25, T("LEFT", "のこり"), left + "/" + camMaxNow(pid), left ? white : "#ff6060");
+  info(-h + 0.45, T("FILTER", "フィルター"), camWord(pid, set.filter), set.filter !== "NORMAL" ? yellow : white); info(-h + 0.25, T("LEFT", "のこり"), left + "/" + PHONE_CONFIG.CAM_MAX_PHOTOS, left ? white : "#ff6060");
   handIf(V, "info", L.map(function (q) { return q[1]; }).join("|"), function (ui) { for (i = 0; i < L.length; i++) ui.line(lx, L[i][0], Math.min(L[i][2], 0.225 / snsEm(L[i][1])), L[i][1], L[i][3]); });
-  handIf(V, "rec", R ? on ? recPart(R) + "," + blink : "save" : "", function (ui) {
-    if (!R) return;
-    var s = on ? "00:" + two(recPart(R)) : T("SAVING", "保存中");
-    ui.part(0, h - 0.07, 0.42, 0.11, on ? "#e0201c" : "#2c2e34", 0, 0.006, on ? "#e0201c" : "#2c2e34");
-    if (on && !blink) handRound(ui, -0.15, h - 0.07, 0.046, white, 0.006);
-    ui.line(on ? 0.035 : 0, h - 0.07, 0.08, s, white);
-  });
   handIf(V, "count", V.count ? V.count.n : "", function (ui) { if (V.count) ui.line(0, 0.02, 0.42, String(V.count.n), white); });
   if (V.say && now >= V.say.until) V.say = null;
-  var say = V.say && !R ? V.say : null, help = now < V.helpEnd && !R && !V.count && !say;
-  handIf(V, "say", say ? say.text : help ? "help" + video + selfie : "", function (ui) {
+  var say = V.say || null, help = now < V.helpEnd && !V.count && !say;
+  handIf(V, "say", say ? say.text : help ? "help" + selfie : "", function (ui) {
     var plate = function (y, wd, ht) { handSoft(V, ui.part(0, y, wd, ht, "#101216", 0, 0.004, "#101216"), 0.75); };      // dark behind the words: readable in front of the sky
     if (say) { var z = Math.min(0.07, w * 1.8 / snsEm(say.text)); plate(h - 0.075, z * snsEm(say.text) + 0.08, 0.115); ui.line(0, h - 0.075, z, say.text, say.color); return; }
     if (!help) return;
-    var h1 = T("Left click: " + (video ? "RECORD" : "PHOTO") + "   Right click: " + (selfie ? "BACK" : "ZOOM"), "左クリック: " + (video ? "録画" : "撮影") + "   右クリック: " + (selfie ? "自撮りをやめる" : "ズーム")), z1 = Math.min(0.064, w * 1.8 / snsEm(h1));
+    var h1 = T("Left click: PHOTO   Right click: " + (selfie ? "BACK" : "ZOOM"), "左クリック: 撮影   右クリック: " + (selfie ? "自撮りをやめる" : "ズーム")), z1 = Math.min(0.064, w * 1.8 / snsEm(h1));
     plate(-h + 0.245, z1 * snsEm(h1) + 0.08, 0.2);
     ui.line(0, -h + 0.29, z1, h1, white); ui.line(0, -h + 0.2, 0.062, T("Crouch: MENU", "しゃがむ: メニュー"), white);
   });
-  camHandButtons(V, on || !!R);
+  camHandButtons(V);
 }
-function camHandButtons(V, busy) {
-  var pid = V.pid, B = [], video = camVideoOn(pid), add = function (id, icon, key, en, jp) { B.push({ id: CAM_KEY + id, icon: icon, keycode: "Key" + key, description: tl(pid, en, jp) }); }, k;
-  if (!busy) {
-    add("kind", video ? "camera-alt" : "video", "J", video ? "PHOTO" : "VIDEO", video ? "写真にする" : "ビデオにする"); add("selfie", "arrows-rotate", "K", V.mode === "SELFIE" ? "BACK CAMERA" : "SELFIE", V.mode === "SELFIE" ? "外側カメラ" : "自撮り");
-    add("filter", "palette", "L", "FILTER", "フィルター"); add("flash", "bolt", "U", "FLASH", "フラッシュ"); add("timer", "stopwatch", "O", "TIMER", "タイマー"); add("album", "image", "P", "ALBUM", "アルバム"); add("close", "xmark", "H", "CLOSE", "閉じる");
-  }
+function camHandButtons(V) {
+  var pid = V.pid, B = [], add = function (id, icon, key, en, jp) { B.push({ id: CAM_KEY + id, icon: icon, keycode: "Key" + key, description: tl(pid, en, jp) }); }, k;
+  add("selfie", "arrows-rotate", "K", V.mode === "SELFIE" ? "BACK CAMERA" : "SELFIE", V.mode === "SELFIE" ? "外側カメラ" : "自撮り");
+  add("filter", "palette", "L", "FILTER", "フィルター"); add("flash", "bolt", "U", "FLASH", "フラッシュ"); add("timer", "stopwatch", "O", "TIMER", "タイマー"); add("album", "image", "P", "ALBUM", "アルバム"); add("close", "xmark", "H", "CLOSE", "閉じる");
   k = JSON.stringify(B);
   if (V.btns === k) return;
   V.btns = k;
-  pOpt(pid, "customButtons", B.length ? B : null);
+  pOpt(pid, "customButtons", B);
 }
 function camHandPress(pid, b, now) {
   var V = CAM_VIEW[pid], set = camSet(pid);
-  if (!V || !V.ph || CAM_REC[pid] || now - (V.key2 || 0) < 150) return;
+  if (!V || !V.ph || now - (V.key2 || 0) < 150) return;
   V.key2 = now; V.count = null;
   if (b === "close") { camViewClose(pid); return; }
   if (b === "album") { openPhone(pid, appOwned(pid, "gallery") ? "gallery" : "home"); return; }
   camSound(pid, PHONE_CONFIG.CAM_SOUND_FOCUS, 0.3);
-  if (b === "kind") { PD(pid).camVideo = !camVideoOn(pid); camViewTouch(pid); }
-  else if (b === "selfie") camViewSelfie(V, V.mode !== "SELFIE");
+  if (b === "selfie") camViewSelfie(V, V.mode !== "SELFIE");
   else if (b === "filter") set.filter = camNext(CAM_FILTERS, set.filter);
   else if (b === "flash") set.flash = !set.flash;
   else if (b === "timer") set.timer = camNext(CAM_TIMERS, set.timer);

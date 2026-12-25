@@ -1,17 +1,16 @@
 // ============================================================================
-// 03_sns.js  -  SNS: posts, photos and videos of the CAMERA, likes, replies, impressions (IMP)
+// 03_sns.js  -  SNS: posts, photos of the CAMERA, likes, replies, impressions (IMP)
 // ----------------------------------------------------------------------------
 //   feed      one post fills the screen. UP / DOWN = one post further, NEW (newest first) / HOT (most likes) / VIEWS (most IMP).
-//             A video plays by itself while its post is on the screen (03_video.js)
 //   thread    REPLY: the post in short, its replies (own UP / DOWN), + WRITE REPLY, DELETE
-//   compose   + POST: text, or a photo or a video of the album with a text
+//   compose   + POST: text, or a photo of the album with a text
 //   write     waiting for the next chat line of the player (it is not sent to the chat)
 // Posts belong to the world: they are saved with api.setLobbyDbValue, one key per post and one per photo.
 // Who wrote or liked something is remembered with api.getPlayerDbId (stays the same after leaving).
 // All text on this screen is real text (name tags, Japanese too) in every text mode, wrapped by snsWrap.
 // When somebody scrolls or likes, only the parts of the screen that change are made again (camPart).
 //
-// post: { id, by, name, text, time, type: "text" / "photo" / "video", pic: 0 / 1 / 2, photo, video, likes: [who], more, paid,
+// post: { id, by, name, text, time, type: "text" / "photo", pic: 0 / 1, photo, likes: [who], more, paid,
 //         impressions, viewedBy: { who: 1 }, ipaid, replies: [{ id, by, name, text, time }], rid, slot }
 // ============================================================================
 var SNSC = { bg: "#141820", card: "#1e2530", reply: "#263040", name: "#4fc3f7", body: "#ffffff", rname: "#81c784", dim: "#dbe5ec", like: "#ff5252", gold: "#ffd740",
@@ -78,13 +77,6 @@ function snsDate(ms, pid) { return phoneDate(ms, pid).slice(5); }      // in the
 // ---- Photos of the camera app (everything works without it) ---------------------------
 function snsPhotos(pid) { return typeof getPlayerPhotos === "function" ? psafe(function () { return getPlayerPhotos(pid); }, []) || [] : []; }
 function snsPhotoGood(p) { return !!p && typeof photoOk === "function" && !!psafe(function () { return photoOk(p); }, false); }
-// Videos (03_video.js): in the album of the player / of a post. The frames of a post are unpacked when it is shown for the first time
-function snsVideos(pid) { return typeof getPlayerVideos === "function" ? psafe(function () { return getPlayerVideos(pid); }, []) || [] : []; }
-function snsVideo(p) {
-  if (p.video && !p.vok) { p.vok = typeof vidOk === "function" && psafe(function () { return vidOk(p.video); }, false) === true; if (!p.vok) p.video = null; }
-  return p.video || null;
-}
-function snsIsVideo(x) { return !!x && x.type === "video"; }
 // The right HUD draws it with buildPhotoRichText: only when that is there
 function snsHudPhoto(p) { return p && typeof buildPhotoRichText === "function" ? p : null; }
 function snsPhotoCopy(p) {                                   // the post keeps its own copy: the author may delete the photo
@@ -110,8 +102,7 @@ function snsSave(key, val) {                                 // false = the game
   try { dbPut(null, key, val ? JSON.stringify(val) : ""); return true; }
   catch (e) { if (SNS_FAILS++ < 3) PHONE_ERRORS.push("SNS save: " + String(e && e.message || e)); return false; }      // then the posts live until the code restarts
 }
-function snsSavePhoto(p) { snsSave(PHONE_CONFIG.DB_SNS_PHOTO + p.slot, p.video ? snsVideoCode(p, p.video) : p.photo); }
-function snsVideoCode(p, v) { var o = vidCode(v); o.post = p.id; return o; }
+function snsSavePhoto(p) { snsSave(PHONE_CONFIG.DB_SNS_PHOTO + p.slot, p.photo); }
 function snsStore() {
   if (SNS) return SNS;
   var C = PHONE_CONFIG, i, pay = snsRead(C.DB_SNS_PAY) || {};
@@ -119,10 +110,10 @@ function snsStore() {
   for (i = 0; i < C.SNS_MAX_POSTS; i++) {
     var p = snsRead(C.DB_SNS_POST + i), f = null;
     if (!p || !p.id || typeof p.text !== "string") continue;
+    if (p.pic === 2) { p.pic = 0; if (!p.text) continue; }           // a video of an older version: its text stays
     if (p.pic) f = snsRead(C.DB_SNS_PHOTO + i);
     p.photo = p.pic === 1 && f && f.post === p.id && snsPhotoGood(f) ? f : null;
-    p.video = p.pic === 2 && f && f.post === p.id && snsIsVideo(f) ? f : null;
-    p.type = p.pic === 2 ? "video" : p.pic ? "photo" : "text";
+    p.type = p.pic ? "photo" : "text";
     p.impressions = p.impressions || 0; p.ipaid = p.ipaid || 0; p.viewedBy = snsViewers(p.viewedBy);
     p.likes = p.likes || []; p.replies = p.replies || []; p.more = p.more || 0; p.paid = p.paid || 0; p.rid = p.rid || p.replies.length; p.slot = i;
     SNS.posts.push(p);
@@ -200,14 +191,11 @@ function snsPost(pid, text, photo) {                         // -> the post, or 
   var S = snsStore(), C = PHONE_CONFIG, s = snsWait(pid, "post"), used = {}, i;
   text = snsClean(text, C.SNS_TEXT_MAX);
   if (s) { snsWaitSay(pid, s); return null; }
-  if (snsIsVideo(photo) && !(typeof vidOk === "function" && vidOk(photo))) { snsSay(pid, "This video cannot be posted.", "この動画は投稿できません。", "#ff8080"); return null; }
   if (!text && !photo) { snsSay(pid, "The post is empty.", "投稿の内容が空です。", "#ff8080"); return null; }
   while (S.posts.length >= C.SNS_MAX_POSTS) snsDrop(S.posts[S.posts.length - 1]);      // the oldest one makes room
-  var video = snsIsVideo(photo) ? photo : null, V = video ? S.posts.filter(function (q) { return q.pic === 2; }) : [];
-  while (video && V.length >= C.SNS_MAX_VIDEOS) snsDrop(V.pop());      // videos need much room: fewer of them
   for (i = 0; i < S.posts.length; i++) used[S.posts[i].slot] = true;
   for (i = 0; used[i];) i++;
-  var p = { id: ++S.seq, by: snsWho(pid), name: snsClean(pname(pid), 30) || "Player", text: text, time: Date.now(), type: video ? "video" : photo ? "photo" : "text", pic: video ? 2 : photo ? 1 : 0, photo: photo && !video ? snsPhotoCopy(photo) : null, video: video ? vidCopy(video) : null, vok: !!video,
+  var p = { id: ++S.seq, by: snsWho(pid), name: snsClean(pname(pid), 30) || "Player", text: text, time: Date.now(), type: photo ? "photo" : "text", pic: photo ? 1 : 0, photo: photo ? snsPhotoCopy(photo) : null,
             likes: [], more: 0, paid: 0, replies: [], rid: 0, impressions: 0, viewedBy: {}, ipaid: 0, slot: i };
   if (p.photo) p.photo.post = p.id;
   if (p.pic) snsSavePhoto(p);
@@ -242,7 +230,7 @@ function snsPay(p, n, coins, imp) {
   coins = Math.min(coins, Math.max(0, (imp ? PHONE_CONFIG.SNS_IMP_DAY_MAX : PHONE_CONFIG.SNS_BONUS_DAY_MAX) - (got[p.by] || 0)));
   S.dirty.pay = true;
   en = imp ? "Your " + (p.type === "text" ? "post" : p.type) + " hit " + n + " IMP! " : n + " likes! ";
-  jp = imp ? "あなたの" + (p.type === "video" ? "動画" : p.type === "photo" ? "写真" : "投稿") + "が " + n + " IMP に到達! " : "いいね " + n + " 件! ";
+  jp = imp ? "あなたの" + (p.type === "photo" ? "写真" : "投稿") + "が " + n + " IMP に到達! " : "いいね " + n + " 件! ";
   if (!coins) { if (pid) snsSay(pid, en + "(Today's ad revenue is at its limit.)", jp + "(今日の広告収入は上限です)", "#ffd860"); return; }
   got[p.by] = (got[p.by] || 0) + coins;
   if (pid && imp) snsBank(pid, coins, en, jp);
@@ -392,23 +380,22 @@ function snsPhoto(pid, ui, photo, x, y, h, labels, prompt, btn) {      // btn: a
 }
 function snsTags(p, pid) {                                        // date and tags of a post
   var s = snsDate(p.time, pid), T = p.text.match(/[#＃][^\s#＃]+/g) || [], i;
-  var pic = p.photo || p.video;
-  if (pic) { s += p.video ? "  #VIDEO" : "  #PHOTO"; if (pic.filter && pic.filter !== "NORMAL") s += " #" + pic.filter; }
+  var pic = p.photo;
+  if (pic) { s += "  #PHOTO"; if (pic.filter && pic.filter !== "NORMAL") s += " #" + pic.filter; }
   for (i = 0; i < T.length && i < 3; i++) if (snsEm(s + " " + T[i]) < 17) s += " " + T[i];
   return s;
 }
-function snsTextOf(p, t) { return p.text || (p.pic === 2 ? t("(video)", "(動画)") : t("(photo)", "(写真)")); }
-function snsStill(x) { return snsIsVideo(x) ? vidStill(x) : x; }      // a video as a photo: its first frame
+function snsTextOf(p, t) { return p.text || t("(photo)", "(写真)"); }
 function snsHudText(L, ink, text, color) { var W = snsWrap(text, 24, 48); for (var i = 0; i < W.length; i++) { L.push(W[i]); ink[W[i]] = [color, 17]; } }
 
 registerApp({
   id: "sns", name: "SNS", jp: "SNS", word: "SNS", wordJp: "SNS", iconColor: "#d6336c", icon: [0, 0.03, 0.72, 0.5, "#ffffff"], defaultInstalled: true, price: 0, core: true, closer: true, realText: true,
-  description: "Posts, photos, videos, likes, replies.", descJp: "投稿・写真・動画・いいね・返信。",
+  description: "Posts, photos, likes, replies.", descJp: "投稿・写真・いいね・返信。",
   onEnter: function (ph) {
     var d = PD(ph.pid), photo = d.snsDraft, keep = d.snsKeep;
     d.snsDraft = null; d.snsKeep = null;
     if (keep && keep.live && !d.snsNow) keep = null;         // the real pictures ended without a click (hurt): start as always
-    ph.appState.sns = photo ? { view: snsIsVideo(photo) ? "video" : "photo", photo: photo, direct: true, tab: "new", idx: 0 } : keep || { view: "feed", tab: d.snsTab || "new", idx: 0, auto: snsRealFirst(ph.pid) && snsStore().posts.length > 0 };
+    ph.appState.sns = photo ? { view: "photo", photo: photo, direct: true, tab: "new", idx: 0 } : keep || { view: "feed", tab: d.snsTab || "new", idx: 0, auto: snsRealFirst(ph.pid) && snsStore().posts.length > 0 };
   },
   onLeave: function (ph) { snsStop(ph.pid); },
   render: function (pid, ui) {
@@ -452,7 +439,7 @@ registerApp({
   // ---- Timeline: one post -----------------------------------------------------------------------
   feed: function (pid, ui) {
     snsBox(ui, SNS_CX, 0.068, 0.58, 0.78, SNSC.card, -0.002);
-    snsBtn(ui, 0, -0.503, 0.57, 0.108, SNSC.post, "#ffffff", "+ POST", "+ 投稿する", ui.t("[+ POST] Write a post, or post a photo or a video", "[+ POST] 文字・写真・動画を投稿する"), "post");
+    snsBtn(ui, 0, -0.503, 0.57, 0.108, SNSC.post, "#ffffff", "+ POST", "+ 投稿する", ui.t("[+ POST] Write a post, or post a photo", "[+ POST] 文字・写真を投稿する"), "post");
     ui.state.more = 3;                                       // + POST, HOME and CLOSE get their texts after the picture
     this.feedDraw(pid, ui);
     ui.state.more = 0;
@@ -466,7 +453,7 @@ registerApp({
     st.idx = i; st.cur = p ? p.id : null;
     same = same && p && was === p.id && st.g.body;
     st.shown = st.cur;
-    if (!same) { vpStop(ph); camPart(ui, "vctl", null); camPart(ui, "body", null); st.shownAt = Date.now(); st.counted = false; }      // scrolled away: a video stops at once
+    if (!same) { camPart(ui, "body", null); st.shownAt = Date.now(); st.counted = false; }
     camPart(ui, "top", function () {
       var tab = function (id, x, w, word, jp, prompt) { var on = st.tab === id; snsBtn(ui, x, 0.508, w, 0.075, on ? SNSC.post : SNSC.reply, on ? "#ffffff" : SNSC.dim, word, jp, prompt, "tab:" + id); };
       tab("new", -0.242, 0.118, "NEW", "新着", t("[NEW] Newest posts first", "[NEW] 新しい順"));
@@ -479,7 +466,6 @@ registerApp({
     camPart(ui, "acts", p ? function () { self.acts(pid, ui, p); } : null);
     if (p) this.stats(pid, ui, p); else camPart(ui, "stats", null);
     if (!same) camPart(ui, "body", function () { if (p) self.body(pid, ui, p); else self.none(pid, ui); });
-    if (!same && ph.vp) vpButtons(ui, -0.052, ph.vp.pos[1], 0.07, 0.145, 0.172);
     this.feedHud(pid, ui, p, i, L.length);
   },
   none: function (pid, ui) {
@@ -494,26 +480,21 @@ registerApp({
     });
   },
   body: function (pid, ui, p) {
-    var photo = p.photo, video = snsVideo(p), lines = snsFit(p.text, video ? 3 : photo ? 6 : 10), top = 0.372, h = 0.505, y = top;
-    snsFace(ui, p.name, -0.258, 0.414, 0.06, !!video);
+    var photo = p.photo, lines = snsFit(p.text, photo ? 6 : 10), top = 0.372, h = 0.505, y = top;
+    snsFace(ui, p.name, -0.258, 0.414, 0.06);
     snsLine(ui, -0.215, 0.414, Math.min(0.054, 0.47 / snsEm(p.name)), p.name, SNSC.name);
-    if (video) {
-      var vh = Math.min(0.315, h - 0.105 - lines.length * SNS_TW / SNS_EM * 1.42);
-      y = top - vh - 0.052;
-      vpStart(ui, video, SNS_CX, top - 0.007 - vh / 2, vh, { part: "body", max: phoneRoomFor(PHONES[pid], lines.length + 7 + (ui.state.more || 0)) - 2, prog: [SNS_X0, y, 0.036], prompt: vpPrompt(ui, video), full: true });
-      y -= 0.046;
-    } else if (photo) {
+    if (photo) {
       var ph = Math.min(0.355, h - 0.02 - lines.length * SNS_TW / SNS_EM * 1.42), why = typeof realPhotoWhyNot === "function" ? realPhotoWhyNot(pid, photo) : null;
       snsPhoto(pid, ui, photo, SNS_CX, top - 0.007 - ph / 2, ph, lines.length + 3 + (ui.state.more || 0), why || ui.t("[REAL PHOTO] Full screen", "[REAL PHOTO] 本物の画面を全画面で見る"), "photo");
       y = top - ph - 0.026;
-    } else if (p.pic) { snsLine(ui, SNS_X0, top - 0.02, 0.032, p.pic === 2 ? ui.t("(The video could not be saved.)", "(動画は保存できませんでした)") : ui.t("(The photo could not be saved.)", "(写真は保存できませんでした)"), SNSC.dim); y = top - 0.05; }
+    } else if (p.pic) { snsLine(ui, SNS_X0, top - 0.02, 0.032, ui.t("(The photo could not be saved.)", "(写真は保存できませんでした)"), SNSC.dim); y = top - 0.05; }
     snsText(ui, lines, y, lines.length < 2 ? 0.07 : lines.length < 3 ? 0.058 : 0.05, -0.128);
     { var tg = snsTags(p, pid); snsLine(ui, SNS_X0, -0.15, Math.min(0.038, SNS_TW / snsEm(tg)), tg, SNSC.dim); }
   },
   acts: function (pid, ui, p) {                              // LIKE, REPLY and, on the own post, DELETE
     var st = ui.state, t = ui.t, who = snsWho(pid), mine = p.by === who, liked = p.likes.indexOf(who) >= 0, n = snsLikes(p), w = mine ? 0.186 : 0.274, y = -0.272, h = 0.086, x = SNS_X0 - 0.004 + w / 2, sure = st.sure === "p" + p.id;
-    snsBtn(ui, x, y, w, h, liked ? "#8c1f3a" : "#3a2230", liked ? SNSC.gold : SNSC.like, "LIKE (" + n + ")", "いいね " + n, liked ? t("[LIKE] " + n + "  (click = take it back)", "[LIKE] いいね " + n + " 件 (もう一度で取り消し)") : t("[LIKE] " + n, "[LIKE] いいね " + n + " 件"), "like", p.video || mine ? 0 : 0.05);      // a video needs the boxes of the heart
-    if (!lettersOn(pid) && !p.video && !mine) snsHeart(ui, x - w / 2 + 0.034, y, 0.046, liked ? SNSC.gold : SNSC.like);
+    snsBtn(ui, x, y, w, h, liked ? "#8c1f3a" : "#3a2230", liked ? SNSC.gold : SNSC.like, "LIKE (" + n + ")", "いいね " + n, liked ? t("[LIKE] " + n + "  (click = take it back)", "[LIKE] いいね " + n + " 件 (もう一度で取り消し)") : t("[LIKE] " + n, "[LIKE] いいね " + n + " 件"), "like", mine ? 0 : 0.05);
+    if (!lettersOn(pid) && !mine) snsHeart(ui, x - w / 2 + 0.034, y, 0.046, liked ? SNSC.gold : SNSC.like);
     x += w + 0.008;
     snsBtn(ui, x, y, w, h, "#24402c", SNSC.rname, "REPLY (" + p.replies.length + ")", "返信 " + p.replies.length, t("[REPLY] Read and write replies: " + p.replies.length, "[REPLY] 返信を読む・書く: " + p.replies.length + " 件"), "reply");
     if (mine) snsBtn(ui, x + w / 2 + 0.086, y, 0.156, h, sure ? "#e02828" : SNSC.del, sure ? "#ffffff" : SNSC.delInk, sure ? "SURE?" : "DELETE", sure ? "本当に?" : "削除", sure ? t("[DELETE] Click again to delete", "[DELETE] もう一度クリックで削除") : t("[DELETE] Your post", "[DELETE] 自分の投稿を削除"), "del");
@@ -529,7 +510,7 @@ registerApp({
       B = PHONE_CONFIG.SNS_IMP_BONUS;
       if (p.by === snsWho(pid) && p.ipaid < B.length) L.push(t("Ad revenue at " + B[p.ipaid][0] + " IMP: +" + B[p.ipaid][1], "" + B[p.ipaid][0] + " IMP で広告収入 +" + B[p.ipaid][1]));
     } else L.push(t("No posts yet.", "まだ投稿がありません。"));
-    ui.hud(L, p && snsHudPhoto(snsStill(p.photo || snsVideo(p))), ink);
+    ui.hud(L, p && snsHudPhoto(p.photo), ink);
   },
 
   // ---- Replies of a post -----------------------------------------------------------------------
@@ -584,22 +565,19 @@ registerApp({
   compose: function (pid, ui) {
     var t = ui.t, n = snsPhotos(pid).length, cam = !!APP_REGISTRY.camera && appOwned(pid, "camera");
     this.head(ui, "NEW POST", "新規投稿");
-    var m = snsVideos(pid).length;
     snsBtn(ui, 0, 0.345, 0.57, 0.126, n ? "#b32860" : SNSC.off, n ? "#ffffff" : SNSC.offInk, "PHOTO POST", "写真で投稿", n ? t("[PHOTO POST] Choose one of your " + n + " photos", "[PHOTO POST] アルバムの写真 " + n + " 枚から選ぶ") : t("[PHOTO POST] You have no photos yet", "[PHOTO POST] 写真がまだありません"), "pick");
     snsLine(ui, 0, 0.25, 0.042, n ? t("Choose from " + n + " photo(s)", "写真 " + n + " 枚から選ぶ") : t("No photos yet", "写真がまだありません"), SNSC.dim, "center");
-    snsBtn(ui, 0, 0.145, 0.57, 0.126, m || n > 1 ? "#b42a2a" : SNSC.off, m || n > 1 ? "#ffffff" : SNSC.offInk, "POST VIDEO", "動画で投稿", m ? t("[POST VIDEO] Choose one of your " + m + " videos", "[POST VIDEO] 録画した動画 " + m + " 本から選ぶ") : t("[POST VIDEO] You have no videos yet", "[POST VIDEO] 動画がまだありません"), "pickv");
-    snsLine(ui, 0, 0.05, 0.042, m ? t("Choose from " + m + " video(s)", "動画 " + m + " 本から選ぶ") : n > 1 ? t("Record, or use photos", "録画するか写真から作る") : t("No videos yet", "動画がまだありません"), SNSC.dim, "center");
-    snsBtn(ui, 0, -0.055, 0.57, 0.126, SNSC.post, "#ffffff", "TEXT POST", "文字で投稿", t("[TEXT POST] Type it in the chat", "[TEXT POST] チャットに入力して投稿する"), "text");
-    snsLine(ui, 0, -0.15, 0.042, t("Type it in the chat", "チャットに書いて送る"), SNSC.dim, "center");
-    if (cam) snsBtn(ui, 0, -0.255, 0.57, 0.11, SNSC.btn, "#ffffff", "CAMERA", "撮影する", t("[CAMERA] Take a photo or record a video", "[CAMERA] 写真や動画を撮る"), "camera");
-    ui.hud([t("New post", "新しい投稿"), t("TEXT POST: the next chat line is posted", "TEXT POST: チャットに書いた文が投稿されます"), t("PHOTO POST: a photo with a text", "PHOTO POST: 写真に文を付けて投稿"), t("POST VIDEO: a video with a text", "POST VIDEO: 動画に文を付けて投稿"), t("One post every " + PHONE_CONFIG.SNS_POST_COOLDOWN_MS / 1000 + " seconds", "投稿は " + PHONE_CONFIG.SNS_POST_COOLDOWN_MS / 1000 + " 秒に1回まで")]);
+    snsBtn(ui, 0, 0.115, 0.57, 0.126, SNSC.post, "#ffffff", "TEXT POST", "文字で投稿", t("[TEXT POST] Type it in the chat", "[TEXT POST] チャットに入力して投稿する"), "text");
+    snsLine(ui, 0, 0.02, 0.042, t("Type it in the chat", "チャットに書いて送る"), SNSC.dim, "center");
+    if (cam) snsBtn(ui, 0, -0.115, 0.57, 0.126, SNSC.btn, "#ffffff", "CAMERA", "撮影する", t("[CAMERA] Take a photo", "[CAMERA] 写真を撮る"), "camera");
+    ui.hud([t("New post", "新しい投稿"), t("TEXT POST: the next chat line is posted", "TEXT POST: チャットに書いた文が投稿されます"), t("PHOTO POST: a photo with a text", "PHOTO POST: 写真に文を付けて投稿"), t("One post every " + PHONE_CONFIG.SNS_POST_COOLDOWN_MS / 1000 + " seconds", "投稿は " + PHONE_CONFIG.SNS_POST_COOLDOWN_MS / 1000 + " 秒に1回まで")]);
   },
   head: function (ui, word, jp) {                            // BACK and the title
     snsBtn(ui, -0.205, 0.508, 0.19, 0.075, SNSC.btn, "#ffffff", "BACK", "戻る", ui.t("[BACK]", "[BACK] 戻る"), "tl");
     snsLine(ui, 0.298, 0.508, 0.038, ui.t(word, jp), SNSC.name, "right");
   },
-  choice: function (pid, st) {                               // photos (or videos) to choose from, the one from POST TO SNS first when it is not in the album
-    var L = st.view === "video" ? snsVideos(pid) : snsPhotos(pid), i;
+  choice: function (pid, st) {                               // photos to choose from, the one from POST TO SNS first when it is not in the album
+    var L = snsPhotos(pid), i;
     if (st.photo) { for (i = 0; i < L.length; i++) if (L[i].id === st.photo.id) return { L: L, i: i }; L = [st.photo].concat(L); }
     return { L: L, i: 0 };
   },
@@ -620,25 +598,6 @@ registerApp({
     ink[L[0]] = [SNSC.name, 18];
     ui.hud(L, snsHudPhoto(p), ink);
   },
-  video: function (pid, ui) {
-    var st = ui.state, t = ui.t, C = this.choice(pid, st), v = C.L[C.i], n = C.L.length, ph = PHONES[pid];
-    if (!v) { st.view = "compose"; this.compose(pid, ui); return; }
-    st.photo = v;
-    this.head(ui, "VIDEO " + (C.i + 1) + " / " + n, "VIDEO " + (C.i + 1) + " / " + n);
-    if (n > 1) {
-      snsBtn(ui, -0.147, -0.055, 0.276, 0.088, SNSC.btn, "#ffffff", "PREV", "前へ", t("[PREV] Newer video", "[PREV] 前の動画"), "newer");
-      snsBtn(ui, 0.147, -0.055, 0.276, 0.088, SNSC.btn, "#ffffff", "NEXT", "次へ", t("[NEXT] Older video", "[NEXT] 次の動画"), "older");
-    }
-    snsBtn(ui, 0, -0.185, 0.57, 0.13, "#b42a2a", "#ffffff", "WRITE CAPTION", "文を付ける", t("[WRITE CAPTION] Type a text in the chat, then the video is posted", "[WRITE CAPTION] チャットに文を入力して、動画と一緒に投稿する"), "cap");
-    snsBtn(ui, 0, -0.325, 0.57, 0.115, SNSC.post, "#ffffff", "VIDEO ONLY", "動画だけ投稿", t("[VIDEO ONLY] Post it without a text", "[VIDEO ONLY] 文なしで、すぐに投稿する"), "only");
-    if (snsPhotos(pid).length > 1) snsBtn(ui, 0, -0.452, 0.57, 0.095, "#6a3ab8", "#ffffff", "SLIDESHOW", "写真から動画を作る", t("[SLIDESHOW] Make a video from 2 - 6 photos", "[SLIDESHOW] 写真 2～6 枚から動画を作る"), "slides");
-    snsLine(ui, 0, 0.022, 0.036, snsCut(snsDate(v.time, pid) + (v.filter && v.filter !== "NORMAL" ? "  #" + v.filter : ""), 15), SNSC.dim, "center");
-    vpStart(ui, v, 0, 0.29, 0.325, { max: phoneRoomFor(ph, ph.labelReq.length + 7) - 2, prog: [SNS_X0, 0.082, 0.036], prompt: vpPrompt(ui, v), full: true });
-    vpButtons(ui, -0.052, 0.082, 0.07, 0.15, 0.185);
-    var L = [t("Post this video", "この動画を投稿"), snsDate(v.time, pid)], ink = {};
-    ink[L[0]] = [SNSC.name, 18];
-    ui.hud(L, snsHudPhoto(vidStill(v)), ink);
-  },
 
   // ---- Waiting for the chat ------------------------------------------------------------------------
   write: function (pid, ui, w) {
@@ -656,18 +615,16 @@ registerApp({
       for (i = 0; i < L.length; i++) snsLine(ui, -0.277, 0.0 - i * 0.05, 0.0335, L[i], SNSC.body);
     }
     snsBtn(ui, 0, -0.455, 0.57, 0.13, "#b42a2a", "#ffffff", "CANCEL", "やめる", t("[CANCEL] Stop writing", "[CANCEL] 入力をやめる"), "cancel");
-    if (snsIsVideo(w.photo)) vpStart(ui, w.photo, 0, 0.268, 0.34, { max: phoneRoomFor(PHONES[pid], PHONES[pid].labelReq.length + 3) });
-    else if (w.photo) snsPhoto(pid, ui, w.photo, 0, 0.268, 0.34, 10, t("This photo", "この写真"), null);
+    if (w.photo) snsPhoto(pid, ui, w.photo, 0, 0.268, 0.34, 10, t("This photo", "この写真"), null);
     var H = [w.sns === "reply" ? t("Type your reply in the chat now", "チャットに返信内容を入力してください") : t("Type your post in the chat now", "チャットに投稿内容を入力してください"), t("(\"cancel\" = stop)", "（キャンセルは cancel）")], ink = {};
     ink[H[0]] = [SNSC.gold, 19];
-    ui.hud(H, snsHudPhoto(snsStill(w.photo)), ink);
+    ui.hud(H, snsHudPhoto(w.photo), ink);
   },
 
   onClick: function (pid, btn, ui) {
     var st = ui.state, sure = st.sure, w = PENDING_CHAT[pid], p, L, i, id;
     st.sure = null;
     if (w && w.sns) { if (btn === "cancel") snsStop(pid); return true; }
-    if (vpClick(pid, btn, ui)) return false;
     if (st.view === "feed") {
       L = snsTabList(st); p = snsGet(st.cur);
       if (btn.indexOf("tab:") === 0) { st.tab = PD(pid).snsTab = btn.slice(4); st.idx = 0; st.order = null; L = snsTabList(st); st.cur = L.length ? L[0].id : null; this.feedDraw(pid, ui); return false; }      // a tab: from the top
@@ -696,8 +653,8 @@ registerApp({
       }
       return false;
     }
-    if (btn === "tl" && st.real && st.view !== "photo" && st.view !== "video" && snsFeedReal(pid, snsGet(st.cur), { tab: st.tab })) return false;      // back to the real pictures
-    if (btn === "tl") { st.view = (st.view === "photo" || st.view === "video") && !st.direct ? "compose" : "feed"; st.photo = null; return true; }
+    if (btn === "tl" && st.real && st.view !== "photo" && snsFeedReal(pid, snsGet(st.cur), { tab: st.tab })) return false;      // back to the real pictures
+    if (btn === "tl") { st.view = st.view === "photo" && !st.direct ? "compose" : "feed"; st.photo = null; return true; }
     if (st.view === "thread") {
       p = snsGet(st.post);
       if (!p) return true;
@@ -726,17 +683,7 @@ registerApp({
       st.view = "photo"; st.photo = null;
       return true;
     }
-    if (btn === "pickv") {
-      if (!snsVideos(pid).length) {
-        snsSay(pid, "You have no videos yet. Record one with CAMERA (MODE: VIDEO).", "動画がまだありません。CAMERA の VIDEO モードで録画できます。", "#ffb060");
-        if (snsPhotos(pid).length > 1 && APP_REGISTRY.video && appOwned(pid, "video")) ui.open("video");      // or from photos
-        return false;
-      }
-      st.view = "video"; st.photo = null;
-      return true;
-    }
-    if (btn === "slides") { PD(pid).vidShow = { make: true }; ui.open("video"); return false; }
-    if (st.view !== "photo" && st.view !== "video" || !st.photo) return false;
+    if (st.view !== "photo" || !st.photo) return false;
     if (btn === "newer" || btn === "older") { L = this.choice(pid, st); st.photo = L.L[(L.i + (btn === "older" ? 1 : L.L.length - 1)) % L.L.length]; return true; }
     if (btn === "photo") {                                    // look at it before it is posted
       if ((i = realPhotoWhyNot(pid, st.photo))) { pmsg(pid, "[SNS] " + i, "#ffb060"); return false; }

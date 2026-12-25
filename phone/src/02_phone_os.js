@@ -460,7 +460,7 @@ function pDeleteList(list) {
   list.length = 0;
 }
 
-function clearContent(ph) { phoneUnlight(ph); ph.vp = null; ph.words = []; pDeleteList(ph.content); ph.nKeys = ph.nLabels = 0; ph.nBlocks = 0; ph.nTiles = 0; ph.tiles = []; ph.names = {}; }
+function clearContent(ph) { phoneUnlight(ph); ph.words = []; pDeleteList(ph.content); ph.nKeys = ph.nLabels = 0; ph.nBlocks = 0; ph.nTiles = 0; ph.tiles = []; ph.names = {}; }
 
 // Real size and distance x this (it always looks the same): as far away as there is room, because then the words are sharper.
 // Something solid where the phone would be: it comes closer.
@@ -1055,7 +1055,6 @@ function phoneLight(ph, now) {
   if (!PHONE_CONFIG.LIGHT_MS || now - ph.litAt < (ph.fix ? 100 : PHONE_CONFIG.LIGHT_MS)) return;      // in the same tick as phoneFollow
   ph.litAt = now;
   var id = phonePick(ph.pid), b = id === null ? null : PMESH[id].btnId;
-  if (b === "vpic") b = null;       // the picture of a video is no button to look at
   var P = b && PMESH[id], R = ph.litAll;
   if (b === ph.litBtn && (!b || R && P.lx > R[0] && P.lx < R[1] && P.ly > R[2] && P.ly < R[3])) return;
   phoneUnlight(ph);
