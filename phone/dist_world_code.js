@@ -735,7 +735,7 @@ function phoneToWorld(fr, lx, ly, lz) {
 // prompt (optional) = text shown when the owner looks at it; btnId = clickable.
 // isLabel = name tag host, counted on its own.
 function phoneBoxes(ph) { return ph.chrome.length + ph.content.length - ph.nBlocks - (ph.nKeys || 0) + (ph.lit ? 1 : 0); }      // block letters are another kind of mesh; the keys of a PC make room when something else needs it (pcKeyGive)
-function phoneRoom(ph) { var n = phoneBoxes(ph); return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n); }
+function phoneRoom(ph) { var n = phoneBoxes(ph); if (PHONE_CROWD && !ph.lite && !ph.pc && ph.cap) return Math.min(Math.floor(ph.cap * 0.72) - (n - ph.nLabels), ph.cap - n); return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n); }
 function phoneRoomFor(ph, labels) { var n = phoneBoxes(ph); return Math.min(ph.max - (n - ph.nLabels), PHONE_CONFIG.HARD_MESHES - n - labels); }      // boxes left when so many name tags are still to come
 // The next screen takes over what stands at the same place and looks the same (task bar, frame, words that stay): no new mesh, no api call.
 // phoneKeep puts the old screen aside, privateBox takes from it, phoneKeepEnd deletes what nobody wanted
@@ -1180,8 +1180,7 @@ var NAV_BACK = "#2b2d34", NAV_RED = "#ff7a70";           // calm like the bar of
 
 // ---- UI object handed to apps -----------------------------------------------
 function makeUI(ph) {
-  var pid = ph.pid;
-  return {
+  var pid = ph.pid, U = {
     pid: pid,
     state: ph.appState[ph.app] || (ph.appState[ph.app] = {}),
     t: function (en, jp) { return tl(pid, en, jp); },
@@ -1262,6 +1261,7 @@ function makeUI(ph) {
     toast: function (text, color) { pmsg(pid, "[" + tl(pid, "PHONE", "スマホ") + "] " + text, color); },
     meshesLeft: function () { return phoneRoom(ph); }
   };
+  return ph.lite ? liteUI(ph, U) : U;
 }
 
 // ---- Open / close ------------------------------------------------------------
@@ -1298,12 +1298,13 @@ function phoneOpen(pid, appId, pc) {                        // pc: "d" or "l" = 
     chrome: [], content: [], lit: null, litBtn: null, litAt: 0, app: "home", appState: pc ? pcStates(pid) : {}, timers: [], hud: [], screenText: []
   };
   if (P && !PD(pid).putSaid) { PD(pid).putSaid = 1; pmsg(pid, tl(pid, "It stands here now. Hold the item and right click beside the screen: pick it up", "ここに置きました。アイテムを持って画面の外を右クリックすると片付きます"), "#80ff90"); }
-  phoneMakeRoom(pid);
+  phoneShare(true); phoneMakeRoom(pid);
   setPhoneNear(ph, phoneFit(ph, eye));
   ph.frame.ox = eye[0] + ph.vec[0]; ph.frame.oy = eye[1] + ph.vec[1]; ph.frame.oz = eye[2] + ph.vec[2];
-  PHONES[pid] = ph;
+  PHONES[pid] = ph; ph.fresh = true;
   ph.app = appId && appOwned(pid, appId) ? appId : "home";      // the body depends on the app
-  buildChrome(ph);
+  phoneShare(); if (PHONES[pid] !== ph) return null;
+  buildChrome(ph); ph.fresh = false;
   var first = ph.app;
   if (pc) { ph.app = null; pcStarted(ph); phoneOpenApp(pid, first); pcLook(ph, true); return ph; }
   ph.app = "home";
@@ -1359,6 +1360,8 @@ function buildChrome(ph) {
   ph.inChrome = true; ph.metal = fr.metal; ph.edge = fr.edge;
   ph.max = Math.max(PHONE_CONFIG.MIN_MESHES, Math.min(PHONE_CONFIG.MAX_MESHES, PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT));
   ph.max = Math.min(ph.max, Math.max(12, PHONE_CONFIG.MAX_MESHES));
+  if (ph.cap && !ph.pc) ph.max = Math.min(ph.max, Math.max(PHONE_CONFIG.MIN_MESHES, ph.cap));
+  if (ph.lite) { ph.max = 40; ph.bodyS = ph.S; ph.hollow = false; add(privateBox(ph, 0, 0, PH_D / 2 - PH_D * PHONE_CONFIG.BODY_DEPTH / 2, PH_W, PH_H, PH_D * PHONE_CONFIG.BODY_DEPTH, fr.metal, null, null, pShade(fr.metal, fr.glow))); ph.inChrome = false; return; }
   var bd = PH_D * PHONE_CONFIG.BODY_DEPTH;
   ph.bodyS = ph.S;
   if (ph.pc) { ph.hollow = false; pcChrome(ph, add); ph.inChrome = false; return; }
@@ -1379,7 +1382,7 @@ function buildChrome(ph) {
 
 // The wallpaper is only there on the home screen: behind an app nobody sees it
 function phoneWall(ph, on) {
-  if (ph.hollow || ph.pc || !!ph.wall === !!on) return;
+  if (ph.hollow || ph.pc || ph.lite || !!ph.wall === !!on) return;
   if (!on) { ph.chrome = ph.chrome.filter(function (id) { return ph.wall.indexOf(id) < 0; }); pDeleteList(ph.wall); ph.wall = null; return; }
   var art = artWall(ph.pid, "ph"), theme = art ? artDim(artBack(art)) : PD(ph.pid).theme, was = ph.inChrome; ph.wall = []; ph.inChrome = true;
   roundBox(ph, function (id) { if (id !== null) { ph.chrome.push(id); ph.wall.push(id); } }, 0, 0, Z_SCREEN, WALL_W, WALL_H, 0.012, WALL_R / 1.1, theme, pShade(theme, PHONE_CONFIG.SCREEN_LIGHT), ph.max < 60 || !phoneAlone(ph));      // almost up to the edge
@@ -1482,7 +1485,8 @@ function phoneOpenApp(pid, appId) {
     if (APP_REGISTRY[appId] && APP_REGISTRY[appId].onEnter) psafe(function () { APP_REGISTRY[appId].onEnter(ph); }, null);
   }
   ph.timers = [];
-  if (!!(APP_REGISTRY[appId] && APP_REGISTRY[appId].hollow) !== ph.hollow || ph.S !== ph.bodyS) {      // another body: with a hole, bigger
+  if (PHONE_CROWD) { var lk = ph.lite + "|" + ph.wait; ph.fresh = true; phoneShare(); ph.fresh = false; if (PHONES[pid] !== ph) return; if (lk !== ph.lite + "|" + ph.wait) ph.bodyS = -1; }
+  if (!!(!ph.lite && APP_REGISTRY[appId] && APP_REGISTRY[appId].hollow) !== ph.hollow || ph.S !== ph.bodyS) {      // another body: with a hole, bigger
     clearContent(ph);
     pDeleteList(ph.chrome);
     buildChrome(ph);
@@ -1490,7 +1494,8 @@ function phoneOpenApp(pid, appId) {
   phoneRenderApp(ph);
 }
 
-function phoneRenderApp(ph) { entBatch(function () { phoneKeep(ph); try { phoneRender(ph); } finally { phoneKeepEnd(ph); } }); }
+function phoneRenderApp(ph) { ph.drawing = true; try { phoneRenderNow(ph); } finally { ph.drawing = false; } }
+function phoneRenderNow(ph) { entBatch(function () { phoneKeep(ph); try { phoneRender(ph); } finally { phoneKeepEnd(ph); } }); }
 function phoneRender(ph) {
   ph.screenText = [];
   ph.overBudget = 0;
@@ -1500,6 +1505,8 @@ function phoneRender(ph) {
   clearContent(ph);                 // screen change: old meshes are always removed
   var ui = makeUI(ph);
   var app = APP_REGISTRY[ph.app];
+  ph.plates = []; ph.litePlate = null;
+  if (ph.lite) { liteRender(ph, ui); TL_LOG = null; PD(ph.pid).hudDirty = true; ph.litAt = 0; return; }
   if (ph.pc) { psafe(function () { pcDraw(ph, ui, app); }, null); flushLabels(ph); psafe(function () { pcKeys(ph); }, null); TL_LOG = null; ph.litAt = 0; return; }
   phoneWall(ph, ph.app === "home");
   phoneNavText(ph, ui);             // first in line: these two always have their words
@@ -1526,6 +1533,7 @@ function phoneRender(ph) {
 function phoneStatus(ph) { ph.statText = phoneClock(ph.pid); ph.statId = ph.max < 60 ? null : drawLabel(ph, -0.21, STATUS_Y, textEm(ph.statText) * 0.05, 0.05, ph.statText, null, "#ffffff", true); }
 function tickStatus(ph) {
   if (ph.pc) { pcTick(ph); return; }
+  if (ph.lite) { if (ph.app === "home" && ph.clockText !== phoneClock(ph.pid)) phoneRenderApp(ph); return; }
   if (ph.statText === phoneClock(ph.pid)) return;
   if (ph.statId && PMESH[ph.statId]) makeUI(ph).remove(ph.statId);
   phoneStatus(ph);
@@ -1566,7 +1574,7 @@ function drawHomeClock(ph) {
   ph.clockIds = drawSign(ph, 0, lk ? 0.3 : HOME_CLOCK_Y, lk ? 0.13 : 0.1, ph.clockText, "#ffffff", { display: true, dz: 0.006 });
 }
 function tickHomeClock(ph) {                                // once a minute: only the clock is drawn again
-  if (ph.app !== "home" || !ph.clockIds || ph.clockText === phoneClock(ph.pid)) return;
+  if (ph.lite || ph.app !== "home" || !ph.clockIds || ph.clockText === phoneClock(ph.pid)) return;
   var ui = makeUI(ph);
   for (var i = 0; i < ph.clockIds.length; i++) ui.remove(ph.clockIds[i]);
   drawHomeClock(ph);
@@ -1626,6 +1634,7 @@ function phonePressBtn(pid, b) {
   d.lastClick = now;
   if (b === "__close") { closePhone(pid); return true; }
   if (ph.pc) { pcLook(ph, true); if (pcPress(ph, b)) return true; }
+  if (ph.wait && !/^__(home|close)$/.test(b)) return true;
   if (ph.zoom && now < ph.zoom) return true;                                  // an app is just growing out of its icon
   if (phoneLocked(ph)) { if (b.indexOf("__app:") !== 0) { phoneUnlock(ph, true); return true; } ph.appState.home.lock = false; }
   if (ph.app !== "camera" && b.indexOf("z:") !== 0) camSound(pid, PHONE_CONFIG.SOUND_CLICK, 0.35);
@@ -1711,6 +1720,7 @@ function phonePick(pid) {
 // ---- The button under the eyes has a bright edge: one box, a little bigger, behind it ----
 function phoneUnlight(ph) { if (ph.lit) pDelete(ph.lit); ph.lit = null; ph.litBtn = null; }
 function phoneLight(ph, now) {
+  if (ph.lite) { liteLight(ph, now); return; }
   if (!PHONE_CONFIG.LIGHT_MS || now - ph.litAt < (ph.fix ? 100 : PHONE_CONFIG.LIGHT_MS)) return;      // in the same tick as phoneFollow
   ph.litAt = now;
   var id = phonePick(ph.pid), b = id === null ? null : PMESH[id].btnId;
@@ -1974,7 +1984,7 @@ function phoneTextCfg(pid) {
   return d.text;
 }
 function savePhoneText(pid) { var t = phoneTextCfg(pid); dbSetP(pid, "phone_text", JSON.stringify({ on: t.on, k: t.k, up: t.up, v: 2, mode: t.mode, seen: t.seen ? 2 : 0 })); }
-function labelsOn(pid) { return !!phoneTextCfg(pid).on; }
+function labelsOn(pid) { return !!phoneTextCfg(pid).on || !!(PHONES[pid] && PHONES[pid].lite); }      // lite: many phones are open (02_phone_zlite.js)
 function textOn(pid) { return labelsOn(pid) || lettersOn(pid); }      // words are drawn, so pictures and short marks on buttons are left out
 
 function textEm(s) { return Math.max(0.5, snsEm(s)); }      // width in letters: Japanese 1, capitals about 0.7, others about 0.55
@@ -2005,7 +2015,7 @@ function labelHost(ph, x, y, icon, size) {
   var id = privateBox(ph, x, y, Z_UI + 0.013, 0.006, 0.006, 0.006, "#000000", null, null, null, true);
   if (id === null) return null;
   var m = PMESH[id], F, same = m.isLabel;                    // same: it was on the screen before (phoneKeep)
-  m.color = null; m.isLabel = true; m.isIcon = !!icon; m.test = !!ph.farTest; F = labelFar(ph, size, m);
+  m.color = null; m.back = null; m.isLabel = true; m.isIcon = !!icon; m.test = !!ph.farTest; F = labelFar(ph, size, m);
   if (!same || m.size !== size || m.F !== F) { m.size = size; m.F = F; pPlace(m, ph); }
   if (!icon) ph.nLabels++;                                 // a picture counts like a box
   ph.content.push(id);
@@ -2071,11 +2081,11 @@ function drawGlyph(ph, x, y, size, name, color) {
   var id = drawItemIcon(ph, x, y, size, name, color || "#ffffff");
   return id;
 }
-var APP_GLYPH = { camera: "camera-alt", sns: "heart", map: "globe", bank: "coins", casino: "dice", store: "cart-shopping", settings: "gear", stats: "ranking-star", mail: "comment-dots", cash: "gem", blozon: "truck", games: "gamepad", rpg: "paw" };
+var APP_GLYPH = { camera: "camera-alt", sns: "heart", map: "globe", bank: "coins", casino: "dice", store: "cart-shopping", settings: "gear", stats: "ranking-star", mail: "comment-dots", cash: "gem", blozon: "truck", games: "gamepad", rpg: "paw", shop: "store" };
 function appGlyph(ui, a, x, y, size) { return !!APP_GLYPH[a.id] && drawGlyph(PHONES[ui.pid], x, y, size * 0.58, APP_GLYPH[a.id]) !== null; }
 // One label: a tiny hidden mesh below the text; its name tag (only for the owner) is the text.
 function drawLabel(ph, x, y, w, h, text, bg, color, raw) {      // raw: the text as it is, letters h high
-  if (ph.nLabels >= (ph.pc ? PC_LABELS : PHONE_CONFIG.MAX_LABELS) || phoneBoxes(ph) >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  if (ph.nLabels >= (ph.pc ? PC_LABELS : PHONE_CONFIG.MAX_LABELS) || phoneBoxes(ph) >= (PHONE_CROWD && !ph.lite && !ph.pc && ph.cap || PHONE_CONFIG.HARD_MESHES) || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
   var cfg = phoneTextCfg(ph.pid), L = raw ? { str: String(text), size: h } : labelText(text, w, h);
   if (!L.str) return null;
   var id = labelHost(ph, x, y, false, L.size);
@@ -2093,11 +2103,11 @@ function labelWrite(ph, id, str, size, color) {
   if (cfg.mode === 2) {                                   // its text is hidden together with the mesh, so no opacity 0 here
     pEnt(ph.pid, id, "multilineTextBox", {
       content: [{ str: str.replace(TAG_ICON, ""), style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }],
-      backgroundColor: "transparent", animateIn: false, visibleThroughWalls: true
+      backgroundColor: m && m.back || "transparent", animateIn: false, visibleThroughWalls: true
     });
     return;
   }
-  tagSend(ph.pid, id, tagParts(str, { color: labelInk(color), fontSize: px + "px", fontWeight: "700" }));
+  tagSend(ph.pid, id, tagParts(str, { color: labelInk(color), fontSize: px + "px", fontWeight: "700" }), m && m.back);
 }
 // Pictures of the game inside a text: tagIcon("Iron Sword") is one letter that stands for the picture
 var TAG_ICONS = [], TAG_ICON = /[\ue000-\uefff] ?/g;
@@ -2144,6 +2154,7 @@ function glyphFail(pid, id, o) {                            // was it the sign? 
 }
 // after a screen is drawn: labels for everything that asked for one
 function flushLabels(ph, from) {                             // from: words in line before this one stay as they are
+  if (ph.lite) { liteFlush(ph); return; }
   var q = ph.labelReq || [], sr = ph.signRects || [];
   ph.labelReq = [];
   if (lettersOn(ph.pid)) {                                 // words on buttons first, then the rest while there is room
@@ -2417,7 +2428,7 @@ function phoneInfo(ph) {
     case "map": return [H[0]];
     case "bank": return [tl(pid, "Wallet ", "財布 ") + pfmt(d.coins)];
     case "casino": return [st.view && st.view !== "main" ? coins : coins + tl(pid, "   Chips ", "   チップ ") + pfmt(PHONE_HOOKS.getChips(pid))];
-    case "blozon": case "cash": return [coins];
+    case "blozon": case "cash": case "shop": return [coins];
     case "stock": return PHONE_CONFIG.CALM && labelsOn(pid) ? [coins] : [coins + "   " + (H.filter(function (q) { return /損益合計|Total P/.test(q); })[0] || "").split("   ")[0]];
     case "mail": return [H[0]];
     case "calc": case "settings": case "store": case "stats": return [appName(pid, APP_REGISTRY[ph.app])];      // title, like the top line of a real app
@@ -2538,6 +2549,207 @@ function drawIconArt(ui, a, x, y, size, btnId, prompt, spare) {
     var q = art[i];
     ui.part(x + q[0] * size, y + q[1] * size, q[2] * size, q[3] * size, q[4], 0.022 + i * 0.002, 0.012, pShade(q[4], 0.7), prompt, btnId);
   }
+}
+
+// ---------------------------------------------------------------- 02_phone_zlite.js
+// ============================================================================
+// 02_phone_zlite.js  -  Many open phones at once (15 players): the meshes of the world are shared
+// ----------------------------------------------------------------------------
+// The game makes 400 meshes at most, for everybody together. Up to 4 open phones look as always. From the 5th on the CROWD look:
+//   - body, screen and one name tag for each button: its words on a plate in the color of the button. When there is room every button gets its box back.
+//     Everything that stands on a button (picture, name, price) becomes one name tag. Clicks go by the place on the screen (ph.zones).
+//   - what can not be drawn that way (games that run, map, camera, computers: phoneHeavy) gets HEAVY_BEST or HEAVY_LEAST meshes. When not even that
+//     is there, the newest ones wait (ph.wait) and go on by themselves as soon as somebody closes a phone.
+// phoneShare() decides in every tick who gets how many. Back to normal with 3 phones or fewer.
+// ============================================================================
+var CROWD = { ON: 5, OFF: 3, LITE: 22, LITE_MOST: 44, HEAVY_BEST: 64, HEAVY_LEAST: 45, PC: 90, SPARE: 8 };
+var PHONE_CROWD = false;
+var MESH_KEEP = function () { return 0; };                   // meshes that others need (vending machines, 07_vending.js), and what they use now
+var MESH_ELSE = function () { return 0; };
+
+function phoneHeavy(ph) {
+  var st = ph.appState[ph.app] || {};
+  return !!ph.pc || /^(map|camera|rpg)$/.test(ph.app) || ph.app === "games" && /^(play|end)$/.test(st.view) || ph.app === "casino" && !!casinoGame(st);
+}
+function phoneCount(ph) { return ph.chrome.length + ph.content.length + (ph.lit ? 1 : 0); }
+function phoneShare(more) {                                  // more: one more phone is about to open
+  var L = [], H = [], C = CROWD, k, i, ph, n, B, least, best, room, lite, wait, used = 0;
+  for (k in PHONES) L.push(PHONES[k]);
+  n = L.length + (more ? 1 : 0);
+  if (n >= C.ON) PHONE_CROWD = true; else if (n <= C.OFF) PHONE_CROWD = false;
+  if (!n) return;
+  for (i = 0; i < L.length; i++) used += phoneCount(L[i]);
+  if (PHONE_CROWD) for (k in OUTS) outEnd(k);
+  B = PHONE_CONFIG.TOTAL_MESH_LIMIT - C.SPARE - MESH_KEEP() - Math.max(0, PMESH_COUNT - used - MESH_ELSE());      // the rest: models of computers, big camera
+  if (!PHONE_CROWD) {
+    for (i = 0; i < L.length; i++) phoneMode(L[i], false, false, n < 3 ? 0 : Math.floor(B / n));
+    return;
+  }
+  for (i = 0; i < L.length; i++) if (phoneHeavy(L[i])) { L[i].heavyAt = L[i].heavyAt || Date.now() + i / 100; H.push(L[i]); } else L[i].heavyAt = 0;
+  H.sort(function (a, b) { return a.heavyAt - b.heavyAt; });
+  n -= H.length; room = B - n * C.LITE - H.length * 9;        // 9: a screen that says "please wait"
+  for (i = 0; i < H.length; i++) {
+    ph = H[i]; least = (ph.pc ? C.PC : ph.app === "rpg" ? 60 : C.HEAVY_LEAST) - 9;
+    ph.want = room >= least ? least + 9 : 0;
+    if (ph.want) room -= least;
+  }
+  for (i = 0; i < H.length; i++) if (H[i].want && !H[i].pc) { best = Math.min(room, C.HEAVY_BEST - H[i].want); H[i].want += best; room -= best; }
+  lite = n ? Math.min(C.LITE_MOST, C.LITE + Math.floor(Math.max(0, room) / n)) : C.LITE;
+  for (i = 0; i < L.length; i++) if (H.indexOf(L[i]) < 0) phoneMode(L[i], true, false, lite);      // smaller ones first: they make the room
+  for (i = H.length; i--;) {
+    ph = H[i]; wait = !ph.want;
+    if (wait && ph.pc) { if (PHONES[ph.pid] === ph) { closePhone(ph.pid, true); pmsg(ph.pid, tl(ph.pid, "[PC] Too many screens are open here right now. Please try again a little later.", "[PC] 今は画面を開いている人が多いため使えません。少し待ってからもう一度開いてください。"), "#ffd860"); } continue; }
+    phoneMode(ph, wait, wait, wait ? C.LITE : ph.want);
+  }
+}
+// New share for this phone. It is only drawn again when its look changes or when it uses too much
+function phoneMode(ph, lite, wait, max) {
+  var was = !!ph.lite !== lite || !!ph.wait !== wait;
+  ph.lite = lite; ph.wait = wait; ph.cap = max;
+  if (ph.fresh) return;                                      // it is just being opened: drawn in a moment anyway
+  if (was || max && phoneCount(ph) > max + 2 && ph.capAt !== max) { ph.capAt = max; phoneAgain(ph); }
+}
+function phoneAgain(ph) {                                    // body and screen new; what the app was doing goes on
+  entBatch(function () {
+    bannerEnd(ph); clearContent(ph); pDeleteList(ph.chrome); ph.fine = ph.wall = null; ph.slim = false;
+    buildChrome(ph); phoneRenderApp(ph);
+  });
+}
+
+// ---- The simple look ------------------------------------------------------------------------------------
+// ph.plates: { x, y, w, h, c: color, b: button, p: prompt, t: [texts on it], id: its name tag }
+function litePlate(ph, x, y, w, h, color, btn, prompt) {
+  ph.plates.push({ x: x, y: y, w: w, h: h, c: color, b: btn || null, p: prompt || "", t: [] });
+  if (btn) ph.zones.unshift([x, y, w, h, btn]);
+}
+function litePlateAt(ph, x, y) {
+  for (var i = ph.plates.length, best = null, q; i--;) { q = ph.plates[i]; if (q.h < 0.2 && Math.abs(q.x - x) <= q.w / 2 + 0.004 && Math.abs(q.y - y) <= q.h / 2 + 0.004 && (!best || q.w * q.h < best.w * best.h)) best = q; }
+  return best;
+}
+function liteClean(s) { var m = /^\[([^\]]+)\]\s*(.*)$/.exec(s = String(s).replace(/\s*\([^)]*\)/g, "").replace(/\s+/g, " ").trim()); return m ? m[2] || m[1] : s; }
+function liteUI(ph, U) {
+  U.button = function (x, y, w, h, color, prompt, btnId, label) {
+    var tint = phoneTint(ph, color, w, h, btnId);
+    litePlate(ph, x, y, w, h, tint ? tint[0] : pDeep(color), btnId, prompt);
+    if (label !== null) U.label(x, y, w, h, label || prompt, color, null);
+    return null;
+  };
+  U.icon = function (x, y, size, r, color, prompt, btnId) { litePlate(ph, x, y, size, size, pDeep(color), btnId, prompt); return null; };
+  U.block = function (x, y, w, h, color, prompt, depth, label) {
+    if (label !== null && prompt) { litePlate(ph, x, y, w, h, pDeep(color)); U.label(x, y, w, h, label || prompt, color); }
+    return null;
+  };
+  U.part = function (x, y, w, h, color, dz, depth, glow, prompt, btnId) {      // decoration is left out, but not when it is a button of its own
+    var q = btnId && litePlateAt(ph, x, y);
+    if (btnId && (!q || q.b !== btnId) && !ph.plates.some(function (p) { return p.b === btnId; })) litePlate(ph, x, y, Math.max(w, 0.08), Math.max(h, 0.07), pDeep(color), btnId, prompt);
+    return null;
+  };
+  U.item = function (x, y, size, name) { ph.labelReq.push([x, y, size, size, tagIcon(name), null, null, true, null, null, true]); return null; };
+  U.glyph = function (x, y, size, name, color) { if (glyphsOn(ph.pid) && !GLYPH_BAD[name]) U.item(x, y, size, name); return null; };
+  U.sign = function (x, y, h, str, fg, opt) { if (opt && opt.display) U.line(x, y, Math.min(h * 1.25, (opt.maxW || 9) / snsEm(String(str))), String(str), fg, opt.align); return []; };
+  U.meshesLeft = function () { return 20; };
+  return U;
+}
+function litePhoto(ph, photo, x, y, w, opt) {                // a few big areas of color
+  var s = w / photo.w, h = s * photo.h, R, i, r, id;
+  ph.pics = Math.max(0, (ph.pics === undefined ? Math.max(4, Math.min(20, (ph.cap || CROWD.LITE) - 18)) : ph.pics)); R = ph.pics ? photoRects(photo, Math.max(1, Math.min(12, ph.pics))) : []; ph.pics -= R.length;
+  if (opt.btn) litePlate(ph, x, y, w, h, "#000000", opt.btn); if (opt.btn) ph.plates.pop();      // only its click
+  for (i = 0; i < R.length; i++) {
+    r = R[i]; id = privateBox(ph, x - w / 2 + (r.x + r.w / 2) * s, y + h / 2 - (r.y + r.h / 2) * s, Z_UI + (opt.dz || 0) + (r.k || 0) * 0.0003, r.w * s, r.h * s, 0.006, r.c, null, null, r.c);
+    if (id !== null) ph.content.push(id);
+  }
+  return [];
+}
+function liteRender(ph, ui) {
+  ph.pics = undefined; ph.again = false;
+  var t = ui.t, home = ph.app === "home", app = APP_REGISTRY[ph.app], c = home ? pShade(PD(ph.pid).theme, 0.8) : "#08080a";
+  var id = privateBox(ph, 0, 0, PH_D / 2 + 0.002, PH_W - 0.022, PH_H - 0.022, 0.008, c, null, null, pShade(c, PHONE_CONFIG.SCREEN_LIGHT));
+  if (id !== null) ph.content.push(id);
+  if (!ph.langThen) ui.button(-0.14, NAV_Y, 0.27, NAV_H, NAV_BACK, "", "__home", t("HOME", "ホーム"));
+  ui.button(0.14, NAV_Y, 0.27, NAV_H, "#7a2028", "", "__close", t("CLOSE", "閉じる"));
+  if (ph.wait) {
+    ui.line(0, 0.12, 0.05, t("Many phones are open", "使っている人が多いため"), "#ffffff"); ui.line(0, 0.04, 0.05, t("Waiting for a free place", "順番を待っています"), "#ffd860");
+    ui.line(0, -0.06, 0.04, t("It goes on by itself", "空くと自動で始まります"), "#a9d4ff");
+  } else if (home) liteHome(ph, ui);
+  else psafe(function () { app.render(ph.pid, ui); }, null);
+  flushLabels(ph);
+  ph.infoKey = null; ph.infoIds = null;
+  if (!ph.wait) phoneInfoDraw(ph);
+}
+function liteHome(ph, ui) {                                  // two columns, all apps with sign and name
+  var pid = ph.pid, L = homeApps(pid), per = 10, pages = Math.max(1, Math.ceil(L.length / per)), st = ui.state, i, a, n;
+  st.lock = false; st.page = Math.min(st.page || 0, pages - 1);
+  ui.line(0, 0.47, 0.12, ph.clockText = phoneClock(pid), "#ffffff");
+  for (i = 0; i < per && (a = L[st.page * per + i]); i++) {
+    n = phoneBadge(pid, a.id);
+    ui.button(i % 2 ? 0.152 : -0.152, 0.33 - Math.floor(i / 2) * 0.15, 0.29, 0.125, a.iconColor, "", "__app:" + a.id, (APP_GLYPH[a.id] ? glyphInk(pid, APP_GLYPH[a.id]) : "") + appName(pid, a) + (n ? " " + tagInk("#ffd860") + n : ""));
+  }
+  if (pages > 1) ui.button(0, -0.46, 0.4, 0.09, NAV_BACK, "", "__page", ui.t("NEXT ", "次へ ") + (st.page + 1) + "/" + pages);
+  ui.hud([ui.t("Home", "ホーム")]);
+}
+// One name tag for a plate or a line. L: [[x, y, text, color], ...]
+function liteText(ph, L) {
+  var i, q, s = "", col = "#ffffff", now = "#ffffff", seen = {};
+  L.sort(function (a, b) { return a[0] - b[0]; });            // from left to right, words above each other stay together
+  for (i = q = 0; i < L.length; i++) { if (i && L[i][0] - L[i - 1][0] > 0.05) q++; L[i].col = q; }
+  L.sort(function (a, b) { return a.col - b.col || b[1] - a[1]; });
+  for (i = 0; i < L.length; i++) {
+    q = L[i]; if (!q[2] || seen[q[2]]) continue;
+    seen[q[2]] = true; if (s) s += " ";
+    if (q[3] && labelInk(q[3]) !== now) s += tagInk(now = labelInk(q[3])); else if (!q[3] && now !== col) s += tagInk(now = col);
+    s += q[2];
+  }
+  return s;
+}
+function liteTag(ph, x, y, w, h, s, size, back) {
+  var id, z = Math.min(size, w * 0.93 / textEm(s));
+  if (!s || ph.nLabels >= PHONE_CONFIG.MAX_LABELS || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  if (z < 0.03) { while (s.length > 4 && w * 0.93 / textEm(s + "..") < 0.03) s = s.slice(0, -1); s += ".."; z = 0.03; }
+  id = labelHost(ph, x, y, false, z);
+  if (id === null) return null;
+  PMESH[id].back = back || null;
+  labelWrite(ph, id, s, z, "#ffffff");
+  if (phoneTextCfg(ph.pid).mode !== 2) labelHide(ph, id);
+  return id;
+}
+function liteFlush(ph) {
+  var R = ph.labelReq || [], P = ph.plates || [], free = [], i, k, r, q, at, s, id, box, most;
+  ph.labelReq = [];
+  for (i = 0; i < R.length; i++) {
+    r = R[i]; at = r[8] || r; q = litePlateAt(ph, at[0], at[1]); s = r[10] ? r[4] : liteClean(r[4]);
+    if (q) { q.t.push([r[0], r[1], s, r[6]]); continue; }
+    for (k = 0; k < free.length && Math.abs(free[k].y - r[1]) > 0.02; k++);      // the same line: one name tag
+    if (k === free.length) free.push({ y: r[1], z: r[10] ? r[3] : r[3] * 0.62, a: 9, e: -9, t: [] });
+    q = free[k]; q.t.push([r[0], r[1], s, r[6]]); q.a = Math.min(q.a, r[0] - r[2] / 2); q.e = Math.max(q.e, r[0] + r[2] / 2); q.z = Math.min(q.z, r[10] ? r[3] : r[3] * 0.62);
+  }
+  P = P.filter(function (p) { return (p.s = liteText(ph, p.t) || liteClean(p.p)) || p.b; });
+  most = (ph.cap || CROWD.LITE) - phoneBoxes(ph) - 2;        // 2: the line at the top
+  P = P.filter(function (p) { return p.b; }).concat(P.filter(function (p) { return !p.b; })); k = P.filter(function (p) { return p.b; }).length;
+  if (P.length > Math.max(most, k)) P.length = Math.max(most, k);      // buttons always, other words while there is room
+  box = P.length * 2 + free.length <= most; k = 0;
+  for (i = 0; i < P.length; i++) {
+    q = P[i];
+    if (box) { id = privateBox(ph, q.x, q.y, Z_UI, q.w, q.h, 0.02, q.c, null, q.b, q.c); if (id !== null) ph.content.push(id); }
+    q.up = q.t.filter(function (r) { return r[1] > q.y + 0.012; }); q.dn = q.t.filter(function (r) { return r[1] <= q.y + 0.012; });
+    if (q.up.length && q.dn.length && q.w * 0.93 / textEm(q.s) < 0.038 && P.length * (box ? 2 : 1) + free.length + (k = (k || 0) + 1) <= most) {      // too much for one line: two
+      q.id = liteTag(ph, q.x, q.y + q.h * 0.24, q.w, q.h, liteText(ph, q.up), q.h * 0.42, box ? null : q.c); liteTag(ph, q.x, q.y - q.h * 0.24, q.w, q.h, liteText(ph, q.dn), q.h * 0.42, box ? null : q.c);
+    } else q.id = liteTag(ph, q.x, q.y, q.w, q.h, q.s || "OK", q.h * 0.62, box ? null : q.c);
+  }
+  for (i = 0; i < free.length && P.length + i < most; i++) { q = free[i]; liteTag(ph, (q.a + q.e) / 2, q.y, Math.min(0.64, Math.max(q.e - q.a, 0.3)), 0.2, liteText(ph, q.t), q.z, null); }
+  ph.plates = P; ph.litePlate = null;
+}
+function liteLight(ph, now) {                                // the button under the eyes gets a lighter plate: no mesh for it
+  if (!PHONE_CONFIG.LIGHT_MS || now - ph.litAt < PHONE_CONFIG.LIGHT_MS) return;
+  ph.litAt = now;
+  var b = phoneZoneAt(ph.pid), q = null, was = ph.litePlate, i, set = function (p, on) {
+    var m = p && p.id && PMESH[p.id];
+    if (!m || !m.txt) return;
+    if (p.own === undefined) p.own = m.back;
+    m.back = on ? pMix(p.c, "#ffffff", 0.4) : p.own; labelWrite(ph, p.id, m.txt[0], m.txt[1], m.txt[2]);
+  };
+  for (i = 0; b && i < (ph.plates || []).length; i++) if (ph.plates[i].b === b) q = ph.plates[i];
+  if (q === was) return;
+  set(was, false); set(q, true); ph.litePlate = q;
 }
 
 // ---------------------------------------------------------------- 03_app_map.js
@@ -4404,6 +4616,7 @@ function photoFine(photo, boxes, most, near) {                      // near: how
 // opt.pieces: most pieces, opt.near: see photoFine
 function drawPhoto(ui, photo, x, y, w, opt) {
   opt = opt || {};
+  if (PHONES[ui.pid] && PHONES[ui.pid].lite) return litePhoto(PHONES[ui.pid], photo, x, y, w, opt);
   var s = w / photo.w, h = s * photo.h, max = Math.max(1, Math.min(opt.max || 99, ui.meshesLeft())), ids = [], ph = opt.tiles, more = 0;
   if (ph && photoTilesOn(ph.pid)) more = Math.max(0, Math.min(PHONE_CONFIG.PHOTO_TILES, opt.pieces || 999, PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT - max - (opt.keep || 0) - 6, letterShare(Object.keys(PHONES).length) - (opt.keep || 0)));
   var A = photo.mode === "ART" && artOk(photo.px) ? artRects(photo.px) : null; if (A && A.length > max) A = null;      // a picture of BloxPaint: exact, when there is room
@@ -5153,6 +5366,7 @@ function camLookView(o, f, tv) {
 // ---- Drawing ----------------------------------------------------------------------------------------
 // The screen is made of named parts, so a changed setting draws only its own part again.
 function camPart(ui, name, draw) {
+  if (PHONES[ui.pid].lite) { if (!PHONES[ui.pid].drawing) PHONES[ui.pid].again = true; else if (draw) draw(); return; }      // many open phones: the whole screen in the next tick
   var ph = PHONES[ui.pid], st = ui.state, old = st.g[name] || [];
   for (var i = 0; i < old.length; i++) ui.remove(old[i]);
   ph.words = ph.words.filter(function (w) { return w.into !== old; });
@@ -6181,7 +6395,7 @@ function outSync(pid, now) {
   if (OUTS[pid]) pReposition(O); else { OUTS[pid] = O; outBuild(O, k, few); }
 }
 function outTick(now) {
-  if (now - OUT_AT < 100) return;
+  if (now - OUT_AT < 100 || PHONE_CROWD) return;
   OUT_AT = now;
   for (var k in PPD) if (PPD[k].pid) outSync(PPD[k].pid, now);
 }
@@ -8386,7 +8600,8 @@ var BLOZON_CATS = [   // item: [Bloxd item name, amount, price, Japanese name, i
     ["Moonstone Pickaxe", 1, 22000, "ムーンストーンのツルハシ", "#b080ff"], ["Diamond Axe", 1, 9000, "ダイヤの斧", "#40e0e8"]] },
   { id: "ITEMS", jp: "アイテム", color: "#a040d0", items: [
     ["Arrow", 32, 1500, "矢", "#d0d0d0"], ["Apple", 10, 800, "リンゴ", "#e03030"], ["Bread", 10, 1000, "パン", "#d0a060"], ["Torch", 16, 600, "たいまつ", "#f0a020"]] },
-  { id: "PC SHOP", jp: "PCショップ", color: "#2050c0", items: [["Desktop PC", 1, 1500, "デスクトップPC", "#4080ff", "d"], ["Laptop", 1, 2500, "ノートPC", "#a0a8b8", "l"]] }      // 04_epc.js. The last one: which kind
+  { id: "PC SHOP", jp: "PCショップ", color: "#2050c0", items: [["Desktop PC", 1, 1500, "デスクトップPC", "#4080ff", "d"], ["Laptop", 1, 2500, "ノートPC", "#a0a8b8", "l"]] },      // 04_epc.js. The last one: which kind
+  { id: "SHOP GOODS", jp: "お店用品", color: "#c8502a", items: [["Vending Machine", 1, 4000, "自販機", "#d83030", "v"]] }      // 08_vending.js
 ];
 function blozonItemName(pid, it) { return tl(pid, it[0], it[3]); }
 function blozonPrice(it) { return Math.ceil(it[2] * BLOZON_PRICE_RATE); }
@@ -8395,6 +8610,7 @@ function blozonShort(ui, it) {                             // block letters: und
 }
 // Give the item. Returns how many really arrived
 function blozonDeliver(pid, name, amount) {
+  if (name === "Vending Machine") return vmGive(pid);
   if (name === "Desktop PC" || name === "Laptop") return pcGive(pid, name === "Laptop" ? "l" : "d");
   var count = function () { return typeof api.getInventoryItemAmount === "function" ? apiTry("getInventoryItemAmount", pid, name) : null; }, was = count(), got = null;
   try { got = api.giveItem(pid, name, amount); } catch (e) { PHONE_ERRORS.push("giveItem " + name + ": " + String(e && e.message || e)); return 0; }
@@ -8506,6 +8722,7 @@ function gz(ui, x, y, w, h, btn) { ui.state.Z.push([x, y, w, h, btn]); }
 function gBegin(st) { st.L = []; st.Z = []; }
 function gFlush(ui) {
   var st = ui.state, ph = PHONES[ui.pid], N = st.N, now = {}, i, q, o, id;
+  if (ph.lite) { gLite(ui, st, ph); return; }
   for (i = 0; i < st.L.length; i++) now[st.L[i][1]] = true;
   for (i in N) if (!now[i]) { ui.remove(N[i].id); delete N[i]; }      // first make room
   for (i = 0; i < st.L.length; i++) {
@@ -8530,6 +8747,16 @@ function gFlush(ui) {
   }
   ph.zones = st.Z.concat([[0, 0, WALL_W, WALL_H, "z:"]]);      // a click beside a button never puts the phone away
   st.L = []; st.Z = [];
+}
+function gLite(ui, st, ph) {                                 // many phones are open: a menu made of name tags, drawn again only when something changed
+  var L = st.L, k = JSON.stringify(L);
+  if (!ph.drawing) { st.L = []; if (k !== st.lk) phoneRenderApp(ph); return; }
+  st.lk = k;
+  L.forEach(function (q) {
+    if (q[0] !== "q") ui.line(q[2], q[3], q[5], q[7], q[6]);
+    else if (q[8] && !ph.plates.some(function (p) { return p.b === q[8] && Math.abs(p.x - q[2]) < p.w / 2 && Math.abs(p.y - q[3]) < p.h / 2; })) litePlate(ph, q[2], q[3], q[4], q[5], q[6], q[8], q[9]);
+  });
+  ph.zones = ph.zones.concat(st.Z, [[0, 0, WALL_W, WALL_H, "z:"]]); st.L = []; st.Z = [];
 }
 // Where the player looks on the screen, [x, y] or null
 function gLook(pid) { var ph = PHONES[pid], g = ph && phoneGaze(pid); return g ? phoneLocalHit(ph, g.o, g.dir, Z_UI) : null; }
@@ -8771,7 +8998,7 @@ function gRankView(ui, st) {
 }
 function gStart(ui, id) {                                    // the game itself
   var st = ui.state, g = PGAME[id];
-  if (gFew(ui.pid)) { ui.toast(ui.t("Too many phones are open in this world right now. Try again in a moment.", "今はスマホを開いている人が多すぎてゲームを表示できません。少し待ってからもう一度押してください。"), "#ffd060"); return false; }
+  if (!PHONE_CROWD && gFew(ui.pid)) { ui.toast(ui.t("Too many phones are open in this world right now. Try again in a moment.", "今はスマホを開いている人が多すぎてゲームを表示できません。少し待ってからもう一度押してください。"), "#ffd060"); return false; }
   st.game = id; st.view = "play"; st.msg = ""; st.score = 0; st.res = null; st.won = undefined; st.m = null; st.at = Date.now(); st.last = st.at; st.fx = null;
   if (g.start) g.start(ui, st);
   return true;
@@ -11460,7 +11687,7 @@ function bmMusic(pid, song) {                                 // null = what was
 function bmDraw(ui, now) {
   var pid = ui.pid, st = ui.state, G = bmG(pid), V = bmV(pid), v, t = ui.t;
   st.N = st.N || {}; st.dirty = false;
-  if (gFew(pid)) { gBegin(st); bmText(ui, "f1", 0, 0.1, 0.05, 0.57, t("Too many phones are open", "開いているスマホが多すぎます"), "#ffd860"); bmText(ui, "f2", 0, 0.03, 0.04, 0.57, t("Open it again in a moment", "少し待ってから開き直してください"), "#ffffff"); gFlush(ui); st.drawn = now; return; }
+  if (!PHONE_CROWD && gFew(pid)) { gBegin(st); bmText(ui, "f1", 0, 0.1, 0.05, 0.57, t("Too many phones are open", "開いているスマホが多すぎます"), "#ffd860"); bmText(ui, "f2", 0, 0.03, 0.04, 0.57, t("Open it again in a moment", "少し待ってから開き直してください"), "#ffffff"); gFlush(ui); st.drawn = now; return; }
   if (G && BM_CALL[pid] && /^(title|field|menu|map|held|center|shop|team|vs|other|dex|box|bag|friends|ranks)$/.test(V.view)) V.view = "asked";
   if (V.view === "fight" && V.B) bmPlay(ui, G, V, now);
   if (!PHONES[pid]) return;
@@ -11489,7 +11716,7 @@ registerApp({
   onFrame: function (pid, ui, now) {
     var st = ui.state, V = bmV(pid), v = V.view, B = V.B, run = v === "fight" && B && (V.q < B.E.length || now < V.next);
     if (st.run !== run) { st.run = run; st.dirty = true; }      // the buttons are there at once
-    if (v === "field" && !V.B && bmG(pid) && st.N && !gFew(pid) && bmGo(ui, bmG(pid), V, now)) st.dirty = true;
+    if (v === "field" && !V.B && bmG(pid) && st.N && (PHONE_CROWD || !gFew(pid)) && bmGo(ui, bmG(pid), V, now)) st.dirty = true;
     if (!st.N || !(st.dirty || now - st.drawn >= (run || v === "evo" && now - V.at < 3000 ? 100 : v === "fight" || v === "badge" || v === "hall" || v === "title" || v === "wait" || v === "pick" ? 300 : v === "nature" || v === "moves" || v === "shop" || v === "bag" ? 1500 : 650))) return;
     bmDraw(ui, now);
   },
@@ -12243,7 +12470,8 @@ function pcBtn(ui, x, y, w, h, color, s, id, ink, prompt) {
 function pcPart(ui, x, y, w, h, color, dz) { return ui.part(x, y, w, h, color, dz === undefined ? -0.004 : dz, 0.006, color); }
 function pcInk(pid, a) { return glyphInk(pid, a.sign); }
 function pcPicture(ui, x, y, s, kind) {                      // small picture for the shop
-  if (kind === "d") { pcPart(ui, x - s * 0.1, y + s * 0.12, s * 0.7, s * 0.46, "#4a5060", 0.016); pcPart(ui, x - s * 0.1, y + s * 0.12, s * 0.6, s * 0.36, "#4aa8ff", 0.022); pcPart(ui, x - s * 0.1, y - s * 0.2, s * 0.14, s * 0.2, "#4a5060", 0.016); pcPart(ui, x + s * 0.4, y, s * 0.2, s * 0.66, "#a050ff", 0.016); }
+  if (kind === "v") vmPicture(ui, x, y, s);
+  else if (kind === "d") { pcPart(ui, x - s * 0.1, y + s * 0.12, s * 0.7, s * 0.46, "#4a5060", 0.016); pcPart(ui, x - s * 0.1, y + s * 0.12, s * 0.6, s * 0.36, "#4aa8ff", 0.022); pcPart(ui, x - s * 0.1, y - s * 0.2, s * 0.14, s * 0.2, "#4a5060", 0.016); pcPart(ui, x + s * 0.4, y, s * 0.2, s * 0.66, "#a050ff", 0.016); }
   else { pcPart(ui, x, y + s * 0.08, s * 0.76, s * 0.52, "#4a5060", 0.016); pcPart(ui, x, y + s * 0.08, s * 0.66, s * 0.42, "#4aa8ff", 0.022); pcPart(ui, x, y - s * 0.24, s * 0.98, s * 0.1, "#c8ccd6", 0.016); }
 }
 function pcStatus(pid) {
@@ -13759,8 +13987,9 @@ function phoneTickOne(k, now) { entBatch(function () {
   phoneFollow(ph, now);
   if (PHONES[k] !== ph) return;
   var fApp = APP_REGISTRY[ph.app];
-  if (fApp && fApp.onFrame) { psafe(function () { fApp.onFrame(ph.pid, makeUI(ph), now); }, null); if (PHONES[k] !== ph) return; }
+  if (fApp && fApp.onFrame && !ph.wait) { psafe(function () { fApp.onFrame(ph.pid, makeUI(ph), now); }, null); if (PHONES[k] !== ph) return; }
   letterTick(ph);
+  if (ph.again && ph.lite) phoneRenderApp(ph);
   phoneLight(ph, now);
   bannerTick(ph, now);
   refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
@@ -13846,7 +14075,7 @@ PHONE_CB.onTouchscreenActionButton = function (playerId, touchDown) {
 // An app that is played with the keys: a jump is its button
 PHONE_CB.onPlayerJump = function (playerId) {
   var ph = PHONES[playerId], app = ph && APP_REGISTRY[ph.app];
-  if (app && app.onJump) psafe(function () { app.onJump(ph); }, null);
+  if (app && app.onJump && !ph.wait) psafe(function () { app.onJump(ph); }, null);
 };
 
 // Buttons on a real picture (03_real_ui.js)
@@ -13870,7 +14099,7 @@ PHONE_CB.onPlayerBoughtShopItem = function (playerId, categoryKey, itemKey) {
   if (itemKey === PHOTO_FILE_ITEM) photoFileClear(playerId);
 };
 
-var _phoneSlowTick = 0, _phoneJackpotAt = 0, _phoneInit = false;
+var PHONE_SHARE_AT = 0, _phoneSlowTick = 0, _phoneJackpotAt = 0, _phoneInit = false;
 PHONE_CB.tick = function (ms) {
   var now = Date.now();
   TICK_MEMO = {};
@@ -13891,7 +14120,8 @@ PHONE_CB.tick = function (ms) {
     bmVsTick(now);
     // timed actions of open phones (download animation etc.)
     PHONE_SHARE = Math.max(1, Math.ceil(Object.keys(PHONES).length / 2));
-    for (var k in PHONES) phoneTickOne(k, now);
+    if (now - PHONE_SHARE_AT >= 200) { PHONE_SHARE_AT = now; phoneShare(); }
+    for (var k in PHONES) if (PHONES[k]) phoneTickOne(k, now);
     outTick(now);
     // re-open after warp
     for (var r in PENDING_REOPEN) {
@@ -13922,7 +14152,7 @@ PHONE_CB.tick = function (ms) {
         tickStatus(p2);
         if (PHONES[k2] !== p2) continue;                     // the PC went out: battery, too far away
         var app = APP_REGISTRY[p2.app];
-        if (app && app.onTick) { var ui = makeUI(p2); psafe(function () { app.onTick(p2.pid, ui, now); }, null); }
+        if (app && app.onTick && !p2.wait) { var ui = makeUI(p2); psafe(function () { app.onTick(p2.pid, ui, now); }, null); }
       }
       if (PHONE_CONFIG.MAP_MEMORY) for (var mp in PPD) if (PPD[mp].apps.indexOf("map") >= 0) { var mq = camPos(PPD[mp].pid); if (mq) mapWalk(PPD[mp].pid, mq); }
       stockTick(now);
@@ -14245,6 +14475,693 @@ function bsCommand(pid, command) {
   var break0 = PHONE_CB.onPlayerAttemptBreakBlock;
   PHONE_CB.onPlayerAttemptBreakBlock = PHONE_CB.onPlayerAttemptChangeBlock = function (pid, x, y, z) { return bsFind(x, y, z) ? "preventChange" : break0(pid); };
 })();
+
+// ---------------------------------------------------------------- 07_town.js
+// ============================================================================
+// 07_town.js  -  The town near the lobby, and the land in it that players buy
+// ----------------------------------------------------------------------------
+// The town is built once, by itself, as soon as somebody is near TOWN.CENTER (the lobby). First the ground is looked at: where somebody has built
+// something, over water or on steep ground nothing is touched, and the next place around the lobby is tried. Then it is built in small steps.
+// Two streets, a square with a fountain between them, 6 houses, 20 plots of 9 x 9 blocks (yellow post = for sale).
+// Nobody can change blocks in the town, only the owner on the own plot. A shop (vending machines, 08_vending.js) needs a plot.
+// Saved for the world: "town" { x, y, z, n: steps done, t: heights of the tiles }, "town_own" { plot: [owner id, name] }
+// Commands: /town (where is it)   /town here (nothing was built yet: build it around me)   /land (buy, sell)
+// ============================================================================
+var TOWN = {
+  ON: true,
+  CENTER: [0, 0],               // x, z of the lobby
+  PRICE: 3000, PRICE_BEST: 5000,      // Coins; best = beside the square
+  BACK: 0.5,                    // part of the price that comes back when a plot is sold
+  MOST: 2,                      // plots for each player
+  STEEP: 16,                    // most difference of height that is made flat
+  PER_TICK: 1500,               // blocks set in one tick
+  LOOK: 260,                    // blocks looked at in one tick, first every 3rd column
+  LOOK_ALL: 700                 // then every single block that would be replaced
+};
+var TW = null, TW_OWN = null, TW_OPS = null, TW_JOB = null, TW_AT = 0, TW_SAY = 0;
+var TW_X = 36, TW_Z0 = -14, TW_Z1 = 40, TW_TILE = 9;           // size around the middle of the first street
+var TW_ROWS = [[-12, 1, "h..H..h"], [4, -1, "...S..."], [14, 1, "...S..."], [30, -1, "h..B..h"]];      // first z, side of the street (1: at the high end), what stands there: . = plot
+var TW_PLOTS = [];
+(function () {
+  TW_ROWS.forEach(function (r) { for (var k = 0; k < 7; k++) if (r[2].charAt(k) === ".") TW_PLOTS.push({ n: TW_PLOTS.length + 1, x: -34 + k * 10, z: r[0], side: r[1], best: k === 2 || k === 4 }); });
+})();
+// Built by somebody: such a place is left alone
+var TW_MADE = /plank|brick|glass|concrete|wool|chalk|chest|door|workbench|furnace|\bbed\b|bookshelf|slab|neon|lamp|lantern|torch|fence|ladder|carpet|ceramic|board|sign|protector|smooth|barrier|iron block|block of|code/i;
+var TW_SOFT = /^(air|)$|leaves|log|flower|tall|mushroom|cactus|bush|sapling|vine|dandelion|poppy|rose|tulip|fern|melon|pumpkin|wheat/i;
+
+function twLoad() {
+  if (TW_OWN) return;
+  TW = dbGetJSON(null, "town", null); TW_OWN = dbGetJSON(null, "town_own", null) || {};
+  if (TW && twDone()) twSpot();
+}
+function twSave() { dbSetP(null, "town", JSON.stringify(TW)); }
+function twDone() { return !!TW && TW.n < 0; }
+function twSpot() { if (!MAP_SPOTS.some(function (s) { return s.id === "town"; })) MAP_SPOTS.push({ id: "town", name: "Town", jp: "町", pos: [TW.x, TW.y + 1, TW.z], color: "#ffd83a" }); }
+function twIn(x, y, z) { return !!TW && Math.abs(x - TW.x) <= TW_X && z - TW.z >= TW_Z0 && z - TW.z <= TW_Z1 && y >= TW.y - 6 && y <= TW.y + 40; }
+function twPlotAt(x, z) {
+  if (!twDone()) return null;
+  for (var i = 0; i < TW_PLOTS.length; i++) { var p = TW_PLOTS[i], a = x - TW.x - p.x, b = z - TW.z - p.z; if (a >= 0 && a < 9 && b >= 0 && b < 9) return p; }
+  return null;
+}
+function twMine(pid, p) { return !!p && !!TW_OWN[p.n] && TW_OWN[p.n][0] === snsWho(pid); }
+function twPrice(p) { return p.best ? TOWN.PRICE_BEST : TOWN.PRICE; }
+function twPost(p) { return [TW.x + p.x + 4, TW.y + 1, TW.z + p.z + (p.side > 0 ? 8 : 0)]; }
+function twSet(x, y, z, x2, y2, z2, name) { return psafe(function () { api.setBlockRect([x, y, z], [x2, y2, z2], name); return true; }, false); }
+// Edge and post of a plot: white and yellow = for sale, green = sold
+function twMark(p) {
+  var x = TW.x + p.x, y = TW.y, z = TW.z + p.z, o = TW_OWN[p.n], b = o ? "Lime Concrete" : "White Concrete", q = twPost(p);
+  twSet(x, y, z, x + 8, y, z, b); twSet(x, y, z + 8, x + 8, y, z + 8, b); twSet(x, y, z, x, y, z + 8, b); twSet(x + 8, y, z, x + 8, y, z + 8, b);
+  if (o) { if (/Yellow/.test(blockAt(q[0], q[1], q[2]))) twSet(q[0], q[1], q[2], q[0], q[1] + 1, q[2], "Air"); }
+  else if (/^(Air|)$/.test(blockAt(q[0], q[1], q[2]))) twSet(q[0], q[1], q[2], q[0], q[1] + 1, q[2], "Yellow Concrete");
+}
+function twSay(pid, en, jp, color) { pmsg(pid, "[" + tl(pid, "TOWN", "町") + "] " + tl(pid, en, jp), color || "#ffd860"); }
+
+// ---- Buying land ---------------------------------------------------------------------------------------
+function twOwned(pid) { return TW_PLOTS.filter(function (p) { return twMine(pid, p); }); }
+function twBuy(pid, p) {
+  var d = PD(pid), c = twPrice(p);
+  if (TW_OWN[p.n]) { twSay(pid, "This plot is sold.", "この土地は売却済みです。", "#ff8080"); return false; }
+  if (twOwned(pid).length >= TOWN.MOST) { twSay(pid, "At most " + TOWN.MOST + " plots for each player.", "土地は1人 " + TOWN.MOST + " つまでです。", "#ff8080"); return false; }
+  if (d.coins < c) { twSay(pid, "Not enough Coins: " + pfmt(d.coins) + " / " + pfmt(c), "コインが足りません: " + pfmt(d.coins) + " / " + pfmt(c), "#ff8080"); return false; }
+  d.coins = d.coins - c; statAdd(pid, "spent", c);
+  TW_OWN[p.n] = [snsWho(pid), pname(pid)]; dbSetP(null, "town_own", JSON.stringify(TW_OWN)); twMark(p); pSound(pid, "big");
+  twSay(pid, "Plot " + p.n + " is yours. You can build here and put up vending machines (!vending).", "土地" + p.n + "番を購入しました。ここに建築でき、自販機も置けます (!vending)。", "#80ff90");
+  return true;
+}
+function twSell(pid, p) {
+  var back = Math.floor(twPrice(p) * TOWN.BACK);
+  if (!twMine(pid, p)) return false;
+  if (VMS.some(function (m) { return twPlotAt(m.x, m.z) === p; })) { twSay(pid, "Remove your vending machines first.", "先に自販機を撤去してください。", "#ff8080"); return false; }
+  delete TW_OWN[p.n]; dbSetP(null, "town_own", JSON.stringify(TW_OWN)); PD(pid).coins = PD(pid).coins + back; twMark(p);
+  twSay(pid, "Plot " + p.n + " sold: +" + pfmt(back) + " Coins", "土地" + p.n + "番を売却しました: +" + pfmt(back) + "コイン", "#80ff90");
+  return true;
+}
+// The plot under the feet, or the nearest one that is for sale. -> [plot, distance]
+function twNear(pid) {
+  var q = camPos(pid), best = null, far = 1e9;
+  if (!q || !twDone()) return null;
+  var p = twPlotAt(Math.floor(q[0]), Math.floor(q[2]));
+  if (p) return [p, 0];
+  TW_PLOTS.forEach(function (c) { var f = Math.abs(TW.x + c.x + 4.5 - q[0]) + Math.abs(TW.z + c.z + 4.5 - q[2]); if (!TW_OWN[c.n] && f < far) { far = f; best = c; } });
+  return best && [best, Math.round(far)];
+}
+// false: this player may not change this block
+function twMay(pid, x, y, z) {
+  if (!TOWN.ON || !twIn(x, y, z) || !twDone() && !TW_OPS) return true;
+  return y >= TW.y - 2 && twMine(pid, twPlotAt(x, z));
+}
+
+// ---- Looking for a place ---------------------------------------------------------------------------------
+function twPlaces() {
+  var c = TOWN.CENTER, L = [];
+  [[0, 0], [0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]].forEach(function (q) { L.push([c[0] + q[0] * 84, c[1] - 13 + q[1] * 66]); });
+  return L;
+}
+function twLoaded(x, z, y) {
+  for (var i = 0; i < 9; i++) if (apiTry("isBlockInLoadedChunk", x + (i % 3 - 1) * TW_X, y, z + [TW_Z0, 13, TW_Z1][Math.floor(i / 3)]) === false) return false;
+  return true;
+}
+function twLook(x, z, y) { return { x: x, z: z, i: 0, y: y + 14, H: [], wet: 0, T: {}, bad: 0 }; }
+// Looks at every 3rd column. true = still busy. J.bad: why not here (1 built, 2 water, 3 steep, 4 not loaded)
+function twLookStep(J) {
+  var nx = Math.floor(TW_X * 2 / 3) + 1, nz = Math.floor((TW_Z1 - TW_Z0) / 3) + 1, n = 0, dx, dz, x, z, y, b, top, k;
+  while (J.i < nx * nz && n < TOWN.LOOK && !camNearLimit()) {
+    dx = -TW_X + J.i % nx * 3; dz = TW_Z0 + Math.floor(J.i / nx) * 3; x = J.x + dx; z = J.z + dz; top = null; y = J.y + 9;
+    for (k = 0; k < 6 && !/^(Air|)$/.test(blockAt(x, y, z).split("|")[0]); k++) { y += 10; n++; }      // under a roof of earth: higher up
+    for (k = 0; k < 90; k++, y--) {
+      b = blockAt(x, y, z).split("|")[0]; n++;
+      if (/^unloaded$/i.test(b)) { J.bad = 4; return false; }
+      if (TW_MADE.test(b)) { J.bad = 1; return false; }
+      if (top === null && !/^(Air|)$/.test(b)) top = y;
+      if (!TW_SOFT.test(b)) break;
+    }
+    if (k >= 90) { J.bad = 4; return false; }
+    if (/water|lava/i.test(b)) J.wet++;
+    J.H.push(y); J.y = y; k = Math.floor((dx + TW_X) / TW_TILE) + "," + Math.floor((dz - TW_Z0) / TW_TILE);
+    b = J.T[k] || (J.T[k] = [y, top]); b[0] = Math.min(b[0], y); b[1] = Math.max(b[1], top);
+    J.i++;
+  }
+  if (J.i < nx * nz) return true;
+  J.H.sort(function (a, b) { return a - b; });
+  if (J.wet > J.H.length * 0.25) J.bad = 2;
+  else if (J.H[Math.floor(J.H.length * 0.95)] - J.H[Math.floor(J.H.length * 0.05)] > TOWN.STEEP) J.bad = 3;
+  J.level = J.H[Math.floor(J.H.length / 2)]; J.L = [];
+  if (!J.bad) for (k in J.T) { b = k.split(","); y = twHeights(J.T[k][0] - J.level, J.T[k][1] - J.level); J.L.push([J.x - TW_X + b[0] * TW_TILE, J.level + y[0], J.z + TW_Z0 + b[1] * TW_TILE, Math.min(J.x + TW_X, J.x - TW_X + b[0] * TW_TILE + 8), J.level + y[1], Math.min(J.z + TW_Z1, J.z + TW_Z0 + b[1] * TW_TILE + 8)]); }
+  return false;
+}
+function twHeights(low, top) { return [Math.max(-20, Math.min(-2, low - 1)), Math.max(12, Math.min(40, top + 8))]; }      // what is replaced in a tile: from, to
+// Is there really nothing that somebody has built? true = still busy
+function twSureStep(J) {
+  var n = 0, q, v, b, w, h, d;
+  while (J.L.length && n < TOWN.LOOK_ALL && !camNearLimit()) {
+    q = J.L[0]; w = q[3] - q[0] + 1; h = q[4] - q[1] + 1; d = q[5] - q[2] + 1; v = J.v || 0;
+    b = blockAt(q[0] + v % w, q[1] + Math.floor(v / w / d), q[2] + Math.floor(v / w) % d).split("|")[0]; n++;
+    if (/^unloaded$/i.test(b)) { J.bad = 4; return false; }
+    if (TW_MADE.test(b)) { J.bad = 1; return false; }
+    J.v = v + 1; if (J.v >= w * h * d) { J.v = 0; J.L.shift(); }
+  }
+  return J.L.length > 0;
+}
+
+// ---- The plan: a list of [x1, y1, z1, x2, y2, z2, block], x and z from the middle, y from the ground --------
+function twPlan(T) {
+  var L = [], k, i, r, x, z, q, put = function (x, y, z, x2, y2, z2, b) { L.push([x, y, z, x2, y2, z2, b]); };
+  for (z = TW_Z0; z <= TW_Z1; z += TW_TILE) for (x = -TW_X; x <= TW_X; x += TW_TILE) {      // flat ground, tile by tile
+    q = T[(x + TW_X) / TW_TILE + "," + (z - TW_Z0) / TW_TILE] || [0, 0]; k = Math.min(TW_X, x + TW_TILE - 1); i = Math.min(TW_Z1, z + TW_TILE - 1);
+    q = twHeights(q[0], q[1]); put(x, 1, z, k, q[1], i, "Air");
+    put(x, q[0], z, k, -1, i, "Dirt"); put(x, 0, z, k, 0, i, "Grass Block");
+  }
+  [0, 26].forEach(function (z) {                             // streets
+    put(-TW_X, 0, z - 3, TW_X, 0, z + 3, "Stone Bricks"); put(-TW_X, 0, z - 2, TW_X, 0, z + 2, "Gray Concrete");
+    for (x = -34; x < 34; x += 5) put(x, 0, z, x + 1, 0, z, "White Concrete");
+    for (x = -35; x <= 35; x += 10) [z - 3, z + 3].forEach(function (s) { put(x, 1, s, x, 3, s, "Black Concrete"); put(x, 4, s, x, 4, s, "Lantern"); });
+  });
+  put(-4, 0, 3, 4, 0, 23, "Sandstone Bricks"); put(-4, 0, 3, -4, 0, 23, "Stone Bricks"); put(4, 0, 3, 4, 0, 23, "Stone Bricks");      // the square
+  put(-2, 1, 11, 2, 1, 15, "Stone Bricks"); put(-1, 1, 12, 1, 1, 14, "Water"); put(0, 1, 13, 0, 3, 13, "White Concrete"); put(0, 4, 13, 0, 4, 13, "Lantern");
+  [[-3, 6], [3, 6], [-3, 20], [3, 20]].forEach(function (t) { put(t[0] - 1, 4, t[1] - 1, t[0] + 1, 5, t[1] + 1, "Maple Leaves"); put(t[0], 6, t[1], t[0], 6, t[1], "Maple Leaves"); put(t[0], 1, t[1], t[0], 4, t[1], "Maple Log"); });
+  var W = [["White Concrete", "Maple Wood Planks", "Red Concrete"], ["Yellow Chalk", "Pine Wood Planks", "Brown Concrete"], ["Light Blue Concrete", "White Planks", "Blue Concrete"], ["Bricks", "Cedar Wood Planks", "Gray Concrete"]], h = 0;
+  for (r = 0; r < TW_ROWS.length; r++) for (k = 0; k < 7; k++) {
+    q = TW_ROWS[r][2].charAt(k);
+    if (q === "h") twHouse(put, -34 + k * 10, TW_ROWS[r][0], TW_ROWS[r][1], W[h++], 4);
+    if (q === "H") twHouse(put, -34 + k * 10, TW_ROWS[r][0], TW_ROWS[r][1], ["White Concrete", "Sandstone Bricks", "Yellow Concrete"], 6);
+    if (q === "B") twHouse(put, -34 + k * 10, TW_ROWS[r][0], TW_ROWS[r][1], ["Black Concrete", "White Planks", "Orange Concrete"], 6);
+  }
+  return L;
+}
+function twHouse(put, x, z, side, c, h) {                     // c: [wall, floor and corners, roof]
+  var f = side > 0 ? z + 7 : z + 1, i, e, zi = [z + 1, z + 7], ins = side > 0 ? z + 3 : z + 5;
+  put(x + 1, 0, z + 1, x + 7, 0, z + 7, c[1]); put(x + 1, 1, z + 1, x + 7, h, z + 7, c[0]); put(x + 2, 1, z + 2, x + 6, h, z + 6, "Air");
+  for (i = 0; i < 4; i++) { e = [x + (i % 2 ? 7 : 1), zi[i >> 1]]; put(e[0], 1, e[1], e[0], h, e[1], c[1]); }
+  put(x + 4, 1, f, x + 4, 2, f, "Air");                        // way in
+  [x + 1, x + 7].forEach(function (w) { put(w, 2, z + 3, w, h - 1, z + 5, "Glass"); });
+  put(x + 2, 2, f, x + 2, h - 1, f, "Glass"); put(x + 6, 2, f, x + 6, h - 1, f, "Glass");
+  put(x, h + 1, z, x + 8, h + 1, z + 8, c[2]); put(x + 1, h + 2, z + 1, x + 7, h + 2, z + 7, c[2]); put(x + 2, h + 3, z + 2, x + 6, h + 3, z + 6, c[2]);
+  put(x + 4, h, z + 4, x + 4, h, z + 4, "Lantern"); put(x + 2, 1, ins, x + 2, 1, ins, "Bookshelf"); put(x + 6, 1, ins, x + 6, 1, ins, "Workbench");
+}
+function twStart(J) {
+  var T = {}, k;
+  for (k in J.T) T[k] = [J.T[k][0] - J.level, J.T[k][1] - J.level];
+  TW = { x: J.x, y: J.level, z: J.z, n: 0, t: T }; TW_OPS = twPlan(T); twSave();
+  onlineIds().forEach(function (p) { twSay(p, "A town is being built near the lobby.", "ロビーの近くに町を作っています。"); });
+}
+function twBuildStep() {
+  var n = 0, o, v;
+  if (!TW_OPS) TW_OPS = twPlan(TW.t || {});
+  while (TW.n < TW_OPS.length && !camNearLimit()) {
+    o = TW_OPS[TW.n]; v = (o[3] - o[0] + 1) * (o[4] - o[1] + 1) * (o[5] - o[2] + 1);
+    if (n && n + v > TOWN.PER_TICK) break;
+    if (apiTry("isBlockInLoadedChunk", TW.x + o[0], TW.y, TW.z + o[2]) === false || apiTry("isBlockInLoadedChunk", TW.x + o[3], TW.y, TW.z + o[5]) === false) return;      // nobody is near: later
+    if (!twSet(TW.x + o[0], TW.y + o[1], TW.z + o[2], TW.x + o[3], TW.y + o[4], TW.z + o[5], o[6])) PHONE_ERRORS.push("town: " + o[6]);
+    n += v; TW.n++;
+  }
+  if (TW.n < TW_OPS.length) { if (TW.n % 20 === 0) twSave(); return; }
+  TW.n = -1; TW.t = null; TW_OPS = null; twSave(); TW_PLOTS.forEach(twMark); twSpot();
+  onlineIds().forEach(function (p) { twSay(p, "The town is ready. Yellow posts: land for sale. Right click a post, or /land", "町が完成しました。黄色い柱の土地が売り出し中です。柱を右クリックするか /land で購入できます。", "#80ff90"); });
+}
+function twTick(now) {
+  if (!TOWN.ON || twDone() || typeof api.setBlockRect !== "function") return;
+  twLoad();
+  if (TW) { if (!twDone()) twBuildStep(); return; }
+  var ids, i, p, L;
+  if (TW_JOB) {
+    if (!TW_JOB.L && twLookStep(TW_JOB) || !TW_JOB.bad && twSureStep(TW_JOB)) return;
+    var J = TW_JOB; TW_JOB = null; TW_AT = now + 1500;
+    if (!J.bad) { twStart(J); return; }
+    if (J.who) { twSay(J.who, "Not here: " + ["", "somebody has built here", "too much water", "too steep", "not loaded yet"][J.bad], "ここには作れません: " + ["", "建物があります", "水が多すぎます", "高低差が大きすぎます", "まだ読み込まれていません"][J.bad], "#ff8080"); return; }
+    if (J.bad !== 4) TW_BAD[J.k] = J.bad;
+    return;
+  }
+  if (now < TW_AT) return;
+  TW_AT = now + 3000; ids = onlineIds(); L = twPlaces();
+  if (!ids.length || !(p = camPos(ids[0]))) return;
+  for (i = 0; i < L.length; i++) if (!TW_BAD[i]) {            // in this order: the nearest to the lobby
+    for (var k = 0; k < ids.length; k++) { p = camPos(ids[k]); if (p && Math.abs(p[0] - L[i][0]) < 100 && Math.abs(p[2] - L[i][1] - 13) < 90 && twLoaded(L[i][0], L[i][1], Math.floor(p[1]))) { TW_JOB = twLook(L[i][0], L[i][1], Math.floor(p[1])); TW_JOB.k = i; return; } }
+  }
+  if (now - TW_SAY > 300000 && TW_SAY) { TW_SAY = now; ids.forEach(function (q) { twSay(q, "No free place for the town yet. Go to the lobby (" + TOWN.CENTER.join(", ") + "), or type /town here on open ground.", "町を作る場所がまだありません。ロビー (" + TOWN.CENTER.join(", ") + ") の近くに行くか、広い場所で /town here と入力してください。"); }); }
+  if (!TW_SAY) TW_SAY = now - 270000;
+}
+var TW_BAD = {};
+function twCommand(pid, arg) {
+  var p = camPos(pid);
+  twLoad();
+  if (TW) { twSay(pid, (twDone() ? "The town: " : "It is being built: ") + "x " + TW.x + ", y " + (TW.y + 1) + ", z " + TW.z, (twDone() ? "町の場所: " : "作っている途中です: ") + "x " + TW.x + ", y " + (TW.y + 1) + ", z " + TW.z); return; }
+  if (arg === "here" && p) { TW_JOB = twLook(Math.floor(p[0]), Math.floor(p[2]) - 13, Math.floor(p[1])); TW_JOB.who = pid; twSay(pid, "Looking at the ground...", "地面を調べています..."); return; }
+  twSay(pid, "There is no town yet. /town here builds it around you (72 x 55 blocks, natural ground only).", "町はまだありません。/town here で今いる場所の周り (72 x 55 ブロック、自然の地面だけ) に作れます。");
+}
+
+// ---------------------------------------------------------------- 08_vending.js
+// ============================================================================
+// 08_vending.js  -  Vending machines: the body is made of blocks, the goods and the buttons of meshes
+// ----------------------------------------------------------------------------
+// Body 2 wide x 3 high x 2 deep, real blocks: seen from far away, 0 meshes. Front: glass (2 high) and a dark opening at the bottom.
+// Meshes only while a player is within VM.NEAR blocks, looked at every VM.STREAM_MS: 6 goods + 6 buttons + 1 MANAGE = 13, and one more while something falls.
+// The nearest machines come first; how many at once depends on what the open phones leave over (vmRoom).
+// /  !vending puts one up on your own land (07_town.js) in front of you. Machines are bought in BLOZON (04_cblozon.js), at most VM.maxPerPlayer.
+// Buying: right click a green button. Everything for the owner is in the phone app "shop" (09_shop_app.js); the button MANAGE opens it.
+// Saved for the world: "vm_list" = "1,2,5", "vm:<id>" = one machine. Sales wait in the machine, also while the owner is away.
+// ============================================================================
+var VM = {
+  currencyMode: "phone",        // "phone" = Coins of the phone, "gold" = the item GOLD_ITEM of the inventory
+  GOLD_ITEM: "Gold Coin",
+  maxPerPlayer: 5, needLand: true, PRICE: 4000,
+  NEAR: 16, STREAM_MS: 500, MESHES: 13, KEEP: 56,      // KEEP: meshes that stay free for machines while many phones are open
+  FALL_MS: 600, STOCK: 999, PRICE_MOST: 1000000, PRESETS: [5, 10, 25, 50, 100, 500]
+};
+var VM_COLORS = [["Red Concrete", "RED", "赤", "#c83030"], ["Blue Concrete", "BLUE", "青", "#2a50c0"], ["White Concrete", "WHITE", "白", "#d0d4da"], ["Black Concrete", "BLACK", "黒", "#22242a"], ["Block of Gold", "GOLD", "ゴールド", "#e8b923"]];
+var VM_TRAY = "Black Concrete", VM_FRONT = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+var VM_U = [0.38, 1, 1.62], VM_V = [2.42, 1.44];              // middle of the goods: from the left edge, from the ground
+// m = { id, x, y, z: block at the front left at the bottom, f: front, c: color, o: owner id, n: owner, s: 6 slots [item, amount, price] or 0, e: sales, t: sold }
+var VMS = [], VM_CELL = {}, VM_IDS = {}, VM_MESH = 0, VM_AT = 0, VM_FALL = [], VM_SAVE = {}, VM_LOADED = false, VM_CLICK = {}, VM_NOBLOCK = {}, VM_KEPT = "", VM_TURN = 0;
+
+function vmSay(pid, en, jp, color) { pmsg(pid, "[" + tl(pid, "VENDING", "自販機") + "] " + tl(pid, en, jp), color); }
+function vmFind(id) { for (var i = 0; i < VMS.length; i++) if (VMS[i].id === id) return VMS[i]; return null; }
+function vmOf(pid) { var o = snsWho(pid); return VMS.filter(function (m) { return m.o === o; }); }
+function vmOwner(m) { return snsOnline(m.o); }
+function vmMine(pid, m) { return !!m && m.o === snsWho(pid); }
+function vmHas(pid) { var d = PD(pid); if (d.vmOwn === undefined) d.vmOwn = Number(dbGetP(pid, "vm_own")) || 0; return d.vmOwn; }
+function vmGive(pid) {                                       // bought in BLOZON -> 1 = done
+  var n = vmHas(pid);
+  if (n >= VM.maxPerPlayer) { vmSay(pid, "You have " + n + " machines already, that is the most.", "自販機は1人 " + n + " 台までです。", "#ff8080"); return 0; }
+  shopApp(pid); PD(pid).vmOwn = n + 1; dbSetP(pid, "vm_own", n + 1);
+  vmSay(pid, "Stand on your own land, look at a free place and type !vending", "自分の土地で、空いている場所を向いて !vending と入力すると設置できます。", "#ffd860");
+  return 1;
+}
+
+// ---- Money ------------------------------------------------------------------------------------------------
+function vmMoney(pid) { return VM.currencyMode === "gold" ? Number(apiTry("getInventoryItemAmount", pid, VM.GOLD_ITEM)) || 0 : PD(pid).coins; }
+function vmPay(pid, n) {                                     // n < 0: gets it. -> how much really moved
+  var d = PD(pid), had;
+  if (VM.currencyMode !== "gold") { d.coins = d.coins - n; return n; }
+  if (n < 0) { had = blozonDeliver(pid, VM.GOLD_ITEM, -n); return -had; }
+  apiTry("removeItemName", pid, VM.GOLD_ITEM, n); return n;
+}
+
+function vmBack(pid, n, gone) {                               // Coins back. Gold Coins that do not fit (or the player left) wait until there is room
+  if (VM.currencyMode === "gold" && !gone) n += vmPay(pid, -n);
+  else if (VM.currencyMode !== "gold") { vmPay(pid, -n); n = 0; }
+  if (n > 0) dbSetP(pid, "vm_due", (Number(dbGetP(pid, "vm_due")) || 0) + n);
+}
+function vmDue(pid) {
+  var n = Number(dbGetP(pid, "vm_due")) || 0, got;
+  if (n <= 0 || apiTry("inventoryIsFull", pid) === true) return;
+  got = -vmPay(pid, -n); if (got > 0) { dbSetP(pid, "vm_due", n - got); vmSay(pid, "Back to you: " + pfmt(got) + " Coins", pfmt(got) + " コインを返しました"); }
+}
+
+// ---- Place in the world --------------------------------------------------------------------------------
+function vmAxes(m) { var F = VM_FRONT[m.f]; return { F: F, R: [-F[1], F[0]] }; }      // front, right (for who stands before it)
+function vmCells(m) {                                        // [x, y, z, block]
+  var A = vmAxes(m), L = [], i, j, k;
+  for (k = 0; k < 3; k++) for (i = 0; i < 2; i++) for (j = 0; j < 2; j++) L.push([m.x + A.R[0] * i - A.F[0] * j, m.y + k, m.z + A.R[1] * i - A.F[1] * j, j ? VM_COLORS[m.c][0] : k ? "Glass" : VM_TRAY]);
+  return L;
+}
+function vmPoint(m, u, v, out) {                             // u from the left edge, v from the ground, out in front of the glass
+  var A = vmAxes(m), a = u - 0.5, b = 0.5 + out;
+  return [m.x + 0.5 + A.R[0] * a + A.F[0] * b, m.y + v, m.z + 0.5 + A.R[1] * a + A.F[1] * b];
+}
+function vmMark(m, on) { vmCells(m).forEach(function (c) { var k = c[0] + "," + c[1] + "," + c[2]; if (on) VM_CELL[k] = m.id; else delete VM_CELL[k]; }); }
+function vmBuild(m) { vmCells(m).forEach(function (c) { apiTry("setBlock", c[0], c[1], c[2], c[3]); }); }
+function vmAtBlock(x, y, z) { var id = x === undefined || x === null ? 0 : VM_CELL[Math.floor(x) + "," + Math.floor(y) + "," + Math.floor(z)]; return id ? vmFind(id) : null; }
+
+// ---- Saving ---------------------------------------------------------------------------------------------
+function vmDirty(m) { VM_SAVE[m.id] = true; }
+function vmFlush() { for (var k in VM_SAVE) { var m = vmFind(Number(k)); delete VM_SAVE[k]; dbSetP(null, "vm:" + k, m ? JSON.stringify([m.x, m.y, m.z, m.f, m.c, m.o, m.n, m.s, m.e, m.t]) : ""); } }
+function vmList() { dbSetP(null, "vm_list", VMS.map(function (m) { return m.id; }).join(",")); }
+function vmLoad() {
+  if (VM_LOADED) return;
+  VM_LOADED = true;
+  (dbGetJSON(null, "vm_mesh", null) || []).forEach(function (id) { if (!PMESH[id]) psafe(function () { api.deleteMeshEntity(id); }, null); });      // left from an earlier run of the code
+  String(dbGetP(null, "vm_list") || "").split(",").forEach(function (id) {
+    var q = id && dbGetJSON(null, "vm:" + id, null), m;
+    if (!q || !q.length) return;
+    m = { id: Number(id), x: q[0], y: q[1], z: q[2], f: q[3], c: q[4] || 0, o: q[5], n: q[6], s: q[7], e: q[8] || 0, t: q[9] || 0 };
+    VMS.push(m); vmMark(m, true);
+  });
+}
+function vmKeep() {                                          // ids of the meshes that exist, for the next start of the code
+  var s = JSON.stringify(Object.keys(VM_IDS).concat(VM_FALL.map(function (q) { return q.id; }).filter(function (i) { return i !== null; })));
+  if (s !== VM_KEPT) { VM_KEPT = s; dbSetP(null, "vm_mesh", s); }
+}
+
+// ---- Set up, take away ------------------------------------------------------------------------------------
+function vmPlace(pid) {
+  var p = camPos(pid), f = phoneFacing(pid).f, n = vmOf(pid).length, m, i, bad = null, id = 1;
+  if (!p) return null;
+  if (n >= VM.maxPerPlayer) { vmSay(pid, "At most " + VM.maxPerPlayer + " machines.", "設置できるのは1人 " + VM.maxPerPlayer + " 台までです。", "#ff8080"); return null; }
+  if (n >= vmHas(pid)) { vmSay(pid, "Buy a vending machine first: phone > BLOZON > SHOP GOODS (" + pfmt(VM.PRICE) + " Coins)", "先に自販機を購入してください: スマホの BLOZON >「お店用品」(" + pfmt(VM.PRICE) + "コイン)", "#ffd860"); return null; }
+  m = { f: 0, c: 0, o: snsWho(pid), n: pname(pid), s: [0, 0, 0, 0, 0, 0], e: 0, t: 0 };
+  for (i = 0; i < 4; i++) if (VM_FRONT[i][0] === -f[0] && VM_FRONT[i][1] === -f[1]) m.f = i;      // it looks at the player
+  m.x = Math.floor(p[0]) + f[0] * 2; m.y = Math.floor(p[1] + 0.01); m.z = Math.floor(p[2]) + f[1] * 2;
+  vmCells(m).forEach(function (c) {
+    if (!/^(Air|)$|tall grass|flower/i.test(blockAt(c[0], c[1], c[2]).split("|")[0])) bad = bad || 1;
+    if (VM.needLand && !twMine(pid, twPlotAt(c[0], c[2]))) bad = 2;
+  });
+  if (bad === 2) { vmSay(pid, "A machine can only stand on your own land in the town. /land to buy some.", "自販機は町にある自分の土地にだけ置けます。土地は /land で購入できます。", "#ff8080"); return null; }
+  if (bad) { vmSay(pid, "There are blocks in the way (2 wide, 3 high, 2 deep must be free).", "ブロックがあって置けません (幅2・高さ3・奥行2の空きが必要です)。", "#ff8080"); return null; }
+  for (i = 0; i < VMS.length; i++) id = Math.max(id, VMS[i].id + 1);
+  m.id = id; VMS.push(m); vmMark(m, true); vmBuild(m); vmDirty(m); vmFlush(); vmList(); VM_AT = 0;
+  vmSay(pid, "Machine " + id + " is up. Right click MANAGE at the bottom right to fill it.", "自販機" + id + "号を設置しました。右下の[管理]ボタンを右クリックして商品を入れてください。", "#80ff90");
+  return m;
+}
+function vmRemove(pid, m) {                                  // goods and sales go back to the owner first
+  for (var i = 0; i < 6; i++) if (m.s[i] && m.s[i][1] > 0 && !vmTake(pid, m, i)) { vmSay(pid, "Make room in your inventory first.", "持ち物に空きを作ってから撤去してください。", "#ff8080"); return false; }
+  if (m.e > 0) vmCollect(pid, m);
+  if (m.e > 0) return false;
+  for (i = VM_FALL.length; i--;) if (VM_FALL[i].m === m) return false;
+  vmHide(m); vmMark(m, false); vmCells(m).forEach(function (c) { apiTry("setBlock", c[0], c[1], c[2], "Air"); });
+  VMS.splice(VMS.indexOf(m), 1); vmDirty(m); vmFlush(); vmList();
+  vmSay(pid, "Machine " + m.id + " is put away. !vending sets it up again.", "自販機" + m.id + "号を撤去しました。!vending でまた設置できます。", "#80ff90");
+  return true;
+}
+function vmPaint(m, c) { m.c = c; vmDirty(m); vmBuild(m); }
+
+// ---- What the owner does --------------------------------------------------------------------------------------
+function vmHand(pid) {                                       // what is held: { i: place, name, n, odd: a special item }
+  var i = apiTry("getSelectedInventorySlotI", pid), it = typeof i === "number" ? apiTry("getItemSlot", pid, i) : null, h = apiTry("getHeldItem", pid), a, k, odd = false;
+  if (!h || !h.name) return null;
+  a = it && it.attributes; for (k in a || {}) if (a[k] && (typeof a[k] !== "object" || Object.keys(a[k]).length)) odd = true;
+  return { i: i, name: h.name, n: h.amount === null || h.amount === undefined ? 1 : h.amount < 0 ? VM.STOCK : h.amount, odd: odd };
+}
+function vmStock(pid, m, i, n) {                             // n items out of the hand into the slot; 0 = all
+  var h = vmHand(pid), s = m.s[i], was, now;
+  if (!h) { vmSay(pid, "Hold the item that you want to sell.", "売りたいアイテムを手に持ってください。", "#ffd860"); return false; }
+  if (h.odd) { vmSay(pid, "Items with a name or an enchantment can not be sold here.", "名前や効果の付いた特別なアイテムは入れられません。", "#ff8080"); return false; }
+  if (s && s[1] > 0 && s[0] !== h.name) { vmSay(pid, "This slot still has " + s[0] + ". Take it out first.", "この枠には " + s[0] + " が残っています。先に回収してください。", "#ff8080"); return false; }
+  if (!s || s[0] !== h.name) s = [h.name, 0, s ? s[2] : 10];
+  n = Math.min(n || h.n, h.n, VM.STOCK - s[1]);
+  if (n <= 0) { vmSay(pid, "The slot is full.", "この枠はいっぱいです。", "#ff8080"); return false; }
+  was = apiTry("getInventoryItemAmount", pid, h.name); apiTry("removeItemName", pid, h.name, n); now = apiTry("getInventoryItemAmount", pid, h.name);
+  if (typeof was === "number" && was >= 0 && typeof now === "number") n = Math.min(n, was - now);      // only what really left the inventory
+  if (n <= 0) return false;
+  s[1] += n; m.s[i] = s; vmDirty(m); vmSlot(m, i);
+  vmSay(pid, s[0] + " +" + n + " (stock " + s[1] + ")", s[0] + " を " + n + " 個補充しました (在庫 " + s[1] + ")", "#80ff90");
+  return true;
+}
+function vmTake(pid, m, i) {                                 // stock back into the inventory. true = the slot is empty now
+  var s = m.s[i], got;
+  if (!s || s[1] <= 0) return true;
+  got = blozonDeliver(pid, s[0], s[1]); s[1] -= got; vmDirty(m); vmSlot(m, i);
+  if (got) vmSay(pid, s[0] + " x" + got + " taken out", s[0] + " を " + got + " 個回収しました", "#80ff90");
+  return s[1] <= 0;
+}
+function vmPrice(pid, m, i, n) {
+  if (!m.s[i]) { vmSay(pid, "Put an item in first.", "先に商品を入れてください。", "#ffd860"); return false; }
+  if (!(n >= 1 && n <= VM.PRICE_MOST)) { vmSay(pid, "The price must be 1 to " + pfmt(VM.PRICE_MOST), "価格は 1 から " + pfmt(VM.PRICE_MOST) + " までです。", "#ff8080"); return false; }
+  m.s[i][2] = Math.floor(n); vmDirty(m); vmSlot(m, i); return true;
+}
+function vmCollect(pid, m) {
+  var got = m.e > 0 ? -vmPay(pid, -m.e) : 0;
+  m.e -= got; vmDirty(m);
+  if (got) { vmSay(pid, "Sales: +" + pfmt(got) + " Coins", "売上 " + pfmt(got) + " コインを受け取りました", "#80ff90"); pSound(pid, "big"); }
+  if (m.e > 0) vmSay(pid, "No room for the rest.", "残りは持ち物に入りませんでした。", "#ff8080");
+  return got;
+}
+
+// ---- Buying -----------------------------------------------------------------------------------------------------
+function vmSound(m, name, vol, rate) { var p = vmPoint(m, 1, 1, 0); onlineIds().forEach(function (q) { var c = camPos(q); if (c && camFar(c, p) < VM.NEAR) apiTry("playSound", q, name, vol, rate, { playerIdOrPos: p, maxHearDist: VM.NEAR }); }); }
+function vmNo(pid, en, jp) { apiTry("playSound", pid, "wood1", 0.5, 0.6); vmSay(pid, en, jp, "#ff8080"); }
+function vmBuy(pid, m, i) {
+  var s = m.s[i], who = vmOwner(m), full;
+  if (vmMine(pid, m)) { vmOpen(pid, m, i); return; }
+  if (!s) { vmNo(pid, "Nothing is sold here.", "この枠には商品がありません。"); return; }
+  if (s[1] <= 0) { vmNo(pid, "[SOLD OUT] " + s[0], "[SOLD OUT] " + s[0] + " は売り切れです。"); return; }
+  if (vmMoney(pid) < s[2]) { vmNo(pid, "Not enough Coins: " + pfmt(vmMoney(pid)) + " / " + pfmt(s[2]), "コインが足りません: " + pfmt(vmMoney(pid)) + " / " + pfmt(s[2])); return; }
+  if (VM_FALL.some(function (q) { return q.pid === pid; })) return;      // one after the other
+  full = apiTry("inventoryIsFull", pid) === true && !(apiTry("getInventoryItemAmount", pid, s[0]) > 0);
+  if (full) { vmNo(pid, "Your inventory is full.", "持ち物がいっぱいです。"); return; }
+  vmPay(pid, s[2]); s[1]--; m.e += s[2]; m.t++; vmDirty(m); vmSlot(m, i);
+  VM_FALL.push({ pid: pid, m: m, i: i, name: s[0], price: s[2], at: Date.now(), id: VM_MESH < vmRoom() + 1 ? vmGoods(m, i, s[0]) : null });
+  vmSound(m, "uiClick", 0.7, 1);
+  if (who) { pmsg(who, "[" + tl(who, "VENDING", "自販機") + "] " + tl(who, pname(pid) + " bought " + s[0] + " for " + pfmt(s[2]) + " Coins!", pname(pid) + " が " + s[0] + " を " + pfmt(s[2]) + " Coins で購入しました！"), "#80ff90"); }
+}
+function vmFallEnd(q, undo) {
+  var s = q.m.s[q.i], k = VM_FALL.indexOf(q), got;
+  if (k >= 0) VM_FALL.splice(k, 1);
+  if (q.id !== null) vmDrop(q.id);
+  got = undo ? 0 : blozonDeliver(q.pid, q.name, 1);
+  if (got) { vmSound(q.m, "wood1", 0.6, 1.3); vmSay(q.pid, q.name + " (-" + pfmt(q.price) + " Coins)", q.name + " を購入しました (-" + pfmt(q.price) + "コイン)", "#80ff90"); statAdd(q.pid, "spent", q.price); return; }
+  vmBack(q.pid, q.price, undo); q.m.e = Math.max(0, q.m.e - q.price); q.m.t--;      // it did not arrive: as if nothing had happened
+  if (s && s[0] === q.name) s[1]++;
+  vmDirty(q.m); vmSlot(q.m, q.i);
+  if (!undo) vmNo(q.pid, "No room in your inventory. Coins are back.", "持ち物に入らなかったため、コインを返しました。");
+}
+function vmFallTick(now) {
+  for (var i = VM_FALL.length; i--;) {
+    var q = VM_FALL[i], t = (now - q.at) / VM.FALL_MS, u = VM_U[q.i % 3], v = VM_V[Math.floor(q.i / 3)];
+    if (t >= 1) { vmFallEnd(q); continue; }
+    if (q.id === null) continue;
+    var a = Math.min(1, t / 0.75), p = vmPoint(q.m, u + (0.8 - u) * a, v + (0.5 - v) * a * a, t < 0.75 ? 0.12 : 0.12 + (t - 0.75) * 1.2);      // it falls behind the glass edge and rolls out of the opening
+    apiTry("setPosition", q.id, p[0], p[1] - (VM_MID() ? 0 : 0.15), p[2]);
+  }
+}
+
+// ---- Meshes ------------------------------------------------------------------------------------------------------
+var VM_MIDDLE = null;
+function VM_MID() { if (VM_MIDDLE === null) VM_MIDDLE = String(dbGetP(null, PHONE_CONFIG.DB_LETTERS) || "").charAt(0) === "c"; return VM_MIDDLE; }      // where the game puts a block mesh: its middle or its bottom (asked by the phone)
+function vmRoom() {                                          // meshes for all machines together
+  var n = 0, k; for (k in PHONES) n++;
+  return PHONE_CROWD || n > 3 ? VM.KEEP : Math.max(VM.KEEP, 380 - n * 98 - (PMESH_COUNT - VM_MESH > n * 98 ? 60 : 0));
+}
+function vmDrop(id) { if (id === null || id === undefined) return; delete VM_IDS[id]; apiTry("deleteMeshEntity", id); VM_MESH--; PMESH_COUNT = Math.max(0, PMESH_COUNT - 1); }
+function vmMesh(type, opts, p, y) {
+  if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  var id = null;
+  try { id = api.attemptCreateMeshEntity(type, opts, ""); } catch (e) { if (type === "BloxdBlock") VM_NOBLOCK[opts.blockName] = true; else phoneError(e); }
+  if (id === null || id === undefined) return null;
+  VM_MESH++; PMESH_COUNT++;
+  apiTry("setPosition", id, p[0], y, p[2]);
+  return id;
+}
+function vmAll(id, key, v) { apiTry("setTargetedPlayerSettingForEveryone", id, key, v, true); }
+function vmBox(m, u, v, out, w, h, d, color, glow) {
+  var p = vmPoint(m, u, v, out), side = m.f % 2;
+  return vmMesh("Box", { width: side ? d : w, height: h, depth: side ? w : d, diffuseColor: pColor(color), emissiveColor: pColor(glow || color), hideDist: VM.NEAR + 8 }, p, p[1] - h / 2);
+}
+function vmGoods(m, i, name) {                               // the thing itself: a small block, or a card in a color when it is no block
+  var u = VM_U[i % 3], v = VM_V[Math.floor(i / 3)], p = vmPoint(m, u, v, -0.4), id = null, c = 0, k;
+  if (!VM_NOBLOCK[name] && !VM_FLAT.test(name)) id = vmMesh("BloxdBlock", { blockName: name, size: 0.34, hideDist: VM.NEAR + 8 }, p, p[1] - (VM_MID() ? 0 : 0.17));
+  if (id !== null) return id;
+  for (k = 0; k < name.length; k++) c = (c * 31 + name.charCodeAt(k)) % 997;
+  return vmBox(m, u, v, -0.4, 0.36, 0.36, 0.06, ["#3a6ad0", "#c86a30", "#3a9a60", "#8a50c0", "#c0a030", "#4a90a0"][c % 6]);
+}
+var VM_FLAT = / (Sword|Pickaxe|Axe|Spade|Hoe|Bow|Crossbow|Helmet|Chestplate|Gauntlets|Leggings|Boots|Bar|Coin|Potion|Spawner|Orb|Fragment)$|^(Apple|Bread|Arrow|Diamond|Moonstone|Coal|Stick|Paper|Bowl|Book)$|Raw |Cooked |Steak|Potion/;
+function vmSlot(m, i) {                                      // (again) the two meshes of a slot, only while the machine is shown
+  var L = m.ids, s = m.s[i], a, b, c, t, t2, f;
+  if (!L) return;
+  vmDrop(L[i]); vmDrop(L[6 + i]); L[i] = L[6 + i] = null;
+  c = !s ? "#4a4c54" : s[1] > 0 ? "#20d060" : "#701418";
+  t = !s ? "[EMPTY / 未設定]" : s[1] > 0 ? "[購入] " + s[0] + " - " + pfmt(s[2]) + " Coins (残: " + s[1] + ")" : "[SOLD OUT] " + s[0];
+  if (s) {
+    L[i] = a = vmGoods(m, i, s[0]);
+    if (a !== null) {
+      VM_IDS[a] = [m.id, i]; vmAll(a, "canAttack", false);
+      t2 = s[1] > 0 ? pfmt(s[2]) : "SOLD OUT"; f = Math.min(22, Math.floor(130 / t2.length)) + "px";      // as wide as the goods stand apart
+      vmAll(a, "nameTagInfo", { backgroundColor: s[1] > 0 ? "rgba(10,14,20,0.75)" : "rgba(110,10,16,0.85)", content: [{ icon: s[0], style: { fontSize: f } }, { str: " " + t2, style: { color: s[1] > 0 ? "#ffe070" : "#ffffff", fontSize: f, fontWeight: "700" } }] });
+    }
+  }
+  L[6 + i] = b = vmBox(m, VM_U[i % 3], VM_V[Math.floor(i / 3)] - 0.36, 0.03, 0.34, 0.12, 0.06, c, s && s[1] > 0 ? "#30ff80" : !s ? "#1a1a1e" : "#a01820");
+  if (b !== null) { VM_IDS[b] = [m.id, i]; vmTap(b, t); }
+}
+function vmTap(id, text) { vmAll(id, "canAttack", false); vmAll(id, "interactable", true); vmAll(id, "interactionPrompt", text); }
+function vmShow(m) {
+  m.ids = [];
+  for (var i = 0; i < 6; i++) { m.ids[i] = m.ids[6 + i] = null; }
+  for (i = 0; i < 6; i++) vmSlot(m, i);
+  var id = m.ids[12] = vmBox(m, 1.6, 0.42, 0.03, 0.56, 0.22, 0.06, "#e0a020", "#c08010");
+  if (id !== null) { VM_IDS[id] = [m.id, -1]; vmTap(id, "[管理 / MANAGE] " + m.n); }
+}
+function vmHide(m) { if (!m.ids) return; m.ids.forEach(vmDrop); m.ids = null; }
+function vmStream() {                                        // who is near? Only those machines have meshes
+  var P = onlineIds().map(camPos).filter(function (p) { return !!p; }), L = [], room = vmRoom(), n = 0, i, k, m, f;
+  if (!VMS.length) return;
+  for (i = 0; i < VMS.length; i++) {
+    m = VMS[i]; f = 1e9;
+    for (k = 0; k < P.length; k++) f = Math.min(f, Math.abs(P[k][0] - m.x) > 20 ? 1e9 : camFar(P[k], [m.x + 0.5, m.y + 1, m.z + 0.5]));
+    if (f <= VM.NEAR) L.push([m.ids ? f - 1.5 : f, m]);       // what is shown already stays a little longer
+    else vmHide(m);
+  }
+  L.sort(function (a, b) { return a[0] - b[0]; });
+  for (i = 0; i < L.length; i++) if ((n += VM.MESHES) > room) vmHide(L[i][1]);
+  for (i = n = 0; i < L.length; i++) if ((n += VM.MESHES) <= room && !L[i][1].ids && PMESH_COUNT + VM.MESHES <= PHONE_CONFIG.TOTAL_MESH_LIMIT) { vmShow(L[i][1]); if (camNearLimit()) return; }
+}
+MESH_KEEP = function () { return VMS.length ? Math.max(VM.KEEP, VM_MESH) : VM_MESH; };
+MESH_ELSE = function () { return VM_MESH; };
+
+// ---- Clicks ----------------------------------------------------------------------------------------------------------
+// [machine, slot] (slot -1 = MANAGE, null = only the body) or null. The place on the front counts, so it also works where a mesh is missing
+function vmHit(pid, x, y, z, eid) {
+  var q = eid !== undefined && eid !== null ? VM_IDS[eid] : null, m = q ? vmFind(q[0]) : vmAtBlock(x, y, z), g, A, o, den, t, p, u, v, i, best = null, far = 0.36;
+  if (q && m) return [m, q[1]];
+  if (!m) return null;
+  g = phoneGaze(pid); if (!g) return [m, null];
+  A = vmAxes(m); o = vmPoint(m, 0, 0, 0.03); den = g.dir[0] * A.F[0] + g.dir[2] * A.F[1];
+  if (den > -0.05) return [m, null];                         // from the side or from behind
+  t = ((o[0] - g.o[0]) * A.F[0] + (o[2] - g.o[2]) * A.F[1]) / den;
+  p = [g.o[0] + g.dir[0] * t, g.o[1] + g.dir[1] * t, g.o[2] + g.dir[2] * t]; u = (p[0] - o[0]) * A.R[0] + (p[2] - o[2]) * A.R[1]; v = p[1] - m.y;
+  if (t < 0 || u < 0 || u > 2 || v < 0 || v > 3) return [m, null];
+  if (v < 0.75) return [m, u > 1.25 ? -1 : null];
+  for (i = 0; i < 6; i++) { den = Math.max(Math.abs(u - VM_U[i % 3]), Math.abs(v - VM_V[Math.floor(i / 3)] + 0.18) * 0.8); if (den < far) { far = den; best = i; } }
+  return [m, best];
+}
+function vmOpen(pid, m, slot) {
+  if (!vmMine(pid, m)) { vmSay(pid, "This machine belongs to " + m.n + ". Right click a green button to buy.", "これは " + m.n + " さんの自販機です。緑のボタンを右クリックすると購入できます。", "#ffd860"); return; }
+  shopOpen(pid, slot === undefined || slot === null || slot < 0 ? { view: "m", m: m.id } : { view: "s", m: m.id, i: slot });
+}
+function vmClick(pid, x, y, z, eid) {
+  var ph = PHONES[pid], h, now = Date.now(), p, i, q;
+  if (ph && phoneGazeOn(ph)) return false;
+  h = vmHit(pid, x, y, z, eid);
+  if (!h && twDone() && y > TW.y && y <= TW.y + 2 && (p = twPlotAt(Math.floor(x), Math.floor(z)))) { q = twPost(p); if (!TW_OWN[p.n] && q[0] === Math.floor(x) && q[2] === Math.floor(z)) h = ["post", p.n]; }
+  if (!h) return false;
+  if (now - (VM_CLICK[pid] || 0) < 400) return true;
+  VM_CLICK[pid] = now;
+  if (h[0] === "post") shopOpen(pid, { view: "land", plot: h[1] });
+  else if (h[1] === null) vmOpen(pid, h[0]);
+  else if (h[1] < 0) vmOpen(pid, h[0]);
+  else vmBuy(pid, h[0], h[1]);
+  return true;
+}
+function vmTick(now) {
+  vmLoad();
+  if (VM_FALL.length) vmFallTick(now);
+  if (now - VM_AT < VM.STREAM_MS) return;
+  VM_AT = now; vmStream(); vmFlush(); vmKeep();
+  if (VM.currencyMode === "gold" && ++VM_TURN % 10 === 0) onlineIds().forEach(vmDue);
+}
+function vmLeave(pid) { for (var i = VM_FALL.length; i--;) if (VM_FALL[i].pid === pid) vmFallEnd(VM_FALL[i], true); }
+function vmPicture(ui, x, y, s) {                            // small picture for BLOZON
+  ui.part(x, y, s * 0.62, s * 0.94, "#c83030", 0.016, 0.006, "#a02020"); ui.part(x, y + s * 0.14, s * 0.48, s * 0.5, "#a8dcf0", 0.022, 0.006, "#80b8d0");
+  ui.part(x, y - s * 0.32, s * 0.42, s * 0.14, "#101216", 0.022, 0.006); ui.part(x + s * 0.1, y + s * 0.14, s * 0.12, s * 0.2, "#f0c830", 0.028, 0.006, "#d0a020"); ui.part(x - s * 0.1, y + s * 0.14, s * 0.12, s * 0.2, "#40c060", 0.028, 0.006, "#30a050");
+}
+
+// ---- Into the callbacks of the phone ----------------------------------------------------------------------------------
+(function () {
+  var C = PHONE_CB, cmd0 = C.playerCommand, chat0 = C.onPlayerChat, try0 = C.onPlayerAttemptAltAction, alt0 = C.onPlayerAltAction, tick0 = C.tick, leave0 = C.onPlayerLeave, close0 = C.onClose, brk0 = C.onPlayerAttemptChangeBlock;
+  var cmd = function (pid, s) {
+    var q = String(s).trim().replace(/^[\/!]/, "").toLowerCase().split(/\s+/);
+    if (q[0] === "vending" || q[0] === "vm") { vmLoad(); twLoad(); psafe(function () { vmPlace(pid); }, null); return true; }
+    if (q[0] === "land" || q[0] === "shop") { twLoad(); shopOpen(pid, { view: q[0] === "land" ? "land" : "main" }); return true; }
+    if (q[0] === "town") { twCommand(pid, q[1]); return true; }
+    return false;
+  };
+  C.playerCommand = function (pid, c) { return cmd(pid, c) || cmd0(pid, c); };
+  C.onPlayerChat = function (pid, msg, ch) {
+    var w = PENDING_CHAT[pid];
+    if (w && w.vm) { delete PENDING_CHAT[pid]; psafe(function () { shopTyped(pid, w, msg); }, null); return false; }
+    if (/^!(vending|vm|land|shop|town)\b/i.test(String(msg).trim())) { cmd(pid, msg); return false; }
+    return chat0(pid, msg, ch);
+  };
+  C.onPlayerAttemptAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return vmClick(pid, x, y, z, eid); }, false)) return "preventAction"; return try0(pid, x, y, z, b, eid); };
+  C.onPlayerAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return vmClick(pid, x, y, z, eid); }, false)) return; return alt0(pid, x, y, z, b, eid); };
+  C.onPlayerAttemptBreakBlock = C.onPlayerAttemptChangeBlock = function (pid, x, y, z, a, b) { if (vmAtBlock(x, y, z) || !psafe(function () { return twMay(pid, Math.floor(x), Math.floor(y), Math.floor(z)); }, true)) return "preventChange"; return brk0(pid, x, y, z, a, b); };
+  C.tick = function (ms) { var r = tick0(ms), now = Date.now(); psafe(function () { vmTick(now); }, null); psafe(function () { twTick(now); }, null); return r; };
+  C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; return leave0(pid); };
+  C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); vmFlush(); vmKeep(); if (TW && !twDone()) twSave(); }, null); return close0(); };
+})();
+
+// ---------------------------------------------------------------- 09_shop_app.js
+// ============================================================================
+// 09_shop_app.js  -  App "My Shop": your vending machines (fill, prices, sales, color) and land in the town
+//   views: main, m (one machine), s (one slot), land. shopOpen(pid, state) opens it from the world
+// ============================================================================
+function shopOpen(pid, st) {
+  var ph = PHONES[pid];
+  if (ph && ph.pc) { closePhone(pid, true); ph = null; }
+  shopApp(pid);
+  if (!ph) ph = openPhone(pid, "shop"); else if (ph.app !== "shop") phoneOpenApp(pid, "shop");
+  if (!PHONES[pid] || PHONES[pid].app !== "shop") return;      // the language is asked first
+  PHONES[pid].appState.shop = st; phoneRenderApp(PHONES[pid]);
+}
+function shopApp(pid) { if (PD(pid).apps.indexOf("shop") < 0) { PD(pid).apps.push("shop"); markDirty(pid); } }      // who buys land or a machine has the app
+function shopTyped(pid, w, text) {                           // the price typed into the chat
+  var n = parseInt(String(text).replace(/[^0-9]/g, ""), 10), m = vmFind(w.vm), ph = PHONES[pid];
+  if (m && vmMine(pid, m) && vmPrice(pid, m, w.i, n)) vmSay(pid, "Price: " + pfmt(n), "価格を " + pfmt(n) + " コインにしました", "#80ff90");
+  if (ph && ph.app === "shop") phoneRenderApp(ph);
+}
+function shopNear(pid, m) { var p = camPos(pid); if (p && camFar(p, [m.x, m.y, m.z]) < 14) return true; vmSay(pid, "Go to the machine first.", "自販機の近くで操作してください。", "#ffd860"); return false; }
+
+registerApp({
+  id: "shop", name: "My Shop", jp: "お店", iconColor: "#c8502a", icon: [0, 0.16, 0.66, 0.24, "#ffe0b0"],
+  defaultInstalled: false, price: 0,
+  description: "Your vending machines and land in the town.", descJp: "自販機の管理と、町の土地の購入。",
+  render: function (pid, ui) {
+    var st = ui.state, t = ui.t, L = vmOf(pid), m = st.m && vmFind(st.m), back = function (to) { ui.button(0, -0.46, 0.5, 0.085, PCOL.GREY, "", "go:" + to, t("BACK", "戻る")); }, i, s, y, q, p, o;
+    if ((st.view === "m" || st.view === "s") && !vmMine(pid, m)) st.view = "main";
+    if (st.view === "land") {
+      twLoad(); q = st.plot ? [TW_PLOTS[st.plot - 1], 0] : twNear(pid); p = q && q[0]; o = p && TW_OWN[p.n];
+      ui.block(0, 0.4, 0.56, 0.1, "#3a6a2a", t("LAND", "土地"), 0.012, p ? t("LAND No. ", "土地 ") + p.n + t("", "番") : t("LAND", "土地"));
+      if (!twDone()) ui.line(0, 0.2, 0.045, TW ? t("The town is being built", "町を作っている途中です") : t("No town yet (/town)", "町はまだありません (/town)"), "#ffffff");
+      else if (!p) ui.line(0, 0.2, 0.045, t("All land is sold", "空いている土地はありません"), "#ffffff");
+      else {
+        ui.line(0, 0.29, 0.042, t("9 x 9 blocks", "9 x 9 ブロック") + (p.best ? t(", beside the square", "・広場のとなり") : ""), "#cfe8c0");
+        ui.line(0, 0.21, 0.046, o ? t("Owner: ", "持ち主: ") + o[1] : t("For sale: ", "売り出し中: ") + pfmt(twPrice(p)) + coinWord(pid), o ? "#ffffff" : "#ffd860");
+        if (q[1]) { var c = camPos(pid); ui.line(0, 0.13, 0.042, compassText(pid, TW.x + p.x + 4 - c[0], TW.z + p.z + 4 - c[2]) + "  " + q[1] + t(" blocks away", "ブロック先"), "#a9d4ff"); }
+        if (!o) ui.button(0, 0.01, 0.56, 0.13, PD(pid).coins >= twPrice(p) ? "#25a04a" : "#6a3030", "", "buy:" + p.n, t("BUY ", "購入する ") + pfmt(twPrice(p)));
+        else if (twMine(pid, p)) ui.button(0, 0.01, 0.56, 0.13, "#b04028", "", "sell:" + p.n, (st.sure ? t("SURE? SELL +", "本当に売却 +") : t("SELL +", "売却する +")) + pfmt(Math.floor(twPrice(p) * TOWN.BACK)));
+      }
+      ui.line(0, -0.13, 0.042, t("Your land: ", "所有中の土地: ") + (twOwned(pid).map(function (w) { return w.n; }).join(", ") || t("none", "なし")), "#ffffff");
+      if (twDone()) ui.line(0, -0.21, 0.042, t("For sale: ", "販売中: ") + TW_PLOTS.filter(function (w) { return !TW_OWN[w.n]; }).length + " / " + TW_PLOTS.length, "#ffffff");
+      if (st.plot && twDone()) ui.button(0, -0.34, 0.5, 0.085, PCOL.BLUE, "", "near", t("NEAREST LAND", "近くの土地を見る"));
+      back("main"); return;
+    }
+    if (st.view === "m") {
+      ui.block(0, 0.42, 0.56, 0.08, VM_COLORS[m.c][3], "", 0.012, null); ui.line(0, 0.42, 0.046, t("MACHINE ", "自販機 ") + m.id + t("", "号") + "  " + t("sold ", "販売 ") + m.t, "#ffffff");
+      for (i = 0; i < 6; i++) {
+        s = m.s[i];
+        ui.button((i % 3 - 1) * 0.19, 0.29 - Math.floor(i / 3) * 0.16, 0.178, 0.145, !s ? "#3a3d46" : s[1] > 0 ? "#1f7a46" : "#7a2028", "", "slot:" + i, null);
+        q = [(i % 3 - 1) * 0.19, 0.29 - Math.floor(i / 3) * 0.16];
+        if (s) { ui.item(q[0], q[1] + 0.03, 0.06, s[0]); ui.line(q[0], q[1] - 0.042, Math.min(0.036, 0.16 / snsEm(pfmt(s[2]) + " x" + s[1])), pfmt(s[2]) + " x" + s[1], "#ffffff"); }
+        else ui.line(q[0], q[1], 0.036, t("ADD", "商品を追加"), "#ffffff");
+      }
+      ui.button(0, -0.03, 0.56, 0.11, m.e > 0 ? PCOL.GOLD : PCOL.GREY, "", "cash", t("TAKE SALES ", "売上を受け取る ") + pfmt(m.e));
+      ui.button(-0.145, -0.17, 0.27, 0.1, "#3a6ad0", "", "color", t("COLOR: ", "色: ") + t(VM_COLORS[m.c][1], VM_COLORS[m.c][2]));
+      ui.button(0.145, -0.17, 0.27, 0.1, "#b04028", "", "remove", st.sure ? t("SURE?", "本当に撤去") : t("REMOVE", "撤去"));
+      ui.line(0, -0.28, 0.036, t("Goods and sales come back to you", "撤去すると在庫と売上は戻ります"), "#c0c8d8");
+      back("main"); return;
+    }
+    if (st.view === "s") {
+      i = st.i; s = m.s[i];
+      ui.block(0, 0.41, 0.56, 0.1, "#26262c", "", 0.012, null);
+      if (s) { ui.item(-0.22, 0.41, 0.07, s[0]); ui.line(0.04, 0.41, Math.min(0.044, 0.42 / snsEm(s[0])), s[0], "#ffffff"); } else ui.line(0, 0.41, 0.042, t("Hold an item, then ADD", "商品を手に持って補充"), "#ffffff");
+      ui.line(0, 0.32, 0.044, t("Stock ", "在庫 ") + (s ? s[1] : 0) + "   " + t("Price ", "価格 ") + (s ? pfmt(s[2]) : "-"), "#ffd860");
+      for (q = 0; q < 3; q++) ui.button((q - 1) * 0.19, 0.22, 0.178, 0.095, "#1f7a46", "", "add:" + [1, 5, 0][q], [t("ADD 1", "補充 1個"), t("ADD 5", "補充 5個"), t("ADD ALL", "補充 全部")][q]);
+      for (q = 0; q < 6; q++) ui.button((q % 3 - 1) * 0.19, 0.1 - Math.floor(q / 3) * 0.105, 0.178, 0.09, s && s[2] === VM.PRESETS[q] ? PCOL.GOLD : "#3a4a6a", "", "price:" + VM.PRESETS[q], VM.PRESETS[q] + t(" C", "コイン"));
+      ui.button(0, -0.13, 0.56, 0.095, PCOL.BLUE, "", "type", t("TYPE A PRICE (chat)", "チャットで価格を入力"));
+      ui.button(0, -0.25, 0.56, 0.095, "#b04028", "", "take", t("TAKE ALL OUT", "在庫を全部回収"));
+      back("m"); return;
+    }
+    st.view = "main"; twLoad(); vmLoad();
+    ui.button(0, 0.39, 0.56, 0.11, "#c8502a", "", "place", t("PUT UP A MACHINE ", "自販機を設置 ") + L.length + "/" + vmHas(pid));
+    for (i = 0; i < 5; i++) {
+      y = 0.265 - i * 0.105; s = L[i];
+      if (s) ui.button(0, y, 0.56, 0.092, VM_COLORS[s.c][3], "", "open:" + s.id, t("MACHINE ", "自販機 ") + s.id + t("", "号") + "  " + t("sales ", "売上 ") + pfmt(s.e));
+      else if (i === L.length) ui.line(0, y, 0.038, vmHas(pid) > L.length ? t("On your land: !vending", "自分の土地で !vending") : t("Machines: BLOZON > SHOP GOODS", "自販機は BLOZON のお店用品で販売中"), "#c0c8d8");
+    }
+    ui.button(0, -0.3, 0.56, 0.11, "#3a6a2a", "", "land", t("LAND IN THE TOWN", "町の土地を見る・買う"));
+    ui.hud([t("My Shop", "お店")]);
+  },
+  onClick: function (pid, btn, ui) {
+    var st = ui.state, k = btn.split(":"), n = Number(k[1]), m = st.m && vmFind(st.m), sure = st.sure;
+    st.sure = null;
+    if (k[0] === "go") { st.view = k[1]; return true; }
+    if (k[0] === "land" || k[0] === "near") { st.view = "land"; st.plot = null; return true; }
+    if (k[0] === "buy") { twBuy(pid, TW_PLOTS[n - 1]); return true; }
+    if (k[0] === "sell") { if (!sure) st.sure = 1; else twSell(pid, TW_PLOTS[n - 1]); return true; }
+    if (k[0] === "place") { vmPlace(pid); return true; }
+    if (k[0] === "open") { st.m = n; st.view = "m"; return true; }
+    if (!vmMine(pid, m)) { st.view = "main"; return true; }
+    if (k[0] === "slot") { st.i = n; st.view = "s"; return true; }
+    if (k[0] === "remove" && !sure) { st.sure = 1; return true; }
+    if (!shopNear(pid, m)) return true;
+    if (k[0] === "cash") vmCollect(pid, m);
+    else if (k[0] === "color") vmPaint(m, (m.c + 1) % VM_COLORS.length);
+    else if (k[0] === "remove") { if (vmRemove(pid, m)) st.view = "main"; }
+    else if (k[0] === "add") vmStock(pid, m, st.i, n);
+    else if (k[0] === "price") vmPrice(pid, m, st.i, n);
+    else if (k[0] === "take") vmTake(pid, m, st.i);
+    else if (k[0] === "type") { PENDING_CHAT[pid] = { vm: m.id, i: st.i }; vmSay(pid, "Type the price into the chat (a number).", "チャットに価格を数字で入力してください。", "#ffd860"); }
+    return true;
+  }
+});
 
 // ---------------------------------------------------------------- phone_only.js
 // ---- glue: phone only ---------------------------------------------------------

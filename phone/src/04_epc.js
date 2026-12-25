@@ -237,7 +237,8 @@ function pcBtn(ui, x, y, w, h, color, s, id, ink, prompt) {
 function pcPart(ui, x, y, w, h, color, dz) { return ui.part(x, y, w, h, color, dz === undefined ? -0.004 : dz, 0.006, color); }
 function pcInk(pid, a) { return glyphInk(pid, a.sign); }
 function pcPicture(ui, x, y, s, kind) {                      // small picture for the shop
-  if (kind === "d") { pcPart(ui, x - s * 0.1, y + s * 0.12, s * 0.7, s * 0.46, "#4a5060", 0.016); pcPart(ui, x - s * 0.1, y + s * 0.12, s * 0.6, s * 0.36, "#4aa8ff", 0.022); pcPart(ui, x - s * 0.1, y - s * 0.2, s * 0.14, s * 0.2, "#4a5060", 0.016); pcPart(ui, x + s * 0.4, y, s * 0.2, s * 0.66, "#a050ff", 0.016); }
+  if (kind === "v") vmPicture(ui, x, y, s);
+  else if (kind === "d") { pcPart(ui, x - s * 0.1, y + s * 0.12, s * 0.7, s * 0.46, "#4a5060", 0.016); pcPart(ui, x - s * 0.1, y + s * 0.12, s * 0.6, s * 0.36, "#4aa8ff", 0.022); pcPart(ui, x - s * 0.1, y - s * 0.2, s * 0.14, s * 0.2, "#4a5060", 0.016); pcPart(ui, x + s * 0.4, y, s * 0.2, s * 0.66, "#a050ff", 0.016); }
   else { pcPart(ui, x, y + s * 0.08, s * 0.76, s * 0.52, "#4a5060", 0.016); pcPart(ui, x, y + s * 0.08, s * 0.66, s * 0.42, "#4aa8ff", 0.022); pcPart(ui, x, y - s * 0.24, s * 0.98, s * 0.1, "#c8ccd6", 0.016); }
 }
 function pcStatus(pid) {

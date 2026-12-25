@@ -772,6 +772,7 @@ function photoFine(photo, boxes, most, near) {                      // near: how
 // opt.pieces: most pieces, opt.near: see photoFine
 function drawPhoto(ui, photo, x, y, w, opt) {
   opt = opt || {};
+  if (PHONES[ui.pid] && PHONES[ui.pid].lite) return litePhoto(PHONES[ui.pid], photo, x, y, w, opt);
   var s = w / photo.w, h = s * photo.h, max = Math.max(1, Math.min(opt.max || 99, ui.meshesLeft())), ids = [], ph = opt.tiles, more = 0;
   if (ph && photoTilesOn(ph.pid)) more = Math.max(0, Math.min(PHONE_CONFIG.PHOTO_TILES, opt.pieces || 999, PHONE_CONFIG.TOTAL_MESH_LIMIT - PMESH_COUNT - max - (opt.keep || 0) - 6, letterShare(Object.keys(PHONES).length) - (opt.keep || 0)));
   var A = photo.mode === "ART" && artOk(photo.px) ? artRects(photo.px) : null; if (A && A.length > max) A = null;      // a picture of BloxPaint: exact, when there is room

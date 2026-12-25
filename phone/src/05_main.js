@@ -299,8 +299,9 @@ function phoneTickOne(k, now) { entBatch(function () {
   phoneFollow(ph, now);
   if (PHONES[k] !== ph) return;
   var fApp = APP_REGISTRY[ph.app];
-  if (fApp && fApp.onFrame) { psafe(function () { fApp.onFrame(ph.pid, makeUI(ph), now); }, null); if (PHONES[k] !== ph) return; }
+  if (fApp && fApp.onFrame && !ph.wait) { psafe(function () { fApp.onFrame(ph.pid, makeUI(ph), now); }, null); if (PHONES[k] !== ph) return; }
   letterTick(ph);
+  if (ph.again && ph.lite) phoneRenderApp(ph);
   phoneLight(ph, now);
   bannerTick(ph, now);
   refreshPhoneVisibility(ph, PHONE_CONFIG.VIS_REFRESH_PER_TICK);
@@ -386,7 +387,7 @@ PHONE_CB.onTouchscreenActionButton = function (playerId, touchDown) {
 // An app that is played with the keys: a jump is its button
 PHONE_CB.onPlayerJump = function (playerId) {
   var ph = PHONES[playerId], app = ph && APP_REGISTRY[ph.app];
-  if (app && app.onJump) psafe(function () { app.onJump(ph); }, null);
+  if (app && app.onJump && !ph.wait) psafe(function () { app.onJump(ph); }, null);
 };
 
 // Buttons on a real picture (03_real_ui.js)
@@ -410,7 +411,7 @@ PHONE_CB.onPlayerBoughtShopItem = function (playerId, categoryKey, itemKey) {
   if (itemKey === PHOTO_FILE_ITEM) photoFileClear(playerId);
 };
 
-var _phoneSlowTick = 0, _phoneJackpotAt = 0, _phoneInit = false;
+var PHONE_SHARE_AT = 0, _phoneSlowTick = 0, _phoneJackpotAt = 0, _phoneInit = false;
 PHONE_CB.tick = function (ms) {
   var now = Date.now();
   TICK_MEMO = {};
@@ -431,7 +432,8 @@ PHONE_CB.tick = function (ms) {
     bmVsTick(now);
     // timed actions of open phones (download animation etc.)
     PHONE_SHARE = Math.max(1, Math.ceil(Object.keys(PHONES).length / 2));
-    for (var k in PHONES) phoneTickOne(k, now);
+    if (now - PHONE_SHARE_AT >= 200) { PHONE_SHARE_AT = now; phoneShare(); }
+    for (var k in PHONES) if (PHONES[k]) phoneTickOne(k, now);
     outTick(now);
     // re-open after warp
     for (var r in PENDING_REOPEN) {
@@ -462,7 +464,7 @@ PHONE_CB.tick = function (ms) {
         tickStatus(p2);
         if (PHONES[k2] !== p2) continue;                     // the PC went out: battery, too far away
         var app = APP_REGISTRY[p2.app];
-        if (app && app.onTick) { var ui = makeUI(p2); psafe(function () { app.onTick(p2.pid, ui, now); }, null); }
+        if (app && app.onTick && !p2.wait) { var ui = makeUI(p2); psafe(function () { app.onTick(p2.pid, ui, now); }, null); }
       }
       if (PHONE_CONFIG.MAP_MEMORY) for (var mp in PPD) if (PPD[mp].apps.indexOf("map") >= 0) { var mq = camPos(PPD[mp].pid); if (mq) mapWalk(PPD[mp].pid, mq); }
       stockTick(now);

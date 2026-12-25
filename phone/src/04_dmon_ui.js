@@ -341,7 +341,7 @@ function bmMusic(pid, song) {                                 // null = what was
 function bmDraw(ui, now) {
   var pid = ui.pid, st = ui.state, G = bmG(pid), V = bmV(pid), v, t = ui.t;
   st.N = st.N || {}; st.dirty = false;
-  if (gFew(pid)) { gBegin(st); bmText(ui, "f1", 0, 0.1, 0.05, 0.57, t("Too many phones are open", "開いているスマホが多すぎます"), "#ffd860"); bmText(ui, "f2", 0, 0.03, 0.04, 0.57, t("Open it again in a moment", "少し待ってから開き直してください"), "#ffffff"); gFlush(ui); st.drawn = now; return; }
+  if (!PHONE_CROWD && gFew(pid)) { gBegin(st); bmText(ui, "f1", 0, 0.1, 0.05, 0.57, t("Too many phones are open", "開いているスマホが多すぎます"), "#ffd860"); bmText(ui, "f2", 0, 0.03, 0.04, 0.57, t("Open it again in a moment", "少し待ってから開き直してください"), "#ffffff"); gFlush(ui); st.drawn = now; return; }
   if (G && BM_CALL[pid] && /^(title|field|menu|map|held|center|shop|team|vs|other|dex|box|bag|friends|ranks)$/.test(V.view)) V.view = "asked";
   if (V.view === "fight" && V.B) bmPlay(ui, G, V, now);
   if (!PHONES[pid]) return;
@@ -370,7 +370,7 @@ registerApp({
   onFrame: function (pid, ui, now) {
     var st = ui.state, V = bmV(pid), v = V.view, B = V.B, run = v === "fight" && B && (V.q < B.E.length || now < V.next);
     if (st.run !== run) { st.run = run; st.dirty = true; }      // the buttons are there at once
-    if (v === "field" && !V.B && bmG(pid) && st.N && !gFew(pid) && bmGo(ui, bmG(pid), V, now)) st.dirty = true;
+    if (v === "field" && !V.B && bmG(pid) && st.N && (PHONE_CROWD || !gFew(pid)) && bmGo(ui, bmG(pid), V, now)) st.dirty = true;
     if (!st.N || !(st.dirty || now - st.drawn >= (run || v === "evo" && now - V.at < 3000 ? 100 : v === "fight" || v === "badge" || v === "hall" || v === "title" || v === "wait" || v === "pick" ? 300 : v === "nature" || v === "moves" || v === "shop" || v === "bag" ? 1500 : 650))) return;
     bmDraw(ui, now);
   },

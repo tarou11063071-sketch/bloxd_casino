@@ -63,7 +63,7 @@ function outSync(pid, now) {
   if (OUTS[pid]) pReposition(O); else { OUTS[pid] = O; outBuild(O, k, few); }
 }
 function outTick(now) {
-  if (now - OUT_AT < 100) return;
+  if (now - OUT_AT < 100 || PHONE_CROWD) return;
   OUT_AT = now;
   for (var k in PPD) if (PPD[k].pid) outSync(PPD[k].pid, now);
 }

@@ -117,7 +117,7 @@ function phoneTextCfg(pid) {
   return d.text;
 }
 function savePhoneText(pid) { var t = phoneTextCfg(pid); dbSetP(pid, "phone_text", JSON.stringify({ on: t.on, k: t.k, up: t.up, v: 2, mode: t.mode, seen: t.seen ? 2 : 0 })); }
-function labelsOn(pid) { return !!phoneTextCfg(pid).on; }
+function labelsOn(pid) { return !!phoneTextCfg(pid).on || !!(PHONES[pid] && PHONES[pid].lite); }      // lite: many phones are open (02_phone_zlite.js)
 function textOn(pid) { return labelsOn(pid) || lettersOn(pid); }      // words are drawn, so pictures and short marks on buttons are left out
 
 function textEm(s) { return Math.max(0.5, snsEm(s)); }      // width in letters: Japanese 1, capitals about 0.7, others about 0.55
@@ -148,7 +148,7 @@ function labelHost(ph, x, y, icon, size) {
   var id = privateBox(ph, x, y, Z_UI + 0.013, 0.006, 0.006, 0.006, "#000000", null, null, null, true);
   if (id === null) return null;
   var m = PMESH[id], F, same = m.isLabel;                    // same: it was on the screen before (phoneKeep)
-  m.color = null; m.isLabel = true; m.isIcon = !!icon; m.test = !!ph.farTest; F = labelFar(ph, size, m);
+  m.color = null; m.back = null; m.isLabel = true; m.isIcon = !!icon; m.test = !!ph.farTest; F = labelFar(ph, size, m);
   if (!same || m.size !== size || m.F !== F) { m.size = size; m.F = F; pPlace(m, ph); }
   if (!icon) ph.nLabels++;                                 // a picture counts like a box
   ph.content.push(id);
@@ -214,11 +214,11 @@ function drawGlyph(ph, x, y, size, name, color) {
   var id = drawItemIcon(ph, x, y, size, name, color || "#ffffff");
   return id;
 }
-var APP_GLYPH = { camera: "camera-alt", sns: "heart", map: "globe", bank: "coins", casino: "dice", store: "cart-shopping", settings: "gear", stats: "ranking-star", mail: "comment-dots", cash: "gem", blozon: "truck", games: "gamepad", rpg: "paw" };
+var APP_GLYPH = { camera: "camera-alt", sns: "heart", map: "globe", bank: "coins", casino: "dice", store: "cart-shopping", settings: "gear", stats: "ranking-star", mail: "comment-dots", cash: "gem", blozon: "truck", games: "gamepad", rpg: "paw", shop: "store" };
 function appGlyph(ui, a, x, y, size) { return !!APP_GLYPH[a.id] && drawGlyph(PHONES[ui.pid], x, y, size * 0.58, APP_GLYPH[a.id]) !== null; }
 // One label: a tiny hidden mesh below the text; its name tag (only for the owner) is the text.
 function drawLabel(ph, x, y, w, h, text, bg, color, raw) {      // raw: the text as it is, letters h high
-  if (ph.nLabels >= (ph.pc ? PC_LABELS : PHONE_CONFIG.MAX_LABELS) || phoneBoxes(ph) >= PHONE_CONFIG.HARD_MESHES || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
+  if (ph.nLabels >= (ph.pc ? PC_LABELS : PHONE_CONFIG.MAX_LABELS) || phoneBoxes(ph) >= (PHONE_CROWD && !ph.lite && !ph.pc && ph.cap || PHONE_CONFIG.HARD_MESHES) || PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
   var cfg = phoneTextCfg(ph.pid), L = raw ? { str: String(text), size: h } : labelText(text, w, h);
   if (!L.str) return null;
   var id = labelHost(ph, x, y, false, L.size);
@@ -236,11 +236,11 @@ function labelWrite(ph, id, str, size, color) {
   if (cfg.mode === 2) {                                   // its text is hidden together with the mesh, so no opacity 0 here
     pEnt(ph.pid, id, "multilineTextBox", {
       content: [{ str: str.replace(TAG_ICON, ""), style: { color: labelInk(color), fontSize: px + "px", fontWeight: "700" } }],
-      backgroundColor: "transparent", animateIn: false, visibleThroughWalls: true
+      backgroundColor: m && m.back || "transparent", animateIn: false, visibleThroughWalls: true
     });
     return;
   }
-  tagSend(ph.pid, id, tagParts(str, { color: labelInk(color), fontSize: px + "px", fontWeight: "700" }));
+  tagSend(ph.pid, id, tagParts(str, { color: labelInk(color), fontSize: px + "px", fontWeight: "700" }), m && m.back);
 }
 // Pictures of the game inside a text: tagIcon("Iron Sword") is one letter that stands for the picture
 var TAG_ICONS = [], TAG_ICON = /[\ue000-\uefff] ?/g;
@@ -287,6 +287,7 @@ function glyphFail(pid, id, o) {                            // was it the sign? 
 }
 // after a screen is drawn: labels for everything that asked for one
 function flushLabels(ph, from) {                             // from: words in line before this one stay as they are
+  if (ph.lite) { liteFlush(ph); return; }
   var q = ph.labelReq || [], sr = ph.signRects || [];
   ph.labelReq = [];
   if (lettersOn(ph.pid)) {                                 // words on buttons first, then the rest while there is room
@@ -560,7 +561,7 @@ function phoneInfo(ph) {
     case "map": return [H[0]];
     case "bank": return [tl(pid, "Wallet ", "財布 ") + pfmt(d.coins)];
     case "casino": return [st.view && st.view !== "main" ? coins : coins + tl(pid, "   Chips ", "   チップ ") + pfmt(PHONE_HOOKS.getChips(pid))];
-    case "blozon": case "cash": return [coins];
+    case "blozon": case "cash": case "shop": return [coins];
     case "stock": return PHONE_CONFIG.CALM && labelsOn(pid) ? [coins] : [coins + "   " + (H.filter(function (q) { return /損益合計|Total P/.test(q); })[0] || "").split("   ")[0]];
     case "mail": return [H[0]];
     case "calc": case "settings": case "store": case "stats": return [appName(pid, APP_REGISTRY[ph.app])];      // title, like the top line of a real app

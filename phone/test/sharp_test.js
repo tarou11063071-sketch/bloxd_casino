@@ -69,7 +69,7 @@ for (const how of ["far", "top"]) {
 }
 // a wall in front of the phone: a click goes to the button, the block stays
 { const m = ctx.PMESH[ph().content.find((id) => ctx.PMESH[id].btnId === "view")], d = sub([m.wx, m.wy, m.wz], eye()), l = len(d); wall = (x, y, z) => z === 1 && y < 9; facing.p1 = d.map((v) => v / l); tick(500); check(ctx.onPlayerAttemptChangeBlock("p1", 0, 5, 1, "Stone", "Air") === "preventChange", "no block breaks behind the phone"); ctx.PPD.p1.lastClick = 0; ctx.onPlayerClick("p1", false, 0, 5, 1, "Stone", null); tick(200); check(ph().appState.store.view === "manage", "click through a wall"); }
-facing.p1 = [0, -0.99, 0.1]; ctx.PHONE_CONFIG.FOLLOW = false; tick(100); check(ctx.onPlayerAttemptChangeBlock("p1", 0, 4, 0, "Stone", "Air") !== "preventChange", "beside the phone blocks break"); ctx.PHONE_CONFIG.FOLLOW = true; wall = null;
+ctx.TOWN.ON = false; facing.p1 = [0, -0.99, 0.1]; ctx.PHONE_CONFIG.FOLLOW = false; tick(100); check(ctx.onPlayerAttemptChangeBlock("p1", 0, 4, 0, "Stone", "Air") !== "preventChange", "beside the phone blocks break"); ctx.PHONE_CONFIG.FOLLOW = true; wall = null;
 
 ctx.closePhone("p1", true); check(!meshes.size, "no meshes left " + meshes.size);
 if (errors.length) { console.log("FAILED (" + errors.length + "):\n" + [...new Set(errors)].slice(0, 25).join("\n").slice(0, 5000)); process.exit(1); }

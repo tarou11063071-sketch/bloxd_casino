@@ -168,6 +168,7 @@ function camLookView(o, f, tv) {
 // ---- Drawing ----------------------------------------------------------------------------------------
 // The screen is made of named parts, so a changed setting draws only its own part again.
 function camPart(ui, name, draw) {
+  if (PHONES[ui.pid].lite) { if (!PHONES[ui.pid].drawing) PHONES[ui.pid].again = true; else if (draw) draw(); return; }      // many open phones: the whole screen in the next tick
   var ph = PHONES[ui.pid], st = ui.state, old = st.g[name] || [];
   for (var i = 0; i < old.length; i++) ui.remove(old[i]);
   ph.words = ph.words.filter(function (w) { return w.into !== old; });

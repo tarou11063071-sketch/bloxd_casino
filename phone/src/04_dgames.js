@@ -29,6 +29,7 @@ function gz(ui, x, y, w, h, btn) { ui.state.Z.push([x, y, w, h, btn]); }
 function gBegin(st) { st.L = []; st.Z = []; }
 function gFlush(ui) {
   var st = ui.state, ph = PHONES[ui.pid], N = st.N, now = {}, i, q, o, id;
+  if (ph.lite) { gLite(ui, st, ph); return; }
   for (i = 0; i < st.L.length; i++) now[st.L[i][1]] = true;
   for (i in N) if (!now[i]) { ui.remove(N[i].id); delete N[i]; }      // first make room
   for (i = 0; i < st.L.length; i++) {
@@ -53,6 +54,16 @@ function gFlush(ui) {
   }
   ph.zones = st.Z.concat([[0, 0, WALL_W, WALL_H, "z:"]]);      // a click beside a button never puts the phone away
   st.L = []; st.Z = [];
+}
+function gLite(ui, st, ph) {                                 // many phones are open: a menu made of name tags, drawn again only when something changed
+  var L = st.L, k = JSON.stringify(L);
+  if (!ph.drawing) { st.L = []; if (k !== st.lk) phoneRenderApp(ph); return; }
+  st.lk = k;
+  L.forEach(function (q) {
+    if (q[0] !== "q") ui.line(q[2], q[3], q[5], q[7], q[6]);
+    else if (q[8] && !ph.plates.some(function (p) { return p.b === q[8] && Math.abs(p.x - q[2]) < p.w / 2 && Math.abs(p.y - q[3]) < p.h / 2; })) litePlate(ph, q[2], q[3], q[4], q[5], q[6], q[8], q[9]);
+  });
+  ph.zones = ph.zones.concat(st.Z, [[0, 0, WALL_W, WALL_H, "z:"]]); st.L = []; st.Z = [];
 }
 // Where the player looks on the screen, [x, y] or null
 function gLook(pid) { var ph = PHONES[pid], g = ph && phoneGaze(pid); return g ? phoneLocalHit(ph, g.o, g.dir, Z_UI) : null; }
@@ -294,7 +305,7 @@ function gRankView(ui, st) {
 }
 function gStart(ui, id) {                                    // the game itself
   var st = ui.state, g = PGAME[id];
-  if (gFew(ui.pid)) { ui.toast(ui.t("Too many phones are open in this world right now. Try again in a moment.", "今はスマホを開いている人が多すぎてゲームを表示できません。少し待ってからもう一度押してください。"), "#ffd060"); return false; }
+  if (!PHONE_CROWD && gFew(ui.pid)) { ui.toast(ui.t("Too many phones are open in this world right now. Try again in a moment.", "今はスマホを開いている人が多すぎてゲームを表示できません。少し待ってからもう一度押してください。"), "#ffd060"); return false; }
   st.game = id; st.view = "play"; st.msg = ""; st.score = 0; st.res = null; st.won = undefined; st.m = null; st.at = Date.now(); st.last = st.at; st.fx = null;
   if (g.start) g.start(ui, st);
   return true;
