@@ -222,7 +222,7 @@ function ecoLandBack(p, pid) {                               // goods and sales 
     VMS.splice(VMS.indexOf(m), 1); vmDirty(m); vmFlush(); vmList();
   });
   delete TW_OWN[p.n]; ecoOwnSave(); twMark(p);
-  if (pid) ecoSay(pid, twName(pid, p) + " is for sale again, the tax was not paid. Goods of your machines are in your box.", "土地税が払われなかったため、" + twName(pid, p) + "は売り出しに戻りました。自販機の中身は受取ボックスにあります。", "#ff8080");
+  if (pid) ecoSay(pid, twName(pid, p) + " is for sale again, the tax was not paid. Goods of your shop are in your box.", "土地税が払われなかったため、" + twName(pid, p) + "は売り出しに戻りました。お店の品の中身は受取ボックスにあります。", "#ff8080");
 }
 
 // ---- Goals for beginners ----------------------------------------------------------------------------------------------------
@@ -246,7 +246,7 @@ function ecoGoalTick(pid) {
   var g = ecoG(pid), q = ecoGoal(pid), p, ph = PHONES[pid], at;
   if (!q) return;
   if (q[0] === "visit" && twDone() && (p = camPos(pid)) && twIn(p[0], p[1], p[2])) g.f.visit = 1;
-  if (q[0] === "land" && TW_OWN && twOwned(pid).length || q[0] === "shop" && vmOf(pid).length || q[0] === "co" && coOf(pid) || q[0] === "stock" && stockValue(pid) > 0) g.f[q[0]] = 1;
+  if (q[0] === "land" && TW_OWN && twOwned(pid).length || q[0] === "shop" && vmOf(pid).some(function (m) { return m.k < 4; }) || q[0] === "co" && coOf(pid) || q[0] === "stock" && stockValue(pid) > 0) g.f[q[0]] = 1;
   if (q[0] === "land" && !g.m) {                             // did the request when it still paid 300: the rest, so that the first land can be bought
     g.m = 1; ecoGSave(pid); PD(pid).coins += 1700; statAdd(pid, "earned", 1700); savePhoneData(pid); pSound(pid, "big");
     ecoSay(pid, "The prize for the request is higher now: +" + pfmt(1700) + " Coins", "依頼達成の報酬が増えました: +" + pfmt(1700) + "コイン", "#80ff90");

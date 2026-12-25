@@ -8649,7 +8649,8 @@ var BLOZON_CATS = [   // item: [Bloxd item name, amount, price, Japanese name, i
   { id: "ITEMS", jp: "アイテム", color: "#a040d0", items: [
     ["Arrow", 32, 1500, "矢", "#d0d0d0"], ["Apple", 10, 800, "リンゴ", "#e03030"], ["Bread", 10, 1000, "パン", "#d0a060"], ["Torch", 16, 600, "たいまつ", "#f0a020"]] },
   { id: "PC SHOP", jp: "PCショップ", color: "#2050c0", items: [["Desktop PC", 1, 1500, "デスクトップPC", "#4080ff", "d"], ["Laptop", 1, 2500, "ノートPC", "#a0a8b8", "l"]] },      // 04_epc.js. The last one: which kind
-  { id: "SHOP GOODS", jp: "お店用品", color: "#c8502a", items: [["Vending Machine", 1, 4000, "自販機", "#d83030", "v"]] }      // 08_vending.js
+  { id: "SHOP GOODS", jp: "お店用品", color: "#c8502a", items: [["Vending Machine", 1, 4000, "自販機", "#d83030", "v"], ["Showcase", 1, 1200, "ショーケース", "#a8dcf0", "v1"], ["Buying Box", 1, 2000, "買取ボックス", "#f0c830", "v2"], ["Gacha Machine", 1, 3000, "ガチャ", "#ff60b0", "v3"]] },      // 08_vending.js, 08_vending_kinds.js
+  { id: "SHOP FRONT", jp: "店先の品", color: "#8a5a30", items: [["Shop Sign", 1, 500, "看板", "#ffe070", "v4"], ["Cash Register", 1, 1500, "レジ", "#40c060", "v5"]] }
 ];
 function blozonItemName(pid, it) { return tl(pid, it[0], it[3]); }
 function blozonPrice(it) { return Math.ceil(it[2] * BLOZON_PRICE_RATE * (ecoEvent().sale || 1)); }
@@ -8668,7 +8669,7 @@ function blozonShort(ui, it) {                             // block letters: und
 }
 // Give the item. Returns how many really arrived
 function blozonDeliver(pid, name, amount) {
-  if (name === "Vending Machine") return vmGive(pid);
+  for (var k = 0; k < VM_KINDS.length; k++) if (name === VM_KINDS[k].en) return vmGive(pid, k);
   if (name === "Desktop PC" || name === "Laptop") return pcGive(pid, name === "Laptop" ? "l" : "d");
   var count = function () { return typeof api.getInventoryItemAmount === "function" ? apiTry("getInventoryItemAmount", pid, name) : null; }, was = count(), got = null;
   try { got = api.giveItem(pid, name, amount); } catch (e) { PHONE_ERRORS.push("giveItem " + name + ": " + String(e && e.message || e)); return 0; }
@@ -9961,7 +9962,7 @@ function pcBtn(ui, x, y, w, h, color, s, id, ink, prompt) {
 function pcPart(ui, x, y, w, h, color, dz) { return ui.part(x, y, w, h, color, dz === undefined ? -0.004 : dz, 0.006, color); }
 function pcInk(pid, a) { return glyphInk(pid, a.sign); }
 function pcPicture(ui, x, y, s, kind) {                      // small picture for the shop
-  if (kind === "v") vmPicture(ui, x, y, s);
+  if (kind.charAt(0) === "v") vmPicture(ui, x, y, s, Number(kind.slice(1)));
   else if (kind === "d") { pcPart(ui, x - s * 0.1, y + s * 0.12, s * 0.7, s * 0.46, "#4a5060", 0.016); pcPart(ui, x - s * 0.1, y + s * 0.12, s * 0.6, s * 0.36, "#4aa8ff", 0.022); pcPart(ui, x - s * 0.1, y - s * 0.2, s * 0.14, s * 0.2, "#4a5060", 0.016); pcPart(ui, x + s * 0.4, y, s * 0.2, s * 0.66, "#a050ff", 0.016); }
   else { pcPart(ui, x, y + s * 0.08, s * 0.76, s * 0.52, "#4a5060", 0.016); pcPart(ui, x, y + s * 0.08, s * 0.66, s * 0.42, "#4aa8ff", 0.022); pcPart(ui, x, y - s * 0.24, s * 0.98, s * 0.1, "#c8ccd6", 0.016); }
 }
@@ -12009,7 +12010,7 @@ function twBuy(pid, p) {
 function twSell(pid, p) {
   var back = Math.floor(twPrice(p) * TOWN.BACK);
   if (!twMine(pid, p)) return false;
-  if (VMS.some(function (m) { return (twPlotAt(m.x, m.z) || {}).n === p.n; })) { twSay(pid, "Remove your vending machines first.", "先に自販機を撤去してください。", "#ff8080"); return false; }
+  if (VMS.some(function (m) { return (twPlotAt(m.x, m.z) || {}).n === p.n; })) { twSay(pid, "Remove your machines and shop things first.", "先に自販機などのお店の品を撤去してください。", "#ff8080"); return false; }
   delete TW_OWN[p.n]; dbSetP(null, "town_own", JSON.stringify(TW_OWN)); PD(pid).coins = PD(pid).coins + back; twMark(p);
   twSay(pid, twName(pid, p) + " sold: +" + pfmt(back) + " Coins", twName(pid, p) + "を売却しました: +" + pfmt(back) + "コイン", "#80ff90");
   return true;
@@ -12257,6 +12258,7 @@ function twCommand(pid, arg) {
 // Meshes only while a player is within VM.NEAR blocks, looked at every VM.STREAM_MS: 6 goods + 6 buttons + 1 MANAGE = 13, and one more while something falls.
 // The nearest machines come first; how many at once depends on what the open phones leave over (vmRoom).
 // /  !vending puts one up on your own land (07_town.js) in front of you. Machines are bought in BLOZON (04_cblozon.js), at most VM.maxPerPlayer.
+// Other things for a shop (VM_KINDS, 08_vending_kinds.js): showcase, buying box, gacha, sign, register. Same list, same saving, m.k = which kind.
 // Buying: right click a green button. Everything for the owner is in the phone app "shop" (09_shop_app.js); the button MANAGE opens it.
 // Saved for the world: "vm_list" = "1,2,5", "vm:<id>" = one machine. Sales wait in the machine, also while the owner is away.
 // ============================================================================
@@ -12278,13 +12280,15 @@ function vmFind(id) { for (var i = 0; i < VMS.length; i++) if (VMS[i].id === id)
 function vmOf(pid) { var o = snsWho(pid); return VMS.filter(function (m) { return m.o === o; }); }
 function vmOwner(m) { return snsOnline(m.o); }
 function vmMine(pid, m) { return !!m && m.o === snsWho(pid); }
-function vmMost(pid) { return VM.maxPerPlayer + (ecoJob(pid) === "merchant" ? ECO.JOB_VM : 0); }
-function vmHas(pid) { var d = PD(pid); if (d.vmOwn === undefined) d.vmOwn = Number(dbGetP(pid, "vm_own")) || 0; return d.vmOwn; }
-function vmGive(pid) {                                       // bought in BLOZON -> 1 = done
-  var n = vmHas(pid);
-  if (n >= vmMost(pid)) { vmSay(pid, "You have " + n + " machines already, that is the most.", "自販機は1人 " + n + " 台までです。", "#ff8080"); return 0; }
-  shopApp(pid); PD(pid).vmOwn = n + 1; dbSetP(pid, "vm_own", n + 1);
-  vmSay(pid, "Stand on your own land, look at a free place and type !vending", "自分の土地で、空いている場所を向いて !vending と入力すると設置できます。", "#ffd860");
+function vmMost(pid, k) { return k ? VM_KINDS[k].most : VM.maxPerPlayer + (ecoJob(pid) === "merchant" ? ECO.JOB_VM : 0); }
+function vmHas(pid, k) { var d = PD(pid), q = "vm_own" + (k || ""); d.vmOwn = d.vmOwn || {}; if (d.vmOwn[q] === undefined) d.vmOwn[q] = Number(dbGetP(pid, q)) || 0; return d.vmOwn[q]; }
+function vmCount(pid, k) { return vmOf(pid).filter(function (m) { return m.k === (k || 0); }).length; }
+function vmName(pid, k) { return tl(pid, VM_KINDS[k || 0].en, VM_KINDS[k || 0].jp); }
+function vmGive(pid, k) {                                     // bought in BLOZON -> 1 = done
+  var n = vmHas(pid, k), c = VM_KINDS[k || 0].cmd;
+  if (n >= vmMost(pid, k)) { vmSay(pid, "You have " + n + " of them already, that is the most.", vmName(pid, k) + "は1人 " + n + " 個までです。", "#ff8080"); return 0; }
+  shopApp(pid); PD(pid).vmOwn["vm_own" + (k || "")] = n + 1; dbSetP(pid, "vm_own" + (k || ""), n + 1);
+  vmSay(pid, "Stand on your own land, look at a free place and type !" + c, "自分の土地で、空いている場所を向いて !" + c + " と入力すると設置できます。", "#ffd860");
   return 1;
 }
 
@@ -12312,6 +12316,7 @@ function vmDue(pid) {
 function vmAxes(m) { var F = VM_FRONT[m.f]; return { F: F, R: [-F[1], F[0]] }; }      // front, right (for who stands before it)
 function vmCells(m) {                                        // [x, y, z, block]
   var A = vmAxes(m), L = [], i, j, k;
+  if (m.k) return VM_KINDS[m.k].body.map(function (b, h) { return [m.x, m.y + h, m.z, b || VM_COLORS[m.c][0]]; });
   for (k = 0; k < 3; k++) for (i = 0; i < 2; i++) for (j = 0; j < 2; j++) L.push([m.x + A.R[0] * i - A.F[0] * j, m.y + k, m.z + A.R[1] * i - A.F[1] * j, j ? VM_COLORS[m.c][0] : k ? "Glass" : VM_TRAY]);
   return L;
 }
@@ -12325,7 +12330,7 @@ function vmAtBlock(x, y, z) { var id = x === undefined || x === null ? 0 : VM_CE
 
 // ---- Saving ---------------------------------------------------------------------------------------------
 function vmDirty(m) { VM_SAVE[m.id] = true; }
-function vmFlush() { for (var k in VM_SAVE) { var m = vmFind(Number(k)); delete VM_SAVE[k]; dbSetP(null, "vm:" + k, m ? JSON.stringify([m.x, m.y, m.z, m.f, m.c, m.o, m.n, m.s, m.e, m.t]) : ""); } }
+function vmFlush() { for (var k in VM_SAVE) { var m = vmFind(Number(k)); delete VM_SAVE[k]; dbSetP(null, "vm:" + k, m ? JSON.stringify([m.x, m.y, m.z, m.f, m.c, m.o, m.n, m.s, m.e, m.t, m.k, m.w]) : ""); } }
 function vmList() { dbSetP(null, "vm_list", VMS.map(function (m) { return m.id; }).join(",")); }
 function vmLoad() {
   if (VM_LOADED) return;
@@ -12334,7 +12339,7 @@ function vmLoad() {
   String(dbGetP(null, "vm_list") || "").split(",").forEach(function (id) {
     var q = id && dbGetJSON(null, "vm:" + id, null), m;
     if (!q || !q.length) return;
-    m = { id: Number(id), x: q[0], y: q[1], z: q[2], f: q[3], c: q[4] || 0, o: q[5], n: q[6], s: q[7], e: q[8] || 0, t: q[9] || 0 };
+    m = { id: Number(id), x: q[0], y: q[1], z: q[2], f: q[3], c: q[4] || 0, o: q[5], n: q[6], s: q[7], e: q[8] || 0, t: q[9] || 0, k: VM_KINDS[q[10]] ? q[10] : 0, w: q[11] || "" };
     VMS.push(m); vmMark(m, true);
   });
 }
@@ -12344,23 +12349,24 @@ function vmKeep() {                                          // ids of the meshe
 }
 
 // ---- Set up, take away ------------------------------------------------------------------------------------
-function vmPlace(pid) {
-  var p = camPos(pid), f = phoneFacing(pid).f, n = vmOf(pid).length, m, i, bad = null, id = 1;
+function vmPlace(pid, kind) {
+  var p = camPos(pid), f = phoneFacing(pid).f, K = VM_KINDS[kind = kind || 0], n = vmCount(pid, kind), m, i, bad = null, id = 1;
   if (!p) return null;
-  if (n >= vmMost(pid)) { vmSay(pid, "At most " + vmMost(pid) + " machines.", "設置できるのは1人 " + vmMost(pid) + " 台までです。", "#ff8080"); return null; }
-  if (n >= vmHas(pid)) { vmSay(pid, "Buy a vending machine first: phone > BLOZON > SHOP GOODS (" + pfmt(VM.PRICE) + " Coins)", "先に自販機を購入してください: スマホの BLOZON >「お店用品」(" + pfmt(VM.PRICE) + "コイン)", "#ffd860"); return null; }
-  m = { f: 0, c: 0, o: snsWho(pid), n: pname(pid), s: [0, 0, 0, 0, 0, 0], e: 0, t: 0 };
+  if (n >= vmMost(pid, kind)) { vmSay(pid, "At most " + n + " of them.", "設置できるのは1人 " + n + " 個までです。", "#ff8080"); return null; }
+  if (n >= vmHas(pid, kind)) { vmSay(pid, "Buy it first: phone > BLOZON > " + (kind > 3 ? "SHOP FRONT" : "SHOP GOODS") + " > " + K.en + " (" + pfmt(K.price) + " Coins)", "先に" + K.jp + "を購入してください: スマホの BLOZON >「" + (kind > 3 ? "店先の品" : "お店用品") + "」(" + pfmt(K.price) + "コイン)", "#ffd860"); return null; }
+  m = { f: 0, c: K.c, o: snsWho(pid), n: pname(pid), s: K.slots === 6 ? [0, 0, 0, 0, 0, 0] : [0], e: 0, t: 0, k: kind, w: kind === 4 ? VM_WORDS[0] : "" };
   for (i = 0; i < 4; i++) if (VM_FRONT[i][0] === -f[0] && VM_FRONT[i][1] === -f[1]) m.f = i;      // it looks at the player
   m.x = Math.floor(p[0]) + f[0] * 2; m.y = Math.floor(p[1] + 0.01); m.z = Math.floor(p[2]) + f[1] * 2;
   vmCells(m).forEach(function (c) {
     if (!/^(Air|)$|tall grass|flower/i.test(blockAt(c[0], c[1], c[2]).split("|")[0])) bad = bad || 1;
     if (VM.needLand && !twMine(pid, twPlotAt(c[0], c[2]))) bad = 2;
   });
-  if (bad === 2) { vmSay(pid, "A machine can only stand on your own land. /land to buy some.", "自販機は自分の土地にだけ置けます。土地は /land で購入できます。", "#ff8080"); return null; }
-  if (bad) { vmSay(pid, "There are blocks in the way (2 wide, 3 high, 2 deep must be free).", "ブロックがあって置けません (幅2・高さ3・奥行2の空きが必要です)。", "#ff8080"); return null; }
+  if (bad === 2) { vmSay(pid, "It can only stand on your own land. /land to buy some.", K.jp + "は自分の土地にだけ置けます。土地は /land で購入できます。", "#ff8080"); return null; }
+  if (bad) { vmSay(pid, "There are blocks in the way (" + K.size.join(" x ") + " must be free: wide, high, deep).", "ブロックがあって置けません (幅" + K.size[0] + "・高さ" + K.size[1] + "・奥行" + K.size[2] + "の空きが必要です)。", "#ff8080"); return null; }
   for (i = 0; i < VMS.length; i++) id = Math.max(id, VMS[i].id + 1);
   m.id = id; VMS.push(m); vmMark(m, true); vmBuild(m); vmDirty(m); vmFlush(); vmList(); VM_AT = 0;
-  vmSay(pid, "Machine " + id + " is up. Right click MANAGE at the bottom right to fill it.", "自販機" + id + "号を設置しました。右下の[管理]ボタンを右クリックして商品を入れてください。", "#80ff90");
+  if (kind) vmSay(pid, K.en + " " + id + " is up. Right click it to set it up.", K.jp + id + "号を設置しました。右クリックすると設定できます。", "#80ff90");
+  else vmSay(pid, "Machine " + id + " is up. Right click MANAGE at the bottom right to fill it.", "自販機" + id + "号を設置しました。右下の[管理]ボタンを右クリックして商品を入れてください。", "#80ff90");
   return m;
 }
 function vmRemove(pid, m) {                                  // goods and sales go back to the owner first
@@ -12370,7 +12376,7 @@ function vmRemove(pid, m) {                                  // goods and sales 
   for (i = VM_FALL.length; i--;) if (VM_FALL[i].m === m) return false;
   vmHide(m); vmMark(m, false); vmCells(m).forEach(function (c) { apiTry("setBlock", c[0], c[1], c[2], "Air"); });
   VMS.splice(VMS.indexOf(m), 1); vmDirty(m); vmFlush(); vmList();
-  vmSay(pid, "Machine " + m.id + " is put away. !vending sets it up again.", "自販機" + m.id + "号を撤去しました。!vending でまた設置できます。", "#80ff90");
+  vmSay(pid, VM_KINDS[m.k].en + " " + m.id + " is put away. !" + VM_KINDS[m.k].cmd + " sets it up again.", VM_KINDS[m.k].jp + m.id + "号を撤去しました。!" + VM_KINDS[m.k].cmd + " でまた設置できます。", "#80ff90");
   return true;
 }
 function vmPaint(m, c) { m.c = c; vmDirty(m); vmBuild(m); }
@@ -12382,18 +12388,20 @@ function vmHand(pid) {                                       // what is held: { 
   a = it && it.attributes; for (k in a || {}) if (a[k] && (typeof a[k] !== "object" || Object.keys(a[k]).length)) odd = true;
   return { i: i, name: h.name, n: h.amount === null || h.amount === undefined ? 1 : h.amount < 0 ? VM.STOCK : h.amount, odd: odd };
 }
+function vmGrab(pid, name, n) {                              // out of the inventory -> only what really left it
+  var was = apiTry("getInventoryItemAmount", pid, name), now; apiTry("removeItemName", pid, name, n); now = apiTry("getInventoryItemAmount", pid, name);
+  return typeof was === "number" && was >= 0 && typeof now === "number" ? Math.min(n, was - now) : n;
+}
 function vmStock(pid, m, i, n) {                             // n items out of the hand into the slot; 0 = all
-  var h = vmHand(pid), s = m.s[i], was, now;
+  var h = vmHand(pid), s = m.s[i];
   if (!h) { vmSay(pid, "Hold the item that you want to sell.", "売りたいアイテムを手に持ってください。", "#ffd860"); return false; }
   if (h.odd) { vmSay(pid, "Items with a name or an enchantment can not be sold here.", "名前や効果の付いた特別なアイテムは入れられません。", "#ff8080"); return false; }
   if (ecoNeedLic(h.name) && !ecoLic(pid)) { vmSay(pid, h.name + " needs a business license: Town Hall, green counter (" + pfmt(ECO.LIC) + " Coins)", h.name + " の販売には営業許可証が必要です。役場の緑のカウンターで購入できます (" + pfmt(ECO.LIC) + "コイン)", "#ff8080"); return false; }
   if (s && s[1] > 0 && s[0] !== h.name) { vmSay(pid, "This slot still has " + s[0] + ". Take it out first.", "この枠には " + s[0] + " が残っています。先に回収してください。", "#ff8080"); return false; }
-  if (!s || s[0] !== h.name) s = [h.name, 0, s ? s[2] : 10];
+  if (!s || s[0] !== h.name) s = [h.name, 0, m.k === 3 ? vmGachaPrice(m) : s ? s[2] : 10];
   n = Math.min(n || h.n, h.n, VM.STOCK - s[1]);
   if (n <= 0) { vmSay(pid, "The slot is full.", "この枠はいっぱいです。", "#ff8080"); return false; }
-  was = apiTry("getInventoryItemAmount", pid, h.name); apiTry("removeItemName", pid, h.name, n); now = apiTry("getInventoryItemAmount", pid, h.name);
-  if (typeof was === "number" && was >= 0 && typeof now === "number") n = Math.min(n, was - now);      // only what really left the inventory
-  if (n <= 0) return false;
+  n = vmGrab(pid, h.name, n); if (n <= 0) return false;
   s[1] += n; m.s[i] = s; vmDirty(m); vmSlot(m, i);
   vmSay(pid, s[0] + " +" + n + " (stock " + s[1] + ")", s[0] + " を " + n + " 個補充しました (在庫 " + s[1] + ")", "#80ff90");
   return true;
@@ -12408,14 +12416,15 @@ function vmTake(pid, m, i) {                                 // stock back into 
 function vmPrice(pid, m, i, n) {
   if (!m.s[i]) { vmSay(pid, "Put an item in first.", "先に商品を入れてください。", "#ffd860"); return false; }
   if (!(n >= 1 && n <= VM.PRICE_MOST)) { vmSay(pid, "The price must be 1 to " + pfmt(VM.PRICE_MOST), "価格は 1 から " + pfmt(VM.PRICE_MOST) + " までです。", "#ff8080"); return false; }
-  m.s[i][2] = Math.floor(n); vmDirty(m); vmSlot(m, i); return true;
+  m.s[i][2] = n = Math.floor(n); if (m.k === 3) m.s.forEach(function (s) { if (s) s[2] = n; });      // gacha: one price for everything
+  vmDirty(m); vmSlot(m, i); return true;
 }
-function vmCollect(pid, m) {
-  var fee = VM.currencyMode === "gold" || ecoJob(pid) === "merchant" ? 0 : Math.floor(m.e * ECO.VM_FEE), got = m.e > fee ? -vmPay(pid, fee - m.e) : 0;
+function vmCollect(pid, m, quiet) {                          // the Coins of a buying box are the owner's own: no fee
+  var fee = m.k === 2 || VM.currencyMode === "gold" || ecoJob(pid) === "merchant" ? 0 : Math.floor(m.e * ECO.VM_FEE), got = m.e > fee ? -vmPay(pid, fee - m.e) : 0;
   m.e -= got + (got ? fee : 0); vmDirty(m);
   if (got) {
-    vmSay(pid, "Sales: +" + pfmt(got) + " Coins" + (fee ? " (fee " + pfmt(fee) + ")" : ""), "売上 " + pfmt(got) + " コインを受け取りました" + (fee ? " (販売手数料 " + pfmt(fee) + ")" : ""), "#80ff90"); pSound(pid, "big");
-    if (VM.currencyMode !== "gold") { ecoFundAdd(fee); ecoHold(pid, got); }
+    if (!quiet) vmSay(pid, (m.k === 2 ? "Back: +" : "Sales: +") + pfmt(got) + " Coins" + (fee ? " (fee " + pfmt(fee) + ")" : ""), (m.k === 2 ? "入れたコイン " : "売上 ") + pfmt(got) + " コインを受け取りました" + (fee ? " (販売手数料 " + pfmt(fee) + ")" : ""), "#80ff90"); if (!quiet) pSound(pid, "big");
+    if (VM.currencyMode !== "gold") { ecoFundAdd(fee); if (m.k !== 2) ecoHold(pid, got); }
   }
   if (m.e > 0) vmSay(pid, "No room for the rest.", "残りは持ち物に入りませんでした。", "#ff8080");
   return got;
@@ -12434,7 +12443,7 @@ function vmBuy(pid, m, i) {
   full = apiTry("inventoryIsFull", pid) === true && !(apiTry("getInventoryItemAmount", pid, s[0]) > 0);
   if (full) { vmNo(pid, "Your inventory is full.", "持ち物がいっぱいです。"); return; }
   vmPay(pid, s[2]); s[1]--; m.e += s[2]; m.t++; vmDirty(m); vmSlot(m, i);
-  VM_FALL.push({ pid: pid, m: m, i: i, name: s[0], price: s[2], at: Date.now(), id: VM_MESH < vmRoom() + 1 ? vmGoods(m, i, s[0]) : null });
+  VM_FALL.push({ pid: pid, m: m, i: i, name: s[0], price: s[2], at: Date.now(), id: !m.k && VM_MESH < vmRoom() + 1 ? vmGoods(m, i, s[0]) : null });
   vmSound(m, "uiClick", 0.7, 1);
   if (who) { pmsg(who, "[" + tl(who, "VENDING", "自販機") + "] " + tl(who, pname(pid) + " bought " + s[0] + " for " + pfmt(s[2]) + " Coins!", pname(pid) + " が " + s[0] + " を " + pfmt(s[2]) + " Coins で購入しました！"), "#80ff90"); }
 }
@@ -12481,17 +12490,18 @@ function vmBox(m, u, v, out, w, h, d, color, glow) {
   var p = vmPoint(m, u, v, out), side = m.f % 2;
   return vmMesh("Box", { width: side ? d : w, height: h, depth: side ? w : d, diffuseColor: pColor(color), emissiveColor: pColor(glow || color), hideDist: VM.NEAR + 8 }, p, p[1] - h / 2);
 }
-function vmGoods(m, i, name) {                               // the thing itself: a small block, or a card in a color when it is no block
-  var u = VM_U[i % 3], v = VM_V[Math.floor(i / 3)], p = vmPoint(m, u, v, -0.4), id = null, c = 0, k;
-  if (!VM_NOBLOCK[name] && !VM_FLAT.test(name)) id = vmMesh("BloxdBlock", { blockName: name, size: 0.34, hideDist: VM.NEAR + 8 }, p, p[1] - (VM_MID() ? 0 : 0.17));
+function vmGoods(m, i, name, at) {                             // the thing itself: a small block, or a card in a color when it is no block
+  var u = at ? at[0] : VM_U[i % 3], v = at ? at[1] : VM_V[Math.floor(i / 3)], out = at ? at[2] : -0.4, z = at ? at[3] : 0.34, p = vmPoint(m, u, v, out), id = null, c = 0, k;
+  if (!VM_NOBLOCK[name] && !VM_FLAT.test(name)) id = vmMesh("BloxdBlock", { blockName: name, size: z, hideDist: VM.NEAR + 8 }, p, p[1] - (VM_MID() ? 0 : z / 2));
   if (id !== null) return id;
   for (k = 0; k < name.length; k++) c = (c * 31 + name.charCodeAt(k)) % 997;
-  return vmBox(m, u, v, -0.4, 0.36, 0.36, 0.06, ["#3a6ad0", "#c86a30", "#3a9a60", "#8a50c0", "#c0a030", "#4a90a0"][c % 6]);
+  return vmBox(m, u, v, out, z + 0.02, z + 0.02, 0.06, ["#3a6ad0", "#c86a30", "#3a9a60", "#8a50c0", "#c0a030", "#4a90a0"][c % 6]);
 }
 var VM_FLAT = / (Sword|Pickaxe|Axe|Spade|Hoe|Bow|Crossbow|Helmet|Chestplate|Gauntlets|Leggings|Boots|Bar|Coin|Potion|Spawner|Orb|Fragment)$|^(Apple|Bread|Arrow|Diamond|Moonstone|Coal|Stick|Paper|Bowl|Book)$|Raw |Cooked |Steak|Potion/;
 function vmSlot(m, i) {                                      // (again) the two meshes of a slot, only while the machine is shown
   var L = m.ids, s = m.s[i], a, b, c, t, t2, f;
   if (!L) return;
+  if (m.k) { vmHide(m); vmShowKind(m); return; }
   vmDrop(L[i]); vmDrop(L[6 + i]); L[i] = L[6 + i] = null;
   c = !s ? "#4a4c54" : s[1] > 0 ? "#20d060" : "#701418";
   t = !s ? "[EMPTY / 未設定]" : s[1] > 0 ? "[購入] " + s[0] + " - " + pfmt(s[2]) + " Coins (残: " + s[1] + ")" : "[SOLD OUT] " + s[0];
@@ -12508,6 +12518,7 @@ function vmSlot(m, i) {                                      // (again) the two 
 }
 function vmTap(id, text) { vmAll(id, "canAttack", false); vmAll(id, "interactable", true); vmAll(id, "interactionPrompt", text); }
 function vmShow(m) {
+  if (m.k) { vmShowKind(m); return; }
   m.ids = [];
   for (var i = 0; i < 6; i++) { m.ids[i] = m.ids[6 + i] = null; }
   for (i = 0; i < 6; i++) vmSlot(m, i);
@@ -12525,8 +12536,8 @@ function vmStream() {                                        // who is near? Onl
     else vmHide(m);
   }
   L.sort(function (a, b) { return a[0] - b[0]; });
-  for (i = 0; i < L.length; i++) if ((n += VM.MESHES) > room) vmHide(L[i][1]);
-  for (i = n = 0; i < L.length; i++) if ((n += VM.MESHES) <= room && !L[i][1].ids && PMESH_COUNT + VM.MESHES <= PHONE_CONFIG.TOTAL_MESH_LIMIT) { vmShow(L[i][1]); if (camNearLimit()) return; }
+  for (i = 0; i < L.length; i++) if ((n += VM_KINDS[L[i][1].k].mesh) > room) vmHide(L[i][1]);
+  for (i = n = 0; i < L.length; i++) if ((n += VM_KINDS[L[i][1].k].mesh) <= room && !L[i][1].ids && PMESH_COUNT + VM.MESHES <= PHONE_CONFIG.TOTAL_MESH_LIMIT) { vmShow(L[i][1]); if (camNearLimit()) return; }
 }
 MESH_KEEP = function () { return VMS.length ? Math.max(VM.KEEP, VM_MESH) : VM_MESH; };
 MESH_ELSE = function () { return VM_MESH; };
@@ -12537,6 +12548,7 @@ function vmHit(pid, x, y, z, eid) {
   var q = eid !== undefined && eid !== null ? VM_IDS[eid] : null, m = q ? vmFind(q[0]) : vmAtBlock(x, y, z), g, A, o, den, t, p, u, v, i, best = null, far = 0.36;
   if (q && m) return [m, q[1]];
   if (!m) return null;
+  if (m.k) return [m, 0];
   g = phoneGaze(pid); if (!g) return [m, null];
   A = vmAxes(m); o = vmPoint(m, 0, 0, 0.03); den = g.dir[0] * A.F[0] + g.dir[2] * A.F[1];
   if (den > -0.05) return [m, null];                         // from the side or from behind
@@ -12548,7 +12560,7 @@ function vmHit(pid, x, y, z, eid) {
   return [m, best];
 }
 function vmOpen(pid, m, slot) {
-  if (!vmMine(pid, m)) { vmSay(pid, "This machine belongs to " + m.n + ". Right click a green button to buy.", "これは " + m.n + " さんの自販機です。緑のボタンを右クリックすると購入できます。", "#ffd860"); return; }
+  if (!vmMine(pid, m)) { if (m.k) vmSay(pid, "This belongs to " + m.n + ".", "これは " + m.n + " さんの" + VM_KINDS[m.k].jp + "です。", "#ffd860"); else vmSay(pid, "This machine belongs to " + m.n + ". Right click a green button to buy.", "これは " + m.n + " さんの自販機です。緑のボタンを右クリックすると購入できます。", "#ffd860"); return; }
   shopOpen(pid, slot === undefined || slot === null || slot < 0 ? { view: "m", m: m.id } : { view: "s", m: m.id, i: slot });
 }
 function vmClick(pid, x, y, z, eid) {
@@ -12560,6 +12572,7 @@ function vmClick(pid, x, y, z, eid) {
   if (now - (VM_CLICK[pid] || 0) < 400) return true;
   VM_CLICK[pid] = now;
   if (h[0] === "post") shopOpen(pid, { view: "land", plot: h[1] });
+  else if (h[0].k) vmUse(pid, h[0]);
   else if (h[1] === null) vmOpen(pid, h[0]);
   else if (h[1] < 0) vmOpen(pid, h[0]);
   else vmBuy(pid, h[0], h[1]);
@@ -12573,7 +12586,8 @@ function vmTick(now) {
   if (VM.currencyMode === "gold" && ++VM_TURN % 10 === 0) onlineIds().forEach(vmDue);
 }
 function vmLeave(pid) { for (var i = VM_FALL.length; i--;) if (VM_FALL[i].pid === pid) vmFallEnd(VM_FALL[i], true); }
-function vmPicture(ui, x, y, s) {                            // small picture for BLOZON
+function vmPicture(ui, x, y, s, k) {                         // small picture for BLOZON
+  if (k) { VM_KINDS[k].pic.forEach(function (q, i) { ui.part(x + s * q[0], y + s * q[1], s * q[2], s * q[3], q[4], 0.016 + i * 0.006, 0.006, q[4]); }); return; }
   ui.part(x, y, s * 0.62, s * 0.94, "#c83030", 0.016, 0.006, "#a02020"); ui.part(x, y + s * 0.14, s * 0.48, s * 0.5, "#a8dcf0", 0.022, 0.006, "#80b8d0");
   ui.part(x, y - s * 0.32, s * 0.42, s * 0.14, "#101216", 0.022, 0.006); ui.part(x + s * 0.1, y + s * 0.14, s * 0.12, s * 0.2, "#f0c830", 0.028, 0.006, "#d0a020"); ui.part(x - s * 0.1, y + s * 0.14, s * 0.12, s * 0.2, "#40c060", 0.028, 0.006, "#30a050");
 }
@@ -12584,6 +12598,7 @@ function vmPicture(ui, x, y, s) {                            // small picture fo
   var cmd = function (pid, s) {
     var q = String(s).trim().replace(/^[\/!]/, "").toLowerCase().split(/\s+/);
     if (q[0] === "vending" || q[0] === "vm") { vmLoad(); twLoad(); psafe(function () { vmPlace(pid); }, null); return true; }
+    for (var k = 1; k < VM_KINDS.length; k++) if (q[0] === VM_KINDS[k].cmd || q[0] === VM_KINDS[k].jp) { vmLoad(); twLoad(); psafe(function () { vmPlace(pid, k); }, null); return true; }
     if (q[0] === "land" || q[0] === "shop") { twLoad(); shopOpen(pid, { view: q[0] === "land" ? twView(pid) : "main" }); return true; }
     if (q[0] === "town") { twCommand(pid, q[1]); return true; }
     return false;
@@ -12592,7 +12607,7 @@ function vmPicture(ui, x, y, s) {                            // small picture fo
   C.onPlayerChat = function (pid, msg, ch) {
     var w = PENDING_CHAT[pid];
     if (w && w.vm) { delete PENDING_CHAT[pid]; psafe(function () { shopTyped(pid, w, msg); }, null); return false; }
-    if (/^!(vending|vm|land|shop|town)\b/i.test(String(msg).trim())) { cmd(pid, msg); return false; }
+    if (/^!/.test(String(msg).trim()) && cmd(pid, msg)) return false;
     return chat0(pid, msg, ch);
   };
   C.onPlayerAttemptAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return vmClick(pid, x, y, z, eid); }, false)) return "preventAction"; return try0(pid, x, y, z, b, eid); };
@@ -12617,6 +12632,108 @@ function vmPicture(ui, x, y, s) {                            // small picture fo
   C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); while (TW_LINES.length) twBorderEnd(0); vmFlush(); vmKeep(); if (TW && !twDone()) twSave(); }, null); return close0(); };
 })();
 
+// ---------------------------------------------------------------- 08_vending_kinds.js
+// ============================================================================
+// 08_vending_kinds.js  -  More things for the own shop, next to the vending machine (08_vending.js, same list VMS, m.k = number here)
+//   1 showcase: one good behind glass   2 buying box: the owner buys an item from the others   3 gacha: one price, a random good out of 6 slots
+//   4 sign: words above a post           5 register: right click = the sales of the whole shop at once
+// The owner right clicks -> page in the app "shop". Others right click -> buy, sell, draw.
+// ============================================================================
+// cmd: chat command, size: wide high deep, body: blocks from the bottom (0 = the color), c: first color, most: for one player, mesh: at most, pic: picture for BLOZON
+var VM_KINDS = [
+  { en: "Vending Machine", jp: "自販機", cmd: "vending", price: VM.PRICE, slots: 6, size: [2, 3, 2], c: 0, mesh: VM.MESHES },
+  { en: "Showcase", jp: "ショーケース", cmd: "case", price: 1200, slots: 1, size: [1, 2, 1], body: [0, "Glass"], c: 2, most: 8, mesh: 2, pic: [[0, -0.25, 0.6, 0.42, "#d0d4da"], [0, 0.2, 0.56, 0.48, "#a8dcf0"], [0, 0.16, 0.24, 0.24, "#40e0e8"]] },
+  { en: "Buying Box", jp: "買取ボックス", cmd: "buybox", price: 2000, slots: 1, size: [1, 2, 1], body: [0, "Yellow Concrete"], c: 1, most: 4, mesh: 2, pic: [[0, -0.2, 0.62, 0.5, "#2a50c0"], [0, 0.16, 0.62, 0.22, "#f0c830"], [0, 0.38, 0.22, 0.2, "#c8ccd4"]] },
+  { en: "Gacha Machine", jp: "ガチャ", cmd: "gacha", price: 3000, slots: 6, size: [1, 3, 1], body: [0, "Glass", 0], c: 0, most: 3, mesh: 2, pic: [[0, 0, 0.56, 0.94, "#c83030"], [0, 0.16, 0.44, 0.4, "#a8dcf0"], [0.06, 0.12, 0.16, 0.16, "#f0c830"], [-0.1, 0.18, 0.14, 0.14, "#40c060"]] },
+  { en: "Shop Sign", jp: "看板", cmd: "sign", price: 500, slots: 1, size: [1, 2, 1], body: [0, 0], c: 3, most: 3, mesh: 1, pic: [[0, -0.24, 0.16, 0.46, "#8a5a30"], [0, 0.18, 0.84, 0.5, "#8a5a30"], [0, 0.18, 0.72, 0.38, "#ffe070"]] },
+  { en: "Cash Register", jp: "レジ", cmd: "register", price: 1500, slots: 1, size: [1, 1, 1], body: [0], c: 3, most: 2, mesh: 2, pic: [[0, -0.2, 0.76, 0.34, "#4a5060"], [0, 0.16, 0.44, 0.3, "#8a90a0"], [0, 0.18, 0.34, 0.18, "#40c060"]] }
+];
+var VM_WORDS = ["いらっしゃいませ / WELCOME", "営業中 / OPEN", "セール中 / SALE", "買取中 / WE BUY", "準備中 / CLOSED"], VM_FUND = [100, 1000, 5000];
+
+function vmTag(id, text, bg, ink, icon, size) {
+  if (id === null) return;
+  var st = { color: ink || "#ffffff", fontSize: size + "px", fontWeight: "700" };
+  vmAll(id, "nameTagInfo", { backgroundColor: bg, content: (icon ? [{ icon: icon, style: { fontSize: size + "px" } }] : []).concat([{ str: (icon ? " " : "") + text, style: st }]) });
+}
+function vmGachaPrice(m) { for (var i = 0; i < m.s.length; i++) if (m.s[i]) return m.s[i][2]; return 100; }
+function vmGachaLeft(m) { return m.s.reduce(function (n, s) { return n + (s ? s[1] : 0); }, 0); }
+function vmBoxRoom(m) { var s = m.s[0]; return s ? Math.min(VM.STOCK - s[1], Math.floor(m.e / s[2])) : 0; }      // how many a buying box still takes
+
+function vmShowKind(m) {                                     // the meshes of kinds 1 to 5
+  var L = m.ids = [], s = m.s[0], k = m.k, a = null, b, t, n, on;
+  var tap = function (id, text) { if (id === null) return; L.push(id); VM_IDS[id] = [m.id, 0]; vmTap(id, text); };
+  if (k === 1) {
+    on = s && s[1] > 0; t = !s ? "[EMPTY / 未設定]" : on ? "[購入 / BUY] " + s[0] + " - " + pfmt(s[2]) + " Coins (残: " + s[1] + ")" : "[SOLD OUT] " + s[0];
+    if (s) { a = vmGoods(m, 0, s[0], [0.5, 1.45, -0.5, 0.5]); tap(a, t); vmTag(a, on ? pfmt(s[2]) : "SOLD OUT", on ? "rgba(10,14,20,0.75)" : "rgba(110,10,16,0.85)", on ? "#ffe070" : null, s[0], 24); }
+    tap(vmBox(m, 0.5, 0.6, 0.03, 0.6, 0.2, 0.06, !s ? "#4a4c54" : on ? "#20d060" : "#701418"), t);
+  } else if (k === 2) {
+    n = vmBoxRoom(m); t = !s ? "[EMPTY / 未設定]" : n > 0 ? "[売る / SELL] " + s[0] + " x1 = " + pfmt(s[2]) + " Coins (あと: " + n + ")" : "[買取停止 / NOT BUYING] " + s[0];
+    if (s) { a = vmGoods(m, 0, s[0], [0.5, 2.3, -0.5, 0.4]); tap(a, t); vmTag(a, n > 0 ? "買取 / BUY " + pfmt(s[2]) : "買取停止 / STOP", n > 0 ? "rgba(20,50,140,0.85)" : "rgba(60,60,66,0.85)", null, s[0], 22); }
+    tap(vmBox(m, 0.5, 0.6, 0.03, 0.6, 0.2, 0.06, n > 0 ? "#40a0ff" : "#4a4c54"), t);
+  } else if (k === 3) {
+    n = vmGachaLeft(m); b = m.s.filter(function (q) { return q && q[1] > 0; }); s = b[0];
+    t = n ? "[ガチャ / GACHA] " + pfmt(vmGachaPrice(m)) + " Coins (残: " + n + ")  " + b.map(function (q) { return q[0] + " " + Math.max(1, Math.round(q[1] / n * 100)) + "%"; }).join(", ") : "[SOLD OUT / 空っぽ]";
+    if (s) { a = vmGoods(m, 0, s[0], [0.5, 1.45, -0.5, 0.5]); tap(a, t); vmTag(a, "ガチャ / GACHA " + pfmt(vmGachaPrice(m)), "rgba(120,20,90,0.85)", "#ffe070", null, 22); }
+    tap(vmBox(m, 0.5, 0.6, 0.03, 0.6, 0.24, 0.06, n ? "#ff60b0" : "#4a4c54"), t);
+  } else if (k === 4) {
+    a = vmBox(m, 0.5, 1.5, 0.03, 0.9, 0.7, 0.06, "#ffe070"); tap(a, "[看板 / SIGN] " + m.n); vmTag(a, m.w, "rgba(10,14,20,0.85)", "#ffe070", null, Math.max(16, Math.min(34, Math.floor(420 / snsEm(m.w || " ")))));
+  } else {
+    tap(vmBox(m, 0.5, 1.13, -0.5, 0.7, 0.26, 0.6, "#8a90a0"), "[レジ / REGISTER] " + m.n); a = vmBox(m, 0.5, 1.42, -0.6, 0.5, 0.32, 0.08, "#30c060"); tap(a, "[レジ / REGISTER] " + m.n); vmTag(a, "レジ / REGISTER", "rgba(10,14,20,0.75)", null, null, 20);
+  }
+}
+
+// ---- Right click ------------------------------------------------------------------------------------------------
+function vmUse(pid, m) {
+  if (m.k === 5 && vmMine(pid, m)) { if (!vmCollectAll(pid)) vmOpen(pid, m); return; }
+  if (vmMine(pid, m) || m.k > 3) { vmOpen(pid, m); return; }
+  if (m.k === 1) vmBuy(pid, m, 0); else if (m.k === 2) vmSellTo(pid, m); else vmDraw(pid, m);
+}
+function vmDraw(pid, m) {                                    // gacha: every single good has the same chance
+  var n = Math.floor(Math.random() * vmGachaLeft(m)), i;
+  if (!vmGachaLeft(m)) { vmNo(pid, "It is empty.", "ガチャは空っぽです。"); return; }
+  if (apiTry("inventoryIsFull", pid) === true) { vmNo(pid, "Your inventory is full.", "持ち物がいっぱいです。"); return; }
+  for (i = 0; i < 6; i++) if (m.s[i] && m.s[i][1] > 0) { if (n < m.s[i][1]) break; n -= m.s[i][1]; }
+  vmBuy(pid, m, i);
+}
+function vmSellTo(pid, m) {                                  // what is held goes into the buying box, as much as the Coins in it pay for
+  var s = m.s[0], h = vmHand(pid), n = vmBoxRoom(m), who = vmOwner(m), all;
+  if (!s) { vmNo(pid, "Nothing is bought here yet.", "まだ買い取る品が決まっていません。"); return; }
+  if (n <= 0) { vmNo(pid, "No more is bought at the moment.", "今は買取を止めています (買取資金の不足か、箱がいっぱいです)。"); return; }
+  if (!h || h.name !== s[0]) { vmNo(pid, "Hold " + s[0] + " in your hand.", s[0] + " を手に持って右クリックしてください。"); return; }
+  if (h.odd) { vmNo(pid, "Items with a name or an enchantment can not be sold here.", "名前や効果の付いた特別なアイテムは売れません。"); return; }
+  n = vmGrab(pid, h.name, Math.min(n, h.n)); if (n <= 0) return;
+  all = n * s[2]; s[1] += n; m.e -= all; m.t += n; vmDirty(m); vmBack(pid, all);
+  if (VM.currencyMode !== "gold") statAdd(pid, "earned", all);
+  vmSlot(m, 0); pSound(pid, "big");
+  vmSay(pid, "Sold " + s[0] + " x" + n + ": +" + pfmt(all) + " Coins", s[0] + " を " + n + " 個売りました: +" + pfmt(all) + "コイン", "#80ff90");
+  if (who) vmSay(who, pname(pid) + " sold you " + s[0] + " x" + n + " for " + pfmt(all) + " Coins", pname(pid) + " から " + s[0] + " を " + n + " 個、" + pfmt(all) + "コインで買い取りました", "#80ff90");
+}
+
+// ---- What the owner does -----------------------------------------------------------------------------------------
+function vmWant(pid, m) {                                    // the item in the hand is the one the box buys
+  var h = vmHand(pid), s = m.s[0];
+  if (!h || h.odd) { vmSay(pid, "Hold the (normal) item that you want to buy.", "買い取りたいアイテム (特別でない物) を1つ手に持ってください。", "#ffd860"); return; }
+  if (s && s[1] > 0 && s[0] !== h.name) { vmSay(pid, "Take the " + s[0] + " out first.", "先に " + s[0] + " を回収してください。", "#ff8080"); return; }
+  m.s[0] = [h.name, s ? s[1] : 0, s ? s[2] : 10]; vmDirty(m); vmSlot(m, 0);
+  vmSay(pid, "The box buys " + h.name + ". Put Coins in, they pay the sellers.", h.name + " を買い取ります。買取資金のコインを入れておいてください。", "#80ff90");
+}
+function vmFund(pid, m, n) {
+  if (VM_FUND.indexOf(n) < 0) return;
+  if (vmMoney(pid) < n) { vmNo(pid, "Not enough Coins: " + pfmt(vmMoney(pid)) + " / " + pfmt(n), "コインが足りません: " + pfmt(vmMoney(pid)) + " / " + pfmt(n)); return; }
+  vmPay(pid, n); m.e += n; vmDirty(m); vmSlot(m, 0); if (VM.currencyMode !== "gold") savePhoneData(pid);
+}
+function vmSales(pid) { return vmOf(pid).reduce(function (n, m) { return n + (m.k === 2 ? 0 : m.e); }, 0); }
+function vmCollectAll(pid) {                                 // the register: all sales, from everywhere. The Coins in buying boxes stay
+  var had = vmSales(pid), n = 0;
+  vmOf(pid).forEach(function (m) { if (m.k !== 2 && m.e > 0) n += vmCollect(pid, m, true); });
+  if (n) { vmSay(pid, "Sales of your whole shop: +" + pfmt(n) + " Coins (fee " + pfmt(had - vmSales(pid) - n) + ")", "お店全部の売上 " + pfmt(n) + " コインを受け取りました (販売手数料 " + pfmt(had - vmSales(pid) - n) + ")", "#80ff90"); pSound(pid, "big"); }
+  return n;
+}
+function vmWrite(pid, m, text) {
+  text = snsClean(text, 24); if (!text) return;
+  m.w = text; vmDirty(m); vmSlot(m, 0); vmSay(pid, "The sign says: " + text, "看板の文字: " + text, "#80ff90");
+}
+
 // ---------------------------------------------------------------- 09_shop_app.js
 // ============================================================================
 // 09_shop_app.js  -  App "My Shop": your vending machines (fill, prices, sales, color) and land in the town
@@ -12633,17 +12750,18 @@ function shopOpen(pid, st) {
 function shopApp(pid) { if (PD(pid).apps.indexOf("shop") < 0) { PD(pid).apps.push("shop"); markDirty(pid); } }      // who buys land or a machine has the app
 function shopTyped(pid, w, text) {                           // the price typed into the chat
   var n = parseInt(String(text).replace(/[^0-9]/g, ""), 10), m = vmFind(w.vm), ph = PHONES[pid];
-  if (m && vmMine(pid, m) && vmPrice(pid, m, w.i, n)) vmSay(pid, "Price: " + pfmt(n), "価格を " + pfmt(n) + " コインにしました", "#80ff90");
+  if (m && w.txt) { if (vmMine(pid, m) && !/^(cancel|キャンセル)$/i.test(String(text).trim())) vmWrite(pid, m, text); }
+  else if (m && vmMine(pid, m) && vmPrice(pid, m, w.i, n)) vmSay(pid, "Price: " + pfmt(n), "価格を " + pfmt(n) + " コインにしました", "#80ff90");
   if (ph && ph.app === "shop") phoneRenderApp(ph);
 }
-function shopNear(pid, m) { var p = camPos(pid); if (p && camFar(p, [m.x, m.y, m.z]) < 14) return true; vmSay(pid, "Go to the machine first.", "自販機の近くで操作してください。", "#ffd860"); return false; }
+function shopNear(pid, m) { var p = camPos(pid); if (p && camFar(p, [m.x, m.y, m.z]) < 14) return true; vmSay(pid, "Go there first.", "その品の近くで操作してください。", "#ffd860"); return false; }
 
 registerApp({
   id: "shop", name: "My Shop", jp: "お店", iconColor: "#c8502a", icon: [0, 0.16, 0.66, 0.24, "#ffe0b0"],
   defaultInstalled: false, price: 0,
   description: "Your vending machines and your land.", descJp: "自販機の管理と、土地の購入。",
   render: function (pid, ui) {
-    var st = ui.state, t = ui.t, L = vmOf(pid), m = st.m && vmFind(st.m), back = function (to) { ui.button(0, -0.46, 0.5, 0.085, PCOL.GREY, "", "go:" + to, t("BACK", "戻る")); }, i, s, y, q, p, o, at;
+    var st = ui.state, t = ui.t, L = vmOf(pid), m = st.m && vmFind(st.m), back = function (to) { ui.button(0, -0.46, 0.5, 0.085, PCOL.GREY, "", "go:" + to, t("BACK", "戻る")); }, i, s, y, q, p, o, at, x;
     if ((st.view === "m" || st.view === "s") && !vmMine(pid, m)) st.view = "main";
     if (st.view === "land") {
       twLoad(); q = st.plot ? [TW_PLOTS[st.plot - 1], 0] : twNear(pid); p = q && q[0]; o = p && TW_OWN[p.n];
@@ -12681,15 +12799,17 @@ registerApp({
       back("main"); return;
     }
     if (st.view === "m") {
-      ui.block(0, 0.42, 0.56, 0.08, VM_COLORS[m.c][3], "", 0.012, null); ui.line(0, 0.42, 0.046, t("MACHINE ", "自販機 ") + m.id + t("", "号") + "  " + t("sold ", "販売 ") + m.t, "#ffffff");
-      for (i = 0; i < 6; i++) {
+      ui.block(0, 0.42, 0.56, 0.08, VM_COLORS[m.c][3], "", 0.012, null); x = vmName(pid, m.k) + " " + m.id + t("", "号") + (m.k > 3 ? "" : "  " + (m.k === 2 ? t("bought ", "買取 ") : t("sold ", "販売 ")) + m.t); ui.line(0, 0.42, Math.min(0.046, 0.53 / snsEm(x)), x, VM_COLORS[m.c][0] === "White Concrete" || m.c === 4 ? "#101216" : "#ffffff");
+      if (m.k === 2 || m.k > 3) this.kind(ui, pid, m);
+      else for (i = 0; i < m.s.length; i++) {
         s = m.s[i];
-        ui.button((i % 3 - 1) * 0.19, 0.29 - Math.floor(i / 3) * 0.16, 0.178, 0.145, !s ? "#3a3d46" : s[1] > 0 ? "#1f7a46" : "#7a2028", "", "slot:" + i, null);
-        q = [(i % 3 - 1) * 0.19, 0.29 - Math.floor(i / 3) * 0.16];
+        q = m.s.length < 6 ? [0, 0.21] : [(i % 3 - 1) * 0.19, 0.29 - Math.floor(i / 3) * 0.16];
+        ui.button(q[0], q[1], 0.178, 0.145, !s ? "#3a3d46" : s[1] > 0 ? "#1f7a46" : "#7a2028", "", "slot:" + i, null);
         if (s) { ui.item(q[0], q[1] + 0.03, 0.06, s[0]); ui.line(q[0], q[1] - 0.042, Math.min(0.036, 0.16 / snsEm(pfmt(s[2]) + " x" + s[1])), pfmt(s[2]) + " x" + s[1], "#ffffff"); }
         else ui.line(q[0], q[1], 0.036, t("ADD", "商品を追加"), "#ffffff");
       }
-      ui.button(0, -0.03, 0.56, 0.11, m.e > 0 ? PCOL.GOLD : PCOL.GREY, "", "cash", t("TAKE SALES ", "売上を受け取る ") + pfmt(m.e));
+      if (m.k === 3) ui.line(0, 0.045, 0.036, t("One price, a random good: ", "1回の値段は共通: ") + pfmt(vmGachaPrice(m)) + coinWord(pid), "#ffd860");
+      if (m.k < 2 || m.k === 3) ui.button(0, -0.03, 0.56, 0.11, m.e > 0 ? PCOL.GOLD : PCOL.GREY, "", "cash", t("TAKE SALES ", "売上を受け取る ") + pfmt(m.e));
       ui.button(-0.145, -0.17, 0.27, 0.1, "#3a6ad0", "", "color", t("COLOR: ", "色: ") + t(VM_COLORS[m.c][1], VM_COLORS[m.c][2]));
       ui.button(0.145, -0.17, 0.27, 0.1, "#b04028", "", "remove", st.sure ? t("SURE?", "本当に撤去") : t("REMOVE", "撤去"));
       ui.line(0, -0.28, 0.036, t("Goods and sales come back to you", "撤去すると在庫と売上は戻ります"), "#c0c8d8");
@@ -12706,17 +12826,41 @@ registerApp({
       ui.button(0, -0.25, 0.56, 0.095, "#b04028", "", "take", t("TAKE ALL OUT", "在庫を全部回収"));
       back("m"); return;
     }
+    if (st.view === "goods") {                                 // everything besides the machine: click = put it up in front of you
+      x = t("Stand on your land, look at a free place", "自分の土地で、空いている場所を向いて押す"); ui.line(0, 0.42, 0.56 / snsEm(x), x, "#ffd860");
+      for (i = 1; i < VM_KINDS.length; i++) { y = 0.44 - i * 0.12; ui.button(0, y, 0.56, 0.105, vmHas(pid, i) > vmCount(pid, i) ? "#25a04a" : "#3a3d46", "", "put:" + i, vmName(pid, i) + "  " + (vmHas(pid, i) ? t("placed ", "設置 ") + vmCount(pid, i) + "/" + vmHas(pid, i) : pfmt(VM_KINDS[i].price) + coinWord(pid))); }
+      x = t("Buy: BLOZON > SHOP GOODS, SHOP FRONT", "BLOZON の「お店用品」「店先の品」で販売中"); ui.line(0, -0.28, 0.56 / snsEm(x), x, "#c0c8d8");
+      back("main"); return;
+    }
     st.view = "main"; twLoad(); vmLoad();
-    ui.button(0, 0.39, 0.56, 0.11, "#c8502a", "", "place", t("PUT UP A MACHINE ", "自販機を設置 ") + L.length + "/" + vmHas(pid));
-    st.p = L.length > 5 && st.p ? 1 : 0;
+    ui.button(-0.145, 0.39, 0.27, 0.11, "#c8502a", "", "place", t("MACHINE ", "自販機を設置 ") + vmCount(pid) + "/" + vmHas(pid)); ui.button(0.145, 0.39, 0.27, 0.11, "#7a4aa0", "", "go:goods", t("OTHER THINGS", "ほかの品を置く"));
+    q = Math.max(1, Math.ceil(L.length / 5)); st.p = (st.p || 0) % q;
     for (i = st.p * 5; i < 5 + st.p * 5; i++) {
       y = 0.265 - i % 5 * 0.105; s = L[i];
-      if (s) ui.button(0, y, 0.56, 0.092, VM_COLORS[s.c][3], "", "open:" + s.id, t("MACHINE ", "自販機 ") + s.id + t("", "号") + "  " + t("sales ", "売上 ") + pfmt(s.e));
-      else if (i === L.length) ui.line(0, y, 0.038, vmHas(pid) > L.length ? t("On your land: !vending", "自分の土地で !vending") : t("Machines: BLOZON > SHOP GOODS", "自販機は BLOZON のお店用品で販売中"), "#c0c8d8");
+      if (s) ui.button(0, y, 0.56, 0.092, VM_COLORS[s.c][3], "", "open:" + s.id, vmName(pid, s.k) + " " + s.id + t("", "号") + (s.k > 3 ? "" : "  " + (s.k === 2 ? t("Coins ", "資金 ") : t("sales ", "売上 ")) + pfmt(s.e)));
+      else if (i === L.length) ui.line(0, y, 0.038, vmHas(pid) > vmCount(pid) ? t("On your land: !vending", "自分の土地で !vending") : t("Buy them: BLOZON > SHOP GOODS", "BLOZON の「お店用品」で販売中"), "#c0c8d8");
     }
     ui.button(-0.145, -0.3, 0.27, 0.11, "#3a6a2a", "", "land", t("TOWN PLOTS", "町の区画")); ui.button(0.145, -0.3, 0.27, 0.11, "#8a6a20", "", "wild", t("LAND OUTSIDE", "町の外の土地"));
-    if (L.length > 5) ui.button(0, -0.42, 0.56, 0.085, PCOL.GREY, "", "more", t("MORE MACHINES ", "ほかの自販機 ") + (st.p + 1) + "/2");
+    if (L.length > 5) ui.button(0, -0.42, 0.56, 0.085, PCOL.GREY, "", "more", t("MORE ", "次のページ ") + (st.p + 1) + "/" + q);
     ui.hud([t("My Shop", "お店")]);
+  },
+  kind: function (ui, pid, m) {                                // the page of a buying box, a sign, a register
+    var t = ui.t, s = m.s[0], i, x;
+    if (m.k === 2) {
+      x = s ? s[0] + "  " + pfmt(s[2]) + coinWord(pid) : t("Hold the item, then SET", "買い取りたい品を手に持って「決める」"); ui.line(0, 0.345, Math.min(0.044, 0.56 / snsEm(x)), x, "#ffd860");
+      ui.button(-0.145, 0.265, 0.27, 0.085, "#1f7a46", "", "want", t("SET THE ITEM", "手の品に決める")); ui.button(0.145, 0.265, 0.27, 0.085, PCOL.BLUE, "", "type", t("TYPE A PRICE", "価格を入力"));
+      for (i = 0; i < 6; i++) ui.button((i - 2.5) * 0.0945, 0.17, 0.088, 0.08, s && s[2] === VM.PRESETS[i] ? PCOL.GOLD : "#3a4a6a", "", "price:" + VM.PRESETS[i], String(VM.PRESETS[i]));
+      x = t("Coins in it ", "買取資金 ") + pfmt(m.e) + "   " + t("Goods ", "買った数 ") + (s ? s[1] : 0); ui.line(0, 0.1, Math.min(0.04, 0.56 / snsEm(x)), x, "#ffffff");
+      for (i = 0; i < 3; i++) ui.button((i - 1) * 0.19, 0.03, 0.178, 0.08, "#8a6a20", "", "fund:" + VM_FUND[i], "+" + pfmt(VM_FUND[i]));
+      ui.button(-0.145, -0.065, 0.27, 0.08, "#1f7a46", "", "take", t("TAKE GOODS", "品を回収")); ui.button(0.145, -0.065, 0.27, 0.08, PCOL.GOLD, "", "cash", t("TAKE COINS", "資金を戻す"));
+    } else if (m.k === 4) {
+      ui.line(0, 0.345, Math.min(0.044, 0.56 / snsEm(m.w)), m.w, "#ffd860");
+      for (i = 0; i < VM_WORDS.length; i++) ui.button(0, 0.275 - i * 0.073, 0.56, 0.066, m.w === VM_WORDS[i] ? PCOL.GOLD : "#3a4a6a", "", "word:" + i, VM_WORDS[i]);
+      ui.button(0, -0.082, 0.56, 0.066, PCOL.BLUE, "", "write", t("TYPE YOUR OWN (chat)", "チャットで好きな文字を入力"));
+    } else {
+      ui.line(0, 0.3, 0.044, t("Sales of your whole shop", "お店全部の売上"), "#ffffff"); ui.line(0, 0.2, 0.07, pfmt(vmSales(pid)) + coinWord(pid), "#ffd860");
+      ui.button(0, 0.05, 0.56, 0.12, vmSales(pid) ? PCOL.GOLD : PCOL.GREY, "", "all", t("TAKE EVERYTHING", "全部受け取る")); x = t("Or just right click the register", "レジを右クリックするだけでもOK"); ui.line(0, -0.05, Math.min(0.036, 0.56 / snsEm(x)), x, "#c0c8d8");
+    }
   },
   mine: function (ui, p, st, y) {                              // own land: sell it, let the company build there
     var o = TW_OWN[p.n], t = ui.t;
@@ -12727,7 +12871,7 @@ registerApp({
     var st = ui.state, k = btn.split(":"), n = Number(k[1]), m = st.m && vmFind(st.m), sure = st.sure, p;
     st.sure = null;
     if (k[0] === "go") { st.view = k[1]; return true; }
-    if (k[0] === "more") { st.p = 1 - st.p; return true; }
+    if (k[0] === "more") { st.p = (st.p || 0) + 1; return true; }
     if (k[0] === "land" || k[0] === "near") { st.view = "land"; st.plot = null; return true; }
     if (k[0] === "wild") { st.view = "wild"; st.at = st.cell = null; return true; }
     if (k[0] === "cell") { st.cell = k[1]; return true; }
@@ -12736,11 +12880,18 @@ registerApp({
     if (k[0] === "buy") { p = twLand(k[1]); if (p) twBuy(pid, p); return true; }
     if (k[0] === "sell") { if (!sure) st.sure = 1; else twSell(pid, twLand(k[1])); return true; }
     if (k[0] === "place") { vmPlace(pid); return true; }
+    if (k[0] === "put") { if (VM_KINDS[n] && n > 0) vmPlace(pid, n); return true; }
     if (k[0] === "open") { st.m = n; st.view = "m"; return true; }
     if (!vmMine(pid, m)) { st.view = "main"; return true; }
     if (k[0] === "slot") { st.i = n; st.view = "s"; return true; }
     if (k[0] === "remove" && !sure) { st.sure = 1; return true; }
     if (!shopNear(pid, m)) return true;
+    if (m.k === 2 || m.k === 1 && st.view === "m") st.i = 0;
+    if (k[0] === "want") { if (m.k === 2) vmWant(pid, m); return true; }
+    if (k[0] === "fund") { if (m.k === 2) vmFund(pid, m, n); return true; }
+    if (k[0] === "all") { if (m.k === 5) vmCollectAll(pid); return true; }
+    if (k[0] === "word") { if (m.k === 4 && VM_WORDS[n]) vmWrite(pid, m, VM_WORDS[n]); return true; }
+    if (k[0] === "write") { PENDING_CHAT[pid] = { vm: m.id, txt: 1 }; vmSay(pid, "Type the words of the sign into the chat (24 letters, \"cancel\" = stop). Bad words can get you banned.", "看板の文字をチャットに入力してください (24文字まで、やめるときは「キャンセル」)。不適切な言葉はBANされる可能性があります。", "#ffd860"); return true; }
     if (k[0] === "cash") vmCollect(pid, m);
     else if (k[0] === "color") vmPaint(m, (m.c + 1) % VM_COLORS.length);
     else if (k[0] === "remove") { if (vmRemove(pid, m)) st.view = "main"; }
@@ -12977,7 +13128,7 @@ function ecoLandBack(p, pid) {                               // goods and sales 
     VMS.splice(VMS.indexOf(m), 1); vmDirty(m); vmFlush(); vmList();
   });
   delete TW_OWN[p.n]; ecoOwnSave(); twMark(p);
-  if (pid) ecoSay(pid, twName(pid, p) + " is for sale again, the tax was not paid. Goods of your machines are in your box.", "土地税が払われなかったため、" + twName(pid, p) + "は売り出しに戻りました。自販機の中身は受取ボックスにあります。", "#ff8080");
+  if (pid) ecoSay(pid, twName(pid, p) + " is for sale again, the tax was not paid. Goods of your shop are in your box.", "土地税が払われなかったため、" + twName(pid, p) + "は売り出しに戻りました。お店の品の中身は受取ボックスにあります。", "#ff8080");
 }
 
 // ---- Goals for beginners ----------------------------------------------------------------------------------------------------
@@ -13001,7 +13152,7 @@ function ecoGoalTick(pid) {
   var g = ecoG(pid), q = ecoGoal(pid), p, ph = PHONES[pid], at;
   if (!q) return;
   if (q[0] === "visit" && twDone() && (p = camPos(pid)) && twIn(p[0], p[1], p[2])) g.f.visit = 1;
-  if (q[0] === "land" && TW_OWN && twOwned(pid).length || q[0] === "shop" && vmOf(pid).length || q[0] === "co" && coOf(pid) || q[0] === "stock" && stockValue(pid) > 0) g.f[q[0]] = 1;
+  if (q[0] === "land" && TW_OWN && twOwned(pid).length || q[0] === "shop" && vmOf(pid).some(function (m) { return m.k < 4; }) || q[0] === "co" && coOf(pid) || q[0] === "stock" && stockValue(pid) > 0) g.f[q[0]] = 1;
   if (q[0] === "land" && !g.m) {                             // did the request when it still paid 300: the rest, so that the first land can be bought
     g.m = 1; ecoGSave(pid); PD(pid).coins += 1700; statAdd(pid, "earned", 1700); savePhoneData(pid); pSound(pid, "big");
     ecoSay(pid, "The prize for the request is higher now: +" + pfmt(1700) + " Coins", "依頼達成の報酬が増えました: +" + pfmt(1700) + "コイン", "#80ff90");
@@ -14050,7 +14201,7 @@ var ECO_HOW = [      // title, lines, picture, button: [page or app, words]
   ["EARN COINS", "お金を稼ぐ", ["Dig ores, cut trees, grow crops", "Sell them at the gold counter", "The more is sold, the lower the price", "It goes up again with time"], ["鉱石・原木・作物を集める", "交易所の金色のカウンターで換金", "たくさん売れた物は値下がりする", "時間がたつと値段は戻る"], "Diamond", "cash", "SELL NOW", "換金する"],
   ["REQUESTS, JOBS", "依頼と職業", ["The town asks for 3 things a day", "It pays 1.5 times the price", "Players can ask for things too", "A job gives you a bonus"], ["町の依頼は毎日3つ、換金の1.5倍", "プレイヤーも依頼を出せる", "品物は受取ボックスに届く", "職業を選ぶと報酬が増える"], "Iron Bar", "req", "SEE REQUESTS", "依頼を見る"],
   ["LAND TO BUILD", "土地と建築", ["Blocks can only be put on YOUR land", "In the town: yellow posts, 9 x 9", "Outside: /land, 16 x 16 anywhere", "Digging outside is free for all"], ["建築できるのは自分の土地だけ", "町の中: 黄色い柱の区画 (9 x 9)", "町の外: /land で好きな場所を購入", "町の外で掘るのは自由"], "Maple Log", "tax", "MY LAND", "土地を見る"],
-  ["YOUR SHOP", "お店を開く", ["Buy a vending machine (SHOP)", "Type !vending on your land", "It sells also while you are away", "Land tax: 100 a day (outside 50)"], ["通販で自販機を買う", "自分の土地で !vending と入力", "留守の間も売ってくれる", "土地税: 町100・町の外50コイン/日"], "Gold Coin", "shop", "MY MACHINES", "自販機の管理"],
+  ["YOUR SHOP", "お店を開く", ["Buy a machine or showcase (SHOP)", "Type !vending on your land", "It sells also while you are away", "Land tax: 100 a day (outside 50)"], ["通販で自販機やショーケースを買う", "自分の土地で !vending と入力", "留守の間も売ってくれる", "土地税: 町100・町の外50コイン/日"], "Gold Coin", "shop", "MY MACHINES", "自販機の管理"],
   ["COMPANY", "会社で働く", ["Apply at the hiring board, or found one", "WORK: bring goods for the company", "You are paid, the company earns too", "A wage comes to your bank each day"], ["求人に応募するか、自分で設立", "「納品」で品物を会社に渡す", "自分にも会社にもお金が入る", "給料は毎日、銀行に届く"], "Iron Pickaxe", "co", "TO THE COMPANY", "会社を見る"],
   ["STAFF, BOOKS", "従業員と決算", ["Staff works by itself every day", "One costs 1,000, wage 100 a day", "Income - costs - 10% tax = profit", "No Coins for wages: they leave"], ["従業員は毎日自動で働く", "雇う費用1000、給料は1日100", "収入 - 費用 - 税10% = 利益", "給料が払えないとやめてしまう"], "Bricks", "staff", "HIRE STAFF", "従業員を雇う"],
   ["STOCKS", "株の買い方", ["A stock is a small part of a company", "Buy low, sell high: that is profit", "Events move prices: read the NEWS", "It can fall too. Start with 1"], ["株 = 会社の小さな持ち分", "安く買って高く売ると利益になる", "イベントで動く。ニュースを読もう", "下がることもある。まずは1株から"], "Diamond", "stock", "TO THE MARKET", "株を見る"],

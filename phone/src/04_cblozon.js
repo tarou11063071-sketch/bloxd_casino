@@ -23,7 +23,8 @@ var BLOZON_CATS = [   // item: [Bloxd item name, amount, price, Japanese name, i
   { id: "ITEMS", jp: "アイテム", color: "#a040d0", items: [
     ["Arrow", 32, 1500, "矢", "#d0d0d0"], ["Apple", 10, 800, "リンゴ", "#e03030"], ["Bread", 10, 1000, "パン", "#d0a060"], ["Torch", 16, 600, "たいまつ", "#f0a020"]] },
   { id: "PC SHOP", jp: "PCショップ", color: "#2050c0", items: [["Desktop PC", 1, 1500, "デスクトップPC", "#4080ff", "d"], ["Laptop", 1, 2500, "ノートPC", "#a0a8b8", "l"]] },      // 04_epc.js. The last one: which kind
-  { id: "SHOP GOODS", jp: "お店用品", color: "#c8502a", items: [["Vending Machine", 1, 4000, "自販機", "#d83030", "v"]] }      // 08_vending.js
+  { id: "SHOP GOODS", jp: "お店用品", color: "#c8502a", items: [["Vending Machine", 1, 4000, "自販機", "#d83030", "v"], ["Showcase", 1, 1200, "ショーケース", "#a8dcf0", "v1"], ["Buying Box", 1, 2000, "買取ボックス", "#f0c830", "v2"], ["Gacha Machine", 1, 3000, "ガチャ", "#ff60b0", "v3"]] },      // 08_vending.js, 08_vending_kinds.js
+  { id: "SHOP FRONT", jp: "店先の品", color: "#8a5a30", items: [["Shop Sign", 1, 500, "看板", "#ffe070", "v4"], ["Cash Register", 1, 1500, "レジ", "#40c060", "v5"]] }
 ];
 function blozonItemName(pid, it) { return tl(pid, it[0], it[3]); }
 function blozonPrice(it) { return Math.ceil(it[2] * BLOZON_PRICE_RATE * (ecoEvent().sale || 1)); }
@@ -42,7 +43,7 @@ function blozonShort(ui, it) {                             // block letters: und
 }
 // Give the item. Returns how many really arrived
 function blozonDeliver(pid, name, amount) {
-  if (name === "Vending Machine") return vmGive(pid);
+  for (var k = 0; k < VM_KINDS.length; k++) if (name === VM_KINDS[k].en) return vmGive(pid, k);
   if (name === "Desktop PC" || name === "Laptop") return pcGive(pid, name === "Laptop" ? "l" : "d");
   var count = function () { return typeof api.getInventoryItemAmount === "function" ? apiTry("getInventoryItemAmount", pid, name) : null; }, was = count(), got = null;
   try { got = api.giveItem(pid, name, amount); } catch (e) { PHONE_ERRORS.push("giveItem " + name + ": " + String(e && e.message || e)); return 0; }
