@@ -147,7 +147,7 @@ function tuMark(ph, ui) {
 function tuCommand(pid, arg) {
   var g = ecoG(pid), q = ecoGoal(pid);
   if (!q) { ecoSay(pid, "You have finished the tutorial. /help explains everything.", "チュートリアルは終わっています。遊び方は /help で見られます。", "#80ff90"); return; }
-  if (arg === "skip") { g.s++; g.a = 1; ecoGSave(pid); if (ecoGoal(pid)) ecoGoalSay(pid); }
+  if (arg === "skip") { if (q[0] === "req") g.m = 1; g.s++; g.a = 1; ecoGSave(pid); if (ecoGoal(pid)) ecoGoalSay(pid); }
   else { g.a = arg === "on" ? 1 : arg === "off" ? 0 : g.a ? 0 : 1; ecoGSave(pid); if (g.a) ecoGoalSay(pid); else ecoSay(pid, "The tutorial is off. /tutorial shows it again.", "チュートリアルを消しました。/tutorial でまた表示します。"); }
   ecoArrow(pid);
 }

@@ -12986,7 +12986,7 @@ var ECO_GOALS = [
   ["visit", "Go to the town", "町へ行く", 100, "guide", "Follow the arrow to the blue guide board in the square.", "矢印の方向へ進み、広場の青い案内板まで行きます。"],
   ["sell", "Sell something", "資源を売る", 200, "cash", "Dig ores or cut trees, then right click the gold counter in the Trade House.", "鉱石や原木を集めて、交易所の金色のカウンターを右クリックします。"],
   ["job", "Choose a job", "職業を選ぶ", 100, "job", "Right click the green counter in the Town Hall. The first job is free.", "役場の緑のカウンターを右クリック。最初の1回は無料です。"],
-  ["req", "Do a request", "依頼を1つ達成する", 300, "req", "The town wants 3 things every day. It pays 1.5 times the price.", "町は毎日3つの品をほしがっています。換金の1.5倍もらえます。"],
+  ["req", "Do a request", "依頼を1つ達成する", 2000, "req", "The town wants 3 things every day. It pays 1.5 times the price.", "町は毎日3つの品をほしがっています。換金の1.5倍もらえます。"],
   ["land", "Buy your land", "自分の土地を買う", 300, "land", "Right click a yellow post (3,000 Coins). Blocks can only be put on your own land.", "黄色い柱を右クリックで購入 (3,000コイン)。建築できるのは自分の土地だけです。"],
   ["shop", "Open your shop", "お店を開く", 500, "shop", "Buy a vending machine in the Trade House, then type !vending on your land.", "交易所の通販で自販機を買い、自分の土地で !vending と入力します。"],
   ["co", "Work for a company", "会社に入る", 500, "office", "Business Center (west): answer a hiring notice, or found your own company.", "西のビジネスセンターで求人に応募するか、自分の会社を作ります。"],
@@ -13002,7 +13002,12 @@ function ecoGoalTick(pid) {
   if (!q) return;
   if (q[0] === "visit" && twDone() && (p = camPos(pid)) && twIn(p[0], p[1], p[2])) g.f.visit = 1;
   if (q[0] === "land" && TW_OWN && twOwned(pid).length || q[0] === "shop" && vmOf(pid).length || q[0] === "co" && coOf(pid) || q[0] === "stock" && stockValue(pid) > 0) g.f[q[0]] = 1;
+  if (q[0] === "land" && !g.m) {                             // did the request when it still paid 300: the rest, so that the first land can be bought
+    g.m = 1; ecoGSave(pid); PD(pid).coins += 1700; statAdd(pid, "earned", 1700); savePhoneData(pid); pSound(pid, "big");
+    ecoSay(pid, "The prize for the request is higher now: +" + pfmt(1700) + " Coins", "依頼達成の報酬が増えました: +" + pfmt(1700) + "コイン", "#80ff90");
+  }
   if (!g.f[q[0]]) return;
+  if (q[0] === "req") g.m = 1;
   g.s++; ecoGSave(pid); PD(pid).coins += q[3]; statAdd(pid, "earned", q[3]); savePhoneData(pid); pSound(pid, "big");
   ecoSay(pid, "GOAL " + g.s + "/" + ECO_GOALS.length + " DONE: " + q[1] + "  +" + pfmt(q[3]) + " Coins", "目標 " + g.s + "/" + ECO_GOALS.length + " 達成: " + q[2] + "  +" + pfmt(q[3]) + "コイン", "#80ff90");
   if ((q = ecoGoal(pid))) ecoGoalSay(pid); else ecoSay(pid, "TUTORIAL COMPLETE! New requests come every day.", "チュートリアル完了！ すべての目標を達成しました。依頼は毎日新しくなります。", "#80ff90");
@@ -13969,7 +13974,10 @@ function ecoPlace(pid, id) {                                 // -> [x, y, z] or 
   if (!twDone()) return TW ? [TW.x, TW.y + 1, TW.z] : null;
   if (s && !ecOpenNow(s) && EC_ELSE[id]) return ecoPlace(pid, EC_ELSE[id]);
   if (s && s.stand && ecOpenNow(s)) return [TW.x + s.stand[0], TW.y + s.stand[1] + 1, TW.z + s.stand[2]];
-  if (id === "land") { p = twOwned(pid)[0] || null; if (!p) { TW_PLOTS.forEach(function (w) { if (!p && !TW_OWN[w.n]) p = w; }); q = twNear(pid); if (q && !TW_OWN[q[0].n]) p = q[0]; } if (!p) return null; q = twPost(p); return [q[0] + 0.5, q[1] + 1, q[2] + 0.5]; }
+  if (id === "land") { p = twOwned(pid)[0] || null; if (!p) {      // the nearest one that can be paid, else the nearest of the cheap ones
+    var me = camPos(pid) || [TW.x, 0, TW.z], far = 1e9, L = TW_PLOTS.filter(function (w) { return !TW_OWN[w.n]; }), most = Math.max(PD(pid).coins, Math.min.apply(null, L.map(twPrice)));
+    L.forEach(function (w) { var c = twPost(w), f = Math.abs(c[0] - me[0]) + Math.abs(c[2] - me[2]); if (twPrice(w) <= most && f < far) { far = f; p = w; } });
+  } if (!p) return null; q = twPost(p); return [q[0] + 0.5, q[1] + 1, q[2] + 0.5]; }
   if (id === "shop") return vmHas(pid) ? ecoPlace(pid, "land") : ecoPlace(pid, "blozon");
   return [TW.x, TW.y + 1, TW.z];
 }
@@ -14793,7 +14801,7 @@ function tuMark(ph, ui) {
 function tuCommand(pid, arg) {
   var g = ecoG(pid), q = ecoGoal(pid);
   if (!q) { ecoSay(pid, "You have finished the tutorial. /help explains everything.", "チュートリアルは終わっています。遊び方は /help で見られます。", "#80ff90"); return; }
-  if (arg === "skip") { g.s++; g.a = 1; ecoGSave(pid); if (ecoGoal(pid)) ecoGoalSay(pid); }
+  if (arg === "skip") { if (q[0] === "req") g.m = 1; g.s++; g.a = 1; ecoGSave(pid); if (ecoGoal(pid)) ecoGoalSay(pid); }
   else { g.a = arg === "on" ? 1 : arg === "off" ? 0 : g.a ? 0 : 1; ecoGSave(pid); if (g.a) ecoGoalSay(pid); else ecoSay(pid, "The tutorial is off. /tutorial shows it again.", "チュートリアルを消しました。/tutorial でまた表示します。"); }
   ecoArrow(pid);
 }
