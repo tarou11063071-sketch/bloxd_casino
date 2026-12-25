@@ -12962,7 +12962,8 @@ var ECO_GOALS = [
   ["land", "Buy your land", "自分の土地を買う", 300, "land", "Right click a yellow post (3,000 Coins). Blocks can only be put on your own land.", "黄色い柱を右クリックで購入 (3,000コイン)。建築できるのは自分の土地だけです。"],
   ["shop", "Open your shop", "お店を開く", 500, "shop", "Buy a vending machine in the Trade House, then type !vending on your land.", "交易所の通販で自販機を買い、自分の土地で !vending と入力します。"],
   ["co", "Work for a company", "会社に入る", 500, "office", "Business Center (west): answer a hiring notice, or found your own company.", "西のビジネスセンターで求人に応募するか、自分の会社を作ります。"],
-  ["stock", "Buy a stock", "株を買ってみる", 500, "xch", "Stock Exchange (east): buy 1 stock. It can go up and down.", "東の証券取引所で、株を1つ買ってみましょう。上がることも下がることもあります。"]
+  ["stock", "Buy a stock", "株を買ってみる", 500, "xch", "Stock Exchange (east): buy 1 stock. It can go up and down.", "東の証券取引所で、株を1つ買ってみましょう。上がることも下がることもあります。"],
+  ["rtp", "Travel with RTP", "RTPで冒険に出る", 500, "rtp", "Click the code block in the square. It brings you to a random place.", "広場のコードブロックをクリック。遠くのランダムな場所へ移動します。"]
 ];
 function ecoG(pid) { var d = PD(pid), g = d.ecoG; if (!g) { g = d.ecoG = dbGetJSON(pid, "eco_guide", null) || {}; g.s = g.s || 0; g.f = g.f || {}; if (g.a === undefined) g.a = 1; } return g; }
 function ecoGSave(pid) { dbSetP(pid, "eco_guide", JSON.stringify(ecoG(pid))); }
@@ -12976,7 +12977,7 @@ function ecoGoalTick(pid) {
   if (!g.f[q[0]]) return;
   g.s++; ecoGSave(pid); PD(pid).coins += q[3]; statAdd(pid, "earned", q[3]); savePhoneData(pid); pSound(pid, "big");
   ecoSay(pid, "GOAL " + g.s + "/" + ECO_GOALS.length + " DONE: " + q[1] + "  +" + pfmt(q[3]) + " Coins", "目標 " + g.s + "/" + ECO_GOALS.length + " 達成: " + q[2] + "  +" + pfmt(q[3]) + "コイン", "#80ff90");
-  if ((q = ecoGoal(pid))) ecoGoalSay(pid); else ecoSay(pid, "All goals are done! New requests come every day.", "すべての目標を達成しました！ 依頼は毎日新しくなります。", "#80ff90");
+  if ((q = ecoGoal(pid))) ecoGoalSay(pid); else ecoSay(pid, "TUTORIAL COMPLETE! New requests come every day.", "チュートリアル完了！ すべての目標を達成しました。依頼は毎日新しくなります。", "#80ff90");
   if (ph && ph.app === "eco" && ph.appState.eco && ph.appState.eco.view === "main") phoneRenderApp(ph);
 }
 function ecoGoalSay(pid) { var q = ecoGoal(pid); if (q) ecoSay(pid, "NEXT GOAL: " + q[1] + ". " + q[5], "次の目標: " + q[2] + "。" + q[6]); }
@@ -13854,6 +13855,7 @@ var EC_OPEN = { east: ["The Stock Exchange in the east is open: stocks, listing,
 var EC_SPOTS = [
   { id: "guide", box: [-2, 1, 9, 2, 4, 9], at: [0.5, 5.3, 7.7], en: "GUIDE", jp: "案内板", color: "#3a7aff", app: "eco", st: { view: "main" }, far: 30, stand: [0.5, 1, 7.5] },
   { id: "req", box: [-3, 1, 17, 3, 4, 17], at: [0.5, 5.3, 19.3], en: "REQUESTS", jp: "依頼ボード", color: "#e04040", app: "eco", st: { view: "req" }, far: 30, stand: [0.5, 1, 19.5] },
+  { id: "rtp", box: [4, 1, 9, 4, 3, 9], at: [4.5, 4.5, 9.5], en: "RTP", jp: "RTP (ランダム移動)", color: "#40d8ff", far: 40, stand: [3.5, 1, 8.5] },
   { id: "cash", box: [-4, 1, -12, -2, 2, -10], at: [-2.5, 2.3, -9.5], en: "CASH", jp: "換金", color: "#f0c020", app: "cash", far: 13, stand: [-2.5, 1, -8.5] },
   { id: "blozon", box: [2, 1, -12, 4, 2, -10], at: [3.5, 2.3, -9.5], en: "SHOP", jp: "通販", color: "#4080ff", app: "blozon", far: 13, stand: [3.5, 1, -8.5] },
   { id: "job", box: [-4, 1, 33, -3, 2, 34], at: [-2.5, 2.3, 34], en: "JOBS", jp: "職業・許可証", color: "#40c060", app: "eco", st: { view: "job" }, far: 13, stand: [-1.5, 1, 34] },
@@ -13911,6 +13913,7 @@ function ecoOpen(pid, app, st) {
   if (st) { ph.appState[app] = st; phoneRenderApp(ph); }
 }
 function ecoUse(pid, s) {
+  if (s.id === "rtp") { rtpUse(pid); return; }
   var w = s.app === "cash" || s.id === "blozon" ? tuState(pid, s.app) : null;
   if (w) { ecoOpen(pid, s.app, w); if (ECO_GO[pid] === s.id) ecoGo(pid, null); return; }
   ecoOpen(pid, s.app, s.cat !== undefined ? { cat: BLOZON_CATS.length + s.cat, item: null } : s.st ? JSON.parse(JSON.stringify(s.st)) : null);
@@ -13959,7 +13962,7 @@ function ecoArrow(pid) {
 
 // ---- Into the callbacks of the phone ----------------------------------------------------------------------------------------
 (function () {
-  var C = PHONE_CB, cmd0 = C.playerCommand, chat0 = C.onPlayerChat, try0 = C.onPlayerAttemptAltAction, alt0 = C.onPlayerAltAction, tick0 = C.tick, leave0 = C.onPlayerLeave, close0 = C.onClose, join0 = C.onPlayerJoin;
+  var C = PHONE_CB, cmd0 = C.playerCommand, chat0 = C.onPlayerChat, try0 = C.onPlayerAttemptAltAction, alt0 = C.onPlayerAltAction, click0 = C.onPlayerClick, tick0 = C.tick, leave0 = C.onPlayerLeave, close0 = C.onClose, join0 = C.onPlayerJoin;
   var VIEWS = { guide: "main", goal: "main", help: "how", req: "req", request: "req", job: "job", tax: "tax", box: "box", company: "co", loan: "loan", project: "fund", news: "news", staff: "staff", hiring: "board", board: "board", work: "work", listing: "ipo", ipo: "ipo", stock: "app:stock", stocks: "app:stock" };
   var cmd = function (pid, s) {
     var q = String(s).trim().replace(/^[\/!]/, "").toLowerCase().split(/\s+/)[0];
@@ -13976,6 +13979,10 @@ function ecoArrow(pid) {
     return chat0(pid, msg, ch);
   };
   C.onPlayerAttemptAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return ecClick(pid, x, y, z, eid); }, false)) return "preventAction"; return try0(pid, x, y, z, b, eid); };
+  C.onPlayerClick = function (pid, alt, x, y, z, b, eid) {      // a code block also runs with the left button
+    if (!alt && twDone() && typeof x === "number" && Math.floor(x) === TW.x + RTP_AT[0] && Math.floor(z) === TW.z + RTP_AT[2] && psafe(function () { return ecClick(pid, x, y, z, eid); }, false)) return;
+    return click0(pid, alt, x, y, z, b, eid);
+  };
   C.onPlayerAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return ecClick(pid, x, y, z, eid); }, false)) return; return alt0(pid, x, y, z, b, eid); };
   C.onPlayerJoin = function (pid) { var r = join0(pid); hello(pid); return r; };
   C.onAttemptKillPlayer = function (pid) { psafe(function () { ecoDying(pid); }, null); };
@@ -13987,12 +13994,12 @@ function ecoArrow(pid) {
       if (!EC_LOADED) { EC_LOADED = true; (dbGetJSON(null, "eco_mesh", null) || []).forEach(function (id) { if (!PMESH[id] && !VM_IDS[id] && !EC_IDS[id]) try { api.deleteMeshEntity(id); } catch (e) {} }); }      // left from an earlier run of the code
       ecBuildTick(now);
     }, null);
-    psafe(function () { tuSeekTick(now); }, null);
+    psafe(function () { tuSeekTick(now); }, null); psafe(function () { rtpTick(now); }, null);
     if (now - EC_AT >= 250) { EC_AT = now; psafe(function () { tuMove(now); }, null); psafe(function () { var ids = onlineIds(); ecoBagTick(now, ids); ecStream(); }, null); }
     psafe(function () { ecoTick(now); }, null);
     return r;
   };
-  C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; tuEnd(pid); return leave0(pid); };
+  C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; tuEnd(pid); psafe(function () { rtpLeave(pid); }, null); return leave0(pid); };
   C.onClose = function () { psafe(function () { ecoBagsBack(); EC_SPOTS.forEach(ecHide); Object.keys(TU).forEach(tuHide); dbSetP(null, "eco_mesh", "[]"); if (TW && twDone() && (TW.i || TG_JOB || TW.d === 1)) twSave(); }, null); return close0(); };
 })();
 
@@ -14445,6 +14452,71 @@ registerApp({
   }
 });
 
+// ---------------------------------------------------------------- 13_econ_rtp.js
+// ============================================================================
+// 13_econ_rtp.js  -  RTP: the code block in the square brings a player to a random place far outside the town. The last goal of the tutorial
+//   The code block itself is empty: a click on it is handled here. If the game does not allow to put one, a block of gold does the same
+//   A place counts only if there is dry ground, room to stand, not in the town and not on land that somebody owns
+// ============================================================================
+var RTP = { FROM: 250, TO: 1200, WAIT: 30000, TRIES: 8, LOAD_MS: 9000, HIGH: 170, LOW: -20 };      // blocks from the town; ms between two trips; places that are tried; ms until a place has to be loaded; heights
+var RTP_AT = [4, 2, 9], RTP_GO = {}, RTP_LAST = {}, RTP_T = 0, RTP_BAD = 0;      // RTP_GO: { player: { back, x, z, y, n, at } }
+function rtpBlock(now) {                                     // puts the code block up, also in a town that stands, and again if it is gone
+  if (now < RTP_T || !ecDone("base") || TW.j || ecNext() === "base") return;
+  RTP_T = now + 5000;
+  var x = TW.x + RTP_AT[0], y = TW.y + RTP_AT[1], z = TW.z + RTP_AT[2], b;
+  if (apiTry("isBlockInLoadedChunk", x, y, z) === false) return;
+  b = blockAt(x, y, z).split("|")[0]; if (/^unloaded$/i.test(b)) return;
+  if (b === "Code Block" || RTP_BAD > 2 && b === "Block of Gold") return;
+  twSet(x, y - 1, z, x, y - 1, z, "Block of Quartz"); twSet(x, y + 1, z, x, y + 1, z, "Glow Lamp");
+  twSet(x, y, z, x, y, z, RTP_BAD > 2 ? "Block of Gold" : "Code Block");
+  if (blockAt(x, y, z).split("|")[0] !== "Code Block") RTP_BAD++;
+}
+function rtpUse(pid) {
+  var now = Date.now(), me = camPos(pid), left = Math.ceil((RTP.WAIT - (now - (RTP_LAST[pid] || 0))) / 1000);
+  if (!me || RTP_GO[pid]) return;
+  if (left > 0) { ecoSay(pid, "RTP again in " + left + " s.", "次のRTPまであと" + left + "秒です。", "#ff8080"); return; }
+  if (PHONES[pid]) closePhone(pid, true);
+  if (ECO_GO[pid] === "rtp") delete ECO_GO[pid];
+  RTP_GO[pid] = { back: [me[0], me[1], me[2]], n: 0 };
+  ecoSay(pid, "RTP: looking for a place ...", "RTP: 行き先を探しています…", "#80d8ff"); rtpNext(pid, RTP_GO[pid], now);
+}
+function rtpNext(pid, J, now) {                              // another random place, high in the air until the ground is loaded
+  var i, a, d;
+  if (J.n++ >= RTP.TRIES) { rtpEnd(pid, J.back); ecoSay(pid, "No safe place was found. Please try again.", "安全な場所が見つかりませんでした。もう一度試してください。", "#ff8080"); return; }
+  for (i = 0; i < 20; i++) {
+    a = Math.random() * Math.PI * 2; d = RTP.FROM + Math.random() * (RTP.TO - RTP.FROM);
+    J.x = Math.floor(TW.x + Math.cos(a) * d); J.z = Math.floor(TW.z + Math.sin(a) * d); if (!tuOff(J.x, J.z)) break;
+  }
+  J.at = now; J.y = RTP.HIGH; rtpHold(pid, J);
+}
+function rtpHold(pid, J) { apiTry("setPosition", pid, J.x + 0.5, RTP.HIGH, J.z + 0.5); apiTry("setVelocity", pid, 0, 0, 0); }
+function rtpEnd(pid, p) {
+  delete RTP_GO[pid];
+  if (typeof api.preventFallDamageNextGrounding === "function") apiTry("preventFallDamageNextGrounding", pid);
+  apiTry("setPosition", pid, p[0], p[1], p[2]); apiTry("setVelocity", pid, 0, 0, 0);
+}
+function rtpStep(pid, J, now) {
+  var n = 0, b, y, late = now - J.at > RTP.LOAD_MS;
+  if (apiTry("isAlive", pid) === false) { delete RTP_GO[pid]; return; }      // comes back at the usual place
+  rtpHold(pid, J);
+  if (now - J.at < 400) return;
+  if (apiTry("isBlockInLoadedChunk", J.x, TW.y, J.z) === false) { if (late) rtpNext(pid, J, now); return; }
+  for (; J.y > RTP.LOW && n < 300 && !camNearLimit(); J.y--, n++) {
+    b = blockAt(J.x, J.y, J.z).split("|")[0];
+    if (/^unloaded$/i.test(b)) { if (late) rtpNext(pid, J, now); return; }
+    if (/^(Air|)$/.test(b)) continue;
+    y = J.y;
+    if (y > RTP.HIGH - 4 || /water|lava|ice|cactus|leaves|log|fire|magma|spike/i.test(b)) { rtpNext(pid, J, now); return; }
+    if (TW_SOFT.test(b) && b !== "Grass Block") continue;    // grass and flowers
+    rtpEnd(pid, [J.x + 0.5, y + 1.1, J.z + 0.5]); RTP_LAST[pid] = now; pSound(pid, "big");
+    ecoSay(pid, "RTP: you are at x " + J.x + ", z " + J.z + ". Back to the town: /guide > PLACES shows the way.", "RTP: x " + J.x + "、z " + J.z + " に到着しました。町へ帰るときは /guide の「場所案内」で道がわかります。", "#80ff90");
+    ecoDid(pid, "rtp"); return;
+  }
+  if (J.y <= RTP.LOW) rtpNext(pid, J, now);                  // no ground at all
+}
+function rtpTick(now) { rtpBlock(now); for (var k in RTP_GO) rtpStep(k, RTP_GO[k], now); }
+function rtpLeave(pid) { var J = RTP_GO[pid]; if (J) rtpEnd(pid, J.back); delete RTP_GO[pid]; delete RTP_LAST[pid]; }
+
 // ---------------------------------------------------------------- 13_econ_seek.js
 // ============================================================================
 // 13_econ_seek.js  -  Where is it? Looks for a real tree, a field or an ore near the player, the tutorial points its arrow at it
@@ -14601,6 +14673,11 @@ function tuFind(pid) {
     L = stockAll().slice().sort(function (a, b) { return stockPrice(a.id) - stockPrice(b.id); })[0]; n = stockPrice(L.id) * 2;
     if (PD(pid).coins < n) return tuEarn(pid, n, "A stock", "株");
     return tuAt(pid, "xch", "Buy one stock", "株を1つ買ってみよう", [["stock", "buy:"], ["eco", "app:stock"]]);
+  }
+  if (k === "rtp") {
+    if (RTP_GO[pid]) return { at: null, en: "On the way ...", jp: "移動しています…", press: [] };
+    L = tuAt(pid, "rtp", "The last step: click the code block", "最後は広場のコードブロックでRTPをしよう", []);
+    L.tip = "Click the code block"; L.tipJp = "コードブロックをクリック"; L.en2 = "RTP brings you to a random place far away"; L.jp2 = "遠くのランダムな場所へ移動します"; return L;
   }
   return null;
 }

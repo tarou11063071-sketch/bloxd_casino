@@ -140,6 +140,7 @@ var EC_OPEN = { east: ["The Stock Exchange in the east is open: stocks, listing,
 var EC_SPOTS = [
   { id: "guide", box: [-2, 1, 9, 2, 4, 9], at: [0.5, 5.3, 7.7], en: "GUIDE", jp: "案内板", color: "#3a7aff", app: "eco", st: { view: "main" }, far: 30, stand: [0.5, 1, 7.5] },
   { id: "req", box: [-3, 1, 17, 3, 4, 17], at: [0.5, 5.3, 19.3], en: "REQUESTS", jp: "依頼ボード", color: "#e04040", app: "eco", st: { view: "req" }, far: 30, stand: [0.5, 1, 19.5] },
+  { id: "rtp", box: [4, 1, 9, 4, 3, 9], at: [4.5, 4.5, 9.5], en: "RTP", jp: "RTP (ランダム移動)", color: "#40d8ff", far: 40, stand: [3.5, 1, 8.5] },
   { id: "cash", box: [-4, 1, -12, -2, 2, -10], at: [-2.5, 2.3, -9.5], en: "CASH", jp: "換金", color: "#f0c020", app: "cash", far: 13, stand: [-2.5, 1, -8.5] },
   { id: "blozon", box: [2, 1, -12, 4, 2, -10], at: [3.5, 2.3, -9.5], en: "SHOP", jp: "通販", color: "#4080ff", app: "blozon", far: 13, stand: [3.5, 1, -8.5] },
   { id: "job", box: [-4, 1, 33, -3, 2, 34], at: [-2.5, 2.3, 34], en: "JOBS", jp: "職業・許可証", color: "#40c060", app: "eco", st: { view: "job" }, far: 13, stand: [-1.5, 1, 34] },
@@ -197,6 +198,7 @@ function ecoOpen(pid, app, st) {
   if (st) { ph.appState[app] = st; phoneRenderApp(ph); }
 }
 function ecoUse(pid, s) {
+  if (s.id === "rtp") { rtpUse(pid); return; }
   var w = s.app === "cash" || s.id === "blozon" ? tuState(pid, s.app) : null;
   if (w) { ecoOpen(pid, s.app, w); if (ECO_GO[pid] === s.id) ecoGo(pid, null); return; }
   ecoOpen(pid, s.app, s.cat !== undefined ? { cat: BLOZON_CATS.length + s.cat, item: null } : s.st ? JSON.parse(JSON.stringify(s.st)) : null);
@@ -245,7 +247,7 @@ function ecoArrow(pid) {
 
 // ---- Into the callbacks of the phone ----------------------------------------------------------------------------------------
 (function () {
-  var C = PHONE_CB, cmd0 = C.playerCommand, chat0 = C.onPlayerChat, try0 = C.onPlayerAttemptAltAction, alt0 = C.onPlayerAltAction, tick0 = C.tick, leave0 = C.onPlayerLeave, close0 = C.onClose, join0 = C.onPlayerJoin;
+  var C = PHONE_CB, cmd0 = C.playerCommand, chat0 = C.onPlayerChat, try0 = C.onPlayerAttemptAltAction, alt0 = C.onPlayerAltAction, click0 = C.onPlayerClick, tick0 = C.tick, leave0 = C.onPlayerLeave, close0 = C.onClose, join0 = C.onPlayerJoin;
   var VIEWS = { guide: "main", goal: "main", help: "how", req: "req", request: "req", job: "job", tax: "tax", box: "box", company: "co", loan: "loan", project: "fund", news: "news", staff: "staff", hiring: "board", board: "board", work: "work", listing: "ipo", ipo: "ipo", stock: "app:stock", stocks: "app:stock" };
   var cmd = function (pid, s) {
     var q = String(s).trim().replace(/^[\/!]/, "").toLowerCase().split(/\s+/)[0];
@@ -262,6 +264,10 @@ function ecoArrow(pid) {
     return chat0(pid, msg, ch);
   };
   C.onPlayerAttemptAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return ecClick(pid, x, y, z, eid); }, false)) return "preventAction"; return try0(pid, x, y, z, b, eid); };
+  C.onPlayerClick = function (pid, alt, x, y, z, b, eid) {      // a code block also runs with the left button
+    if (!alt && twDone() && typeof x === "number" && Math.floor(x) === TW.x + RTP_AT[0] && Math.floor(z) === TW.z + RTP_AT[2] && psafe(function () { return ecClick(pid, x, y, z, eid); }, false)) return;
+    return click0(pid, alt, x, y, z, b, eid);
+  };
   C.onPlayerAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return ecClick(pid, x, y, z, eid); }, false)) return; return alt0(pid, x, y, z, b, eid); };
   C.onPlayerJoin = function (pid) { var r = join0(pid); hello(pid); return r; };
   C.onAttemptKillPlayer = function (pid) { psafe(function () { ecoDying(pid); }, null); };
@@ -273,11 +279,11 @@ function ecoArrow(pid) {
       if (!EC_LOADED) { EC_LOADED = true; (dbGetJSON(null, "eco_mesh", null) || []).forEach(function (id) { if (!PMESH[id] && !VM_IDS[id] && !EC_IDS[id]) try { api.deleteMeshEntity(id); } catch (e) {} }); }      // left from an earlier run of the code
       ecBuildTick(now);
     }, null);
-    psafe(function () { tuSeekTick(now); }, null);
+    psafe(function () { tuSeekTick(now); }, null); psafe(function () { rtpTick(now); }, null);
     if (now - EC_AT >= 250) { EC_AT = now; psafe(function () { tuMove(now); }, null); psafe(function () { var ids = onlineIds(); ecoBagTick(now, ids); ecStream(); }, null); }
     psafe(function () { ecoTick(now); }, null);
     return r;
   };
-  C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; tuEnd(pid); return leave0(pid); };
+  C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; tuEnd(pid); psafe(function () { rtpLeave(pid); }, null); return leave0(pid); };
   C.onClose = function () { psafe(function () { ecoBagsBack(); EC_SPOTS.forEach(ecHide); Object.keys(TU).forEach(tuHide); dbSetP(null, "eco_mesh", "[]"); if (TW && twDone() && (TW.i || TG_JOB || TW.d === 1)) twSave(); }, null); return close0(); };
 })();

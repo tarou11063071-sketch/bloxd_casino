@@ -56,6 +56,11 @@ function tuFind(pid) {
     if (PD(pid).coins < n) return tuEarn(pid, n, "A stock", "株");
     return tuAt(pid, "xch", "Buy one stock", "株を1つ買ってみよう", [["stock", "buy:"], ["eco", "app:stock"]]);
   }
+  if (k === "rtp") {
+    if (RTP_GO[pid]) return { at: null, en: "On the way ...", jp: "移動しています…", press: [] };
+    L = tuAt(pid, "rtp", "The last step: click the code block", "最後は広場のコードブロックでRTPをしよう", []);
+    L.tip = "Click the code block"; L.tipJp = "コードブロックをクリック"; L.en2 = "RTP brings you to a random place far away"; L.jp2 = "遠くのランダムな場所へ移動します"; return L;
+  }
   return null;
 }
 function tuState(pid, app) {                                 // the app opens where the step is: page of the goods, shelf of the shop
