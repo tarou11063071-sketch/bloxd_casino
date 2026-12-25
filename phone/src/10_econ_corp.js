@@ -7,9 +7,9 @@
 //   Books    coSettle: once for each day on which somebody of the company played: income - wages - tax = profit
 //   Shares   coIpo: 100 shares = the whole company. 50 founder, 20 town investors, 30 for players. The price goes toward coValue (what it owns + what it earns)
 //            Coins that sellers get come from buyers and from the company, never out of nothing (l.r, half of c.m)
-//   Stocks   stockFact: the event of the day, how much of a thing was sold and how busy shop, casino and land are move the stocks of 04_estock.js
+//   Stocks   stockFact: the event of the day moves the stocks of 04_estock.js; for companies of players also how much of their goods was sold
 // Numbers: ECO in 10_econ.js. Saved for the world: "co_l" "1,2", "co:<id>" [name, owner, name of the owner, Coins, base wage, [[who, name, role, wage, work today, work in all] ...], { the rest }],
-//   "eco_flow" [day, { shop, plays, land }], "eco_news" [[day, English, Japanese] ...]
+//   "eco_news" [[day, English, Japanese] ...]
 // ============================================================================
 // x: extra from the town for goods, it: goods of the business (null = all), ev: events that are good for it
 var CO_KINDS = [
@@ -22,13 +22,11 @@ var CO_KINDS = [
 var CO = null, CO_INV = {};                                  // CO_INV: { player: id of the company that invites }
 var CO_ROLE = [["Staff", "社員"], ["Manager", "部長"], ["President", "社長"]];
 
-// ---- News, how busy the town is --------------------------------------------------------------------------------
-var ECO_NEWS = null, ECO_FLOW = null, ECO_FLOW_NEW = false;
+// ---- News --------------------------------------------------------------------------------
+var ECO_NEWS = null;
 function ecoNewsAll() { return ECO_NEWS || (ECO_NEWS = dbGetJSON(null, "eco_news", null) || []); }
 function ecoShort(c) { return snsEm(c.n) > 6 ? snsCut(c.n, 6) : c.n; }      // long names do not fit into a line of news
 function ecoNews(en, jp) { var L = ecoNewsAll(); L.unshift([ecoDay(), en, jp]); L.length = Math.min(L.length, 5); dbSetP(null, "eco_news", JSON.stringify(L)); }
-function ecoFlowAll() { var d = ecoDay(); ECO_FLOW = ECO_FLOW || dbGetJSON(null, "eco_flow", null) || [d, {}]; if (ECO_FLOW[0] !== d) ECO_FLOW = [d, {}]; return ECO_FLOW[1]; }
-function ecoFlow(k, v) { var F = ecoFlowAll(); F[k] = (F[k] || 0) + v; ECO_FLOW_NEW = true; }
 function ecoMood() {                                         // 0.8 (bad times) .. 1.2 (good times): all stocks of the town together
   var L = STOCKS.filter(function (s) { return s.ev; }), n = 0; L.forEach(function (s) { n += stockPrice(s.id) / s.base; });
   return Math.max(0.8, Math.min(1.2, n / L.length));
@@ -37,10 +35,10 @@ function ecoIndex() { var n = 0; STOCKS.forEach(function (s) { n += stockPrice(s
 // What moves a stock (or a business) today: [factor, reason in English, in Japanese]
 function stockFact(s, e) {
   var f = 1, best = 0, why = ["as usual", "いつもどおり"], n, add = function (k, en, jp) { f *= k; if (Math.abs(k - 1) > best) { best = Math.abs(k - 1); why = [en, jp]; } };
+  if (s.x && s.base) return [1, "Other server. Sells for " + ECO.FAR + "x your price at most", "他鯖の企業。売値は買値の" + ECO.FAR + "倍まで"];
   e = e || ecoEvent();
   if (s.ev && e.id && s.ev.indexOf(e.id) >= 0) add(1.2, e.en.split(":")[0], e.jp.split(":")[0]);
   if (s.it) { n = 0; s.it.forEach(function (q) { var it = ecoItem(q); n += it ? ecoPct(it) : 100; }); n /= s.it.length; if (n < 99) add(0.75 + n / 400, "too much was sold", "売られすぎで値下がり"); }
-  if (s.flow && (n = ecoFlowAll()[s.flow[0]])) add(1 + Math.min(0.25, n / s.flow[1] * 0.25), s.flow[2], s.flow[3]);
   return [f, why[0], why[1]];
 }
 
@@ -48,7 +46,7 @@ function stockFact(s, e) {
 // c.n name, o owner, on name of the owner, m Coins, s base wage, w people [who, name, role, own wage or null, work today, work in all]
 // k: business, e: staff, h: hiring notice, r: part of the worker in %, a: applications, b: [income, wages] of today, g: statements [day, income, costs, tax, profit], t: how many there were
 // d: day of the open books, u: who was there, z: work of the founder [today, in all]
-// l: null, or shares { p: first price, v: price now, r: Coins of the buyers, s: shares sold, d: dividend in %, h: { who: [name, shares, cost] }, w: bad days }
+// l: null, or shares { p: first price, v: price now, r: Coins of the buyers, s: shares sold, d: dividend in %, h: { who: [name, shares, cost] }, w: bad days, i: when it was listed, y: dividends of one share so far }
 function coFill(c) {
   c.k = c.k || 0; c.e = c.e || 0; c.h = c.h || 0; c.r = c.r || ECO.CO_RATE[0]; c.a = c.a || []; c.b = c.b || [0, 0]; c.g = c.g || []; c.t = c.t || 0; c.d = c.d || ecoDay(); c.u = c.u || []; c.z = c.z || [0, 0]; c.l = c.l || null; c.p = c.p || 0; c.f = c.f || null;
   c.w.forEach(function (q) { q[2] = q[2] || 0; if (q[3] === undefined) q[3] = null; q[4] = q[4] || 0; q[5] = q[5] || 0; });
@@ -235,6 +233,7 @@ function coSettle(c, day) {
   if (L && net > 0) {                                        // a part of the profit supports the price, a part goes to all who own shares
     n = Math.min(c.m, Math.floor(net * ECO.BACK)); L.r += n; c.m -= n; d = Math.min(c.m, Math.floor(net * L.d / 100));
     if (d > 0) {
+      L.y = (L.y || 0) + d / ECO.SHARES;                     // for those who bought on another server
       n = Math.floor(d * ECO.FOUNDER / ECO.SHARES); if (n) { all += n; if (coUp(c)) coGive(c, n); else { ecoBoxAdd(c.o, n); coPaid(c, c.o, n); } }
       for (k in L.h) { h = Math.floor(d * L.h[k][1] / ECO.SHARES); if (h) { ecoBoxAdd(k, h); all += h; coPaid(c, k, h); } }
       c.m -= all + Math.floor(d * (ECO.SHARES - ECO.FOUNDER - ECO.FLOAT) / ECO.SHARES);
@@ -256,7 +255,6 @@ function coTick() {                                       // every 20 seconds, a
   coAll().forEach(function (c) {
     if (c.d !== d) { if (c.u.length || on.indexOf(c.p) >= 0) coSettle(c, c.d); c.d = d; coSave(c); }
   });
-  if (ECO_FLOW_NEW) { ECO_FLOW_NEW = false; dbSetP(null, "eco_flow", JSON.stringify(ECO_FLOW)); }
 }
 
 // ---- Shares --------------------------------------------------------------------------------------------------------------------
@@ -271,7 +269,7 @@ function coIpo(pid, c) {
   if (!coBoss(pid, c) || c.l || !coIpoList(c).every(function (q) { return q[0]; })) return false;
   c.m -= ECO.IPO_FEE; ecoFundAdd(ECO.IPO_FEE); c.b[1] += ECO.IPO_FEE;
   var p = Math.max(1, Math.round(coValue(c))), n;
-  c.l = { p: p, v: p, r: 0, s: 0, d: ECO.CO_DIV[1], h: {}, w: 0 }; n = p * (ECO.SHARES - ECO.FOUNDER - ECO.FLOAT); c.m += n; c.b[0] += n; coSave(c); coPrice(c, true); STOCK_STATE.version++; pSound(pid, "big");
+  c.l = { p: p, v: p, r: 0, s: 0, d: ECO.CO_DIV[1], h: {}, w: 0 }; c.l.v = p / coWob(c); xmReport(c); n = p * (ECO.SHARES - ECO.FOUNDER - ECO.FLOAT); c.m += n; c.b[0] += n; coSave(c); coPrice(c, true); xmSave(); STOCK_STATE.version++; pSound(pid, "big");
   coTell(c, "The investors of the town paid " + pfmt(n) + " Coins for 20 shares", "町の投資家が20株を " + pfmt(n) + "コインで買い、会社のお金が増えました");
   ecoNews(ecoShort(c) + " is on the market: " + pfmt(p), "「" + ecoShort(c) + "」が上場した: 1株 " + pfmt(p));
   onlineIds().forEach(function (x) { coSay(x, c.n + " is on the stock market now! First price: " + pfmt(p) + " Coins. " + ECO.FLOAT + " shares are for sale (app Market).", "「" + c.n + "」が上場しました！ 1株 " + pfmt(p) + "コイン、" + ECO.FLOAT + "株が売り出し中です (マーケットのアプリ)。", "#80ff90"); });
@@ -280,10 +278,10 @@ function coIpo(pid, c) {
 function coUnlist(c) {                                       // every share is paid out: 1/100 of the account
   var one = Math.floor(c.m / ECO.SHARES), k, p, n;
   for (k in c.l.h) { n = one * c.l.h[k][1]; c.m -= n; if (n) ecoBoxAdd(k, n); p = snsOnline(k); if (p) coSay(p, "Your shares of " + c.n + " were paid out: " + pfmt(n) + " Coins (/box)", "「" + c.n + "」の株は 1株 " + pfmt(one) + "コインで払い戻されました: " + pfmt(n) + "コイン (/box)"); }
-  n = one * (ECO.SHARES - ECO.FOUNDER - ECO.FLOAT); c.m -= n; ecoFundAdd(n + c.l.r); c.l = null; delete STOCK_STATE.prices["C" + c.id]; STOCK_STATE.version++;
+  n = one * (ECO.SHARES - ECO.FOUNDER - ECO.FLOAT); c.m -= n; ecoFundAdd(n + c.l.r); xmReport(c, one); c.l = null; delete STOCK_STATE.prices["C" + c.id]; STOCK_STATE.version++;
 }
 function coPrice(c, first) {                                 // the price as a whole number, for the list of the market
-  var id = "C" + c.id, p = Math.max(1, Math.round(c.l.v)), h = STOCK_STATE.hist[id];
+  var id = "C" + c.id, p = Math.max(1, Math.round(c.l.v * coWob(c))), h = STOCK_STATE.hist[id];
   STOCK_STATE.prices[id] = p; if (first || !h) { STOCK_STATE.hist[id] = [p]; STOCK_PAST[id] = [p]; }
   return p;
 }
@@ -291,8 +289,8 @@ function coStockTick() {                                     // slowly toward wh
   coAll().forEach(function (c) {
     if (!c.l) return;
     var l = c.l; coPrice(c);
-    l.v = Math.max(1, Math.round((l.v + (coValue(c) - l.v) * 0.05) * (1 + (Math.random() * 2 - 1) * 0.012) * 100) / 100);
-    stockPut("C" + c.id, Math.max(1, Math.round(l.v))); if (STOCK_STATE.version % 10 === 0) coSave(c);
+    l.v = Math.max(1, Math.round((l.v + (coValue(c) - l.v) * 0.05) * 100) / 100);
+    stockPut("C" + c.id, coPrice(c)); if (STOCK_STATE.version % 10 === 0) coSave(c);
   });
 }
 function coStocks() {                                        // for the list of stocks (04_estock.js)

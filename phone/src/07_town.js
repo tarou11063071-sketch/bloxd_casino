@@ -116,7 +116,7 @@ function twBuy(pid, p) {
   if (d.coins < c) { twSay(pid, "Not enough Coins: " + pfmt(d.coins) + " / " + pfmt(c), "コインが足りません: " + pfmt(d.coins) + " / " + pfmt(c), "#ff8080"); return false; }
   d.coins = d.coins - c; statAdd(pid, "spent", c);
   TW_OWN[p.n] = [snsWho(pid), pname(pid), ecoDays() + ECO.TAX_FREE]; if (p.wild) { c = camPos(pid); TW_OWN[p.n].push(0, c ? Math.floor(c[1]) + 1 : 65); twBorder(pid, p); }
-  dbSetP(null, "town_own", JSON.stringify(TW_OWN)); twMark(p); pSound(pid, "big"); ecoFlow("land", 1);
+  dbSetP(null, "town_own", JSON.stringify(TW_OWN)); twMark(p); pSound(pid, "big");
   twSay(pid, twName(pid, p) + " is yours. You can build here and open your shop: vending machines and more from BLOZON.", twName(pid, p) + "を購入しました。ここに建築でき、通販で買った自販機なども置けます。", "#80ff90");
   return true;
 }

@@ -39,6 +39,8 @@ var ECO = {
   PERK_OFF: 0.9, PERK_LAND: 1, PERK_TAX: 0.5, PERK_VM: 1, PERK_BOSS: 2, PERK_DAY: 300,      // who is in a company: BLOZON 10% off, 1 more plot, half the land tax, more machines (president: 2 more), Coins a day for working
   SHARES: 100, FOUNDER: 50, FLOAT: 30, EACH: 10,   // shares: all, of the founder, for players, most for one player (the other 20: investors of the town)
   DEPTH: 300, BACK: 0.2, CO_DIV: [0, 10, 30, 50],  // how little a deal moves the price, part of the profit that supports the price, dividends to choose from
+  SEED: 4711,                   // chance of the stock prices: any whole number, the same in all servers (another number = other prices)
+  FAR: 3,                       // shares of companies of other servers sell for so many times what was paid at most
   STOCK_FEE: 0.01, STOCK_MOST: 30000,    // fee for buying and selling; most of one stock for each player, in Coins at its normal price
   FUND: [20000, 50000, 100000, 200000],      // town project: Coins for farm shop, smithy, bank, south district
   DAY_SHIFT: 9 * 3600000        // a new day starts at midnight in Japan

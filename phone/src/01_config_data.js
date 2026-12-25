@@ -564,7 +564,7 @@ function statAdd(pid, key, v) { var s = PD(pid).stats; s[key] = (s[key] || 0) + 
 function statMax(pid, key, v) { var s = PD(pid).stats; if (!(s[key] >= v)) { s[key] = v; markDirty(pid); } }
 // one casino game ended: bet taken, payout given (0 = lost)
 function statGame(pid, bet, payout) {
-  statAdd(pid, "plays", 1); ecoFlow("plays", 1);
+  statAdd(pid, "plays", 1);
   if (payout > bet) { statAdd(pid, "wins", 1); statMax(pid, "maxWin", payout - bet); }
   if (payout > 0) statAdd(pid, "earned", payout);
   statAdd(pid, "bet", bet);

@@ -280,7 +280,7 @@ function ecoArrow(pid) {
     return click0(pid, alt, x, y, z, b, eid);
   };
   C.onPlayerAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return ecClick(pid, x, y, z, eid); }, false)) return; return alt0(pid, x, y, z, b, eid); };
-  C.onPlayerJoin = function (pid) { var r = join0(pid); if (langAsk(pid)) langFirst(pid, hello); else hello(pid); return r; };
+  C.onPlayerJoin = function (pid) { var r = join0(pid); psafe(function () { xmJoin(pid); }, null); if (langAsk(pid)) langFirst(pid, hello); else hello(pid); return r; };
   C.onAttemptKillPlayer = function (pid) { psafe(function () { ecoDying(pid); }, null); };
   C.onMobKilledPlayer = function (mob, pid) { psafe(function () { ecoDeath(pid, (ECO_DYING[pid] || {}).p); }, null); };
   C.onPlayerKilledOtherPlayer = function (by, pid) { psafe(function () { ecoDeath(pid, (ECO_DYING[pid] || {}).p); }, null); };
@@ -295,6 +295,6 @@ function ecoArrow(pid) {
     psafe(function () { ecoTick(now); }, null);
     return r;
   };
-  C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; lbLeave(pid); tuEnd(pid); delete LANG_WAIT[pid]; psafe(function () { rtpLeave(pid); }, null); return leave0(pid); };
-  C.onClose = function () { psafe(function () { ecoBagsBack(); EC_SPOTS.forEach(ecHide); Object.keys(TU).forEach(tuHide); dbSetP(null, "eco_mesh", "[]"); if (TW && twDone() && (TW.i || TG_JOB || TW.d === 1)) twSave(); }, null); return close0(); };
+  C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; lbLeave(pid); tuEnd(pid); delete LANG_WAIT[pid]; psafe(function () { rtpLeave(pid); }, null); psafe(function () { xmBag(pid); }, null); return leave0(pid); };
+  C.onClose = function () { psafe(xmSave, null); psafe(function () { ecoBagsBack(); EC_SPOTS.forEach(ecHide); Object.keys(TU).forEach(tuHide); dbSetP(null, "eco_mesh", "[]"); if (TW && twDone() && (TW.i || TG_JOB || TW.d === 1)) twSave(); }, null); return close0(); };
 })();

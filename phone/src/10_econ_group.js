@@ -36,7 +36,7 @@ function coReply(pid, q, yes) {
   k = coCost(q); c.m -= k;
   if ((l = q.l)) {                                           // all shares are bought, for more than the price of the market
     one = coShare(q); for (k in l.h) { ecoBoxAdd(k, one * l.h[k][1]); if ((no = snsOnline(k))) coSay(no, q.n + " was bought: +" + pfmt(one * l.h[k][1]) + " Coins (/box)", "「" + q.n + "」が買収され、株は 1株 " + pfmt(one) + "コインで買い取られました (/box)"); }
-    ecoBoxAdd(q.o, one * ECO.FOUNDER); ecoFundAdd(one * (ECO.SHARES - ECO.FOUNDER - ECO.FLOAT)); q.m += l.r; q.l = null; delete STOCK_STATE.prices["C" + q.id]; STOCK_STATE.version++;
+    ecoBoxAdd(q.o, one * ECO.FOUNDER); ecoFundAdd(one * (ECO.SHARES - ECO.FOUNDER - ECO.FLOAT)); q.m += l.r; xmReport(q, one); q.l = null; delete STOCK_STATE.prices["C" + q.id]; STOCK_STATE.version++;
   } else ecoBoxAdd(q.o, k);
   coSubs(q).forEach(function (x) { x.p = c.id; coSave(x); }); q.p = c.id; coSave(q); coSave(c);
   coTell(q, "The price is in the box of the president (/box)", "買収の代金は、社長の受取ボックスに入りました (/box)"); coNewsAll(c.n + " bought " + q.n, "「" + ecoShort(c) + "」が「" + ecoShort(q) + "」を買収");
