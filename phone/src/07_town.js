@@ -81,6 +81,9 @@ function twSet(x, y, z, x2, y2, z2, name) {
     return true;
   }, false);
 }
+// The game did not take a box: true = the same once more in the next tick, after 5 times it goes on without it
+var TW_FAIL = 0;
+function twAgain(what) { if (++TW_FAIL < 5) return true; TW_FAIL = 0; PHONE_ERRORS.push(what); return false; }
 // Edge and post of a plot: white and yellow = for sale, green = sold
 function twMark(p) {
   if (p.wild) return;
@@ -293,7 +296,7 @@ function tgTick(now) {                                       // true: still at w
       if (d && d.length && Math.abs(a[1] - d[d.length - 3] - 1) > 0.6) apiTry("setPosition", p, a[0], d[d.length - 3] + 1.2, a[2]);
     });
   }
-  for (n = i = 0; J.L.length && n < TOWN.PER_TICK && i < TG.CALLS && !camNearLimit(); i++) { L = J.L.shift(); n += (L[3] - L[0] + 1) * (L[4] - L[1] + 1); if (!twSet(TW.x + L[0], L[1], TW.z + L[2], TW.x + L[3], L[4], TW.z + L[2], L[5])) PHONE_ERRORS.push("ground: " + L[5]); }
+  for (n = i = 0; J.L.length && n < TOWN.PER_TICK && i < TG.CALLS && !camNearLimit(); i++) { L = J.L.shift(); n += (L[3] - L[0] + 1) * (L[4] - L[1] + 1); if (!twSet(TW.x + L[0], L[1], TW.z + L[2], TW.x + L[3], L[4], TW.z + L[2], L[5]) && twAgain("ground: " + L[5])) { J.L.unshift(L); break; } TW_FAIL = 0; }
   if (!J.L.length) tgEnd(J, "1");
   return true;
 }
@@ -312,8 +315,8 @@ function twBuildStep() {
     o = TW_OPS[TW.n]; v = (o[3] - o[0] + 1) * (o[4] - o[1] + 1) * (o[5] - o[2] + 1);
     if (n && n + v > TOWN.PER_TICK) break;
     if (apiTry("isBlockInLoadedChunk", TW.x + o[0], TW.y, TW.z + o[2]) === false || apiTry("isBlockInLoadedChunk", TW.x + o[3], TW.y, TW.z + o[5]) === false) return;      // nobody is near: later
-    if (!twSet(TW.x + o[0], TW.y + o[1], TW.z + o[2], TW.x + o[3], TW.y + o[4], TW.z + o[5], o[6])) PHONE_ERRORS.push("town: " + o[6]);
-    n += v; TW.n++;
+    if (!twSet(TW.x + o[0], TW.y + o[1], TW.z + o[2], TW.x + o[3], TW.y + o[4], TW.z + o[5], o[6]) && twAgain("town: " + o[6])) break;
+    n += v; TW.n++; TW_FAIL = 0;
   }
   if (TW.n < TW_OPS.length) { if (TW.n % 20 === 0) twSave(); return; }
   TW.n = -1; TW.t = null; TW_OPS = null; twSave(); TW_PLOTS.forEach(twMark); twSpot();      // it goes on with the ground around it and the buildings: ecBuildTick

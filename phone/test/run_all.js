@@ -1,7 +1,7 @@
 // phone/test/run_all.js - all tests of the phone, the long ones in parts, as many at the same time as the computer has processors
 //   node build.js && node test/run_all.js        only some of them: node test/run_all.js econ shop
 const fs = require("fs"), os = require("os"), path = require("path"), { spawn } = require("child_process");
-const PARTS = { mon: "data ui_jp ui_en map_jp map_en fights_jp fights_en rules walk vs rank bot0 bot1 bot2", shop: "town land vend gold crowd", econ: "price req tax life co work stock build flat old tuto trees app" }, only = process.argv.slice(2);
+const PARTS = { mon: "data ui_jp ui_en map_jp map_en fights_jp fights_en rules walk vs rank bot0 bot1 bot2", shop: "town land vend gold crowd", econ: "price req tax life co work stock build flat old tuto trees level app" }, only = process.argv.slice(2);
 const jobs = [], bad = []; let run = 0, done = 0;
 for (const f of fs.readdirSync(__dirname).filter((n) => /_test\.js$/.test(n))) { const n = f.replace("_test.js", ""); if (!only.length || only.includes(n)) for (const p of (PARTS[n] || "").split(" ")) jobs.push([f, p]); }
 require("child_process").execFileSync(process.execPath, [path.join(__dirname, "..", "build.js"), "--full"]);

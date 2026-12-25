@@ -15,17 +15,63 @@ function ecPlan(stage, T) {
     q = T[(x + TW_X) / TW_TILE + "," + (z - EC_SOUTH[0]) / TW_TILE] || [0, 0]; k = Math.min(TW_X, x + TW_TILE - 1); i = Math.min(EC_SOUTH[1], z + TW_TILE - 1);
     q = twHeights(q[0], q[1]); put(x, 1, z, k, q[1], i, "Air"); put(x, q[0], z, k, -1, i, "Dirt"); put(x, 0, z, k, 0, i, "Grass Block");
   }
-  if (stage === "base" && TW.e) L = ecClear();
   return L.concat(arPlan(stage));
 }
-// A town that is built anew: first everything above the ground goes (also trees), but not on plots that somebody owns or where people have built around the town
-function ecClear() {
-  var L = [], x, z, y, a, ok = function (x, z) { return x <= TG.X && tgFree(x, z, x, z) === "1" && !TW_PLOTS.some(function (p) { return x >= p.x && x < p.x + 9 && z >= p.z && z < p.z + 9; }); };
-  for (z = TG.Z0; z <= TG.Z1; z++) for (x = -TG.X, a = null; x <= TG.X + 1; x++) {
-    if (ok(x, z)) { if (a === null) a = x; } else if (a !== null) { for (y = 1; y < 45; y += 11) L.push([a, y, z, x - 1, y + 10, z, "Air"]); a = null; }
+// ---- Level ground first: nothing is built before every column of the place has been looked at and is really flat and empty --------------------
+// Tile by tile (9 x 9): look, take away or fill, look again, until nothing is left. Not on plots that somebody owns, not where people have built around the town
+var EC_FLAT = null, EC_HIGH = 45, EC_DEEP = 20, EC_TRIES = 6;
+function ecFlatArea(name) { return name === "base" ? [-TG.X, TG.Z0, TG.X, TG.Z1] : name === "south" ? [-TW_X, EC_SOUTH[0], TW_X, EC_SOUTH[1]] : AR_PARTS[name] || null; }
+function ecFlatOk(x, z) {
+  if (!tgCore(x, z) && tgFree(x, z, x, z) !== "1") return false;
+  return !TW_PLOTS.some(function (p) { return TW_OWN[p.n] && x >= p.x && x < p.x + 9 && z >= p.z && z < p.z + 9; });
+}
+function ecFlatStart(name) {
+  var a = ecFlatArea(name), x, z, Q = [];
+  if (a) for (z = a[1]; z <= a[3]; z += 9) for (x = a[0]; x <= a[2]; x += 9) Q.push([x, z, Math.min(a[2], x + 8), Math.min(a[3], z + 8), 0]);
+  EC_FLAT = { name: name, Q: Q, C: null, k: 0, L: [], bad: 0, wait: 0 };
+}
+function ecFlatRow(L, a, b, y, y2, z, n) { for (; y <= y2; y += 15) L.push([a, y, z, b, Math.min(y2, y + 14), z, n]); }
+function ecFlatStep(now) {                                   // true: still at work
+  var J = EC_FLAT, n = 0, q, w, x, y, z, b, top, low, k, i, o, c;
+  if (now < J.wait) return true;
+  while ((J.Q.length || J.L.length) && n < TOWN.LOOK_ALL && !camNearLimit()) {
+    if (J.L.length) {                                        // take away and fill
+      o = J.L.shift(); k = (o[3] - o[0] + 1) * (o[4] - o[1] + 1); n += Math.ceil(k / 2);
+      if (J.Q[0][4] < 3) twSet(TW.x + o[0], TW.y + o[1], TW.z + o[2], TW.x + o[3], TW.y + o[4], TW.z + o[5], o[6]);
+      else { n += k; for (x = o[0]; x <= o[3]; x++) for (y = o[1]; y <= o[4]; y++) apiTry("setBlock", TW.x + x, TW.y + y, TW.z + o[2], o[6]); }      // boxes did not help: block by block
+      continue;
+    }
+    q = J.Q[0]; w = q[2] - q[0] + 1;
+    if (!J.C) { J.C = []; J.k = 0; }
+    if (J.k < w * (q[3] - q[1] + 1)) {                       // look at one column
+      x = q[0] + J.k % w; z = q[1] + Math.floor(J.k / w); c = null;
+      if (ecFlatOk(x, z)) {
+        top = 0; low = 0;
+        for (y = EC_HIGH; y > -EC_DEEP; y--) {
+          b = blockAt(TW.x + x, TW.y + y, TW.z + z).split("|")[0]; n++;
+          if (/^unloaded$/i.test(b)) { J.C = null; J.Q.push(J.Q.shift()); J.wait = now + 1000; return true; }      // nobody is near: this tile later
+          if (y > 0) { if (!top && !/^(Air|)$/.test(b)) top = y; }
+          else if (TW_SOFT.test(b) && !/^Grass Block$/.test(b) || /water|lava/i.test(b)) low = y - 1;
+          else break;
+        }
+        if (top || low) c = [top, low];
+      }
+      J.C.push(c); J.k++; continue;
+    }
+    for (i = 0; i < J.C.length; i = k) {                     // columns that are alike become one box
+      c = J.C[i]; for (k = i + 1; k % w && String(J.C[k]) === String(c); k++);
+      if (!c) continue;
+      x = q[0] + i % w; b = q[0] + (k - 1) % w; z = q[1] + Math.floor(i / w);
+      if (c[0]) ecFlatRow(J.L, x, b, 1, c[0], z, "Air");
+      if (c[1]) { if (c[1] < -1) ecFlatRow(J.L, x, b, c[1] + 1, -1, z, "Dirt"); J.L.push([x, 0, z, b, 0, z, "Grass Block"]); }
+    }
+    J.C = null; q[4]++;
+    if (!J.L.length) J.Q.shift();                            // looked at again and found flat
+    else if (q[4] > EC_TRIES) { J.L = []; J.bad++; J.Q.shift(); }
   }
-  TW_PLOTS.forEach(function (p) { if (!TW_OWN[p.n]) for (y = 1; y < 45; y += 11) L.push([p.x, y, p.z, p.x + 8, y + 10, p.z + 8, "Air"]); });
-  return L;
+  if (J.Q.length) return true;
+  if (J.bad) { PHONE_ERRORS.push("ground: " + J.bad + " tiles are not flat"); J.bad = 0; }
+  return false;
 }
 function ecoSouth() {                                        // the south district belongs to the town: protected, and its plots
   if (!TW || !(TW.d === 1 || TW.d === 2)) return;
@@ -62,20 +108,23 @@ function ecBuildTick(now) {
     T = {}; for (k in o.T) T[k] = [o.T[k][0] - TW.y, o.T[k][1] - TW.y];
     TW.d = 1; TW.t = T; TW.j = name; TW.i = 0; ecoSouth(); twSave();
   }
-  if (TW.j !== name) { TW.j = name; TW.i = 0; EC_OPS = null; twSave(); }
-  if (!EC_OPS) { if (name === "base" && TW.e) TW.i = 0; EC_OPS = ecPlan(name, TW.t || {}); }      // a list with ecClear can be another one after a restart: from the start
+  if (TW.j !== name) { TW.j = name; TW.i = 0; EC_OPS = EC_FLAT = null; twSave(); }
+  if (!EC_OPS) {                                             // the ground first. After a restart everything of this part from the start
+    if (ecFlatArea(name)) { if (!EC_FLAT || EC_FLAT.name !== name) { ecFlatStart(name); TW.i = 0; } if (ecFlatStep(now)) return; EC_FLAT = null; if (name === "base") TW_PLOTS.forEach(function (p) { if (!TW_OWN[p.n]) twMark(p); }); }
+    EC_OPS = ecPlan(name, TW.t || {});
+  }
   TW.i = TW.i || 0;
   while (TW.i < EC_OPS.length && !camNearLimit()) {
     o = EC_OPS[TW.i]; v = (o[3] - o[0] + 1) * (o[4] - o[1] + 1) * (o[5] - o[2] + 1);
     if (n && n + v > TOWN.PER_TICK) break;
     if (apiTry("isBlockInLoadedChunk", TW.x + o[0], TW.y, TW.z + o[2]) === false || apiTry("isBlockInLoadedChunk", TW.x + o[3], TW.y, TW.z + o[5]) === false) return;
-    if (!twSet(TW.x + o[0], TW.y + o[1], TW.z + o[2], TW.x + o[3], TW.y + o[4], TW.z + o[5], o[6])) PHONE_ERRORS.push("town: " + o[6]);
-    n += v; TW.i++;
+    if (!twSet(TW.x + o[0], TW.y + o[1], TW.z + o[2], TW.x + o[3], TW.y + o[4], TW.z + o[5], o[6]) && twAgain("town: " + o[6])) break;
+    n += v; TW.i++; TW_FAIL = 0;
   }
   if (TW.i < EC_OPS.length) { if (TW.i % 40 === 0) twSave(); return; }
   s = EC_STAGE.indexOf(name); again = name === "base" && TW.e > 0; EC_OPS = null; TW.i = 0; TW.j = null; TW.t = null;
   if (AR_PARTS[name]) TW.m[name] = 1; else { TW.e = Math.max(TW.e || 0, s + 1); if (!s) TW.r = EC_REV; }
-  if (again) { for (k in TW.m || {}) if (TW.m[k] === 1) delete TW.m[k]; TW_PLOTS.forEach(function (p) { if (!TW_OWN[p.n]) twMark(p); }); }      // the buildings around the town come again too
+  if (again) for (k in TW.m || {}) if (TW.m[k] === 1) delete TW.m[k];      // the buildings around the town come again too
   if (name === "south") { TW.d = 2; ecoSouth(); TW_PLOTS.slice(20).forEach(twMark); }
   EC_SPOTS.forEach(ecHide); twSave();
   onlineIds().forEach(function (p) {
