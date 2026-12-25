@@ -27,7 +27,7 @@ const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
 const ph = () => ctx.PHONES.p1, press = (b) => { tick(350); check(ph() && ph().content.concat(ph().chrome).some((id) => ctx.PMESH[id].btnId === b), "button " + b + " in " + (ph() && ph().app)); ctx.phonePressBtn("p1", b); };
 const D = () => ctx.PPD.p1, tags = () => ph().content.filter((id) => ctx.PMESH[id].isLabel).map((id) => ({ id, m: ctx.PMESH[id], at: meshes.get(id).pos, c: (meshes.get(id).set.nameTagInfo || {}).content[0] }));
-db.p1phone_lang_ok = true; db.p1phone_lang = "jp"; db.p1phone_letters = "off"; db.p1phone_apps = JSON.stringify(["map", "bank", "casino", "camera", "gallery", "store", "settings", "blozon", "calc"]); db.p1phone_apps_ver = 1;
+db.p1phone_lang_ok = true; db.p1sns_rule = true; db.p1phone_lang = "jp"; db.p1phone_letters = "off"; db.p1phone_apps = JSON.stringify(["map", "bank", "casino", "camera", "gallery", "store", "settings", "blozon", "calc"]); db.p1phone_apps_ver = 1;
 
 // ---- 1) the phone has its own money; what was put away while the wallet was the Gold Coin item comes back once
 db.p1casino_coins = 5000; db.p1phone_bank = 151; inv["Gold Coin"] = 120; db.p1phone_coins_old = JSON.stringify({ coins: 5000, bank: 700, chips: 40, stocks: { BLX: { q: 2, c: 200 } }, back: false });
@@ -127,7 +127,7 @@ click(false); check(/いっぱい/.test(text()), "album full is said " + text())
 ctx.playerCommand("p1", "/cam_style phone"); ctx.openPhone("p1", "camera"); tick(300); check(ph() && ph().hollow, "/cam_style phone: finder in the phone"); ctx.closePhone("p1", true);
 
 // ---- 5) new player, the item functions do not work
-refuse = { inventory: true }; db = { p1phone_lang_ok: true, p1phone_letters: "off" }; boot(); ctx.onPlayerJoin("p1"); check(D().coins === 1000, "own money " + D().coins); D().coins -= 100; check(D().coins === 900, "own money is spent");
+refuse = { inventory: true }; db = { p1sns_rule: true, p1phone_lang_ok: true, p1phone_letters: "off" }; boot(); ctx.onPlayerJoin("p1"); check(D().coins === 1000, "own money " + D().coins); D().coins -= 100; check(D().coins === 900, "own money is spent");
 errors = errors.filter((e) => !/no inventory/.test(e)); refuse = {};
 
 if (errors.length) { console.log("FAILED:\n" + [...new Set(errors)].slice(0, 30).join("\n")); process.exit(1); }

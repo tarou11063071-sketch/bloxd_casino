@@ -29,7 +29,7 @@ const api = {
 const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); };
 const fresh = () => { W = new Map(); inv = {}; pos = {}; dir = {}; db = {}; lobby = {}; meshes = new Map(); set = {}; chat = []; sounds = []; hand = {}; most = 0; full = {}; refuse = /^$/; ground = (x, y, z) => (y < 60 ? "Stone" : y < 64 ? "Dirt" : y === 64 ? "Grass Block" : "Air"); boot(); };
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
-const join = (p, at) => { pos[p] = at; db[p + "phone_lang_ok"] = true; db[p + "phone_letters"] = "off"; db[p + "phone_far"] = "on,0,2"; ctx.onPlayerJoin(p); tick(50); ctx.phoneTextCfg(p).on = true; ctx.PPD[p].coins = 50000; };
+const join = (p, at) => { pos[p] = at; db[p + "phone_lang_ok"] = true; db[p + "sns_rule"] = true; db[p + "phone_letters"] = "off"; db[p + "phone_far"] = "on,0,2"; ctx.onPlayerJoin(p); tick(50); ctx.phoneTextCfg(p).on = true; ctx.PPD[p].coins = 50000; };
 const said = (p, r) => chat.some((q) => q.startsWith(p + ": ") && r.test(q)), press = (p, b) => { tick(450); ctx.phonePressBtn(p, b); };
 const town = (ms) => { for (let t = 0; t < (ms || 400000) && !(ctx.TW && ctx.TW.n < 0 && ctx.TW.e && !ctx.TW.j && !ctx.ecNext()); t += 500) tick(500); };      // until everything is built
 const look = (p, t) => { const e = [pos[p][0], pos[p][1] + 1.6, pos[p][2]], d = [t[0] - e[0], t[1] - e[1], t[2] - e[2]], l = Math.hypot(...d); dir[p] = d.map((v) => v / l); };

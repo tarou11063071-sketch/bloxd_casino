@@ -18,7 +18,7 @@ const boot = () => { ctx = { api, Math, Date: { now }, console, JSON, PHONE_DEBU
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { base += 50; ctx.tick(50); } }, wait = (f, ms) => { for (let t = 0; t < ms && !f(); t += 500) tick(500); return f(); };
 const quiet = () => { for (const k in ctx.CAM_VIEW) ctx.camViewClose(k); for (const k in ctx.CAM_REAL) ctx.camRealEnd(k); for (const p of ["p1", "p2"]) ctx.closePhone(p, true); tick(300); };
 const shot = () => { quiet(); ctx.openPhone("p1", "camera"); tick(1000); if (ctx.CAM_VIEW.p1) ctx.onPlayerClick("p1", false); else ctx.phonePressBtn("p1", "shutter"); };
-for (const p of ["p1", "p2"]) { db[p + "phone_lang_ok"] = true; db[p + "phone_far"] = "top,0,2"; }
+for (const p of ["p1", "p2"]) { db[p + "phone_lang_ok"] = true; db[p + "sns_rule"] = true; db[p + "phone_far"] = "top,0,2"; }
 boot(); tick(200); for (const p of ["p1", "p2"]) ctx.phoneTextCfg(p).seen = true;
 
 // ---- 1) the game says "nearly out of time" at every question: slower, but everything arrives

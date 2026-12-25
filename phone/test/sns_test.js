@@ -51,7 +51,7 @@ function healthy(p, what) {
   const B = new Set(all(p).map((m) => m.btnId).filter((b) => b && !/^__|^photo$/.test(b)));
   if (!ctx.lettersOn(p)) for (const b of B) { const m = all(p).filter((q) => q.btnId === b).sort((x, y) => y.lw * y.h - x.lw * x.h)[0]; check(T.some((t) => Math.abs(t.x - m.lx / h.S) < m.lw / h.S / 2 && Math.abs(t.y - m.ly / h.S) < m.h / h.S / 2), what + ": no word on " + b); }
 }
-const join = (p, o) => { pos[p] = [0.5 + 4 * Number(p[1]), 5, 0.5]; const a = acc(p); if (db[a + "phone_lang_ok"] === undefined) { db[a + "phone_lang_ok"] = true; db[a + "phone_far"] = "on,0,2"; db[a + "casino_lang"] = (o || {}).lang || "jp"; db[a + "phone_letters"] = (o || {}).letters || "off"; db[a + "phone_text"] = JSON.stringify({ on: !(o || {}).letters, k: 0.005, up: 0.455, v: 2, mode: 1, seen: 2 }); } ctx.onPlayerJoin(p); tick(100); };
+const join = (p, o) => { pos[p] = [0.5 + 4 * Number(p[1]), 5, 0.5]; const a = acc(p); if (db[a + "phone_lang_ok"] === undefined) { db[a + "phone_lang_ok"] = true; db[a + "sns_rule"] = true; db[a + "phone_far"] = "on,0,2"; db[a + "casino_lang"] = (o || {}).lang || "jp"; db[a + "phone_letters"] = (o || {}).letters || "off"; db[a + "phone_text"] = JSON.stringify({ on: !(o || {}).letters, k: 0.005, up: 0.455, v: 2, mode: 1, seen: 2 }); } ctx.onPlayerJoin(p); tick(100); };
 const leave = (p) => { ctx.onPlayerLeave(p); delete pos[p]; };
 const type = (p, m) => { const n = chat.length, r = ctx.onPlayerChat(p, m); check(r === false, "not sent to the chat: " + m); check(!chat.slice(n).some((c) => c.startsWith("all:") || c.indexOf(m) >= 0 && m.length > 7), "nobody reads it in the chat: " + m); if (ph(p)) healthy(p, "typed"); return r; };
 

@@ -388,6 +388,14 @@ function snsTags(p, pid) {                                        // date and ta
 function snsTextOf(p, t) { return p.text || t("(photo)", "(写真)"); }
 function snsHudText(L, ink, text, color) { var W = snsWrap(text, 24, 48); for (var i = 0; i < W.length; i++) { L.push(W[i]); ink[W[i]] = [color, 17]; } }
 
+// ---- The warning before the SNS is used for the first time: always in both languages, once for each player (phone and computer) ----------
+var SNS_RULE = {
+  jp: ["SNSで誹謗中傷などの", "不適切な発言をした場合は", "BANされる可能性があります。"],
+  en: ["If you post insults or", "other bad messages here,", "you may be banned."]
+};
+function snsRuled(pid) { var d = PD(pid); if (d.snsRule === undefined) d.snsRule = !!dbGetP(pid, "sns_rule"); return d.snsRule; }
+function snsRuleOk(pid) { PD(pid).snsRule = true; dbSetP(pid, "sns_rule", true); }
+
 registerApp({
   id: "sns", name: "SNS", jp: "SNS", word: "SNS", wordJp: "SNS", iconColor: "#d6336c", icon: [0, 0.03, 0.72, 0.5, "#ffffff"], defaultInstalled: true, price: 0, core: true, closer: true, realText: true,
   description: "Posts, photos, likes, replies.", descJp: "投稿・写真・いいね・返信。",
@@ -402,10 +410,20 @@ registerApp({
     var st = ui.state, w = PENDING_CHAT[pid];
     if (!st.view) { st.view = "feed"; st.tab = "new"; }
     st.g = {}; st.moveKey = null; st.touch = false; st.full = true;
+    if (!snsRuled(pid)) { this.rule(pid, ui); return; }
     if (st.auto) { this.splash(pid, ui); return; }
     snsBox(ui, 0, -0.008, 0.622, 1.126, SNSC.bg, -0.0065);
     if (w && w.sns) this.write(pid, ui, w); else this[st.view](pid, ui);
     st.full = false;
+  },
+  rule: function (pid, ui) {
+    var i;
+    snsBox(ui, 0, -0.008, 0.622, 1.126, SNSC.bg, -0.0065);
+    snsBox(ui, 0, 0.445, 0.6, 0.12, "#b42a2a", -0.002); ui.line(0, 0.445, 0.062, "注意 / WARNING", "#ffffff", "center", snsEm("注意 / WARNING"));
+    snsBox(ui, 0, 0.21, 0.6, 0.27, SNSC.card, -0.002); snsBox(ui, 0, -0.095, 0.6, 0.27, SNSC.card, -0.002);
+    for (i = 0; i < 3; i++) { snsLine(ui, 0, 0.285 - i * 0.075, 0.042, SNS_RULE.jp[i], i === 2 ? SNSC.gold : SNSC.body, "center"); snsLine(ui, 0, -0.02 - i * 0.075, 0.04, SNS_RULE.en[i], i === 2 ? SNSC.gold : SNSC.body, "center"); }
+    ui.button(0, -0.36, 0.57, 0.13, "#1f8f4a", "", "rule", "わかりました / OK");
+    ui.state.full = false;
   },
   splash: function (pid, ui) {                               // for a moment, like every app that starts; then the real pictures come (03_real_phone.js)
     ui.part(0, 0, WALL_W - 0.02, 1.1, "#d6336c", -0.004, 0.005, "#d6336c");
@@ -415,6 +433,7 @@ registerApp({
   },
   onTick: function (pid, ui, now) {                          // somebody else posted, liked or replied
     var st = ui.state, w = PENDING_CHAT[pid], p, A, ph = PHONES[pid];
+    if (!snsRuled(pid)) return;
     if (st.auto) {
       st.auto = false; A = snsTabList(st);
       if (!snsFeedReal(pid, A[0], { tab: st.tab, order: A.map(function (q) { return q.id; }) }) && PHONES[pid] === ph) ui.refresh();      // refused by the game: the phone was opened again already
@@ -623,6 +642,7 @@ registerApp({
 
   onClick: function (pid, btn, ui) {
     var st = ui.state, sure = st.sure, w = PENDING_CHAT[pid], p, L, i, id;
+    if (!snsRuled(pid)) { if (btn === "rule") snsRuleOk(pid); return true; }
     st.sure = null;
     if (w && w.sns) { if (btn === "cancel") snsStop(pid); return true; }
     if (st.view === "feed") {

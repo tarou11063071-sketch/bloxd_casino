@@ -269,7 +269,7 @@ function ecoArrow(pid) {
     return click0(pid, alt, x, y, z, b, eid);
   };
   C.onPlayerAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return ecClick(pid, x, y, z, eid); }, false)) return; return alt0(pid, x, y, z, b, eid); };
-  C.onPlayerJoin = function (pid) { var r = join0(pid); hello(pid); return r; };
+  C.onPlayerJoin = function (pid) { var r = join0(pid); if (langAsk(pid)) langFirst(pid, hello); else hello(pid); return r; };
   C.onAttemptKillPlayer = function (pid) { psafe(function () { ecoDying(pid); }, null); };
   C.onMobKilledPlayer = function (mob, pid) { psafe(function () { ecoDeath(pid, (ECO_DYING[pid] || {}).p); }, null); };
   C.onPlayerKilledOtherPlayer = function (by, pid) { psafe(function () { ecoDeath(pid, (ECO_DYING[pid] || {}).p); }, null); };
@@ -279,11 +279,11 @@ function ecoArrow(pid) {
       if (!EC_LOADED) { EC_LOADED = true; (dbGetJSON(null, "eco_mesh", null) || []).forEach(function (id) { if (!PMESH[id] && !VM_IDS[id] && !EC_IDS[id]) try { api.deleteMeshEntity(id); } catch (e) {} }); }      // left from an earlier run of the code
       ecBuildTick(now);
     }, null);
-    psafe(function () { tuSeekTick(now); }, null); psafe(function () { rtpTick(now); }, null);
+    psafe(function () { tuSeekTick(now); }, null); psafe(function () { rtpTick(now); }, null); psafe(function () { langFirstTick(now); }, null);
     if (now - EC_AT >= 250) { EC_AT = now; psafe(function () { tuMove(now); }, null); psafe(function () { var ids = onlineIds(); ecoBagTick(now, ids); ecStream(); }, null); }
     psafe(function () { ecoTick(now); }, null);
     return r;
   };
-  C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; tuEnd(pid); psafe(function () { rtpLeave(pid); }, null); return leave0(pid); };
+  C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; tuEnd(pid); delete LANG_WAIT[pid]; psafe(function () { rtpLeave(pid); }, null); return leave0(pid); };
   C.onClose = function () { psafe(function () { ecoBagsBack(); EC_SPOTS.forEach(ecHide); Object.keys(TU).forEach(tuHide); dbSetP(null, "eco_mesh", "[]"); if (TW && twDone() && (TW.i || TG_JOB || TW.d === 1)) twSave(); }, null); return close0(); };
 })();

@@ -13,6 +13,11 @@ pcApp("web", "BLOXGRAM Web", "BLOXGRAM Web", "heart", "#d6336c", {
   render: function (pid, ui) {
     var st = ui.state, t = ui.t, L, i, j, k, p, y, on, T, pic, who = snsWho(pid), M, m;
     st.tab = st.tab || "new"; st.key = this.key(st); st.at = 0;
+    if (!snsRuled(pid)) {
+      pcT(ui, 0, 0.36, 0.075, "注意 / WARNING", "#ff8a8a", "center");
+      for (i = 0; i < 3; i++) { pcT(ui, 0, 0.23 - i * 0.075, 0.056, SNS_RULE.jp[i], "#ffffff", "center", 1.7); pcT(ui, 0, -0.03 - i * 0.075, 0.056, SNS_RULE.en[i], "#ffffff", "center", 1.7); }
+      pcBtn(ui, 0, -0.33, 0.6, 0.1, "#1f8f4a", "わかりました / OK", "rule"); return;
+    }
     pcTabs(ui, [["new", t("NEW", "新着")], ["hot", t("HOT", "人気")], ["views", t("VIEWS", "閲覧数")], ["stats", t("ANALYTICS", "分析")], ["pic", t("PHOTO", "写真")], ["text", t("+ POST", "+ 投稿")]], st.tab);
     if (st.tab === "stats") { this.stats(pid, ui); return; }
     if (st.tab === "pic") {
@@ -61,10 +66,12 @@ pcApp("web", "BLOXGRAM Web", "BLOXGRAM Web", "heart", "#d6336c", {
   },
   onTick: function (pid, ui, now) {
     var st = ui.state, p;
+    if (!snsRuled(pid)) return;
     if (st.at && now - st.at > PHONE_CONFIG.SNS_VIEW_MS && (p = snsGet(st.cur))) { st.at = 0; snsSeen(pid, p); }
     if (st.tab !== "pic" && st.key !== this.key(st)) ui.refresh();
   },
   onClick: function (pid, b, ui) {
+    if (!snsRuled(pid)) { if (b === "rule") snsRuleOk(pid); return true; }
     var st = ui.state, k = Number(b.slice(2)), p = snsGet(st.cur), M = pcMedia(pid), m = M[st.k], sure = st.sure, L, i;
     st.sure = null;
     if (b === "tab:text") { snsAsk(pid, { sns: "post", photo: null }); return false; }

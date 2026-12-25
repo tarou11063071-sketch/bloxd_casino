@@ -31,7 +31,7 @@ const labels = () => ph().content.filter((id) => ctx.PMESH[id].isLabel && meshes
 const text = () => labels().map((l) => l.s), said = (r) => chat.some((c) => r.test(c)), pins = () => JSON.parse(db.p1phone_pins || "[]");
 const look = (x, z) => { const s = st(), b = ctx.MAP_ZOOMS[s.zoom]; return ctx.mapLook(b, Math.floor(x / b), Math.floor(z / b)); };
 const say = (t) => ctx.onPlayerChat("p1", t);
-const join = (mode, lang) => { for (const p of ["p1", "p2"]) { db[p + "phone_apps"] = JSON.stringify(["map", "bank", "store"]); db[p + "phone_apps_ver"] = 9; db[p + "phone_lang_ok"] = true; db[p + "casino_lang"] = lang || "jp"; db[p + "phone_letters"] = mode === "label" ? "off" : mode; db[p + "phone_text"] = JSON.stringify({ on: mode === "label", k: 0.005, up: 0.455, v: 2, mode: 1, seen: 2 }); ctx.onPlayerJoin(p); } };
+const join = (mode, lang) => { for (const p of ["p1", "p2"]) { db[p + "phone_apps"] = JSON.stringify(["map", "bank", "store"]); db[p + "phone_apps_ver"] = 9; db[p + "phone_lang_ok"] = true; db[p + "sns_rule"] = true; db[p + "casino_lang"] = lang || "jp"; db[p + "phone_letters"] = mode === "label" ? "off" : mode; db[p + "phone_text"] = JSON.stringify({ on: mode === "label", k: 0.005, up: 0.455, v: 2, mode: 1, seen: 2 }); ctx.onPlayerJoin(p); } };
 
 // ---- 1) the picture ----------------------------------------------------------------------------------------------
 db.p1phone_pins = "[[12,70,8],[-14,70,3]]";                     // saved by the version before

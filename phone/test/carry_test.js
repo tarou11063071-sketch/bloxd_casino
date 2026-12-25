@@ -5,7 +5,7 @@ const code = fs.readFileSync(process.env.FILE || path.join(__dirname, "..", "dis
 const errors = [], check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 // how: "new" = a second call gives a new place, "first" = the first place stays until it is removed, "none" = does nothing, "turn" = the place turns with the body
 function world(how, opt) {
-  let clock = Date.UTC(2026, 6, 1, 3, 30), next = 1, calls = {}, ctx; const db = Object.assign({ p1phone_lang_ok: true, p1casino_lang: "jp", p1phone_letters: "off", p1phone_lock: "off", p1phone_far: "top,0,2", p1phone_text: JSON.stringify({ on: true, k: 0.005, up: 0.455, v: 2, mode: 1, seen: 2 }) }, opt);
+  let clock = Date.UTC(2026, 6, 1, 3, 30), next = 1, calls = {}, ctx; const db = Object.assign({ p1sns_rule: true, p1phone_lang_ok: true, p1casino_lang: "jp", p1phone_letters: "off", p1phone_lock: "off", p1phone_far: "top,0,2", p1phone_text: JSON.stringify({ on: true, k: 0.005, up: 0.455, v: 2, mode: 1, seen: 2 }) }, opt);
   const W = { pos: [0.5, 5, 0.5], dir: [0, 0, 1], up: 1.6, late: 0, meshes: new Map(), chat: [], how }, M = W.meshes;
   const at = (m) => m.f ? (W.how === "turn" ? [W.pos[0] + m.f[2], W.pos[1] + m.f[1], W.pos[2] - m.f[0]] : W.pos.map((v, i) => v + m.f[i])) : m.pos;
   const fns = {

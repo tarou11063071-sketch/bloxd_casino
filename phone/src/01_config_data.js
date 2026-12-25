@@ -199,7 +199,7 @@ var PHONE_CONFIG = {
     ["Copper Bar", 15, "銅インゴット", "#d07a40", 256], ["Coal", 5, "石炭", "#5a5a64", 384],
     ["Raw Gold", 30, "金の原石", "#e0b040", 128], ["Raw Iron", 15, "鉄の原石", "#c0a090", 256],
     ["Wheat", 3, "小麦", "#e0c050", 512], ["Carrot", 4, "ニンジン", "#f08030", 384],
-    ["Corn", 5, "トウモロコシ", "#f0d040", 384], ["Maple Log", 3, "カエデの原木", "#a0703c", 512]],
+    ["Corn", 5, "トウモロコシ", "#f0d040", 384], ["Maple Log", 3, "メープルの原木", "#a0703c", 512]],
   MAP_PRICE: 500,                 // Coins for the app MAP in the store
   DB_FLUSH_MS: 1000,
 

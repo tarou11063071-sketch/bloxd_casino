@@ -62,7 +62,7 @@ function healthy(p, what) {
     for (const c of new Set(all(p).map((q) => q.btnId).filter((c) => c && c < b && c !== "photo" && b !== "photo"))) { const o = all(p).filter((q) => q.btnId === c).sort((x, y) => y.lw * y.h - x.lw * x.h)[0]; if (Math.abs(o.lx - m.lx) < (o.lw + m.lw) / 2 - 0.004 && Math.abs(o.ly - m.ly) < (o.h + m.h) / 2 - 0.004) check(false, what + ": buttons on each other " + b + " / " + c); }
   }
 }
-const join = (p, lang) => { pos[p] = pos[p] || [0.5 + 20 * (Number(p[1]) - 1), 5, 0.5]; if (db[p + "phone_lang_ok"] === undefined) { db[p + "phone_lang_ok"] = true; db[p + "phone_far"] = "on,0,2"; db[p + "casino_lang"] = lang || "jp"; db[p + "phone_letters"] = "off"; } ctx.onPlayerJoin(p); D(p).lang = lang || D(p).lang; if (D(p).apps.indexOf("blozon") < 0) D(p).apps.push("blozon"); ctx.phoneTextCfg(p).on = true; };
+const join = (p, lang) => { pos[p] = pos[p] || [0.5 + 20 * (Number(p[1]) - 1), 5, 0.5]; if (db[p + "phone_lang_ok"] === undefined) { db[p + "phone_lang_ok"] = true; db[p + "sns_rule"] = true; db[p + "phone_far"] = "on,0,2"; db[p + "casino_lang"] = lang || "jp"; db[p + "phone_letters"] = "off"; } ctx.onPlayerJoin(p); D(p).lang = lang || D(p).lang; if (D(p).apps.indexOf("blozon") < 0) D(p).apps.push("blozon"); ctx.phoneTextCfg(p).on = true; };
 const leave = (p) => { ctx.onPlayerLeave(p); delete pos[p]; };
 const cmd = (p, c) => ctx.playerCommand(p, c), click = (p, id) => { tick(400); return ctx.onPlayerAttemptAltAction(p, 0, 0, 0, "Air", id === undefined ? null : id); };
 const real = (p) => { p = p || "p1"; ctx.closePhone(p); if (ctx.CAM_REAL[p]) ctx.camRealEnd(p); tick(600); ctx.closePhone(p); };      // puts the big phone of the SNS away

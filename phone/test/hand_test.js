@@ -34,7 +34,7 @@ const seen = (id, cx, cy) => {
   return { x: dot(q, r) / d, y: dot(q, u) / d, d, p, c };
 };
 const open = (what) => { tick(300); ctx.openPhone("p1", "camera"); tick(400); check(V() && H(), "camera is in the hands " + (what || "")); };
-db = { p1phone_lang_ok: true, p1phone_letters: "off", p2phone_lang_ok: true, p2phone_letters: "off" };
+db = { p1sns_rule: true, p1phone_lang_ok: true, p1phone_letters: "off", p2sns_rule: true, p2phone_lang_ok: true, p2phone_letters: "off" };
 boot(); ctx.onPlayerJoin("p1"); ctx.onPlayerJoin("p2"); D().lang = "jp"; tick(200);
 
 // ---- 1) the hole of the phone = the photo, from every angle and with every lens; nobody else sees it

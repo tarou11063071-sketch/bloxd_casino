@@ -17,7 +17,7 @@ const look = (m) => { const d = len(sub([m.pos[0], m.pos[1] + m.o.height / 2 + 0
 let ctx; const boot = () => { ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); }, tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
 const ph = () => ctx.PHONES.p1, labels = () => ph().content.map((id) => ctx.PMESH[id]).filter((m) => m.isLabel), press = (b) => { tick(400); check(ph().content.some((id) => ctx.PMESH[id].btnId === b), "button " + b); ctx.phonePressBtn("p1", b); };
-const join = (o) => { db = Object.assign({ p1phone_lang_ok: true, p1casino_lang: "jp", p1phone_letters: "off", p1phone_lock: "off", p1phone_text: JSON.stringify({ on: true, k: 0.005, up: 0.455, v: 2, mode: 1, seen: 2 }) }, o); if (ctx) ctx.onClose && ctx.onClose(); boot(); ctx.onPlayerJoin("p1"); tick(200); };
+const join = (o) => { db = Object.assign({ p1sns_rule: true, p1phone_lang_ok: true, p1casino_lang: "jp", p1phone_letters: "off", p1phone_lock: "off", p1phone_text: JSON.stringify({ on: true, k: 0.005, up: 0.455, v: 2, mode: 1, seen: 2 }) }, o); if (ctx) ctx.onClose && ctx.onClose(); boot(); ctx.onPlayerJoin("p1"); tick(200); };
 const place = (what, how) => {                                // every word is on its button, as big as it should be. how: "far" words, "top" phone, "" as before
   const L = labels(), own = ctx.PHONES.p1.chrome.concat(ph().content); check(L.length > 3, what + ": words " + L.length);
   for (const m of L) {

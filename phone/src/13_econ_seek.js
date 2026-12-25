@@ -82,13 +82,13 @@ function tuGather(pid, item) {
   if (src && s.hit && (camFar(me, s.hit.p) > TU_FAR * 1.6 || tuOff(s.hit.p[0], s.hit.p[2]) || !tuStill(src, s.hit))) s.hit = null;
   if (src && !s.hit && !s.J && !(ore && tuInTown(me)) && (!s.none || Math.abs(me[0] - s.none[0]) + Math.abs(me[2] - s.none[1]) > (ore ? 8 : 24) || now - s.none[2] > 20000)) s.J = tuSeekNew(me, src);
   if (s.hit) {
-    d = s.hit.p; S = { at: [d[0] + 0.5, d[1], d[2] + 0.5], up: s.hit.up, name: tree ? tl(pid, "MAPLE TREE", "カエデの木") : name };
+    d = s.hit.p; S = { at: [d[0] + 0.5, d[1], d[2] + 0.5], up: s.hit.up, name: tree ? tl(pid, "MAPLE TREE", "メープルの木") : name };
     S.tip = tree ? "Cut the trunk of the tree" : ore ? "Dig the ore with a pickaxe" : "Harvest it"; S.tipJp = tree ? "この木の幹を切ろう" : ore ? "つるはしで鉱石を掘ろう" : "ここで収穫しよう";
   } else if (tuInTown(me)) S = { at: tuExit(me), name: tl(pid, "OUT OF THE TOWN", "町の外"), tip: "", tipJp: "" };
   else {
     y = src && src[2]; S = { at: null, name: name };
     S.tip = tree ? s.none && !s.J ? "No maple tree near. Walk on" : "Looking for a tree near you" : ore ? me[1] > y + 10 ? "Dig down or find a cave, to a height of about y " + y : "Look around here for the ore" : s.none && !s.J ? "No field near. Plant seeds on your land, or walk on" : "Looking for a field near you";
-    S.tipJp = tree ? s.none && !s.J ? "近くにカエデの木がありません。もう少し歩こう" : "近くのカエデの木を探しています" : ore ? me[1] > y + 10 ? "洞窟を探すか、高さ y " + y + " くらいまで掘ろう" : "このあたりで鉱石を探そう" : s.none && !s.J ? "近くに畑がありません。種を植えるか、もう少し歩こう" : "近くの畑を探しています";
+    S.tipJp = tree ? s.none && !s.J ? "近くにメープルの木がありません。もう少し歩こう" : "近くのメープルの木を探しています" : ore ? me[1] > y + 10 ? "洞窟を探すか、高さ y " + y + " くらいまで掘ろう" : "このあたりで鉱石を探そう" : s.none && !s.J ? "近くに畑がありません。種を植えるか、もう少し歩こう" : "近くの畑を探しています";
   }
   if (src && src[3]) { S.tip += " (then smelt it in a furnace)"; S.tipJp += "（かまどで焼く）"; }
   S.press = [];

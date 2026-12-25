@@ -321,6 +321,7 @@ PHONE_CB.onPlayerJoin = function (playerId) {
   camRestoreView(playerId);
   psafe(function () { if (typeof api.resetShopItemForPlayer === "function") api.resetShopItemForPlayer(playerId, PHOTO_FILE_SHOP, PHOTO_FILE_ITEM); }, null);      // from an earlier run of the code
   if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN) givePhoneIfMissing(playerId);
+  if (langAsk(playerId)) pmsg(playerId, "[スマホ] 言語を選んでください: /lang jp = 日本語   /   [PHONE] Choose your language: /lang en = English", "#ffd060");
   pmsg(playerId, tl(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone. /lang en | jp", "[スマホ] /phone (またはスマホを持って右クリック) で開きます。/lang en で英語表示。"));
   walletNews(playerId);
   psafe(function () { snsJoin(playerId); pcJoin(playerId); }, null);

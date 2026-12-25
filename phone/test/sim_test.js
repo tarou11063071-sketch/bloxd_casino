@@ -123,6 +123,7 @@ check(ctx.PPD.p1.lang === "jp", "Japanese is the default");
 const blocks = (pid) => ctx.PHONES[pid].content.filter((id) => meshes.get(id).kind === "BloxdBlock");
 // ---- the very first start: the language, before everything else and whatever app was asked for
 {
+  if (ctx.PHONES.p1) ctx.closePhone("p1", true); ctx.LANG_WAIT = {};      // by itself after joining: econ_test.js, part lang
   const S = () => ctx.PHONES.p2.appState.settings, lang = () => ctx.PHONES.p2.app === "settings" && S().view === "lang";
   ctx.openPhone("p2", "bank"); tick(300); check(lang() && hasPrompt("p2", "English") && hasPrompt("p2", "日本語") && !blocks("p2").length, "first start: language screen, boxes only");
   const ph = ctx.PHONES.p2; check(ph.content.filter((id) => ctx.PMESH[id].sign || !ctx.PMESH[id].btnId).length > 30 && phoneMeshes("p2") <= 90 && !ph.overBudget, "both languages are written there " + phoneMeshes("p2"));
@@ -132,7 +133,7 @@ const blocks = (pid) => ctx.PHONES[pid].content.filter((id) => meshes.get(id).ki
   press("p2", "English"); check(ctx.PPD.p2.lang === "en" && db.p2phone_lang_ok === true && ctx.PHONES.p2.app === "settings" && S().view === "letters" && hasPrompt("p2", "[HOME]"), "English chosen: saved, the letters come next");
   ctx.closePhone("p2", true); ctx.playerCommand("p2", "/lang jp"); ctx.openPhone("p2", "bank"); tick(300); check(ctx.PHONES.p2.app === "settings" && S().view !== "lang" || ctx.PHONES.p2.app === "bank", "asked only once"); ctx.closePhone("p2", true); tick(300);
 }
-db.p1phone_lang_ok = true; ctx.PPD.p1.langOk = undefined;
+db.p1phone_lang_ok = true; db.p1sns_rule = true; ctx.PPD.p1.langOk = undefined;
 ctx.playerCommand("p2", "/phone"); tick(300);
 check(ctx.PHONES.p2.app === "settings" && ctx.PHONES.p2.appState.settings.view === "letters" && hasPrompt("p2", "[これ]") && hasPrompt("p2", "[どれも読めない]") && blocks("p2").length > 40, "first open: letters check " + blocks("p2").length);
 { // the two places differ by half a piece, both materials are there
@@ -561,7 +562,7 @@ ctx.playerCommand("p1", "/phone");
   // mode c: the middle of the mesh; neon
   ctx.playerCommand("p1", "/phone_letters c2"); tick(400); check(names("p1")["White Neon"] > 10 && !names("p1")["White Concrete"] || names("p1")["White Neon"] >= 60, "neon letters " + JSON.stringify(names("p1"))); fine("p1", "c2"); check(blocks("p1").every((id) => ctx.PMESH[id].mid), "middle"); ctx.playerCommand("p1", "/phone_letters b1"); tick(400);
   // somebody new: the answer of this world is used; many phones share the 400 meshes, nobody's buttons are missing
-  ctx.playerCommand("p2", "/phone_letters b1"); if (ctx.PHONES.p2) ctx.closePhone("p2", true); for (const p of ["p3", "p4", "p5"]) { pos[p] = [20 + 5 * p[1], 5, 0]; facing[p] = [0, 0, 1]; db[p + "phone_lang_ok"] = true; ctx.onPlayerJoin(p); tick(100); ctx.phoneTextCfg(p).seen = true; }
+  ctx.playerCommand("p2", "/phone_letters b1"); if (ctx.PHONES.p2) ctx.closePhone("p2", true); for (const p of ["p3", "p4", "p5"]) { pos[p] = [20 + 5 * p[1], 5, 0]; facing[p] = [0, 0, 1]; db[p + "phone_lang_ok"] = true; db[p + "sns_rule"] = true; ctx.onPlayerJoin(p); tick(100); ctx.phoneTextCfg(p).seen = true; }
   for (const p of ["p1", "p2", "p3", "p4"]) { ctx.openPhone(p, "home"); tick(500); check(ctx.PHONES[p].app === "home" && blocks(p).length >= [200, 100, 40, 20][p[1] - 1], p + ": home with letters " + blocks(p).length); check(!ctx.PHONES[p].overBudget && boxes(p) >= 40, p + ": all buttons " + boxes(p)); check(meshes.size <= 398, "all phones together " + meshes.size); }
   for (const p of ["p1", "p2", "p3", "p4"]) { const n = ctx.PHONES[p].content.filter((id) => ctx.PMESH[id].btnId && !ctx.PMESH[id].name).length; check(n >= 6, p + ": buttons " + n); }
   ctx.onPlayerLeave("p2"); ctx.onPlayerLeave("p3"); ctx.closePhone("p4", true); ctx.onPlayerLeave("p4"); ctx.onPlayerLeave("p5"); for (const p of ["p3", "p4", "p5"]) delete pos[p]; check([...meshes.keys()].every((id) => ctx.PMESH[id].pid === "p1"), "the others left nothing"); ctx.onPlayerJoin("p2");

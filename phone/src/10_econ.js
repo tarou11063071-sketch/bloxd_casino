@@ -94,7 +94,7 @@ function ecoBoxTake(pid) {
 }
 
 // ---- Requests of the town --------------------------------------------------------------------------------------
-var ECO_WANTS = [[["Coal", 64], ["Wheat", 64], ["Maple Log", 64], ["Carrot", 48], ["Corn", 48]], [["Raw Iron", 32], ["Copper Bar", 32], ["Iron Bar", 24]], [["Gold Bar", 16], ["Raw Gold", 24], ["Diamond", 6]]];      // easy, medium, hard
+var ECO_WANTS = [[["Coal", 64], ["Wheat", 64], ["Maple Log", 4], ["Carrot", 48], ["Corn", 48]], [["Raw Iron", 32], ["Copper Bar", 32], ["Iron Bar", 24]], [["Gold Bar", 16], ["Raw Gold", 24], ["Diamond", 6]]];      // easy, medium, hard
 function ecoTown(pid) {                                      // today: [item, how many, pay]
   var d = ecoDay();
   return ECO_WANTS.map(function (L, i) { var q = L[(d * (i + 1) + i) % L.length], it = ecoItem(q[0]); return [q[0], q[1], Math.ceil(it[1] * q[1] * ECO.TOWN_RATE * (ecoHot(it) ? ecoEvent().x : 1) * (ecoEvent().town || 1) * (ecoJob(pid) === "courier" ? ECO.JOB_REQ : 1) / 10) * 10]; });
@@ -273,7 +273,7 @@ function ecoTick(now) {
   if (!ids.length) return;
   ecoDays();
   if (ECO_DAYS[0] !== d) { ECO_DAYS = [d, ECO_DAYS[1] + 1]; dbSetP(null, "eco_days", JSON.stringify(ECO_DAYS)); ECO_SLOW = 0; ecoNewDay(ids); }
-  ids.forEach(function (pid) { if (PPD[pid]) { ecoGoalTick(pid); ecoArrow(pid); ecoSalary(pid); } });
+  ids.forEach(function (pid) { if (PPD[pid]) { if (!LANG_WAIT[pid]) ecoGoalTick(pid); ecoArrow(pid); ecoSalary(pid); } });
   if (now - ECO_SLOW < 20000) return;
   ECO_SLOW = now; ecoTaxTick(); coTick();
   ecoReqs().slice().forEach(function (r) { if (d > r.e) { ecoReqEnd(r); var w = snsOnline(r.o); if (w) ecoSay(w, "A request ran out, the Coins are in your box.", "依頼の期限が切れました。残りのコインは受取ボックスにあります。"); } });

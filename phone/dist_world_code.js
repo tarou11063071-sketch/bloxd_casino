@@ -202,7 +202,7 @@ var PHONE_CONFIG = {
     ["Copper Bar", 15, "銅インゴット", "#d07a40", 256], ["Coal", 5, "石炭", "#5a5a64", 384],
     ["Raw Gold", 30, "金の原石", "#e0b040", 128], ["Raw Iron", 15, "鉄の原石", "#c0a090", 256],
     ["Wheat", 3, "小麦", "#e0c050", 512], ["Carrot", 4, "ニンジン", "#f08030", 384],
-    ["Corn", 5, "トウモロコシ", "#f0d040", 384], ["Maple Log", 3, "カエデの原木", "#a0703c", 512]],
+    ["Corn", 5, "トウモロコシ", "#f0d040", 384], ["Maple Log", 3, "メープルの原木", "#a0703c", 512]],
   MAP_PRICE: 500,                 // Coins for the app MAP in the store
   DB_FLUSH_MS: 1000,
 
@@ -7415,6 +7415,14 @@ function snsTags(p, pid) {                                        // date and ta
 function snsTextOf(p, t) { return p.text || t("(photo)", "(写真)"); }
 function snsHudText(L, ink, text, color) { var W = snsWrap(text, 24, 48); for (var i = 0; i < W.length; i++) { L.push(W[i]); ink[W[i]] = [color, 17]; } }
 
+// ---- The warning before the SNS is used for the first time: always in both languages, once for each player (phone and computer) ----------
+var SNS_RULE = {
+  jp: ["SNSで誹謗中傷などの", "不適切な発言をした場合は", "BANされる可能性があります。"],
+  en: ["If you post insults or", "other bad messages here,", "you may be banned."]
+};
+function snsRuled(pid) { var d = PD(pid); if (d.snsRule === undefined) d.snsRule = !!dbGetP(pid, "sns_rule"); return d.snsRule; }
+function snsRuleOk(pid) { PD(pid).snsRule = true; dbSetP(pid, "sns_rule", true); }
+
 registerApp({
   id: "sns", name: "SNS", jp: "SNS", word: "SNS", wordJp: "SNS", iconColor: "#d6336c", icon: [0, 0.03, 0.72, 0.5, "#ffffff"], defaultInstalled: true, price: 0, core: true, closer: true, realText: true,
   description: "Posts, photos, likes, replies.", descJp: "投稿・写真・いいね・返信。",
@@ -7429,10 +7437,20 @@ registerApp({
     var st = ui.state, w = PENDING_CHAT[pid];
     if (!st.view) { st.view = "feed"; st.tab = "new"; }
     st.g = {}; st.moveKey = null; st.touch = false; st.full = true;
+    if (!snsRuled(pid)) { this.rule(pid, ui); return; }
     if (st.auto) { this.splash(pid, ui); return; }
     snsBox(ui, 0, -0.008, 0.622, 1.126, SNSC.bg, -0.0065);
     if (w && w.sns) this.write(pid, ui, w); else this[st.view](pid, ui);
     st.full = false;
+  },
+  rule: function (pid, ui) {
+    var i;
+    snsBox(ui, 0, -0.008, 0.622, 1.126, SNSC.bg, -0.0065);
+    snsBox(ui, 0, 0.445, 0.6, 0.12, "#b42a2a", -0.002); ui.line(0, 0.445, 0.062, "注意 / WARNING", "#ffffff", "center", snsEm("注意 / WARNING"));
+    snsBox(ui, 0, 0.21, 0.6, 0.27, SNSC.card, -0.002); snsBox(ui, 0, -0.095, 0.6, 0.27, SNSC.card, -0.002);
+    for (i = 0; i < 3; i++) { snsLine(ui, 0, 0.285 - i * 0.075, 0.042, SNS_RULE.jp[i], i === 2 ? SNSC.gold : SNSC.body, "center"); snsLine(ui, 0, -0.02 - i * 0.075, 0.04, SNS_RULE.en[i], i === 2 ? SNSC.gold : SNSC.body, "center"); }
+    ui.button(0, -0.36, 0.57, 0.13, "#1f8f4a", "", "rule", "わかりました / OK");
+    ui.state.full = false;
   },
   splash: function (pid, ui) {                               // for a moment, like every app that starts; then the real pictures come (03_real_phone.js)
     ui.part(0, 0, WALL_W - 0.02, 1.1, "#d6336c", -0.004, 0.005, "#d6336c");
@@ -7442,6 +7460,7 @@ registerApp({
   },
   onTick: function (pid, ui, now) {                          // somebody else posted, liked or replied
     var st = ui.state, w = PENDING_CHAT[pid], p, A, ph = PHONES[pid];
+    if (!snsRuled(pid)) return;
     if (st.auto) {
       st.auto = false; A = snsTabList(st);
       if (!snsFeedReal(pid, A[0], { tab: st.tab, order: A.map(function (q) { return q.id; }) }) && PHONES[pid] === ph) ui.refresh();      // refused by the game: the phone was opened again already
@@ -7650,6 +7669,7 @@ registerApp({
 
   onClick: function (pid, btn, ui) {
     var st = ui.state, sure = st.sure, w = PENDING_CHAT[pid], p, L, i, id;
+    if (!snsRuled(pid)) { if (btn === "rule") snsRuleOk(pid); return true; }
     st.sure = null;
     if (w && w.sns) { if (btn === "cancel") snsStop(pid); return true; }
     if (st.view === "feed") {
@@ -10076,6 +10096,11 @@ pcApp("web", "BLOXGRAM Web", "BLOXGRAM Web", "heart", "#d6336c", {
   render: function (pid, ui) {
     var st = ui.state, t = ui.t, L, i, j, k, p, y, on, T, pic, who = snsWho(pid), M, m;
     st.tab = st.tab || "new"; st.key = this.key(st); st.at = 0;
+    if (!snsRuled(pid)) {
+      pcT(ui, 0, 0.36, 0.075, "注意 / WARNING", "#ff8a8a", "center");
+      for (i = 0; i < 3; i++) { pcT(ui, 0, 0.23 - i * 0.075, 0.056, SNS_RULE.jp[i], "#ffffff", "center", 1.7); pcT(ui, 0, -0.03 - i * 0.075, 0.056, SNS_RULE.en[i], "#ffffff", "center", 1.7); }
+      pcBtn(ui, 0, -0.33, 0.6, 0.1, "#1f8f4a", "わかりました / OK", "rule"); return;
+    }
     pcTabs(ui, [["new", t("NEW", "新着")], ["hot", t("HOT", "人気")], ["views", t("VIEWS", "閲覧数")], ["stats", t("ANALYTICS", "分析")], ["pic", t("PHOTO", "写真")], ["text", t("+ POST", "+ 投稿")]], st.tab);
     if (st.tab === "stats") { this.stats(pid, ui); return; }
     if (st.tab === "pic") {
@@ -10124,10 +10149,12 @@ pcApp("web", "BLOXGRAM Web", "BLOXGRAM Web", "heart", "#d6336c", {
   },
   onTick: function (pid, ui, now) {
     var st = ui.state, p;
+    if (!snsRuled(pid)) return;
     if (st.at && now - st.at > PHONE_CONFIG.SNS_VIEW_MS && (p = snsGet(st.cur))) { st.at = 0; snsSeen(pid, p); }
     if (st.tab !== "pic" && st.key !== this.key(st)) ui.refresh();
   },
   onClick: function (pid, b, ui) {
+    if (!snsRuled(pid)) { if (b === "rule") snsRuleOk(pid); return true; }
     var st = ui.state, k = Number(b.slice(2)), p = snsGet(st.cur), M = pcMedia(pid), m = M[st.k], sure = st.sure, L, i;
     st.sure = null;
     if (b === "tab:text") { snsAsk(pid, { sns: "post", photo: null }); return false; }
@@ -11398,6 +11425,7 @@ PHONE_CB.onPlayerJoin = function (playerId) {
   camRestoreView(playerId);
   psafe(function () { if (typeof api.resetShopItemForPlayer === "function") api.resetShopItemForPlayer(playerId, PHOTO_FILE_SHOP, PHOTO_FILE_ITEM); }, null);      // from an earlier run of the code
   if (PHONE_CONFIG.GIVE_ON_FIRST_JOIN) givePhoneIfMissing(playerId);
+  if (langAsk(playerId)) pmsg(playerId, "[スマホ] 言語を選んでください: /lang jp = 日本語   /   [PHONE] Choose your language: /lang en = English", "#ffd060");
   pmsg(playerId, tl(playerId, "[PHONE] Type /phone (or hold a Smartphone and right click) to open your phone. /lang en | jp", "[スマホ] /phone (またはスマホを持って右クリック) で開きます。/lang en で英語表示。"));
   walletNews(playerId);
   psafe(function () { snsJoin(playerId); pcJoin(playerId); }, null);
@@ -12821,7 +12849,7 @@ function ecoBoxTake(pid) {
 }
 
 // ---- Requests of the town --------------------------------------------------------------------------------------
-var ECO_WANTS = [[["Coal", 64], ["Wheat", 64], ["Maple Log", 64], ["Carrot", 48], ["Corn", 48]], [["Raw Iron", 32], ["Copper Bar", 32], ["Iron Bar", 24]], [["Gold Bar", 16], ["Raw Gold", 24], ["Diamond", 6]]];      // easy, medium, hard
+var ECO_WANTS = [[["Coal", 64], ["Wheat", 64], ["Maple Log", 4], ["Carrot", 48], ["Corn", 48]], [["Raw Iron", 32], ["Copper Bar", 32], ["Iron Bar", 24]], [["Gold Bar", 16], ["Raw Gold", 24], ["Diamond", 6]]];      // easy, medium, hard
 function ecoTown(pid) {                                      // today: [item, how many, pay]
   var d = ecoDay();
   return ECO_WANTS.map(function (L, i) { var q = L[(d * (i + 1) + i) % L.length], it = ecoItem(q[0]); return [q[0], q[1], Math.ceil(it[1] * q[1] * ECO.TOWN_RATE * (ecoHot(it) ? ecoEvent().x : 1) * (ecoEvent().town || 1) * (ecoJob(pid) === "courier" ? ECO.JOB_REQ : 1) / 10) * 10]; });
@@ -13000,7 +13028,7 @@ function ecoTick(now) {
   if (!ids.length) return;
   ecoDays();
   if (ECO_DAYS[0] !== d) { ECO_DAYS = [d, ECO_DAYS[1] + 1]; dbSetP(null, "eco_days", JSON.stringify(ECO_DAYS)); ECO_SLOW = 0; ecoNewDay(ids); }
-  ids.forEach(function (pid) { if (PPD[pid]) { ecoGoalTick(pid); ecoArrow(pid); ecoSalary(pid); } });
+  ids.forEach(function (pid) { if (PPD[pid]) { if (!LANG_WAIT[pid]) ecoGoalTick(pid); ecoArrow(pid); ecoSalary(pid); } });
   if (now - ECO_SLOW < 20000) return;
   ECO_SLOW = now; ecoTaxTick(); coTick();
   ecoReqs().slice().forEach(function (r) { if (d > r.e) { ecoReqEnd(r); var w = snsOnline(r.o); if (w) ecoSay(w, "A request ran out, the Coins are in your box.", "依頼の期限が切れました。残りのコインは受取ボックスにあります。"); } });
@@ -13984,7 +14012,7 @@ function ecoArrow(pid) {
     return click0(pid, alt, x, y, z, b, eid);
   };
   C.onPlayerAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return ecClick(pid, x, y, z, eid); }, false)) return; return alt0(pid, x, y, z, b, eid); };
-  C.onPlayerJoin = function (pid) { var r = join0(pid); hello(pid); return r; };
+  C.onPlayerJoin = function (pid) { var r = join0(pid); if (langAsk(pid)) langFirst(pid, hello); else hello(pid); return r; };
   C.onAttemptKillPlayer = function (pid) { psafe(function () { ecoDying(pid); }, null); };
   C.onMobKilledPlayer = function (mob, pid) { psafe(function () { ecoDeath(pid, (ECO_DYING[pid] || {}).p); }, null); };
   C.onPlayerKilledOtherPlayer = function (by, pid) { psafe(function () { ecoDeath(pid, (ECO_DYING[pid] || {}).p); }, null); };
@@ -13994,12 +14022,12 @@ function ecoArrow(pid) {
       if (!EC_LOADED) { EC_LOADED = true; (dbGetJSON(null, "eco_mesh", null) || []).forEach(function (id) { if (!PMESH[id] && !VM_IDS[id] && !EC_IDS[id]) try { api.deleteMeshEntity(id); } catch (e) {} }); }      // left from an earlier run of the code
       ecBuildTick(now);
     }, null);
-    psafe(function () { tuSeekTick(now); }, null); psafe(function () { rtpTick(now); }, null);
+    psafe(function () { tuSeekTick(now); }, null); psafe(function () { rtpTick(now); }, null); psafe(function () { langFirstTick(now); }, null);
     if (now - EC_AT >= 250) { EC_AT = now; psafe(function () { tuMove(now); }, null); psafe(function () { var ids = onlineIds(); ecoBagTick(now, ids); ecStream(); }, null); }
     psafe(function () { ecoTick(now); }, null);
     return r;
   };
-  C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; tuEnd(pid); psafe(function () { rtpLeave(pid); }, null); return leave0(pid); };
+  C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; tuEnd(pid); delete LANG_WAIT[pid]; psafe(function () { rtpLeave(pid); }, null); return leave0(pid); };
   C.onClose = function () { psafe(function () { ecoBagsBack(); EC_SPOTS.forEach(ecHide); Object.keys(TU).forEach(tuHide); dbSetP(null, "eco_mesh", "[]"); if (TW && twDone() && (TW.i || TG_JOB || TW.d === 1)) twSave(); }, null); return close0(); };
 })();
 
@@ -14458,7 +14486,7 @@ registerApp({
 //   The code block itself is empty: a click on it is handled here. If the game does not allow to put one, a block of gold does the same
 //   A place counts only if there is dry ground, room to stand, not in the town and not on land that somebody owns
 // ============================================================================
-var RTP = { FROM: 250, TO: 1200, WAIT: 30000, TRIES: 8, LOAD_MS: 9000, HIGH: 170, LOW: -20 };      // blocks from the town; ms between two trips; places that are tried; ms until a place has to be loaded; heights
+var RTP = { FROM: 250, SIZE: 50000, WAIT: 30000, TRIES: 8, LOAD_MS: 12000, HIGH: 170, LOW: -20 };      // at least so many blocks from the town; size of the square around the town (50000 = 25000 to each side); ms between two trips; places that are tried; ms until a place has to be loaded; heights
 var RTP_AT = [4, 2, 9], RTP_GO = {}, RTP_LAST = {}, RTP_T = 0, RTP_BAD = 0;      // RTP_GO: { player: { back, x, z, y, n, at } }
 function rtpBlock(now) {                                     // puts the code block up, also in a town that stands, and again if it is gone
   if (now < RTP_T || !ecDone("base") || TW.j || ecNext() === "base") return;
@@ -14481,11 +14509,11 @@ function rtpUse(pid) {
   ecoSay(pid, "RTP: looking for a place ...", "RTP: 行き先を探しています…", "#80d8ff"); rtpNext(pid, RTP_GO[pid], now);
 }
 function rtpNext(pid, J, now) {                              // another random place, high in the air until the ground is loaded
-  var i, a, d;
+  var i, w = RTP.SIZE / 2;
   if (J.n++ >= RTP.TRIES) { rtpEnd(pid, J.back); ecoSay(pid, "No safe place was found. Please try again.", "安全な場所が見つかりませんでした。もう一度試してください。", "#ff8080"); return; }
   for (i = 0; i < 20; i++) {
-    a = Math.random() * Math.PI * 2; d = RTP.FROM + Math.random() * (RTP.TO - RTP.FROM);
-    J.x = Math.floor(TW.x + Math.cos(a) * d); J.z = Math.floor(TW.z + Math.sin(a) * d); if (!tuOff(J.x, J.z)) break;
+    J.x = Math.floor(TW.x + (Math.random() * 2 - 1) * w); J.z = Math.floor(TW.z + (Math.random() * 2 - 1) * w);
+    if (Math.max(Math.abs(J.x - TW.x), Math.abs(J.z - TW.z)) >= RTP.FROM && !tuOff(J.x, J.z)) break;
   }
   J.at = now; J.y = RTP.HIGH; rtpHold(pid, J);
 }
@@ -14497,7 +14525,7 @@ function rtpEnd(pid, p) {
 }
 function rtpStep(pid, J, now) {
   var n = 0, b, y, late = now - J.at > RTP.LOAD_MS;
-  if (apiTry("isAlive", pid) === false) { delete RTP_GO[pid]; return; }      // comes back at the usual place
+  if (typeof api.isAlive === "function" && apiTry("isAlive", pid) === false) { delete RTP_GO[pid]; return; }      // comes back at the usual place
   rtpHold(pid, J);
   if (now - J.at < 400) return;
   if (apiTry("isBlockInLoadedChunk", J.x, TW.y, J.z) === false) { if (late) rtpNext(pid, J, now); return; }
@@ -14509,7 +14537,7 @@ function rtpStep(pid, J, now) {
     if (y > RTP.HIGH - 4 || /water|lava|ice|cactus|leaves|log|fire|magma|spike/i.test(b)) { rtpNext(pid, J, now); return; }
     if (TW_SOFT.test(b) && b !== "Grass Block") continue;    // grass and flowers
     rtpEnd(pid, [J.x + 0.5, y + 1.1, J.z + 0.5]); RTP_LAST[pid] = now; pSound(pid, "big");
-    ecoSay(pid, "RTP: you are at x " + J.x + ", z " + J.z + ". Back to the town: /guide > PLACES shows the way.", "RTP: x " + J.x + "、z " + J.z + " に到着しました。町へ帰るときは /guide の「場所案内」で道がわかります。", "#80ff90");
+    ecoSay(pid, "RTP: you are at x " + J.x + ", z " + J.z + ". Back to the town: app MAP (store), choose Town, WARP.", "RTP: x " + J.x + "、z " + J.z + " に到着しました。町へ帰るときは、ストアのアプリ「マップ」で「町」を選んでワープします。", "#80ff90");
     ecoDid(pid, "rtp"); return;
   }
   if (J.y <= RTP.LOW) rtpNext(pid, J, now);                  // no ground at all
@@ -14602,13 +14630,13 @@ function tuGather(pid, item) {
   if (src && s.hit && (camFar(me, s.hit.p) > TU_FAR * 1.6 || tuOff(s.hit.p[0], s.hit.p[2]) || !tuStill(src, s.hit))) s.hit = null;
   if (src && !s.hit && !s.J && !(ore && tuInTown(me)) && (!s.none || Math.abs(me[0] - s.none[0]) + Math.abs(me[2] - s.none[1]) > (ore ? 8 : 24) || now - s.none[2] > 20000)) s.J = tuSeekNew(me, src);
   if (s.hit) {
-    d = s.hit.p; S = { at: [d[0] + 0.5, d[1], d[2] + 0.5], up: s.hit.up, name: tree ? tl(pid, "MAPLE TREE", "カエデの木") : name };
+    d = s.hit.p; S = { at: [d[0] + 0.5, d[1], d[2] + 0.5], up: s.hit.up, name: tree ? tl(pid, "MAPLE TREE", "メープルの木") : name };
     S.tip = tree ? "Cut the trunk of the tree" : ore ? "Dig the ore with a pickaxe" : "Harvest it"; S.tipJp = tree ? "この木の幹を切ろう" : ore ? "つるはしで鉱石を掘ろう" : "ここで収穫しよう";
   } else if (tuInTown(me)) S = { at: tuExit(me), name: tl(pid, "OUT OF THE TOWN", "町の外"), tip: "", tipJp: "" };
   else {
     y = src && src[2]; S = { at: null, name: name };
     S.tip = tree ? s.none && !s.J ? "No maple tree near. Walk on" : "Looking for a tree near you" : ore ? me[1] > y + 10 ? "Dig down or find a cave, to a height of about y " + y : "Look around here for the ore" : s.none && !s.J ? "No field near. Plant seeds on your land, or walk on" : "Looking for a field near you";
-    S.tipJp = tree ? s.none && !s.J ? "近くにカエデの木がありません。もう少し歩こう" : "近くのカエデの木を探しています" : ore ? me[1] > y + 10 ? "洞窟を探すか、高さ y " + y + " くらいまで掘ろう" : "このあたりで鉱石を探そう" : s.none && !s.J ? "近くに畑がありません。種を植えるか、もう少し歩こう" : "近くの畑を探しています";
+    S.tipJp = tree ? s.none && !s.J ? "近くにメープルの木がありません。もう少し歩こう" : "近くのメープルの木を探しています" : ore ? me[1] > y + 10 ? "洞窟を探すか、高さ y " + y + " くらいまで掘ろう" : "このあたりで鉱石を探そう" : s.none && !s.J ? "近くに畑がありません。種を植えるか、もう少し歩こう" : "近くの畑を探しています";
   }
   if (src && src[3]) { S.tip += " (then smelt it in a furnace)"; S.tipJp += "（かまどで焼く）"; }
   S.press = [];
@@ -14629,13 +14657,14 @@ function tuEarn(pid, need, why, whyJp) {                     // Coins are missin
   if (it) {
     i = PHONE_CONFIG.CASH_ITEMS.indexOf(it);
     S = tuAt(pid, "cash", "Sell " + it[0] + " at the gold counter", "金色のカウンターで「" + it[2] + "」を売ろう", [["cash", "sell:" + i, Math.floor(i / CASH_ROWS)], ["cash", "page"], ["eco", "app:cash"]]);
-  } else { S = tuGather(pid, "Maple Log"); S.en = "Collect Maple Logs to sell"; S.jp = "「カエデの原木」を集めて売ろう"; }
+  } else { S = tuGather(pid, "Maple Log"); S.en = "Collect Maple Logs to sell"; S.jp = "「メープルの原木」を集めて売ろう"; }
   if (need) { S.en2 = why + ": " + pfmt(n) + " Coins more"; S.jp2 = whyJp + "まで、あと " + pfmt(n) + "コイン"; }
   return S;
 }
 function tuAt(pid, id, en, jp, press) { var p = ecoPlace(pid, id); return { at: p, name: ecoPlaceName(pid, id), en: en, jp: jp, press: press, open: true }; }
 function tuFind(pid) {
   var g = ecoG(pid), q = ecoGoal(pid), k, L, D, i, n, free, L0;
+  if (LANG_WAIT[pid]) return { at: null, en: "Choose your language", jp: "言語を選んでください / Choose your language", en2: "/lang jp = 日本語    /lang en = English", jp2: "/lang jp = 日本語    /lang en = English", press: [] };
   if (!q || !g.a || !TOWN.ON) return null;
   if (!twDone()) return TW ? { at: null, en: "The town is being built. Please wait", jp: "町を作っています。少し待ってね", press: [] } : null;
   k = q[0];
@@ -14706,7 +14735,7 @@ function tuHud(pid, S) {
   o = function (s, c, z) { L.push({ str: s + "\n", style: { color: c, fontSize: z + "px", fontWeight: "700" } }); }; L = [];
   o(t("TUTORIAL ", "チュートリアル ") + (ecoG(pid).s + 1) + " / " + ECO_GOALS.length + "  " + t(q[1], q[2]), "#ffffff", 18);
   o(t(S.en, S.jp), TU_INK, 24); if (S.en2) o(t(S.en2, S.jp2), "#a9e0ff", 19); if (how) o(how, "#8dffa8", 20);
-  o(t("Prize: ", "報酬: ") + pfmt(q[3]) + coinWord(pid) + t("   off: /tutorial", "   消す: /tutorial"), "#d8dee8", 14);
+  if (!LANG_WAIT[pid]) o(t("Prize: ", "報酬: ") + pfmt(q[3]) + coinWord(pid) + t("   off: /tutorial", "   消す: /tutorial"), "#d8dee8", 14);
   try { api.setClientOption(pid, "RightInfoText", L); } catch (e) { pOpt(pid, "RightInfoText", L.map(function (l) { return l.str; }).join("")); }
 }
 // ---- In the world: arrow and dots, only for this player. Not while the phone is open: its boxes come first -----------------------
@@ -14723,7 +14752,7 @@ function tuBox(pid, p, w, h, tag) {
 function tuShow(pid, S, to, own) {
   var T = TU[pid] || (TU[pid] = {}), ph = PHONES[pid], k = S && S.press.length ? S.key : "", name = own || S && S.name || "", key = to ? to.map(Math.round).join() + name : "";
   tuHud(pid, S);
-  if (S && ecoGoal(pid)[0] === "sell" && !ecoG(pid).k && twDone()) {      // something to sell for the first time
+  if (S && !LANG_WAIT[pid] && ecoGoal(pid)[0] === "sell" && !ecoG(pid).k && twDone()) {      // something to sell for the first time
     ecoG(pid).k = 1; ecoGSave(pid); var n = apiTry("giveItem", pid, "Coal", 10); if (n !== 0) ecoSay(pid, "A gift: 10 Coal. Sell it at the gold counter!", "プレゼント: 石炭10個。金色のカウンターで売ってみよう！", "#80ff90");
   }
   if (ph && !ph.pc && T.k !== k && /^(eco|cash|shop|blozon|stock)$/.test(ph.app)) { T.k = k; phoneRenderApp(ph); }      // another button is the next one
@@ -14767,6 +14796,30 @@ function tuCommand(pid, arg) {
   if (arg === "skip") { g.s++; g.a = 1; ecoGSave(pid); if (ecoGoal(pid)) ecoGoalSay(pid); }
   else { g.a = arg === "on" ? 1 : arg === "off" ? 0 : g.a ? 0 : 1; ecoGSave(pid); if (g.a) ecoGoalSay(pid); else ecoSay(pid, "The tutorial is off. /tutorial shows it again.", "チュートリアルを消しました。/tutorial でまた表示します。"); }
   ecoArrow(pid);
+}
+
+// ---------------------------------------------------------------- 13_first_lang.js
+// ============================================================================
+// 13_first_lang.js  -  The first thing a new player sees: "Choose your language" (日本語 / English), by itself some seconds after joining
+//   The welcome and the tutorial wait until then, so that they come in the right language. /lang jp and /lang en do the same
+// ============================================================================
+var LANG_WAIT = {}, LANG_T = 0;                              // { player: { at: when the phone opens, n: tries, open: it was opened here, then: what waits } }
+function langFirst(pid, then) { LANG_WAIT[pid] = { at: Date.now() + 1500, n: 0, open: false, then: then }; }
+function langFirstTick(now) {
+  if (now - LANG_T < 250) return;
+  LANG_T = now;
+  for (var pid in LANG_WAIT) {
+    var w = LANG_WAIT[pid], ph = PHONES[pid];
+    if (!langAsk(pid)) {                                     // chosen
+      delete LANG_WAIT[pid];
+      if (w.open && ph && ph.app === "home") closePhone(pid, true);               // the way to the town is free
+      w.then(pid); ecoArrow(pid); continue;
+    }
+    if (ph) w.seen = true;                                   // the player opened it and saw the question
+    if (w.open || w.seen || ph || now < w.at || w.n > 4 || typeof api.isAlive === "function" && apiTry("isAlive", pid) === false || !camPos(pid)) continue;
+    w.n++; w.at = now + 3000;
+    openPhone(pid, "home"); w.open = !!PHONES[pid];
+  }
 }
 
 // ---------------------------------------------------------------- phone_only.js

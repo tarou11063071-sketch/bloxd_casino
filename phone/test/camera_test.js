@@ -56,7 +56,7 @@ const box = (x0, x1, y0, y1, z0, z1, b) => { for (let x = x0; x <= x1; x++) for 
 const toZoom = (z) => { let g = 0; while (st().zoom !== z && g++ < 6) press("zoom"); tick(1200); };
 
 // ---- installed on old phones too, once
-db.p1phone_lang_ok = true; db.p1phone_letters = "off"; db.p1phone_apps = JSON.stringify(["map", "bank", "casino", "store", "settings"]);
+db.p1phone_lang_ok = true; db.p1sns_rule = true; db.p1phone_letters = "off"; db.p1phone_apps = JSON.stringify(["map", "bank", "casino", "store", "settings"]);
 ctx = boot(); ctx.onPlayerJoin("p1"); tick(100); ctx.phoneTextCfg("p1").seen = true;
 check(ctx.photoFitNo("p1") === 8, "no text photo in the HUD at first"); ctx.playerCommand("p1", "/photo_text 1"); chat.length = 0;
 ctx.playerCommand("p1", "/photo_real off");      // here: the calculated photo; the real view has its own test (real_test.js)

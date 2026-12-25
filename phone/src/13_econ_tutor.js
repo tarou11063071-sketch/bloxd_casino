@@ -11,13 +11,14 @@ function tuEarn(pid, need, why, whyJp) {                     // Coins are missin
   if (it) {
     i = PHONE_CONFIG.CASH_ITEMS.indexOf(it);
     S = tuAt(pid, "cash", "Sell " + it[0] + " at the gold counter", "金色のカウンターで「" + it[2] + "」を売ろう", [["cash", "sell:" + i, Math.floor(i / CASH_ROWS)], ["cash", "page"], ["eco", "app:cash"]]);
-  } else { S = tuGather(pid, "Maple Log"); S.en = "Collect Maple Logs to sell"; S.jp = "「カエデの原木」を集めて売ろう"; }
+  } else { S = tuGather(pid, "Maple Log"); S.en = "Collect Maple Logs to sell"; S.jp = "「メープルの原木」を集めて売ろう"; }
   if (need) { S.en2 = why + ": " + pfmt(n) + " Coins more"; S.jp2 = whyJp + "まで、あと " + pfmt(n) + "コイン"; }
   return S;
 }
 function tuAt(pid, id, en, jp, press) { var p = ecoPlace(pid, id); return { at: p, name: ecoPlaceName(pid, id), en: en, jp: jp, press: press, open: true }; }
 function tuFind(pid) {
   var g = ecoG(pid), q = ecoGoal(pid), k, L, D, i, n, free, L0;
+  if (LANG_WAIT[pid]) return { at: null, en: "Choose your language", jp: "言語を選んでください / Choose your language", en2: "/lang jp = 日本語    /lang en = English", jp2: "/lang jp = 日本語    /lang en = English", press: [] };
   if (!q || !g.a || !TOWN.ON) return null;
   if (!twDone()) return TW ? { at: null, en: "The town is being built. Please wait", jp: "町を作っています。少し待ってね", press: [] } : null;
   k = q[0];
@@ -88,7 +89,7 @@ function tuHud(pid, S) {
   o = function (s, c, z) { L.push({ str: s + "\n", style: { color: c, fontSize: z + "px", fontWeight: "700" } }); }; L = [];
   o(t("TUTORIAL ", "チュートリアル ") + (ecoG(pid).s + 1) + " / " + ECO_GOALS.length + "  " + t(q[1], q[2]), "#ffffff", 18);
   o(t(S.en, S.jp), TU_INK, 24); if (S.en2) o(t(S.en2, S.jp2), "#a9e0ff", 19); if (how) o(how, "#8dffa8", 20);
-  o(t("Prize: ", "報酬: ") + pfmt(q[3]) + coinWord(pid) + t("   off: /tutorial", "   消す: /tutorial"), "#d8dee8", 14);
+  if (!LANG_WAIT[pid]) o(t("Prize: ", "報酬: ") + pfmt(q[3]) + coinWord(pid) + t("   off: /tutorial", "   消す: /tutorial"), "#d8dee8", 14);
   try { api.setClientOption(pid, "RightInfoText", L); } catch (e) { pOpt(pid, "RightInfoText", L.map(function (l) { return l.str; }).join("")); }
 }
 // ---- In the world: arrow and dots, only for this player. Not while the phone is open: its boxes come first -----------------------
@@ -105,7 +106,7 @@ function tuBox(pid, p, w, h, tag) {
 function tuShow(pid, S, to, own) {
   var T = TU[pid] || (TU[pid] = {}), ph = PHONES[pid], k = S && S.press.length ? S.key : "", name = own || S && S.name || "", key = to ? to.map(Math.round).join() + name : "";
   tuHud(pid, S);
-  if (S && ecoGoal(pid)[0] === "sell" && !ecoG(pid).k && twDone()) {      // something to sell for the first time
+  if (S && !LANG_WAIT[pid] && ecoGoal(pid)[0] === "sell" && !ecoG(pid).k && twDone()) {      // something to sell for the first time
     ecoG(pid).k = 1; ecoGSave(pid); var n = apiTry("giveItem", pid, "Coal", 10); if (n !== 0) ecoSay(pid, "A gift: 10 Coal. Sell it at the gold counter!", "プレゼント: 石炭10個。金色のカウンターで売ってみよう！", "#80ff90");
   }
   if (ph && !ph.pc && T.k !== k && /^(eco|cash|shop|blozon|stock)$/.test(ph.app)) { T.k = k; phoneRenderApp(ph); }      // another button is the next one
