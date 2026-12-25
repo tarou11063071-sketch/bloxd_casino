@@ -11,7 +11,7 @@ function tuEarn(pid, need, why, whyJp) {                     // Coins are missin
   if (it) {
     i = PHONE_CONFIG.CASH_ITEMS.indexOf(it);
     S = tuAt(pid, "cash", "Sell " + it[0] + " at the gold counter", "金色のカウンターで「" + it[2] + "」を売ろう", [["cash", "sell:" + i, Math.floor(i / CASH_ROWS)], ["cash", "page"], ["eco", "app:cash"]]);
-  } else S = { at: [TW.x + 0.5, TW.y + 1, TW.z + TG.Z1 + TG.S + 4], name: tl(pid, "WOOD AND ORES", "素材集め"), en: "Leave the town: cut trees or dig ores", jp: "町の外で木を切るか、鉱石を掘ろう", press: [] };
+  } else { S = tuGather(pid, "Maple Log"); S.en = "Collect Maple Logs to sell"; S.jp = "「カエデの原木」を集めて売ろう"; }
   if (need) { S.en2 = why + ": " + pfmt(n) + " Coins more"; S.jp2 = whyJp + "まで、あと " + pfmt(n) + "コイン"; }
   return S;
 }
@@ -29,7 +29,7 @@ function tuFind(pid) {
     for (i = 0; i < L.length; i++) if (D.indexOf(i) < 0 && cashHave(pid, L[i][0]) >= L[i][1]) return tuAt(pid, "req", "Give " + L[i][0] + " to the town", "「" + ecoName(pid, L[i][0]) + "」を町に納品しよう", [["eco", "town:" + i], ["eco", "tab:0", 1], ["eco", "go:req"]]);
     for (n = i = 0; i < L.length; i++) if (D.indexOf(i) < 0 && (D.indexOf(n) >= 0 || (cashHave(pid, L[i][0]) || 0) / L[i][1] > (cashHave(pid, L[n][0]) || 0) / L[n][1])) n = i;
     L0 = cashHave(pid, L[n][0]) || 0;
-    return { at: [TW.x + 0.5, TW.y + 1, TW.z + TG.Z1 + TG.S + 4], name: tl(pid, "WOOD AND ORES", "素材集め"), en: "Collect " + L[n][0] + ": " + L0 + " / " + L[n][1], jp: "「" + ecoName(pid, L[n][0]) + "」を集めよう: " + L0 + " / " + L[n][1], en2: "The town pays " + pfmt(L[n][2]) + " Coins for it", jp2: "町が " + pfmt(L[n][2]) + "コインで買ってくれます", press: [] };
+    return Object.assign(tuGather(pid, L[n][0]), { en: "Collect " + L[n][0] + ": " + L0 + " / " + L[n][1], jp: "「" + ecoName(pid, L[n][0]) + "」を集めよう: " + L0 + " / " + L[n][1], en2: "The town pays " + pfmt(L[n][2]) + " Coins for it", jp2: "町が " + pfmt(L[n][2]) + "コインで買ってくれます" });
   }
   if (k === "land") {
     free = TW_PLOTS.filter(function (p) { return !TW_OWN[p.n]; });
@@ -70,7 +70,7 @@ function tuNow(pid) {
   if (!S) return null;
   S.near = !!S.at && !!me && camFar(me, S.at) < TU_NEAR;
   S.tap = !!ph && !ph.pc && S.press.some(function (q) { return q[0] === ph.app; });
-  S.key = g.s + S.en + S.near + S.tap + (S.en2 || "");
+  S.key = g.s + S.en + S.near + S.tap + !S.at + (S.en2 || "") + (S.tip || "") + (S.name || "");
   return S;
 }
 // ---- At the side of the screen -------------------------------------------------------------------------------------
@@ -79,7 +79,7 @@ function tuHud(pid, S) {
   if (!S || phoneHudOn(pid) && PHONES[pid]) { if (was) { T.hud = ""; if (!S) pOpt(pid, "RightInfoText", ""); } return; }
   if (was === S.key) return;
   phoneHudGone(pid); T.hud = S.key;
-  how = S.tap ? t("Press the button in the yellow frame", "黄色い枠のボタンを押そう") : !S.at ? "" : S.near ? S.open ? t("Right click the counter or post", "目の前の台や柱を右クリック") : "" : t("Follow the yellow arrow", "黄色い矢印と点の方へ進もう");
+  how = S.tap ? t("Press the button in the yellow frame", "黄色い枠のボタンを押そう") : S.tip && (S.near || !S.at) ? t(S.tip, S.tipJp) : !S.at ? "" : S.near ? S.open ? t("Right click the counter or post", "目の前の台や柱を右クリック") : "" : t("Follow the yellow arrow", "黄色い矢印と点の方へ進もう");
   o = function (s, c, z) { L.push({ str: s + "\n", style: { color: c, fontSize: z + "px", fontWeight: "700" } }); }; L = [];
   o(t("TUTORIAL ", "チュートリアル ") + (ecoG(pid).s + 1) + " / " + ECO_GOALS.length + "  " + t(q[1], q[2]), "#ffffff", 18);
   o(t(S.en, S.jp), TU_INK, 24); if (S.en2) o(t(S.en2, S.jp2), "#a9e0ff", 19); if (how) o(how, "#8dffa8", 20);
@@ -107,15 +107,15 @@ function tuShow(pid, S, to, own) {
   T.k = k;
   if (!to || ph || PMESH_COUNT > PHONE_CONFIG.TOTAL_MESH_LIMIT - 120) { tuHide(pid); return; }
   if (T.ids && T.to === key) return;
-  tuHide(pid); T.to = key; T.at = to; T.ids = [];
-  [[0.25, 0.25], [0.65, 0.25], [1.05, 0.25], [0.35, 0.8]].forEach(function (q, i) { T.ids.push(tuBox(pid, [to[0], to[1] + 2 + i * 0.25, to[2]], q[0], q[1], i === 3 ? name : "")); });      // a thick arrow that points down
+  tuHide(pid); T.to = key; T.at = to; T.up = S && S.at === to && S.up || 0; T.ids = [];      // over a tree, not in its leaves
+  [[0.25, 0.25], [0.65, 0.25], [1.05, 0.25], [0.35, 0.8]].forEach(function (q, i) { T.ids.push(tuBox(pid, [to[0], to[1] + T.up + 2 + i * 0.25, to[2]], q[0], q[1], i === 3 ? name : "")); });      // a thick arrow that points down
   for (var i = 0; i < TU_DOTS; i++) T.ids.push(tuBox(pid, to, 0.22, 0.22, ""));
   tuPlace(pid, Date.now());
 }
 function tuPlace(pid, now) {
   var T = TU[pid], me = camPos(pid), a = T.at, i, d, k, x, up = Math.abs(now % 1000 - 500) / 1000;
   if (!T.ids || !me) return;
-  for (i = 0; i < 4; i++) if (T.ids[i] !== null) apiTry("setPosition", T.ids[i], a[0], a[1] + 1.4 + up + i * 0.25, a[2]);
+  for (i = 0; i < 4; i++) if (T.ids[i] !== null) apiTry("setPosition", T.ids[i], a[0], a[1] + T.up + 1.4 + up + i * 0.25, a[2]);
   d = Math.max(0.1, Math.sqrt((a[0] - me[0]) * (a[0] - me[0]) + (a[2] - me[2]) * (a[2] - me[2])));
   for (i = 0; i < TU_DOTS; i++) {                            // from the feet toward the place, again and again
     k = 1.5 + i * 1.5 + now % 1000 / 1000 * 1.5; x = Math.min(1, k / d);

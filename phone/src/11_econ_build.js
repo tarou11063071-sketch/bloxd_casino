@@ -273,6 +273,7 @@ function ecoArrow(pid) {
       if (!EC_LOADED) { EC_LOADED = true; (dbGetJSON(null, "eco_mesh", null) || []).forEach(function (id) { if (!PMESH[id] && !VM_IDS[id] && !EC_IDS[id]) try { api.deleteMeshEntity(id); } catch (e) {} }); }      // left from an earlier run of the code
       ecBuildTick(now);
     }, null);
+    psafe(function () { tuSeekTick(now); }, null);
     if (now - EC_AT >= 250) { EC_AT = now; psafe(function () { tuMove(now); }, null); psafe(function () { var ids = onlineIds(); ecoBagTick(now, ids); ecStream(); }, null); }
     psafe(function () { ecoTick(now); }, null);
     return r;
