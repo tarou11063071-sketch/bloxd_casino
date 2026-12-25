@@ -4,14 +4,14 @@
 //   4 sign: words above a post           5 register: right click = the sales of the whole shop at once
 // The owner right clicks -> page in the app "shop". Others right click -> buy, sell, draw.
 // ============================================================================
-// cmd: chat command, size: wide high deep, body: blocks from the bottom (0 = the color), c: first color, most: for one player, mesh: at most, pic: picture for BLOZON
+// size: wide high deep, body: blocks from the bottom (0 = the color), c: first color, most: for one player, mesh: at most, pic: picture for BLOZON
 var VM_KINDS = [
-  { en: "Vending Machine", jp: "自販機", cmd: "vending", price: VM.PRICE, slots: 6, size: [2, 3, 2], c: 0, mesh: VM.MESHES },
-  { en: "Showcase", jp: "ショーケース", cmd: "case", price: 1200, slots: 1, size: [1, 2, 1], body: [0, "Glass"], c: 2, most: 8, mesh: 2, pic: [[0, -0.25, 0.6, 0.42, "#d0d4da"], [0, 0.2, 0.56, 0.48, "#a8dcf0"], [0, 0.16, 0.24, 0.24, "#40e0e8"]] },
-  { en: "Buying Box", jp: "買取ボックス", cmd: "buybox", price: 2000, slots: 1, size: [1, 2, 1], body: [0, "Yellow Concrete"], c: 1, most: 4, mesh: 2, pic: [[0, -0.2, 0.62, 0.5, "#2a50c0"], [0, 0.16, 0.62, 0.22, "#f0c830"], [0, 0.38, 0.22, 0.2, "#c8ccd4"]] },
-  { en: "Gacha Machine", jp: "ガチャ", cmd: "gacha", price: 3000, slots: 6, size: [1, 3, 1], body: [0, "Glass", 0], c: 0, most: 3, mesh: 2, pic: [[0, 0, 0.56, 0.94, "#c83030"], [0, 0.16, 0.44, 0.4, "#a8dcf0"], [0.06, 0.12, 0.16, 0.16, "#f0c830"], [-0.1, 0.18, 0.14, 0.14, "#40c060"]] },
-  { en: "Shop Sign", jp: "看板", cmd: "sign", price: 500, slots: 1, size: [1, 2, 1], body: [0, 0], c: 3, most: 3, mesh: 1, pic: [[0, -0.24, 0.16, 0.46, "#8a5a30"], [0, 0.18, 0.84, 0.5, "#8a5a30"], [0, 0.18, 0.72, 0.38, "#ffe070"]] },
-  { en: "Cash Register", jp: "レジ", cmd: "register", price: 1500, slots: 1, size: [1, 1, 1], body: [0], c: 3, most: 2, mesh: 2, pic: [[0, -0.2, 0.76, 0.34, "#4a5060"], [0, 0.16, 0.44, 0.3, "#8a90a0"], [0, 0.18, 0.34, 0.18, "#40c060"]] }
+  { en: "Vending Machine", jp: "自販機", price: VM.PRICE, slots: 6, size: [2, 3, 2], c: 0, mesh: VM.MESHES },
+  { en: "Showcase", jp: "ショーケース", price: 1200, slots: 1, size: [1, 2, 1], body: [0, "Glass"], c: 2, most: 8, mesh: 2, pic: [[0, -0.25, 0.6, 0.42, "#d0d4da"], [0, 0.2, 0.56, 0.48, "#a8dcf0"], [0, 0.16, 0.24, 0.24, "#40e0e8"]] },
+  { en: "Buying Box", jp: "買取ボックス", price: 2000, slots: 1, size: [1, 2, 1], body: [0, "Yellow Concrete"], c: 1, most: 4, mesh: 2, pic: [[0, -0.2, 0.62, 0.5, "#2a50c0"], [0, 0.16, 0.62, 0.22, "#f0c830"], [0, 0.38, 0.22, 0.2, "#c8ccd4"]] },
+  { en: "Gacha Machine", jp: "ガチャ", price: 3000, slots: 6, size: [1, 3, 1], body: [0, "Glass", 0], c: 0, most: 3, mesh: 2, pic: [[0, 0, 0.56, 0.94, "#c83030"], [0, 0.16, 0.44, 0.4, "#a8dcf0"], [0.06, 0.12, 0.16, 0.16, "#f0c830"], [-0.1, 0.18, 0.14, 0.14, "#40c060"]] },
+  { en: "Shop Sign", jp: "看板", price: 500, slots: 1, size: [1, 2, 1], body: [0, 0], c: 3, most: 3, mesh: 1, pic: [[0, -0.24, 0.16, 0.46, "#8a5a30"], [0, 0.18, 0.84, 0.5, "#8a5a30"], [0, 0.18, 0.72, 0.38, "#ffe070"]] },
+  { en: "Cash Register", jp: "レジ", price: 1500, slots: 1, size: [1, 1, 1], body: [0], c: 3, most: 2, mesh: 2, pic: [[0, -0.2, 0.76, 0.34, "#4a5060"], [0, 0.16, 0.44, 0.3, "#8a90a0"], [0, 0.18, 0.34, 0.18, "#40c060"]] }
 ];
 var VM_WORDS = ["いらっしゃいませ / WELCOME", "営業中 / OPEN", "セール中 / SALE", "買取中 / WE BUY", "準備中 / CLOSED"], VM_FUND = [100, 1000, 5000];
 
@@ -45,6 +45,58 @@ function vmShowKind(m) {                                     // the meshes of ki
   } else {
     tap(vmBox(m, 0.5, 1.13, -0.5, 0.7, 0.26, 0.6, "#8a90a0"), "[レジ / REGISTER] " + m.n); a = vmBox(m, 0.5, 1.42, -0.6, 0.5, 0.32, 0.08, "#30c060"); tap(a, "[レジ / REGISTER] " + m.n); vmTag(a, "レジ / REGISTER", "rgba(10,14,20,0.75)", null, null, 20);
   }
+}
+
+// ---- Putting up: a plate on the ground shows where, right click puts it there ------------------------------------------
+var VM_PUT = {}, VM_PUT_MS = 180000;                         // { player: { k, until, at: block, bad, id: mesh of the plate, look } }
+function vmPutStart(pid, k) {
+  vmLoad(); twLoad();
+  if (!vmMay(pid, k)) return false;
+  vmPutEnd(pid); VM_PUT[pid] = { k: k, until: Date.now() + VM_PUT_MS, at: null, bad: 2, id: null, look: 0 };
+  closePhone(pid, true);
+  vmSay(pid, "Look at the ground of your own land and right click the green place. Opening the phone = stop.", "自分の土地の地面を見て、緑の所を右クリックすると" + VM_KINDS[k].jp + "を置けます。スマホを開くとやめます。", "#ffd860");
+  return true;
+}
+function vmPutEnd(pid) { var q = VM_PUT[pid]; if (q) { vmDrop(q.id); delete VM_PUT[pid]; } }
+function vmPutSpot(pid) {                                    // free block over the ground that is looked at, or null
+  var g = phoneGaze(pid), last = "", i, x, y, z;
+  if (!g) return null;
+  for (i = 2; i < 45; i++) {                                 // up to 9 blocks far
+    x = Math.floor(g.o[0] + g.dir[0] * i * 0.2); y = Math.floor(g.o[1] + g.dir[1] * i * 0.2); z = Math.floor(g.o[2] + g.dir[2] * i * 0.2);
+    if (last === x + "," + y + "," + z) continue;
+    last = x + "," + y + "," + z;
+    if (!VM_FREE.test(blockAt(x, y, z).split("|")[0])) return [x, y + 1, z];
+  }
+  return null;
+}
+function vmPutLook(pid) {                                    // looks again, moves the plate
+  var q = VM_PUT[pid], at = vmPutSpot(pid), A = at && vmAim(pid, q.k, at), K = VM_KINDS[q.k], key, p;
+  q.at = at; q.bad = A ? A.bad : 2;
+  if (!at) { vmDrop(q.id); q.id = null; q.key = ""; return; }
+  key = q.bad + ""; p = vmPoint(A.m, K.size[0] / 2, 0.04, -K.size[2] / 2);
+  if (q.id === null || q.key !== key) {
+    vmDrop(q.id); q.key = key; q.id = vmMesh("Box", { width: K.size[0], height: 0.12, depth: K.size[2], diffuseColor: pColor(q.bad ? "#ff4040" : "#30ff70"), emissiveColor: pColor(q.bad ? "#c02020" : "#20c050") }, p, p[1]);
+    if (q.id === null) return;
+    vmAll(q.id, "canSee", false); pEnt(pid, q.id, "canSee", true); pEnt(pid, q.id, "canAttack", false);
+    pEnt(pid, q.id, "nameTagInfo", { backgroundColor: "rgba(10,14,20,0.85)", content: [{ str: q.bad === 2 ? tl(pid, "Not your land", "自分の土地ではありません") : q.bad ? tl(pid, "Something is in the way", "じゃまな物があります") : tl(pid, "Right click: put it here", "右クリックでここに置く"), style: { color: q.bad ? "#ff9090" : "#80ffa0", fontSize: "26px", fontWeight: "700" } }] });
+  } else apiTry("setPosition", q.id, p[0], p[1], p[2]);
+}
+function vmPutTick(now) {
+  for (var pid in VM_PUT) {
+    var q = VM_PUT[pid];
+    if (PHONES[pid] || now > q.until) { vmPutEnd(pid); vmSay(pid, "Stopped. Start again in the app My Shop.", "設置をやめました。「お店」アプリからやり直せます。", "#c0c8d8"); continue; }
+    if (now - q.look >= 150) { q.look = now; vmPutLook(pid); }
+  }
+}
+function vmPutClick(pid) {                                   // true = the click was for this. Away from the own land everything works as always
+  var q = VM_PUT[pid], now = Date.now();
+  if (!q) return false;
+  vmPutLook(pid);
+  if (!q.at || q.bad === 2) return false;
+  if (now - (VM_CLICK[pid] || 0) < 400) return true;
+  VM_CLICK[pid] = now;
+  if (vmPlace(pid, q.k, q.at)) { vmPutEnd(pid); pSound(pid, "big"); }
+  return true;
 }
 
 // ---- Right click ------------------------------------------------------------------------------------------------

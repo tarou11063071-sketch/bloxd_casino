@@ -233,7 +233,7 @@ var ECO_GOALS = [
   ["job", "Choose a job", "職業を選ぶ", 100, "job", "Right click the green counter in the Town Hall. The first job is free.", "役場の緑のカウンターを右クリック。最初の1回は無料です。"],
   ["req", "Do a request", "依頼を1つ達成する", 2000, "req", "The town wants 3 things every day. It pays 1.5 times the price.", "町は毎日3つの品をほしがっています。換金の1.5倍もらえます。"],
   ["land", "Buy your land", "自分の土地を買う", 300, "land", "Right click a yellow post (3,000 Coins). Blocks can only be put on your own land.", "黄色い柱を右クリックで購入 (3,000コイン)。建築できるのは自分の土地だけです。"],
-  ["shop", "Open your shop", "お店を開く", 500, "shop", "Buy a vending machine in the Trade House, then type !vending on your land.", "交易所の通販で自販機を買い、自分の土地で !vending と入力します。"],
+  ["shop", "Open your shop", "お店を開く", 500, "shop", "You get a vending machine for free. Phone > My Shop > MACHINE, then right click your land.", "自販機を1台無料でもらえます。スマホの「お店」アプリで「自販機を設置」を押して、自分の土地の地面を右クリックします。"],
   ["co", "Work for a company", "会社に入る", 500, "office", "Business Center (west): answer a hiring notice, or found your own company.", "西のビジネスセンターで求人に応募するか、自分の会社を作ります。"],
   ["stock", "Buy a stock", "株を買ってみる", 500, "xch", "Stock Exchange (east): buy 1 stock. It can go up and down.", "東の証券取引所で、株を1つ買ってみましょう。上がることも下がることもあります。"],
   ["rtp", "Travel with RTP", "RTPで冒険に出る", 500, "rtp", "Click the code block in the square. It brings you to a random place.", "広場のコードブロックをクリック。遠くのランダムな場所へ移動します。"]
@@ -250,6 +250,10 @@ function ecoGoalTick(pid) {
   if (q[0] === "land" && !g.m) {                             // did the request when it still paid 300: the rest, so that the first land can be bought
     g.m = 1; ecoGSave(pid); PD(pid).coins += 1700; statAdd(pid, "earned", 1700); savePhoneData(pid); pSound(pid, "big");
     ecoSay(pid, "The prize for the request is higher now: +" + pfmt(1700) + " Coins", "依頼達成の報酬が増えました: +" + pfmt(1700) + "コイン", "#80ff90");
+  }
+  if (q[0] === "shop" && !g.f.shop && !g.v && twDone()) {     // the first machine is a gift, once for each player
+    g.v = 1; ecoGSave(pid);
+    if (!vmHas(pid) && vmGive(pid, 0)) { ecoSay(pid, "You got a vending machine! It is free.", "自販機を1台ゲットしました！ (無料)", "#80ff90"); pSound(pid, "big"); }
   }
   if (!g.f[q[0]]) return;
   if (q[0] === "req") g.m = 1;

@@ -40,11 +40,9 @@ function tuFind(pid) {
     return tuAt(pid, "land", "Buy the land at the yellow post", "黄色い柱の土地を買おう", [["shop", "buy:"], ["shop", "land"], ["eco", "land"], ["eco", "go:tax"]]);
   }
   if (k === "shop") {
-    if (vmHas(pid)) { L = tuAt(pid, "land", "Stand on your land, type !vending", "自分の土地に立って !vending と入力", [["shop", "place"]]); L.open = false; return L; }
-    if (PD(pid).coins < VM.PRICE) return tuEarn(pid, VM.PRICE, "A vending machine", "自販機");
-    L = blozonCats(); for (n = 0; n < L.length && !L[n].items.some(function (q) { return q[0] === "Vending Machine"; }); n++);
-    i = PHONES[pid] && PHONES[pid].appState.blozon || {};
-    return tuAt(pid, "blozon", "Buy a vending machine: SHOP GOODS", "通販の「お店用品」で自販機を買おう", (i.cat || 0) === n ? [["blozon", "buy"], ["blozon", "see:0"]] : [["blozon", "list"], ["blozon", "cat:" + ((i.cat || 0) + ((n - (i.cat || 0) + L.length) % L.length * 2 > L.length ? L.length - 1 : 1)) % L.length], ["eco", "app:blozon"]]);
+    L = VM_PUT[pid] ? tuAt(pid, "land", "Right click the ground of your land", "自分の土地の地面を右クリックして置こう", []) : tuAt(pid, "land", "You got a vending machine! Put it on your land", "自販機をゲット！自分の土地に置こう", [["shop", "place"], ["shop", "go:main"]]);
+    L.open = false; if (!VM_PUT[pid]) { L.tip = "Phone > My Shop > MACHINE"; L.tipJp = "スマホの「お店」>「自販機を設置」"; }
+    return L;
   }
   if (k === "co") {
     L = coAll().filter(function (c) { return c.h; }); D = snsWho(pid);
@@ -64,11 +62,9 @@ function tuFind(pid) {
   }
   return null;
 }
-function tuState(pid, app) {                                 // the app opens where the step is: page of the goods, shelf of the shop
-  var S = tuNow(pid), q = S && S.press[0], L, n;
+function tuState(pid, app) {                                 // the app opens where the step is: page of the goods
+  var S = tuNow(pid), q = S && S.press[0];
   if (q && app === "cash" && q[0] === "cash") return { page: q[2], n: CASH_COUNTS.length - 1 };
-  if (app !== "blozon" || !S || !S.press.some(function (p) { return p[0] === app; })) return null;
-  for (L = blozonCats(), n = 0; n < L.length; n++) if (L[n].items.some(function (p) { return p[0] === "Vending Machine"; })) return { cat: n, item: null };
   return null;
 }
 function tuNow(pid) {

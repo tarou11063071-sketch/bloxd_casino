@@ -3,7 +3,7 @@
 //   The code block itself is empty: a click on it is handled here. If the game does not allow to put one, a block of gold does the same
 //   A place counts only if there is dry ground, room to stand, not in the town and not on land that somebody owns
 // ============================================================================
-var RTP = { FROM: 250, SIZE: 50000, WAIT: 30000, TRIES: 8, LOAD_MS: 12000, HIGH: 170, LOW: -20 };      // at least so many blocks from the town; size of the square around the town (50000 = 25000 to each side); ms between two trips; places that are tried; ms until a place has to be loaded; heights
+var RTP = { FROM: 250, SIZE: 50000, WAIT: 30000, TRIES: 16, LOAD_MS: 12000, MAX_Y: 50, HIGH: 170, LOW: -20 };      // at least so many blocks from the town; size of the square around the town (50000 = 25000 to each side); ms between two trips; places that are tried; ms until a place has to be loaded; MAX_Y: nobody gets higher than this; heights between which ground is looked for
 var RTP_AT = [4, 2, 9], RTP_GO = {}, RTP_LAST = {}, RTP_T = 0, RTP_BAD = 0;      // RTP_GO: { player: { back, x, z, y, n, at } }
 function rtpBlock(now) {                                     // puts the code block up, also in a town that stands, and again if it is gone
   if (now < RTP_T || !ecDone("base") || TW.j || ecNext() === "base") return;
@@ -25,7 +25,8 @@ function rtpUse(pid) {
   RTP_GO[pid] = { back: [me[0], me[1], me[2]], n: 0 };
   ecoSay(pid, "RTP: looking for a place ...", "RTP: 行き先を探しています…", "#80d8ff"); rtpNext(pid, RTP_GO[pid], now);
 }
-function rtpNext(pid, J, now) {                              // another random place, high in the air until the ground is loaded
+function rtpMax() { return TW.y + 1 > RTP.MAX_Y ? RTP.HIGH : RTP.MAX_Y; }      // a world whose town stands higher has no ground below it: no limit there
+function rtpNext(pid, J, now) {                              // another random place, in the air until the ground is loaded
   var i, w = RTP.SIZE / 2;
   if (J.n++ >= RTP.TRIES) { rtpEnd(pid, J.back); ecoSay(pid, "No safe place was found. Please try again.", "安全な場所が見つかりませんでした。もう一度試してください。", "#ff8080"); return; }
   for (i = 0; i < 20; i++) {
@@ -34,7 +35,7 @@ function rtpNext(pid, J, now) {                              // another random p
   }
   J.at = now; J.y = RTP.HIGH; rtpHold(pid, J);
 }
-function rtpHold(pid, J) { apiTry("setPosition", pid, J.x + 0.5, RTP.HIGH, J.z + 0.5); apiTry("setVelocity", pid, 0, 0, 0); }
+function rtpHold(pid, J) { apiTry("setPosition", pid, J.x + 0.5, rtpMax(), J.z + 0.5); apiTry("setVelocity", pid, 0, 0, 0); }
 function rtpEnd(pid, p) {
   delete RTP_GO[pid];
   if (typeof api.preventFallDamageNextGrounding === "function") apiTry("preventFallDamageNextGrounding", pid);
@@ -51,7 +52,7 @@ function rtpStep(pid, J, now) {
     if (/^unloaded$/i.test(b)) { if (late) rtpNext(pid, J, now); return; }
     if (/^(Air|)$/.test(b)) continue;
     y = J.y;
-    if (y > RTP.HIGH - 4 || /water|lava|ice|cactus|leaves|log|fire|magma|spike/i.test(b)) { rtpNext(pid, J, now); return; }
+    if (y > RTP.HIGH - 4 || y + 1.1 > rtpMax() || /water|lava|ice|cactus|leaves|log|fire|magma|spike/i.test(b)) { rtpNext(pid, J, now); return; }
     if (TW_SOFT.test(b) && b !== "Grass Block") continue;    // grass and flowers
     rtpEnd(pid, [J.x + 0.5, y + 1.1, J.z + 0.5]); RTP_LAST[pid] = now; pSound(pid, "big");
     ecoSay(pid, "RTP: you are at x " + J.x + ", z " + J.z + ". Back to the town: app MAP (store), choose Town, WARP.", "RTP: x " + J.x + "、z " + J.z + " に到着しました。町へ帰るときは、ストアのアプリ「マップ」で「町」を選んでワープします。", "#80ff90");

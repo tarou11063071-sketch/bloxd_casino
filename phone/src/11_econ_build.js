@@ -230,7 +230,7 @@ function ecoPlace(pid, id) {                                 // -> [x, y, z] or 
     var me = camPos(pid) || [TW.x, 0, TW.z], far = 1e9, L = TW_PLOTS.filter(function (w) { return !TW_OWN[w.n]; }), most = Math.max(PD(pid).coins, Math.min.apply(null, L.map(twPrice)));
     L.forEach(function (w) { var c = twPost(w), f = Math.abs(c[0] - me[0]) + Math.abs(c[2] - me[2]); if (twPrice(w) <= most && f < far) { far = f; p = w; } });
   } if (!p) return null; q = twPost(p); return [q[0] + 0.5, q[1] + 1, q[2] + 0.5]; }
-  if (id === "shop") return vmHas(pid) ? ecoPlace(pid, "land") : ecoPlace(pid, "blozon");
+  if (id === "shop") return ecoPlace(pid, "land");
   return [TW.x, TW.y + 1, TW.z];
 }
 function ecoPlaceName(pid, id) { var s = ecSpot(id); return s ? tl(pid, s.en, s.jp) : id === "land" ? tl(pid, "LAND", "土地") : tl(pid, "SHOP", "お店"); }

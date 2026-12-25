@@ -95,9 +95,11 @@ registerApp({
     ui.block(0, -0.105, 0.56, 0.09, bg, t("Price ", "値段 ") + pfmt(price) + coinWord(pid) + t("  (you have ", "  (所持 ") + pfmt(coins) + ")", 0.012, null);
     ui.label(0, -0.105, 0.54, 0.08, lettersOn(pid) ? price + ui.w(" COINS", " コイン") : pfmt(price) + coinWord(pid), bg, can ? "#ffc040" : poor);
     ui.button(0, -0.25, 0.56, 0.15, can ? "#c86a00" : "#6a3030", t("[BUY] ", "[購入] ") + nm + " x" + it[1] + " (" + price + coinWord(pid) + ")", "buy", own ? it[5] === "d" ? t("SET IT UP HERE", "ここに設置") : t("GET THE ITEM", "アイテムを受け取る") : can ? t("BUY", "購入する") : t("NOT ENOUGH COINS", "コイン不足"));
-    ui.button(0, -0.4, 0.56, 0.1, PCOL.GREY, t("[BACK] List", "[戻る] 一覧"), "list", t("BACK", "戻る"));
+    var put = it[5] && it[5].charAt(0) === "v" && vmHas(pid, Number(it[5].slice(1))) > vmCount(pid, Number(it[5].slice(1)));      // bought, not standing yet
+    if (put) ui.button(0.145, -0.4, 0.27, 0.1, "#25a04a", "", "putv", t("PUT IT UP", "置く場所を選ぶ"));
+    ui.button(put ? -0.145 : 0, -0.4, put ? 0.27 : 0.56, 0.1, PCOL.GREY, t("[BACK] List", "[戻る] 一覧"), "list", t("BACK", "戻る"));
     if (it[5]) pcPicture(ui, 0, 0.27, 0.3, it[5]); else ui.item(0, 0.27, 0.3, it[0]);
-    ui.sign(0, -0.105, 0.05, String(price), can ? "#ffc040" : poor); ui.sign(0, -0.25, 0.07, "BUY", "#ffffff"); ui.sign(0, -0.4, 0.045, "<", "#ffffff");
+    ui.sign(0, -0.105, 0.05, String(price), can ? "#ffc040" : poor); ui.sign(0, -0.25, 0.07, "BUY", "#ffffff"); ui.sign(put ? -0.145 : 0, -0.4, 0.045, "<", "#ffffff");
     ui.hud([nm + " x" + it[1], t("Price: ", "値段: ") + pfmt(price) + coinWord(pid), t("You have: ", "所持: ") + pfmt(coins) + coinWord(pid), can ? t("BUY = delivered at once", "購入 = すぐ持ち物に届きます") : t("Not enough Coins", "コインが足りません")]);
   },
   onClick: function (pid, btn, ui) {
@@ -106,6 +108,7 @@ registerApp({
     if (btn.indexOf("see:") === 0) { st.item = Number(btn.slice(4)); return true; }
     if (btn === "list") { st.item = null; return true; }
     var it = blozonCats()[st.cat].items[st.item];
+    if (btn === "putv" && it && it[5]) return !vmPutStart(pid, Number(it[5].slice(1)));
     if (btn !== "buy" || !it) return false;
     if (it[5] && pcHas(pid, it[5])) { pcGive(pid, it[5]); return false; }
     var d = PD(pid), nm = blozonItemName(pid, it), price = blozonPrice(it);

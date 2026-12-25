@@ -90,7 +90,7 @@ registerApp({
       back("m"); return;
     }
     if (st.view === "goods") {                                 // everything besides the machine: click = put it up in front of you
-      x = t("Stand on your land, look at a free place", "自分の土地で、空いている場所を向いて押す"); ui.line(0, 0.42, 0.56 / snsEm(x), x, "#ffd860");
+      x = t("Press, then right click your land", "押したら、自分の土地の地面を右クリック"); ui.line(0, 0.42, 0.56 / snsEm(x), x, "#ffd860");
       for (i = 1; i < VM_KINDS.length; i++) { y = 0.44 - i * 0.12; ui.button(0, y, 0.56, 0.105, vmHas(pid, i) > vmCount(pid, i) ? "#25a04a" : "#3a3d46", "", "put:" + i, vmName(pid, i) + "  " + (vmHas(pid, i) ? t("placed ", "設置 ") + vmCount(pid, i) + "/" + vmHas(pid, i) : pfmt(VM_KINDS[i].price) + coinWord(pid))); }
       x = t("Buy: BLOZON > SHOP GOODS, SHOP FRONT", "BLOZON の「お店用品」「店先の品」で販売中"); ui.line(0, -0.28, 0.56 / snsEm(x), x, "#c0c8d8");
       back("main"); return;
@@ -101,7 +101,7 @@ registerApp({
     for (i = st.p * 5; i < 5 + st.p * 5; i++) {
       y = 0.265 - i % 5 * 0.105; s = L[i];
       if (s) ui.button(0, y, 0.56, 0.092, VM_COLORS[s.c][3], "", "open:" + s.id, vmName(pid, s.k) + " " + s.id + t("", "号") + (s.k > 3 ? "" : "  " + (s.k === 2 ? t("Coins ", "資金 ") : t("sales ", "売上 ")) + pfmt(s.e)));
-      else if (i === L.length) ui.line(0, y, 0.038, vmHas(pid) > vmCount(pid) ? t("On your land: !vending", "自分の土地で !vending") : t("Buy them: BLOZON > SHOP GOODS", "BLOZON の「お店用品」で販売中"), "#c0c8d8");
+      else if (i === L.length) ui.line(0, y, 0.038, vmHas(pid) > vmCount(pid) ? t("Press MACHINE to put it up", "「自販機を設置」で置けます") : t("Buy them: BLOZON > SHOP GOODS", "BLOZON の「お店用品」で販売中"), "#c0c8d8");
     }
     ui.button(-0.145, -0.3, 0.27, 0.11, "#3a6a2a", "", "land", t("TOWN PLOTS", "町の区画")); ui.button(0.145, -0.3, 0.27, 0.11, "#8a6a20", "", "wild", t("LAND OUTSIDE", "町の外の土地"));
     if (L.length > 5) ui.button(0, -0.42, 0.56, 0.085, PCOL.GREY, "", "more", t("MORE ", "次のページ ") + (st.p + 1) + "/" + q);
@@ -142,8 +142,8 @@ registerApp({
     if (k[0] === "team") { p = twLand(k[1]); if (twMine(pid, p)) { TW_OWN[p.n][3] = TW_OWN[p.n][3] ? 0 : 1; ecoOwnSave(); } return true; }
     if (k[0] === "buy") { p = twLand(k[1]); if (p) twBuy(pid, p); return true; }
     if (k[0] === "sell") { if (!sure) st.sure = 1; else twSell(pid, twLand(k[1])); return true; }
-    if (k[0] === "place") { vmPlace(pid); return true; }
-    if (k[0] === "put") { if (VM_KINDS[n] && n > 0) vmPlace(pid, n); return true; }
+    if (k[0] === "place") return !vmPutStart(pid, 0);
+    if (k[0] === "put") return !(VM_KINDS[n] && vmPutStart(pid, n));
     if (k[0] === "open") { st.m = n; st.view = "m"; return true; }
     if (!vmMine(pid, m)) { st.view = "main"; return true; }
     if (k[0] === "slot") { st.i = n; st.view = "s"; return true; }
