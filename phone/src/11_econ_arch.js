@@ -3,12 +3,13 @@
 // ----------------------------------------------------------------------------
 //   base    streets, square, Trade House (sandstone hall with a portico), Town Hall (brick, clock tower), 4 houses in 4 styles, gates
 //   east    avenue and Stock Exchange (columns, pediment, dome, price board)     west   avenue and Business Center (glass tower)
+//   home1, home2   south: two streets with 18 plots each
 //   park    north of the town: windmill, pond, pavilion, trees                   farm, smith, bank, south: town project
 // x and z from the middle of the first street, y from the ground (0 = the ground itself, 1 = first block above it). When and in which order: 11_econ_build.js
 // Rules: a plan never touches a plot. Floors are at 0, ways are 3 blocks high, the cells of markers (EC_SPOTS at) stay empty.
 // ============================================================================
 var EC_REV = 4;                                              // goes up when the buildings of "base" change: a town that stands is built anew (plots are never touched)
-var AR_PARTS = { east: [37, -6, 58, 32], west: [-58, -6, -37, 32], park: [-36, -28, 36, -15] };      // extra parts and the ground that they need: x1, z1, x2, z2
+var AR_PARTS = { east: [37, -6, 58, 32], west: [-58, -6, -37, 32], park: [-36, -28, 36, -15], home1: [-58, 59, 58, 85], home2: [-58, 86, 58, 112] };      // extra parts and the ground that they need: x1, z1, x2, z2
 var AR_FLOWER = ["Red Tulip", "Daisy", "Orange Tulip", "Bluebell", "Pink Tulip", "Dandelion", "Allium", "White Tulip"];
 function arSlab(b, top) { return b + " Slab|meta|rot1|" + (top ? "top" : "bot"); }
 // All that a plan is drawn with. L: the list
@@ -35,12 +36,23 @@ function arRoof(q, m, w, v1, v2, y, roof, slab, steep, fill, f1, f2) {
   if (steep) q(m, y + w + 1, v1, m, y + w + 1, v2, arSlab(slab || roof));
 }
 
-function arStreet(P, z, ends) {                              // 7 wide, from gate to gate
+function arStreet(P, z, ends, w) {                             // 7 wide, from gate to gate
   var x;
-  P.put(-TW_X, 0, z - 3, TW_X, 0, z + 3, "Smooth Stone"); P.put(-TW_X, 0, z - 2, TW_X, 0, z + 2, "Gray Concrete");
+  w = w || TW_X; P.put(-w, 0, z - 3, w, 0, z + 3, "Smooth Stone"); P.put(-w, 0, z - 2, w, 0, z + 2, "Gray Concrete");
   for (x = -34; x < 34; x += 5) if (x < -7 || x > 5) P.put(x, 0, z, x + 1, 0, z, "White Concrete");
   if (ends) for (x = -4; x <= 4; x += 2) P.put(x, 0, z - 2, x, 0, z + 2, "White Concrete");      // crossing to the square
   for (x = -35; x <= 35; x += 10) [z - 3, z + 3].forEach(function (s) { P.put(x, 1, s, x, 5, s, "Air"); P.lamp(x, s); });
+}
+// Homes in the south: a street with 9 plots on each side. A way on both sides, between the plots, leads there from the second street
+var AR_HOME_X = [-50, -34, -24, -14, -4, 6, 16, 26, 42];
+function arHomes(P, z) {
+  arStreet(P, z, false, 52);
+  [-39, 37].forEach(function (x) {
+    if (z > 72) P.put(x, 0, 76, x + 2, 0, z - 4, "Smooth Stone");
+    else { if (tgFree(x, 30, x + 2, 58) === "1") P.put(x, 0, 30, x + 2, 0, 58, "Smooth Stone"); P.put(x, 0, 59, x + 2, 0, z - 4, "Smooth Stone"); }
+  });
+  P.both(41, 1, z - 13, 49, 1, z - 13, "Maple Leaves"); P.put(-34, 1, z - 13, 34, 1, z - 13, "Maple Leaves"); for (var x = -30, i = 0; x < 34; x += 10) P.dot(x, 1, z - 13, AR_FLOWER[i++ % 8]);
+  P.both(52, 1, z - 3, 52, 3, z - 3, "Stone Bricks"); P.both(52, 1, z + 3, 52, 3, z + 3, "Stone Bricks"); P.both(52, 4, z - 3, 52, 4, z - 3, "Glow Lamp"); P.both(52, 4, z + 3, 52, 4, z + 3, "Glow Lamp");
 }
 function arGates(P, z) {
   P.both(36, 1, z - 3, 36, 9, z + 3, "Air");
@@ -238,5 +250,6 @@ function arPlan(name) {
   if (name === "east") { arAvenue(P, 1); arExchange(P); }
   if (name === "west") { arAvenue(P, -1); arBusiness(P); }
   if (name === "park") arPark(P);
+  if (name === "home1" || name === "home2") arHomes(P, name === "home1" ? 72 : 98);
   return L;
 }

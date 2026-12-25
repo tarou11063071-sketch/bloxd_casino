@@ -11904,7 +11904,7 @@ function bsCommand(pid, command) {
 // The town is built once, by itself, as soon as somebody is near TOWN.CENTER (the lobby). First the ground is looked at: where somebody has built
 // something, over water or on steep ground nothing is touched, and the next place around the lobby is tried. Then it is built in small steps:
 //   1. the ground of the town is made flat   2. the ground around it too: flat, then gentle slopes up or down to the land (tg...)   3. the buildings (11_econ_arch.js)
-// Two streets, a square with a fountain between them, 20 plots of 9 x 9 blocks (yellow post = for sale).
+// Two streets, a square with a fountain between them, 20 plots of 9 x 9 blocks (yellow post = for sale), 36 more in the south (home1, home2).
 // Nobody can change blocks in the town, only the owner on the own plot. OUTSIDE nobody can put blocks on land that is not bought either (digging is free):
 // squares of 16 x 16 blocks are for sale everywhere (/land, twWild...). What may be changed where: twStop.
 // Saved for the world: "town" { x, y, z, n: steps done, t: heights of the tiles, g: ground around it, e, r, m: buildings (11_econ_build.js) },
@@ -11942,7 +11942,7 @@ var TW_SOFT = /^(air|grass|)$|leaves|log|flower|tall|mushroom|cactus|bush|saplin
 function twLoad() {
   if (TW_OWN) return;
   TW = dbGetJSON(null, "town", null); TW_OWN = dbGetJSON(null, "town_own", null) || {};
-  if (TW && twDone()) { twSpot(); ecoSouth(); }
+  if (TW && twDone()) { twSpot(); ecoSouth(); ecoHomes(); }
 }
 function twSave() { dbSetP(null, "town", JSON.stringify(TW)); }
 function twDone() { return !!TW && TW.n < 0; }
@@ -11964,7 +11964,7 @@ function twPost(p) { return p.wild ? [p.x + 8, (TW_OWN[p.n] || [])[4] || (TW ? T
 var TW_WILD = {};
 function twCell(x, z) { return Math.floor(x / TOWN.WILD) + "," + Math.floor(z / TOWN.WILD); }
 function twLand(n) {                                         // number of a plot, or name of a square -> the land, or null
-  if (!/,/.test(String(n))) return TW_PLOTS[Number(n) - 1] || null;
+  if (!/,/.test(String(n))) return TW_PLOTS.filter(function (p) { return p.n === Number(n); })[0] || null;
   if (!TW_WILD[n]) { var q = String(n).split(",").map(Number); if (q.length !== 2 || !isFinite(q[0]) || !isFinite(q[1])) return null; TW_WILD[n] = { n: String(n), x: q[0] * TOWN.WILD, z: q[1] * TOWN.WILD, wild: true }; }
   return TW_WILD[n];
 }
@@ -12033,10 +12033,10 @@ function twStop(pid, x, y, z, put) {                         // put: name of the
   var p;
   if (!TOWN.ON || TOWN.BUILDERS.indexOf(pname(pid)) >= 0) return null;
   twLoad();
-  if (twIn(x, y, z)) { if (!twDone()) return "town"; p = twPlotAt(x, z); return y >= TW.y - 2 && twBuilder(pid, p) ? null : p && TW_OWN[p.n] ? "other" : "town"; }
-  if (tgIn(x, y, z)) return "town";
   p = twPlotAt(x, z);
+  if (twIn(x, y, z) || p && !p.wild && y >= TW.y - 6 && y <= TW.y + 40) { if (!twDone()) return "town"; return y >= TW.y - 2 && twBuilder(pid, p) ? null : p && TW_OWN[p.n] ? "other" : "town"; }
   if (p && p.wild) return twBuilder(pid, p) ? null : "other";
+  if (tgIn(x, y, z)) return "town";
   return put && TOWN.LAND_ONLY && TOWN.WILD_OK.indexOf(put.split("|")[0]) < 0 ? "free" : null;
 }
 function twView(pid) { var p = camPos(pid); return !p || twIn(p[0], p[1], p[2]) || tgIn(p[0], p[1], p[2]) ? "land" : "wild"; }      // the page of the shop app that fits to the place
@@ -12130,7 +12130,7 @@ function twPlan(T) {
 // ---- The ground around the town ------------------------------------------------------------------------------
 // Tile by tile (9 x 9): every column is looked at, then it is cut or filled. Flat up to TG.X / Z0 / Z1, then a slope that gets steeper toward the land.
 // A tile with something that somebody has built is left alone (and is not protected). TW.g has a letter for each tile: 0 = to do, 1 = done, 2 = left alone
-var TG = { X: 58, Z0: -28, Z1: 66, S: 14, T: 9, UP: 44, DOWN: 40, FILL: 24, CALLS: 70 }, TG_NX = Math.ceil((2 * (TG.X + TG.S) + 1) / TG.T), TG_NZ = Math.ceil((TG.Z1 - TG.Z0 + 2 * TG.S + 1) / TG.T), TG_JOB = null, TG_AT = 0, TG_L = null;
+var TG = { X: 58, Z0: -28, Z1: 112, S: 14, T: 9, UP: 44, DOWN: 40, FILL: 24, CALLS: 70 }, TG_NX = Math.ceil((2 * (TG.X + TG.S) + 1) / TG.T), TG_NZ = Math.ceil((TG.Z1 - TG.Z0 + 2 * TG.S + 1) / TG.T), TG_JOB = null, TG_AT = 0, TG_L = null;
 var TG_TOP = /^(Sand|Red Sand|Snow|Gravel|Grass Block|\w+ Grass Block)$/;
 function tgOut(x, z) { var a = Math.max(0, Math.abs(x) - TG.X), b = Math.max(0, TG.Z0 - z, z - TG.Z1); return Math.sqrt(a * a + b * b); }      // how far outside the flat part
 function tgMost(e) { return e <= 0 ? 0 : Math.max(1, Math.round(e * 0.5 + e * e / 10)); }      // so much higher or lower than the town it may be there
@@ -12166,7 +12166,9 @@ function tgWant(x, z, c) {                                   // what has to be s
 function tgTick(now) {                                       // true: still at work, the buildings wait
   var n = 0, i, k, x, z, q, J, s, L, r, ids;
   if (!TOWN.FLAT) return false;
-  if (!TW.g || TW.g.length !== TG_NX * TG_NZ) { TW.g = ""; for (i = 0; i < TG_NX * TG_NZ; i++) TW.g += "0"; twSave(); }
+  if (!TW.g || TW.g.length !== TG_NX * TG_NZ) {      // a town from before the homes in the south: only from its old southern edge on it is looked at again
+    s = TW.g && TW.g.length === TG_NX * 14 ? TW.g.slice(0, TG_NX * 11) : ""; while (s.length < TG_NX * TG_NZ) s += "0"; TW.g = s; TG_L = null; twSave();
+  }
   if (!TG_JOB) {
     if (TW.g.indexOf("0") < 0 || now < TG_AT) return false;
     if (!TG_L) { TG_L = []; for (i = 0; i < TW.g.length; i++) { x = -TG.X - TG.S + (i % TG_NX) * TG.T; z = TG.Z0 - TG.S + Math.floor(i / TG_NX) * TG.T; TG_L.push([i, x, z, Math.max(Math.abs(x + 4), Math.abs(z + 4 - 19))]); } TG_L.sort(function (a, b) { return a[3] - b[3]; }); }
@@ -12178,6 +12180,7 @@ function tgTick(now) {                                       // true: still at w
     if (!TG_JOB) { TG_AT = now + 4000; return false; }       // nobody is near the rest: later
   }
   J = TG_JOB; J.look = 0;
+  if (!J.k && [0, 1, 2, 3].some(function (c) { var p = twPlotAt(TW.x + J.x + c % 2 * 8, TW.z + J.z + (c >> 1) * 8); return p && p.wild; })) { tgEnd(J, "2"); return true; }      // land outside that somebody has bought
   while (!J.L && J.look < TOWN.LOOK_ALL && !camNearLimit()) {      // look at all 81 columns
     if (J.k === 81) { J.L = []; break; }
     x = J.x + J.k % 9; z = J.z + Math.floor(J.k / 9); J.k++;
@@ -12829,7 +12832,7 @@ registerApp({
     var st = ui.state, t = ui.t, L = vmOf(pid), m = st.m && vmFind(st.m), back = function (to) { ui.button(0, -0.46, 0.5, 0.085, PCOL.GREY, "", "go:" + to, t("BACK", "戻る")); }, i, s, y, q, p, o, at, x;
     if ((st.view === "m" || st.view === "s") && !vmMine(pid, m)) st.view = "main";
     if (st.view === "land") {
-      twLoad(); q = st.plot ? [TW_PLOTS[st.plot - 1], 0] : twNear(pid); p = q && q[0]; o = p && TW_OWN[p.n];
+      twLoad(); q = st.plot ? [twLand(st.plot), 0] : twNear(pid); p = q && q[0]; o = p && TW_OWN[p.n];
       ui.block(0, 0.4, 0.56, 0.1, "#3a6a2a", t("LAND", "土地"), 0.012, p ? t("LAND No. ", "土地 ") + p.n + t("", "番") : t("LAND", "土地"));
       if (!twDone()) ui.line(0, 0.2, 0.045, TW ? t("The town is being built", "町を作っている途中です") : t("No town yet (/town)", "町はまだありません (/town)"), "#ffffff");
       else if (!p) ui.line(0, 0.2, 0.045, t("All land is sold", "空いている土地はありません"), "#ffffff");
@@ -13205,11 +13208,11 @@ var ECO_GOALS = [
   ["req", "Do a request", "依頼を1つ達成する", 2000, "req", "The town wants 3 things every day. It pays 1.5 times the price.", "町は毎日3つの品をほしがっています。換金の1.5倍もらえます。"],
   ["land", "Buy your land", "自分の土地を買う", 300, "land", "Right click a yellow post (3,000 Coins). Blocks can only be put on your own land.", "黄色い柱を右クリックで購入 (3,000コイン)。建築できるのは自分の土地だけです。"],
   ["shop", "Open your shop", "お店を開く", 500, "shop", "You get a vending machine for free. Phone > My Shop > MACHINE, then right click your land.", "自販機を1台無料でもらえます。スマホの「お店」アプリで「自販機を設置」を押して、自分の土地の地面を右クリックします。"],
-  ["co", "Work for a company", "会社に入る", 500, "office", "Business Center (west): answer a hiring notice, or found your own company.", "西のビジネスセンターで求人に応募するか、自分の会社を作ります。"],
   ["stock", "Buy a stock", "株を買ってみる", 500, "xch", "Stock Exchange (east): buy 1 stock. It can go up and down.", "東の証券取引所で、株を1つ買ってみましょう。上がることも下がることもあります。"],
+  ["co", "There are companies", "会社のしくみを知る", 0, "", "Players can found a company, hire people and list it on the stock exchange. Whenever you like: Business Center in the west.", "会社を作ったり、求人に応募して働いたり、株を上場したりできます。やりたくなったら西のビジネスセンターへ。"],
   ["rtp", "Travel with RTP", "RTPで冒険に出る", 500, "rtp", "Click the code block in the square. It brings you to a random place.", "広場のコードブロックをクリック。遠くのランダムな場所へ移動します。"]
 ];
-function ecoG(pid) { var d = PD(pid), g = d.ecoG; if (!g) { g = d.ecoG = dbGetJSON(pid, "eco_guide", null) || {}; g.s = g.s || 0; g.f = g.f || {}; if (g.a === undefined) g.a = 1; } return g; }
+function ecoG(pid) { var d = PD(pid), g = d.ecoG; if (!g) { g = d.ecoG = dbGetJSON(pid, "eco_guide", null) || {}; g.s = g.s || 0; g.f = g.f || {}; if (g.a === undefined) g.a = 1; if (!g.o) { g.o = 1; if (g.s === 7) g.s = 6; delete g.f.co; } } return g; }      // o: "stock" and "co" have changed places
 function ecoGSave(pid) { dbSetP(pid, "eco_guide", JSON.stringify(ecoG(pid))); }
 function ecoGoal(pid) { return ECO_GOALS[ecoG(pid).s] || null; }
 function ecoDid(pid, flag) { var g = ecoG(pid); if (g.f[flag] || g.s >= ECO_GOALS.length) return; g.f[flag] = 1; ecoGSave(pid); }
@@ -13217,7 +13220,8 @@ function ecoGoalTick(pid) {
   var g = ecoG(pid), q = ecoGoal(pid), p, ph = PHONES[pid], at;
   if (!q) return;
   if (q[0] === "visit" && twDone() && (p = camPos(pid)) && twIn(p[0], p[1], p[2])) g.f.visit = 1;
-  if (q[0] === "land" && TW_OWN && twOwned(pid).length || q[0] === "shop" && vmOf(pid).some(function (m) { return m.k < 4; }) || q[0] === "co" && coOf(pid) || q[0] === "stock" && stockValue(pid) > 0) g.f[q[0]] = 1;
+  if (q[0] === "land" && TW_OWN && twOwned(pid).length || q[0] === "shop" && vmOf(pid).some(function (m) { return m.k < 4; }) || q[0] === "stock" && stockValue(pid) > 0) g.f[q[0]] = 1;
+  if (q[0] === "co" && !ph) { g.w = g.w || Date.now(); if (Date.now() - g.w > 12000) g.f.co = 1; }      // only told: it goes on by itself
   if (q[0] === "land" && !g.m) {                             // did the request when it still paid 300: the rest, so that the first land can be bought
     g.m = 1; ecoGSave(pid); PD(pid).coins += 1700; statAdd(pid, "earned", 1700); savePhoneData(pid); pSound(pid, "big");
     ecoSay(pid, "The prize for the request is higher now: +" + pfmt(1700) + " Coins", "依頼達成の報酬が増えました: +" + pfmt(1700) + "コイン", "#80ff90");
@@ -13229,7 +13233,7 @@ function ecoGoalTick(pid) {
   if (!g.f[q[0]]) return;
   if (q[0] === "req") g.m = 1;
   g.s++; ecoGSave(pid); PD(pid).coins += q[3]; statAdd(pid, "earned", q[3]); savePhoneData(pid); pSound(pid, "big");
-  ecoSay(pid, "GOAL " + g.s + "/" + ECO_GOALS.length + " DONE: " + q[1] + "  +" + pfmt(q[3]) + " Coins", "目標 " + g.s + "/" + ECO_GOALS.length + " 達成: " + q[2] + "  +" + pfmt(q[3]) + "コイン", "#80ff90");
+  ecoSay(pid, "GOAL " + g.s + "/" + ECO_GOALS.length + " DONE: " + q[1] + (q[3] ? "  +" + pfmt(q[3]) + " Coins" : ""), "目標 " + g.s + "/" + ECO_GOALS.length + " 達成: " + q[2] + (q[3] ? "  +" + pfmt(q[3]) + "コイン" : ""), "#80ff90");
   if ((q = ecoGoal(pid))) ecoGoalSay(pid); else ecoSay(pid, "TUTORIAL COMPLETE! New requests come every day.", "チュートリアル完了！ すべての目標を達成しました。依頼は毎日新しくなります。", "#80ff90");
   if (ph && ph.app === "eco" && ph.appState.eco && ph.appState.eco.view === "main") phoneRenderApp(ph);
 }
@@ -13727,12 +13731,13 @@ function ecoGivers() { var m = ecoFund().m; return Object.keys(m).map(function (
 // ----------------------------------------------------------------------------
 //   base    streets, square, Trade House (sandstone hall with a portico), Town Hall (brick, clock tower), 4 houses in 4 styles, gates
 //   east    avenue and Stock Exchange (columns, pediment, dome, price board)     west   avenue and Business Center (glass tower)
+//   home1, home2   south: two streets with 18 plots each
 //   park    north of the town: windmill, pond, pavilion, trees                   farm, smith, bank, south: town project
 // x and z from the middle of the first street, y from the ground (0 = the ground itself, 1 = first block above it). When and in which order: 11_econ_build.js
 // Rules: a plan never touches a plot. Floors are at 0, ways are 3 blocks high, the cells of markers (EC_SPOTS at) stay empty.
 // ============================================================================
 var EC_REV = 4;                                              // goes up when the buildings of "base" change: a town that stands is built anew (plots are never touched)
-var AR_PARTS = { east: [37, -6, 58, 32], west: [-58, -6, -37, 32], park: [-36, -28, 36, -15] };      // extra parts and the ground that they need: x1, z1, x2, z2
+var AR_PARTS = { east: [37, -6, 58, 32], west: [-58, -6, -37, 32], park: [-36, -28, 36, -15], home1: [-58, 59, 58, 85], home2: [-58, 86, 58, 112] };      // extra parts and the ground that they need: x1, z1, x2, z2
 var AR_FLOWER = ["Red Tulip", "Daisy", "Orange Tulip", "Bluebell", "Pink Tulip", "Dandelion", "Allium", "White Tulip"];
 function arSlab(b, top) { return b + " Slab|meta|rot1|" + (top ? "top" : "bot"); }
 // All that a plan is drawn with. L: the list
@@ -13759,12 +13764,23 @@ function arRoof(q, m, w, v1, v2, y, roof, slab, steep, fill, f1, f2) {
   if (steep) q(m, y + w + 1, v1, m, y + w + 1, v2, arSlab(slab || roof));
 }
 
-function arStreet(P, z, ends) {                              // 7 wide, from gate to gate
+function arStreet(P, z, ends, w) {                             // 7 wide, from gate to gate
   var x;
-  P.put(-TW_X, 0, z - 3, TW_X, 0, z + 3, "Smooth Stone"); P.put(-TW_X, 0, z - 2, TW_X, 0, z + 2, "Gray Concrete");
+  w = w || TW_X; P.put(-w, 0, z - 3, w, 0, z + 3, "Smooth Stone"); P.put(-w, 0, z - 2, w, 0, z + 2, "Gray Concrete");
   for (x = -34; x < 34; x += 5) if (x < -7 || x > 5) P.put(x, 0, z, x + 1, 0, z, "White Concrete");
   if (ends) for (x = -4; x <= 4; x += 2) P.put(x, 0, z - 2, x, 0, z + 2, "White Concrete");      // crossing to the square
   for (x = -35; x <= 35; x += 10) [z - 3, z + 3].forEach(function (s) { P.put(x, 1, s, x, 5, s, "Air"); P.lamp(x, s); });
+}
+// Homes in the south: a street with 9 plots on each side. A way on both sides, between the plots, leads there from the second street
+var AR_HOME_X = [-50, -34, -24, -14, -4, 6, 16, 26, 42];
+function arHomes(P, z) {
+  arStreet(P, z, false, 52);
+  [-39, 37].forEach(function (x) {
+    if (z > 72) P.put(x, 0, 76, x + 2, 0, z - 4, "Smooth Stone");
+    else { if (tgFree(x, 30, x + 2, 58) === "1") P.put(x, 0, 30, x + 2, 0, 58, "Smooth Stone"); P.put(x, 0, 59, x + 2, 0, z - 4, "Smooth Stone"); }
+  });
+  P.both(41, 1, z - 13, 49, 1, z - 13, "Maple Leaves"); P.put(-34, 1, z - 13, 34, 1, z - 13, "Maple Leaves"); for (var x = -30, i = 0; x < 34; x += 10) P.dot(x, 1, z - 13, AR_FLOWER[i++ % 8]);
+  P.both(52, 1, z - 3, 52, 3, z - 3, "Stone Bricks"); P.both(52, 1, z + 3, 52, 3, z + 3, "Stone Bricks"); P.both(52, 4, z - 3, 52, 4, z - 3, "Glow Lamp"); P.both(52, 4, z + 3, 52, 4, z + 3, "Glow Lamp");
 }
 function arGates(P, z) {
   P.both(36, 1, z - 3, 36, 9, z + 3, "Air");
@@ -13962,6 +13978,7 @@ function arPlan(name) {
   if (name === "east") { arAvenue(P, 1); arExchange(P); }
   if (name === "west") { arAvenue(P, -1); arBusiness(P); }
   if (name === "park") arPark(P);
+  if (name === "home1" || name === "home2") arHomes(P, name === "home1" ? 72 : 98);
   return L;
 }
 
@@ -13988,7 +14005,7 @@ function ecPlan(stage, T) {
 // ---- Level ground first: nothing is built before every column of the place has been looked at and is really flat and empty --------------------
 // Tile by tile (9 x 9): look, take away or fill, look again, until nothing is left. Not on plots that somebody owns, not where people have built around the town
 var EC_FLAT = null, EC_HIGH = 45, EC_DEEP = 20, EC_TRIES = 6;
-function ecFlatArea(name) { return name === "base" ? [-TG.X, TG.Z0, TG.X, TG.Z1] : name === "south" ? [-TW_X, EC_SOUTH[0], TW_X, EC_SOUTH[1]] : AR_PARTS[name] || null; }
+function ecFlatArea(name) { return name === "base" ? [-TG.X, TG.Z0, TG.X, 66] : name === "south" ? [-TW_X, EC_SOUTH[0], TW_X, EC_SOUTH[1]] : AR_PARTS[name] || null; }
 function ecFlatOk(x, z) {
   if (!tgCore(x, z) && tgFree(x, z, x, z) !== "1") return false;
   return !TW_PLOTS.some(function (p) { return TW_OWN[p.n] && x >= p.x && x < p.x + 9 && z >= p.z && z < p.z + 9; });
@@ -14044,7 +14061,13 @@ function ecFlatStep(now) {                                   // true: still at w
 function ecoSouth() {                                        // the south district belongs to the town: protected, and its plots
   if (!TW || !(TW.d === 1 || TW.d === 2)) return;
   TW_Z1 = EC_SOUTH[1];
-  if (TW.d === 2 && TW_PLOTS.length === 20) for (var k = 0; k < 7; k++) TW_PLOTS.push({ n: 21 + k, x: -34 + k * 10, z: 48, side: -1, best: false });
+  if (TW.d === 2 && !twLand(21)) for (var k = 0; k < 7; k++) TW_PLOTS.push({ n: 21 + k, x: -34 + k * 10, z: 48, side: -1, best: false });
+}
+function ecoHomes() {                                        // the plots of the homes, numbers from 28 on (21 - 27: south district)
+  [72, 98].forEach(function (z, h) {
+    if (!TW || !TW.m || TW.m["home" + (h + 1)] !== 1 || twLand(28 + h * 18)) return;
+    for (var k = 0; k < 18; k++) TW_PLOTS.push({ n: 28 + h * 18 + k, x: AR_HOME_X[k % 9], z: k < 9 ? z - 12 : z + 4, side: k < 9 ? 1 : -1, best: false });
+  });
 }
 function ecDone(name) { return twDone() && (AR_PARTS[name] ? !!TW.m && TW.m[name] === 1 : (TW.e || 0) > EC_STAGE.indexOf(name)); }
 function ecNext() {                                          // what is built now
@@ -14092,8 +14115,9 @@ function ecBuildTick(now) {
   if (TW.i < EC_OPS.length) { if (TW.i % 40 === 0) twSave(); return; }
   s = EC_STAGE.indexOf(name); again = name === "base" && TW.e > 0; EC_OPS = null; TW.i = 0; TW.j = null; TW.t = null;
   if (AR_PARTS[name]) TW.m[name] = 1; else { TW.e = Math.max(TW.e || 0, s + 1); if (!s) TW.r = EC_REV; }
-  if (again) for (k in TW.m || {}) if (TW.m[k] === 1) delete TW.m[k];      // the buildings around the town come again too
-  if (name === "south") { TW.d = 2; ecoSouth(); TW_PLOTS.slice(20).forEach(twMark); }
+  if (again) for (k in TW.m || {}) if (TW.m[k] === 1 && !/^home/.test(k)) delete TW.m[k];      // the buildings around the town come again too
+  if (name === "south") { TW.d = 2; ecoSouth(); for (k = 21; k < 28; k++) twMark(twLand(k)); }
+  if (/^home/.test(name)) { ecoHomes(); TW_PLOTS.forEach(function (p) { if (p.n > 27 && Math.floor((p.n - 28) / 18) === Number(name.charAt(4)) - 1) twMark(p); }); }
   EC_SPOTS.forEach(ecHide); twSave();
   onlineIds().forEach(function (p) {
     if (name === "base") ecoSay(p, (again ? "The town has new buildings." : "The town is ready.") + " Yellow posts: land for sale. /guide shows you around.", (again ? "町の建物が新しくなりました。" : "町が完成しました。") + "黄色い柱の土地が売り出し中です。/guide で案内します。", "#80ff90");
@@ -14101,7 +14125,7 @@ function ecBuildTick(now) {
     else ecoSay(p, ECO_STAGES[s - 1][0] + " is open!", "「" + ECO_STAGES[s - 1][1] + "」が完成しました！", "#80ff90");
   });
 }
-var EC_OPEN = { east: ["The Stock Exchange in the east is open: stocks, listing, news.", "東に証券取引所ができました。株の売買・上場・経済ニュースはこちらです。"], west: ["The Business Center in the west is open: companies, jobs, staff.", "西にビジネスセンターができました。会社の設立・求人・従業員はこちらです。"], park: ["The park in the north is ready.", "北に公園ができました。"] };
+var EC_OPEN = { home1: ["18 new plots in the south are for sale.", "南に新しい土地が18区画できました。"], home2: ["18 more plots in the far south are for sale.", "南の奥に土地がさらに18区画できました。"], east: ["The Stock Exchange in the east is open: stocks, listing, news.", "東に証券取引所ができました。株の売買・上場・経済ニュースはこちらです。"], west: ["The Business Center in the west is open: companies, jobs, staff.", "西にビジネスセンターができました。会社の設立・求人・従業員はこちらです。"], park: ["The park in the north is ready.", "北に公園ができました。"] };
 
 // ---- What can be right clicked ------------------------------------------------------------------------------------
 // box: blocks that count, at: its marker, app / st: what opens, far: from how far the marker is seen (big: the sign of a building)
@@ -14325,7 +14349,7 @@ registerApp({
     var q = ecoGoal(pid), g = ecoG(pid), e = ecoEvent(), n = ecoBoxCount(snsWho(pid)), i, B, s;
     ui.block(0, 0.365, 0.58, 0.2, "#1f5a3a", t("NEXT GOAL", "次の目標"), 0.012, null);
     if (q) {
-      this.text(ui, 0, 0.44, 0.036, t("NEXT GOAL ", "次の目標 ") + (g.s + 1) + "/" + ECO_GOALS.length + t("   prize ", "   報酬 ") + q[3], "#ffe070");
+      this.text(ui, 0, 0.44, 0.036, t("NEXT GOAL ", "次の目標 ") + (g.s + 1) + "/" + ECO_GOALS.length + (q[3] ? t("   prize ", "   報酬 ") + q[3] : ""), "#ffe070");
       this.text(ui, 0, 0.39, 0.052, t(q[1], q[2]), "#ffffff");
       ui.button(-0.1, 0.311, 0.34, 0.072, g.a ? "#25a04a" : "#4a4c54", "", "arrow", g.a ? t("GUIDE: ON", "矢印で案内: オン") : t("GUIDE: OFF", "矢印で案内: オフ")); ui.button(0.18, 0.311, 0.2, 0.072, "#50545e", "", "skip", st.sure === "skip" ? t("SURE?", "本当に?") : t("SKIP", "とばす"));
     } else {
@@ -14919,12 +14943,7 @@ function tuFind(pid) {
     L.open = false; if (!VM_PUT[pid]) { L.tip = "Phone > My Shop > MACHINE"; L.tipJp = "スマホの「お店」>「自販機を設置」"; }
     return L;
   }
-  if (k === "co") {
-    L = coAll().filter(function (c) { return c.h; }); D = snsWho(pid);
-    if (L.some(function (c) { return c.a.some(function (a) { return a[0] === D; }); })) return { at: null, en: "You have applied. Wait for the answer", jp: "応募しました。返事を待とう", press: [] };
-    if (!L.length && PD(pid).coins < ECO.CO_COST) return tuEarn(pid, ECO.CO_COST, "Your own company", "会社の設立");
-    return L.length ? tuAt(pid, "office", "Apply to a company", "会社に応募しよう", [["eco", "applyco:"], ["eco", "go:board"], ["eco", "go:co"]]) : tuAt(pid, "office", "Found your own company", "自分の会社を作ろう", [["eco", "kind:0"], ["eco", "go:kind"], ["eco", "go:co"]]);
-  }
+  if (k === "co") return { at: null, en: "There are companies, too!", jp: "「会社」というシステムもあります", en2: "Found one, work in one, or list it. Business Center (west)", jp2: "会社を作る・働く・上場する。場所は西のビジネスセンター", press: [] };
   if (k === "stock") {
     L = stockAll().slice().sort(function (a, b) { return stockPrice(a.id) - stockPrice(b.id); })[0]; n = stockPrice(L.id) * 2;
     if (PD(pid).coins < n) return tuEarn(pid, n, "A stock", "株");
@@ -14960,7 +14979,7 @@ function tuHud(pid, S) {
   o = function (s, c, z) { L.push({ str: s + "\n", style: { color: c, fontSize: z + "px", fontWeight: "700" } }); }; L = [];
   o(t("TUTORIAL ", "チュートリアル ") + (ecoG(pid).s + 1) + " / " + ECO_GOALS.length + "  " + t(q[1], q[2]), "#ffffff", 18);
   o(t(S.en, S.jp), TU_INK, 24); if (S.en2) o(t(S.en2, S.jp2), "#a9e0ff", 19); if (how) o(how, "#8dffa8", 20);
-  if (!LANG_WAIT[pid]) o(t("Prize: ", "報酬: ") + pfmt(q[3]) + coinWord(pid) + t("   off: /tutorial", "   消す: /tutorial"), "#d8dee8", 14);
+  if (!LANG_WAIT[pid]) o((q[3] ? t("Prize: ", "報酬: ") + pfmt(q[3]) + coinWord(pid) : t("Goes on by itself", "自動で次へ進みます")) + t("   off: /tutorial", "   消す: /tutorial"), "#d8dee8", 14);
   try { api.setClientOption(pid, "RightInfoText", L); } catch (e) { pOpt(pid, "RightInfoText", L.map(function (l) { return l.str; }).join("")); }
 }
 // ---- In the world: arrow and dots, only for this player. Not while the phone is open: its boxes come first -----------------------

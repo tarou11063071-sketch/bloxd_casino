@@ -27,7 +27,7 @@ registerApp({
     var st = ui.state, t = ui.t, L = vmOf(pid), m = st.m && vmFind(st.m), back = function (to) { ui.button(0, -0.46, 0.5, 0.085, PCOL.GREY, "", "go:" + to, t("BACK", "戻る")); }, i, s, y, q, p, o, at, x;
     if ((st.view === "m" || st.view === "s") && !vmMine(pid, m)) st.view = "main";
     if (st.view === "land") {
-      twLoad(); q = st.plot ? [TW_PLOTS[st.plot - 1], 0] : twNear(pid); p = q && q[0]; o = p && TW_OWN[p.n];
+      twLoad(); q = st.plot ? [twLand(st.plot), 0] : twNear(pid); p = q && q[0]; o = p && TW_OWN[p.n];
       ui.block(0, 0.4, 0.56, 0.1, "#3a6a2a", t("LAND", "土地"), 0.012, p ? t("LAND No. ", "土地 ") + p.n + t("", "番") : t("LAND", "土地"));
       if (!twDone()) ui.line(0, 0.2, 0.045, TW ? t("The town is being built", "町を作っている途中です") : t("No town yet (/town)", "町はまだありません (/town)"), "#ffffff");
       else if (!p) ui.line(0, 0.2, 0.045, t("All land is sold", "空いている土地はありません"), "#ffffff");

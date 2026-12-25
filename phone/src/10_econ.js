@@ -234,11 +234,11 @@ var ECO_GOALS = [
   ["req", "Do a request", "依頼を1つ達成する", 2000, "req", "The town wants 3 things every day. It pays 1.5 times the price.", "町は毎日3つの品をほしがっています。換金の1.5倍もらえます。"],
   ["land", "Buy your land", "自分の土地を買う", 300, "land", "Right click a yellow post (3,000 Coins). Blocks can only be put on your own land.", "黄色い柱を右クリックで購入 (3,000コイン)。建築できるのは自分の土地だけです。"],
   ["shop", "Open your shop", "お店を開く", 500, "shop", "You get a vending machine for free. Phone > My Shop > MACHINE, then right click your land.", "自販機を1台無料でもらえます。スマホの「お店」アプリで「自販機を設置」を押して、自分の土地の地面を右クリックします。"],
-  ["co", "Work for a company", "会社に入る", 500, "office", "Business Center (west): answer a hiring notice, or found your own company.", "西のビジネスセンターで求人に応募するか、自分の会社を作ります。"],
   ["stock", "Buy a stock", "株を買ってみる", 500, "xch", "Stock Exchange (east): buy 1 stock. It can go up and down.", "東の証券取引所で、株を1つ買ってみましょう。上がることも下がることもあります。"],
+  ["co", "There are companies", "会社のしくみを知る", 0, "", "Players can found a company, hire people and list it on the stock exchange. Whenever you like: Business Center in the west.", "会社を作ったり、求人に応募して働いたり、株を上場したりできます。やりたくなったら西のビジネスセンターへ。"],
   ["rtp", "Travel with RTP", "RTPで冒険に出る", 500, "rtp", "Click the code block in the square. It brings you to a random place.", "広場のコードブロックをクリック。遠くのランダムな場所へ移動します。"]
 ];
-function ecoG(pid) { var d = PD(pid), g = d.ecoG; if (!g) { g = d.ecoG = dbGetJSON(pid, "eco_guide", null) || {}; g.s = g.s || 0; g.f = g.f || {}; if (g.a === undefined) g.a = 1; } return g; }
+function ecoG(pid) { var d = PD(pid), g = d.ecoG; if (!g) { g = d.ecoG = dbGetJSON(pid, "eco_guide", null) || {}; g.s = g.s || 0; g.f = g.f || {}; if (g.a === undefined) g.a = 1; if (!g.o) { g.o = 1; if (g.s === 7) g.s = 6; delete g.f.co; } } return g; }      // o: "stock" and "co" have changed places
 function ecoGSave(pid) { dbSetP(pid, "eco_guide", JSON.stringify(ecoG(pid))); }
 function ecoGoal(pid) { return ECO_GOALS[ecoG(pid).s] || null; }
 function ecoDid(pid, flag) { var g = ecoG(pid); if (g.f[flag] || g.s >= ECO_GOALS.length) return; g.f[flag] = 1; ecoGSave(pid); }
@@ -246,7 +246,8 @@ function ecoGoalTick(pid) {
   var g = ecoG(pid), q = ecoGoal(pid), p, ph = PHONES[pid], at;
   if (!q) return;
   if (q[0] === "visit" && twDone() && (p = camPos(pid)) && twIn(p[0], p[1], p[2])) g.f.visit = 1;
-  if (q[0] === "land" && TW_OWN && twOwned(pid).length || q[0] === "shop" && vmOf(pid).some(function (m) { return m.k < 4; }) || q[0] === "co" && coOf(pid) || q[0] === "stock" && stockValue(pid) > 0) g.f[q[0]] = 1;
+  if (q[0] === "land" && TW_OWN && twOwned(pid).length || q[0] === "shop" && vmOf(pid).some(function (m) { return m.k < 4; }) || q[0] === "stock" && stockValue(pid) > 0) g.f[q[0]] = 1;
+  if (q[0] === "co" && !ph) { g.w = g.w || Date.now(); if (Date.now() - g.w > 12000) g.f.co = 1; }      // only told: it goes on by itself
   if (q[0] === "land" && !g.m) {                             // did the request when it still paid 300: the rest, so that the first land can be bought
     g.m = 1; ecoGSave(pid); PD(pid).coins += 1700; statAdd(pid, "earned", 1700); savePhoneData(pid); pSound(pid, "big");
     ecoSay(pid, "The prize for the request is higher now: +" + pfmt(1700) + " Coins", "依頼達成の報酬が増えました: +" + pfmt(1700) + "コイン", "#80ff90");
@@ -258,7 +259,7 @@ function ecoGoalTick(pid) {
   if (!g.f[q[0]]) return;
   if (q[0] === "req") g.m = 1;
   g.s++; ecoGSave(pid); PD(pid).coins += q[3]; statAdd(pid, "earned", q[3]); savePhoneData(pid); pSound(pid, "big");
-  ecoSay(pid, "GOAL " + g.s + "/" + ECO_GOALS.length + " DONE: " + q[1] + "  +" + pfmt(q[3]) + " Coins", "目標 " + g.s + "/" + ECO_GOALS.length + " 達成: " + q[2] + "  +" + pfmt(q[3]) + "コイン", "#80ff90");
+  ecoSay(pid, "GOAL " + g.s + "/" + ECO_GOALS.length + " DONE: " + q[1] + (q[3] ? "  +" + pfmt(q[3]) + " Coins" : ""), "目標 " + g.s + "/" + ECO_GOALS.length + " 達成: " + q[2] + (q[3] ? "  +" + pfmt(q[3]) + "コイン" : ""), "#80ff90");
   if ((q = ecoGoal(pid))) ecoGoalSay(pid); else ecoSay(pid, "TUTORIAL COMPLETE! New requests come every day.", "チュートリアル完了！ すべての目標を達成しました。依頼は毎日新しくなります。", "#80ff90");
   if (ph && ph.app === "eco" && ph.appState.eco && ph.appState.eco.view === "main") phoneRenderApp(ph);
 }

@@ -63,7 +63,7 @@ registerApp({
     var q = ecoGoal(pid), g = ecoG(pid), e = ecoEvent(), n = ecoBoxCount(snsWho(pid)), i, B, s;
     ui.block(0, 0.365, 0.58, 0.2, "#1f5a3a", t("NEXT GOAL", "次の目標"), 0.012, null);
     if (q) {
-      this.text(ui, 0, 0.44, 0.036, t("NEXT GOAL ", "次の目標 ") + (g.s + 1) + "/" + ECO_GOALS.length + t("   prize ", "   報酬 ") + q[3], "#ffe070");
+      this.text(ui, 0, 0.44, 0.036, t("NEXT GOAL ", "次の目標 ") + (g.s + 1) + "/" + ECO_GOALS.length + (q[3] ? t("   prize ", "   報酬 ") + q[3] : ""), "#ffe070");
       this.text(ui, 0, 0.39, 0.052, t(q[1], q[2]), "#ffffff");
       ui.button(-0.1, 0.311, 0.34, 0.072, g.a ? "#25a04a" : "#4a4c54", "", "arrow", g.a ? t("GUIDE: ON", "矢印で案内: オン") : t("GUIDE: OFF", "矢印で案内: オフ")); ui.button(0.18, 0.311, 0.2, 0.072, "#50545e", "", "skip", st.sure === "skip" ? t("SURE?", "本当に?") : t("SKIP", "とばす"));
     } else {

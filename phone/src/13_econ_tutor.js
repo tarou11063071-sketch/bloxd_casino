@@ -44,12 +44,7 @@ function tuFind(pid) {
     L.open = false; if (!VM_PUT[pid]) { L.tip = "Phone > My Shop > MACHINE"; L.tipJp = "スマホの「お店」>「自販機を設置」"; }
     return L;
   }
-  if (k === "co") {
-    L = coAll().filter(function (c) { return c.h; }); D = snsWho(pid);
-    if (L.some(function (c) { return c.a.some(function (a) { return a[0] === D; }); })) return { at: null, en: "You have applied. Wait for the answer", jp: "応募しました。返事を待とう", press: [] };
-    if (!L.length && PD(pid).coins < ECO.CO_COST) return tuEarn(pid, ECO.CO_COST, "Your own company", "会社の設立");
-    return L.length ? tuAt(pid, "office", "Apply to a company", "会社に応募しよう", [["eco", "applyco:"], ["eco", "go:board"], ["eco", "go:co"]]) : tuAt(pid, "office", "Found your own company", "自分の会社を作ろう", [["eco", "kind:0"], ["eco", "go:kind"], ["eco", "go:co"]]);
-  }
+  if (k === "co") return { at: null, en: "There are companies, too!", jp: "「会社」というシステムもあります", en2: "Found one, work in one, or list it. Business Center (west)", jp2: "会社を作る・働く・上場する。場所は西のビジネスセンター", press: [] };
   if (k === "stock") {
     L = stockAll().slice().sort(function (a, b) { return stockPrice(a.id) - stockPrice(b.id); })[0]; n = stockPrice(L.id) * 2;
     if (PD(pid).coins < n) return tuEarn(pid, n, "A stock", "株");
@@ -85,7 +80,7 @@ function tuHud(pid, S) {
   o = function (s, c, z) { L.push({ str: s + "\n", style: { color: c, fontSize: z + "px", fontWeight: "700" } }); }; L = [];
   o(t("TUTORIAL ", "チュートリアル ") + (ecoG(pid).s + 1) + " / " + ECO_GOALS.length + "  " + t(q[1], q[2]), "#ffffff", 18);
   o(t(S.en, S.jp), TU_INK, 24); if (S.en2) o(t(S.en2, S.jp2), "#a9e0ff", 19); if (how) o(how, "#8dffa8", 20);
-  if (!LANG_WAIT[pid]) o(t("Prize: ", "報酬: ") + pfmt(q[3]) + coinWord(pid) + t("   off: /tutorial", "   消す: /tutorial"), "#d8dee8", 14);
+  if (!LANG_WAIT[pid]) o((q[3] ? t("Prize: ", "報酬: ") + pfmt(q[3]) + coinWord(pid) : t("Goes on by itself", "自動で次へ進みます")) + t("   off: /tutorial", "   消す: /tutorial"), "#d8dee8", 14);
   try { api.setClientOption(pid, "RightInfoText", L); } catch (e) { pOpt(pid, "RightInfoText", L.map(function (l) { return l.str; }).join("")); }
 }
 // ---- In the world: arrow and dots, only for this player. Not while the phone is open: its boxes come first -----------------------

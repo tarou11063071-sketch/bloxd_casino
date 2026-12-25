@@ -4,7 +4,7 @@
 // The town is built once, by itself, as soon as somebody is near TOWN.CENTER (the lobby). First the ground is looked at: where somebody has built
 // something, over water or on steep ground nothing is touched, and the next place around the lobby is tried. Then it is built in small steps:
 //   1. the ground of the town is made flat   2. the ground around it too: flat, then gentle slopes up or down to the land (tg...)   3. the buildings (11_econ_arch.js)
-// Two streets, a square with a fountain between them, 20 plots of 9 x 9 blocks (yellow post = for sale).
+// Two streets, a square with a fountain between them, 20 plots of 9 x 9 blocks (yellow post = for sale), 36 more in the south (home1, home2).
 // Nobody can change blocks in the town, only the owner on the own plot. OUTSIDE nobody can put blocks on land that is not bought either (digging is free):
 // squares of 16 x 16 blocks are for sale everywhere (/land, twWild...). What may be changed where: twStop.
 // Saved for the world: "town" { x, y, z, n: steps done, t: heights of the tiles, g: ground around it, e, r, m: buildings (11_econ_build.js) },
@@ -42,7 +42,7 @@ var TW_SOFT = /^(air|grass|)$|leaves|log|flower|tall|mushroom|cactus|bush|saplin
 function twLoad() {
   if (TW_OWN) return;
   TW = dbGetJSON(null, "town", null); TW_OWN = dbGetJSON(null, "town_own", null) || {};
-  if (TW && twDone()) { twSpot(); ecoSouth(); }
+  if (TW && twDone()) { twSpot(); ecoSouth(); ecoHomes(); }
 }
 function twSave() { dbSetP(null, "town", JSON.stringify(TW)); }
 function twDone() { return !!TW && TW.n < 0; }
@@ -64,7 +64,7 @@ function twPost(p) { return p.wild ? [p.x + 8, (TW_OWN[p.n] || [])[4] || (TW ? T
 var TW_WILD = {};
 function twCell(x, z) { return Math.floor(x / TOWN.WILD) + "," + Math.floor(z / TOWN.WILD); }
 function twLand(n) {                                         // number of a plot, or name of a square -> the land, or null
-  if (!/,/.test(String(n))) return TW_PLOTS[Number(n) - 1] || null;
+  if (!/,/.test(String(n))) return TW_PLOTS.filter(function (p) { return p.n === Number(n); })[0] || null;
   if (!TW_WILD[n]) { var q = String(n).split(",").map(Number); if (q.length !== 2 || !isFinite(q[0]) || !isFinite(q[1])) return null; TW_WILD[n] = { n: String(n), x: q[0] * TOWN.WILD, z: q[1] * TOWN.WILD, wild: true }; }
   return TW_WILD[n];
 }
@@ -133,10 +133,10 @@ function twStop(pid, x, y, z, put) {                         // put: name of the
   var p;
   if (!TOWN.ON || TOWN.BUILDERS.indexOf(pname(pid)) >= 0) return null;
   twLoad();
-  if (twIn(x, y, z)) { if (!twDone()) return "town"; p = twPlotAt(x, z); return y >= TW.y - 2 && twBuilder(pid, p) ? null : p && TW_OWN[p.n] ? "other" : "town"; }
-  if (tgIn(x, y, z)) return "town";
   p = twPlotAt(x, z);
+  if (twIn(x, y, z) || p && !p.wild && y >= TW.y - 6 && y <= TW.y + 40) { if (!twDone()) return "town"; return y >= TW.y - 2 && twBuilder(pid, p) ? null : p && TW_OWN[p.n] ? "other" : "town"; }
   if (p && p.wild) return twBuilder(pid, p) ? null : "other";
+  if (tgIn(x, y, z)) return "town";
   return put && TOWN.LAND_ONLY && TOWN.WILD_OK.indexOf(put.split("|")[0]) < 0 ? "free" : null;
 }
 function twView(pid) { var p = camPos(pid); return !p || twIn(p[0], p[1], p[2]) || tgIn(p[0], p[1], p[2]) ? "land" : "wild"; }      // the page of the shop app that fits to the place
@@ -230,7 +230,7 @@ function twPlan(T) {
 // ---- The ground around the town ------------------------------------------------------------------------------
 // Tile by tile (9 x 9): every column is looked at, then it is cut or filled. Flat up to TG.X / Z0 / Z1, then a slope that gets steeper toward the land.
 // A tile with something that somebody has built is left alone (and is not protected). TW.g has a letter for each tile: 0 = to do, 1 = done, 2 = left alone
-var TG = { X: 58, Z0: -28, Z1: 66, S: 14, T: 9, UP: 44, DOWN: 40, FILL: 24, CALLS: 70 }, TG_NX = Math.ceil((2 * (TG.X + TG.S) + 1) / TG.T), TG_NZ = Math.ceil((TG.Z1 - TG.Z0 + 2 * TG.S + 1) / TG.T), TG_JOB = null, TG_AT = 0, TG_L = null;
+var TG = { X: 58, Z0: -28, Z1: 112, S: 14, T: 9, UP: 44, DOWN: 40, FILL: 24, CALLS: 70 }, TG_NX = Math.ceil((2 * (TG.X + TG.S) + 1) / TG.T), TG_NZ = Math.ceil((TG.Z1 - TG.Z0 + 2 * TG.S + 1) / TG.T), TG_JOB = null, TG_AT = 0, TG_L = null;
 var TG_TOP = /^(Sand|Red Sand|Snow|Gravel|Grass Block|\w+ Grass Block)$/;
 function tgOut(x, z) { var a = Math.max(0, Math.abs(x) - TG.X), b = Math.max(0, TG.Z0 - z, z - TG.Z1); return Math.sqrt(a * a + b * b); }      // how far outside the flat part
 function tgMost(e) { return e <= 0 ? 0 : Math.max(1, Math.round(e * 0.5 + e * e / 10)); }      // so much higher or lower than the town it may be there
@@ -266,7 +266,9 @@ function tgWant(x, z, c) {                                   // what has to be s
 function tgTick(now) {                                       // true: still at work, the buildings wait
   var n = 0, i, k, x, z, q, J, s, L, r, ids;
   if (!TOWN.FLAT) return false;
-  if (!TW.g || TW.g.length !== TG_NX * TG_NZ) { TW.g = ""; for (i = 0; i < TG_NX * TG_NZ; i++) TW.g += "0"; twSave(); }
+  if (!TW.g || TW.g.length !== TG_NX * TG_NZ) {      // a town from before the homes in the south: only from its old southern edge on it is looked at again
+    s = TW.g && TW.g.length === TG_NX * 14 ? TW.g.slice(0, TG_NX * 11) : ""; while (s.length < TG_NX * TG_NZ) s += "0"; TW.g = s; TG_L = null; twSave();
+  }
   if (!TG_JOB) {
     if (TW.g.indexOf("0") < 0 || now < TG_AT) return false;
     if (!TG_L) { TG_L = []; for (i = 0; i < TW.g.length; i++) { x = -TG.X - TG.S + (i % TG_NX) * TG.T; z = TG.Z0 - TG.S + Math.floor(i / TG_NX) * TG.T; TG_L.push([i, x, z, Math.max(Math.abs(x + 4), Math.abs(z + 4 - 19))]); } TG_L.sort(function (a, b) { return a[3] - b[3]; }); }
@@ -278,6 +280,7 @@ function tgTick(now) {                                       // true: still at w
     if (!TG_JOB) { TG_AT = now + 4000; return false; }       // nobody is near the rest: later
   }
   J = TG_JOB; J.look = 0;
+  if (!J.k && [0, 1, 2, 3].some(function (c) { var p = twPlotAt(TW.x + J.x + c % 2 * 8, TW.z + J.z + (c >> 1) * 8); return p && p.wild; })) { tgEnd(J, "2"); return true; }      // land outside that somebody has bought
   while (!J.L && J.look < TOWN.LOOK_ALL && !camNearLimit()) {      // look at all 81 columns
     if (J.k === 81) { J.L = []; break; }
     x = J.x + J.k % 9; z = J.z + Math.floor(J.k / 9); J.k++;

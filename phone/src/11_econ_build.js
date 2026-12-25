@@ -20,7 +20,7 @@ function ecPlan(stage, T) {
 // ---- Level ground first: nothing is built before every column of the place has been looked at and is really flat and empty --------------------
 // Tile by tile (9 x 9): look, take away or fill, look again, until nothing is left. Not on plots that somebody owns, not where people have built around the town
 var EC_FLAT = null, EC_HIGH = 45, EC_DEEP = 20, EC_TRIES = 6;
-function ecFlatArea(name) { return name === "base" ? [-TG.X, TG.Z0, TG.X, TG.Z1] : name === "south" ? [-TW_X, EC_SOUTH[0], TW_X, EC_SOUTH[1]] : AR_PARTS[name] || null; }
+function ecFlatArea(name) { return name === "base" ? [-TG.X, TG.Z0, TG.X, 66] : name === "south" ? [-TW_X, EC_SOUTH[0], TW_X, EC_SOUTH[1]] : AR_PARTS[name] || null; }
 function ecFlatOk(x, z) {
   if (!tgCore(x, z) && tgFree(x, z, x, z) !== "1") return false;
   return !TW_PLOTS.some(function (p) { return TW_OWN[p.n] && x >= p.x && x < p.x + 9 && z >= p.z && z < p.z + 9; });
@@ -76,7 +76,13 @@ function ecFlatStep(now) {                                   // true: still at w
 function ecoSouth() {                                        // the south district belongs to the town: protected, and its plots
   if (!TW || !(TW.d === 1 || TW.d === 2)) return;
   TW_Z1 = EC_SOUTH[1];
-  if (TW.d === 2 && TW_PLOTS.length === 20) for (var k = 0; k < 7; k++) TW_PLOTS.push({ n: 21 + k, x: -34 + k * 10, z: 48, side: -1, best: false });
+  if (TW.d === 2 && !twLand(21)) for (var k = 0; k < 7; k++) TW_PLOTS.push({ n: 21 + k, x: -34 + k * 10, z: 48, side: -1, best: false });
+}
+function ecoHomes() {                                        // the plots of the homes, numbers from 28 on (21 - 27: south district)
+  [72, 98].forEach(function (z, h) {
+    if (!TW || !TW.m || TW.m["home" + (h + 1)] !== 1 || twLand(28 + h * 18)) return;
+    for (var k = 0; k < 18; k++) TW_PLOTS.push({ n: 28 + h * 18 + k, x: AR_HOME_X[k % 9], z: k < 9 ? z - 12 : z + 4, side: k < 9 ? 1 : -1, best: false });
+  });
 }
 function ecDone(name) { return twDone() && (AR_PARTS[name] ? !!TW.m && TW.m[name] === 1 : (TW.e || 0) > EC_STAGE.indexOf(name)); }
 function ecNext() {                                          // what is built now
@@ -124,8 +130,9 @@ function ecBuildTick(now) {
   if (TW.i < EC_OPS.length) { if (TW.i % 40 === 0) twSave(); return; }
   s = EC_STAGE.indexOf(name); again = name === "base" && TW.e > 0; EC_OPS = null; TW.i = 0; TW.j = null; TW.t = null;
   if (AR_PARTS[name]) TW.m[name] = 1; else { TW.e = Math.max(TW.e || 0, s + 1); if (!s) TW.r = EC_REV; }
-  if (again) for (k in TW.m || {}) if (TW.m[k] === 1) delete TW.m[k];      // the buildings around the town come again too
-  if (name === "south") { TW.d = 2; ecoSouth(); TW_PLOTS.slice(20).forEach(twMark); }
+  if (again) for (k in TW.m || {}) if (TW.m[k] === 1 && !/^home/.test(k)) delete TW.m[k];      // the buildings around the town come again too
+  if (name === "south") { TW.d = 2; ecoSouth(); for (k = 21; k < 28; k++) twMark(twLand(k)); }
+  if (/^home/.test(name)) { ecoHomes(); TW_PLOTS.forEach(function (p) { if (p.n > 27 && Math.floor((p.n - 28) / 18) === Number(name.charAt(4)) - 1) twMark(p); }); }
   EC_SPOTS.forEach(ecHide); twSave();
   onlineIds().forEach(function (p) {
     if (name === "base") ecoSay(p, (again ? "The town has new buildings." : "The town is ready.") + " Yellow posts: land for sale. /guide shows you around.", (again ? "町の建物が新しくなりました。" : "町が完成しました。") + "黄色い柱の土地が売り出し中です。/guide で案内します。", "#80ff90");
@@ -133,7 +140,7 @@ function ecBuildTick(now) {
     else ecoSay(p, ECO_STAGES[s - 1][0] + " is open!", "「" + ECO_STAGES[s - 1][1] + "」が完成しました！", "#80ff90");
   });
 }
-var EC_OPEN = { east: ["The Stock Exchange in the east is open: stocks, listing, news.", "東に証券取引所ができました。株の売買・上場・経済ニュースはこちらです。"], west: ["The Business Center in the west is open: companies, jobs, staff.", "西にビジネスセンターができました。会社の設立・求人・従業員はこちらです。"], park: ["The park in the north is ready.", "北に公園ができました。"] };
+var EC_OPEN = { home1: ["18 new plots in the south are for sale.", "南に新しい土地が18区画できました。"], home2: ["18 more plots in the far south are for sale.", "南の奥に土地がさらに18区画できました。"], east: ["The Stock Exchange in the east is open: stocks, listing, news.", "東に証券取引所ができました。株の売買・上場・経済ニュースはこちらです。"], west: ["The Business Center in the west is open: companies, jobs, staff.", "西にビジネスセンターができました。会社の設立・求人・従業員はこちらです。"], park: ["The park in the north is ready.", "北に公園ができました。"] };
 
 // ---- What can be right clicked ------------------------------------------------------------------------------------
 // box: blocks that count, at: its marker, app / st: what opens, far: from how far the marker is seen (big: the sign of a building)
