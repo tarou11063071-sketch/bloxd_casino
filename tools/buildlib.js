@@ -231,6 +231,7 @@ async function buildOne(title, files, outFile, opt) {
   // the packed texts are read when the code starts: a mistake there would stop the game, so start it once
   if (opt.pack) try { vm.runInNewContext("\"use strict\";\n" + min, { api: {}, Math, Date, JSON, console }, { timeout: 8000 }); } catch (e) { console.error("[ERROR] " + path.basename(minFile) + " does not start: " + e.message); errors++; }
   const longest = Math.max(...min.split("\n").map((l) => l.length));
+  if (opt.max && min.length > opt.max) { console.error("[ERROR] " + path.basename(minFile) + " has " + min.length + " characters, the game takes " + opt.max); errors++; }
   if (longest > 4000) { console.error("[ERROR] line of " + longest + " characters in " + path.basename(minFile)); errors++; }
   // the same top-level name in two modules would silently replace one of them
   const seen = {};

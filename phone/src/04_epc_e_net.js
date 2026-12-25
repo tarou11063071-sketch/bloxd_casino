@@ -14,7 +14,8 @@ function netPut(pid, k, v, low) {                            // low: the smalles
   if (JSON.stringify(NET[k]) !== was) NET_NEW = true;
 }
 function netLikes(who) { return snsStore().posts.reduce(function (n, p) { return n + (p.by === who ? snsLikes(p) : 0); }, 0); }
-function netRanks(pid) { var d = PD(pid), G = bmG(pid); netPut(pid, "coins", d.coins + d.bank); netPut(pid, "likes", netLikes(snsWho(pid))); netPut(pid, "bm", G && G.w || 0); }      // every 30 seconds, and when the page is opened
+function monOn() { return typeof bmG === "function"; }              // the paste file is built without Blokemon (too many characters for the game)
+function netRanks(pid) { var d = PD(pid), G = monOn() ? bmG(pid) : null; netPut(pid, "coins", d.coins + d.bank); netPut(pid, "likes", netLikes(snsWho(pid))); if (G) netPut(pid, "bm", G.w || 0); }      // every 30 seconds, and when the page is opened
 function netFlush(now) { if (NET_NEW && now - NET_AT > 60000) { NET_NEW = false; NET_AT = now; snsSave(PHONE_CONFIG.DB_NET, NET); } }
 
 var NET_PAGES = [["home", "Home", "ホーム", "house", /^(home|top|ホーム|トップ)$/i], ["news", "News", "ニュース", "file-lines", /news|event|update|ニュース|速報|イベント/i], ["ranking", "Ranking", "ランキング", "ranking-star", /rank|top ?5|ランキング|順位|最速/i],
@@ -29,6 +30,7 @@ var NET_WIKI = [
   ["Stocks", "株と上場", "A stock is a small part of a company. Buy low, sell high.|The news move the price at once: read what is up tomorrow.|A company of players can get on the market: 100 shares.|If you own some, you get dividends: a part of the profit.|Never put in Coins that you need. Prices also fall.", "株は会社の持ち分です。安く買い、高く売ると利益になります。|イベントは株価にすぐ反映。「明日のうわさ」を見て先に動こう。|プレイヤーの会社も上場できます。1社100株です。|株を持っていると、利益の一部が配当として届きます。|値下がりもします。生活に必要なお金は入れないこと。"],
   ["Company", "会社", "Found one for 10,000 Coins in the Business Center, or apply.|People bring goods (WORK), hired staff works by itself.|Each day: income - wages - 10% tax = profit.|3 statements, 20,000 Coins and a profit: ready for the market.|Blocks can only be put on land that you have bought (/land).", "ビジネスセンターで1万コインで設立、または求人に応募します。|社員は品物を納品、雇った従業員は毎日自動で働きます。|1日ごとの決算: 収入 - 費用 - 税10% = 利益。|決算3回・資産2万・黒字がそろうと、上場できます。|建築できるのは、買った土地だけです (/land)。"]];
 var NET_TIPS = ["Prices tend to come back to: BLOXD 100, Diamond 500, Casino 200, Mining 120, Foods 80, Estate 300.|The rumour about tomorrow is right 7 times out of 10.|A desktop PC pays 10% more for work than a laptop, before any upgrade.|CASH: 9 Raw Gold are worth more than 5 Gold Bars.|BloxSweeper: 1-2-1 in a line: mines beside both 1, none beside the 2.|Blokemon: a resting move and a good defense beat most trainers.", "戻りやすい株価: BLOXD 100・ダイヤ 500・カジノ 200・鉱業 120・食品 80・不動産 300。|「明日のうわさ」が当たるのは10回に7回。先に買うなら少しだけ。|デスクトップPCは強化前でも、ノートPCより仕事の報酬が10%多い。|換金: 金の原石9個は、金インゴット5個より高く売れます。|マイン: 一列に並んだ 1-2-1 は、1の前が地雷、2の前は安全。|ブロモン: 回復技と高い防御で、たいていのトレーナーに勝てます。"];
+if (!monOn()) { NET_WIKI = NET_WIKI.filter(function (q) { return q[0] !== "Blokemon"; }); NET_TIPS = NET_TIPS.map(function (q) { return q.slice(0, q.lastIndexOf("|")); }); }      // the tip about Blokemon is the last one
 
 function netFind(s) {                                        // what was typed -> page, or "wiki:n", or null
   var i, q = String(s).toLowerCase().replace(/^\s+|\s+$/g, "").replace(/^\w+:\/\//, "").replace(/\/+$/, "");
@@ -94,10 +96,10 @@ pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
     for (i = 0; i < N.length && i < 7; i++) pcT(ui, 0.115, 0.125 - i * 0.076, 0.042, t(N[i][0], N[i][1]), "#dbe5ec", "left", 0.75);
   },
   p_ranking: function (pid, ui, t, st) {
-    var who = snsWho(pid), d = st.k || 0, S = SW_SIZES[d], C = [["coins", "coins", t("Coins (wallet + bank)", "所持金 (財布+銀行)")], ["likes", "heart", t("Likes on the SNS", "SNSのいいね数")], ["sw" + d, "stopwatch", t("Sweeper ", "マイン最速 ") + t(S[0], S[1])], ["bm", "paw", t("Blokemon wins", "ブロモン対戦勝数")]], i, k, L, x, q;
+    var who = snsWho(pid), d = st.k || 0, S = SW_SIZES[d], C = [["coins", "coins", t("Coins (wallet + bank)", "所持金 (財布+銀行)")], ["likes", "heart", t("Likes on the SNS", "SNSのいいね数")], ["sw" + d, "stopwatch", t("Sweeper ", "マイン最速 ") + t(S[0], S[1])], ["bm", "paw", t("Blokemon wins", "ブロモン対戦勝数")]], i, k, L, x, q, n = monOn() ? 4 : 3, w = 1.78 / n;
     netRanks(pid); st.ver = JSON.stringify(NET);
-    for (k = 0; k < 4; k++) {
-      x = -0.6675 + k * 0.445; L = netTops(C[k][0]); pcPart(ui, x, -0.035, 0.43, 0.56, "#222b3d", 0); pcT(ui, x, 0.205, 0.044, glyphInk(pid, C[k][1]) + C[k][2], "#ffe25a", "center", 0.41);
+    for (k = 0; k < n; k++) {
+      x = -0.89 + (k + 0.5) * w; L = netTops(C[k][0]); pcPart(ui, x, -0.035, w - 0.015, 0.56, "#222b3d", 0); pcT(ui, x, 0.205, 0.044, glyphInk(pid, C[k][1]) + C[k][2], "#ffe25a", "center", 0.41);
       if (!L.length) pcT(ui, x, 0.02, 0.044, t("Nobody yet", "まだ記録なし"), "#c3ccd8", "center");
       for (i = 0; i < L.length; i++) { q = L[i]; pcT(ui, x - 0.2, 0.125 - i * 0.084, 0.042, tagInk(["#ffcf3a", "#c9d2dc", "#e09060"][i] || "#8fa0bc") + (i + 1) + " " + tagInk(q[0] === who ? "#7be495" : "#ffffff") + snsCut(q[1], 5) + tagInk("#8fe0ff") + " " + (q[2] < 1e6 ? pfmt(q[2]) : shortNum(q[2])) + (k === 2 ? t(" s", "秒") : ""), "#ffffff", "left", 0.41); }
     }

@@ -169,7 +169,7 @@ for (const lang of ["jp", "en"]) for (const kind of ["d", "l"]) {
     const seen = {}; for (const b of [...new Set(all().map((m) => m.btnId))].filter((b) => b && /^(tab:(?!text)|sel:|line|qty|wall:|bar:|kind:|k:|f:|job:|ink:|tool:|to:|lv$)/.test(b))) { if (seen[b]) continue; seen[b] = 1; if (has(b)) press(b); tick(300); if (id === "work" && S("work").job !== null && S("work").job !== undefined) { press("quit"); D().workAt = 0; tick(1000); go("work"); } }
     for (const b of ["tab:stats", "tab:pic"]) if (has(b)) press(b);
   }
-  press("min"); check(ph().app === "pc:home", "_ goes to the desktop"); check(S("home") && ph().appState.tabs.length === 9 && ctx.PC_APPS.length === 9, "9 windows are open"); press("go:pc:net"); press("shut"); check(ph().appState.tabs.indexOf("pc:net") < 0 && ph().app === "pc:home", "X closes a window");
+  press("min"); check(ph().app === "pc:home", "_ goes to the desktop"); check(S("home") && ph().appState.tabs.length === ctx.PC_APPS.length && ctx.PC_APPS.length === (ctx.bmG ? 9 : 8), "all windows are open"); press("go:pc:net"); press("shut"); check(ph().appState.tabs.indexOf("pc:net") < 0 && ph().app === "pc:home", "X closes a window");
   press("start"); press("cfg"); check(ph().app === "pc:files" && has("wall:2"), "PC SETTINGS"); press("start"); press("__close"); check(!ph() && says(/\[PC\] /, chat.length - 1), "POWER OFF " + chat[chat.length - 1]);
 }
 D().lang = "jp"; C().ud = [0, 0, 0, 0]; C().ul = [0, 0, 0, 0];
@@ -230,7 +230,7 @@ D().lang = "jp"; C().ud = [0, 0, 0, 0]; C().ul = [0, 0, 0, 0];
   ctx.closePhone("p1"); ctx.openPhone("p1", "sns"); tick(1500); check(ctx.CAM_REAL.p1 ? ctx.CAM_REAL.p1.opt.sns.id === p.id && !ctx.CAM_REAL.p1.ph.overBudget : ph() && !ph().overBudget, "and on the phone"); real(); ctx.pcOpen("p1", "d"); go("paint"); press("n:7"); press("del"); check(ctx.artData("p1").L.length === 8 && sees("本当に?"), "asks first"); press("del"); check(ctx.artData("p1").L.length === 7, "deleted"); press("wall:"); check(!ctx.artWall("p1", "pc") && !ctx.artWall("p1", "ph"), "the normal wallpapers");
 }
 // ---- 9b) Blokemon PC Box: the same saved game as on the phone -------------------------------------------------------------------------
-{
+if (typeof ctx.bmG === "function") {
   go("box"); check(sees("ブロモンのデータがまだありません"), "no game yet"); const G = ctx.bmNew("p1", 0), saved = () => { const g = JSON.parse(JSON.stringify(ctx.bmG("p1"))); return g; }; while (G.P.length < 6) G.P.push(ctx.bmMake((G.P.length * 17 + 5) % 100, 20 + G.P.length * 7)); for (let i = 0; i < 20; i++) G.X.push(ctx.bmMake((i * 13 + 2) % 100, 5 + i * 4)); ctx.bmSave("p1");
   const st = () => S("box"), pr = (b) => { tick(350); ctx.phonePressBtn("p1", b); healthy("p1", b); };
   for (const lang of ["en", "jp"]) { D().lang = lang; go("box"); for (let i = 0; i < 6; i++) pr("a:" + i); for (let q = 0; q < 3; q++) { for (let i = q * 8; i < Math.min(20, q * 8 + 8); i++) pr("b:" + i); pr("page"); } for (const v of ["info", "nature", "moves", "list"]) pr("v:" + v); }
@@ -242,10 +242,10 @@ D().lang = "jp"; C().ud = [0, 0, 0, 0]; C().ul = [0, 0, 0, 0];
 }
 // ---- 9c) BloxNet Browser: pages, back and forward, typed words, the hidden page, the best lists --------------------------------------------
 {
-  for (const lang of ["en", "jp"]) { D().lang = lang; go("net"); for (const a of ["home", "news", "ranking", "wiki", "market"]) { press("to:" + a); tick(300); check(S("net").h[S("net").i] === a, a); healthy("p1", a); } for (let i = 0; i < 3; i++) { press("to:ranking"); press("lv"); } press("to:wiki"); for (let i = 0; i < 5; i++) press("to:wiki:" + i); }
+  for (const lang of ["en", "jp"]) { D().lang = lang; go("net"); for (const a of ["home", "news", "ranking", "wiki", "market"]) { press("to:" + a); tick(300); check(S("net").h[S("net").i] === a, a); healthy("p1", a); } for (let i = 0; i < 3; i++) { press("to:ranking"); press("lv"); } press("to:wiki"); for (let i = 0; i < ctx.NET_WIKI.length; i++) press("to:wiki:" + i); }
   S("net").h = ["home"]; S("net").i = 0; go("net"); press("to:news"); press("to:market"); press("back"); check(sees("bloxnet://news"), "[<]"); press("next"); check(sees("bloxnet://market"), "[>]"); press("to:home"); check(sees("bloxnet://home"), "[HOME]"); check(!has("to:secret"), "the hidden page is hidden");
   const type = (w) => { press("url"); check(sees("チャットに入力"), "waits for the chat"); check(ctx.onPlayerChat("p1", w) === false, "not in the chat of all"); tick(300); healthy("p1", "typed " + w); return S("net").h[S("net").i]; };
-  check(type("bloxnet://ranking") === "ranking" && type("NEWS") === "news" && type("株") === "market" && type("マイン") === "wiki:3" && type("bloxnet://wiki/computer/") !== "secret", "addresses and words"); check(type("zzzz") === "404" && sees("見つかりません"), "404"); const h = S("net").h.length; press("url"); ctx.onPlayerChat("p1", "cancel"); tick(300); check(S("net").h.length === h, "cancel");
+  check(type("bloxnet://ranking") === "ranking" && type("NEWS") === "news" && type("株") === "market" && type("マイン") === "wiki:" + ctx.NET_WIKI.findIndex((q) => q[1] === "マイン") && type("bloxnet://wiki/computer/") !== "secret", "addresses and words"); check(type("zzzz") === "404" && sees("見つかりません"), "404"); const h = S("net").h.length; press("url"); ctx.onPlayerChat("p1", "cancel"); tick(300); check(S("net").h.length === h, "cancel");
   check(type("bloxnet://secret") === "secret" && says(/隠しページ/) && has("to:secret") && C().sec, "the hidden page and its bookmark"); check(ctx.onPlayerChat("p1", "こんにちは") !== false, "the chat is normal again");
   D().coins = 5000; D().bank = 5000; D("p2").coins = 20000; D("p2").bank = 1; tick(31000); press("to:ranking"); const T = ctx.netTops("coins"); check(T[0][1] === "Hanako_22" && T[0][2] === 20001 && T[1][2] === 10000, "the richest " + JSON.stringify(T)); check(ctx.netTops("sw2")[0][2] === C().sw[2], "BloxSweeper"); tick(61000); const L = Object.keys(lobby).filter((k) => k.indexOf("pc_rank_v1") >= 0); check(L.length > 0, "saved for the whole world");
   // the news of the owner, a price that moves

@@ -243,7 +243,7 @@ var PHONE_CONFIG = {
   DB_PC: "phone_pc_v1", DB_ART: "phone_art_v1", DB_NET: "pc_rank_v1",      // computers and upgrades of a player; pictures of BloxPaint; best lists for BloxNet
   NET_NEWS: [                     // bloxnet://news on the computer: write the news of your server here, [English, Japanese], up to 7 lines
     ["New: BloxPaint Pro, draw your own wallpaper", "新登場: BloxPaint Pro で壁紙を自作"], ["New: BloxNet Browser", "新登場: BloxNetブラウザ"],
-    ["New: Blokemon PC Box, compare and swap", "新登場: ブロモンボックスで比較と入れ替え"], ["New: BloxSweeper, win Coins", "新登場: マインスイーパーでコイン獲得"],
+    ["New: found a company and list it on the market", "新登場: 会社を作って株式市場に上場"], ["New: BloxSweeper, win Coins", "新登場: マインスイーパーでコイン獲得"],
     ["Others now see that you use a phone or PC", "スマホやPCの使用中が周りから見えます"], ["Computers: BLOZON > PC SHOP", "パソコンは BLOZON の「PCショップ」で"]],
   LOCK: true,                     // lock screen when the phone is taken out (each player: Settings, /phone_lock on | off)
   LOCK_MS: 1800,                  // it opens by itself after this long, 3 times as long with news on it (0 = never a lock screen)

@@ -178,8 +178,8 @@ pcApp("paint", "BloxPaint Pro", "BloxPaint Pro", "palette", "#a8326a", {
     if (st.on >= 0) { x = ART_B[0] + (st.on % ART + 0.5) * s; y = ART_B[1] - (Math.floor(st.on / ART) + 0.5) * s; c = ART_PAL[st.tool === "eraser" ? 0 : st.ink]; gq(ui, "ho", x, y, s * 1.16, s * 1.16, pGrey(c) && camRgb(c)[0] > 150 ? "#14161c" : "#ffffff", 0.02); gq(ui, "hi", x, y, s * 0.74, s * 0.74, c, 0.023); }
     if (!st.share) {
       gq(ui, "ps", 0.067 + st.ink % 8 * 0.109, 0.362 - Math.floor(st.ink / 8) * 0.109, 0.107, 0.107, "#ffe040", -0.002);
-      for (i = 0; i < 16; i++) gq(ui, "c" + i, 0.067 + i % 8 * 0.109, 0.362 - Math.floor(i / 8) * 0.109, 0.089, 0.089, ART_PAL[i], 0, "ink:" + i, "[" + bmW(t, ART_COLORS[i]) + "]");
-      gt(ui, "cn", 0.02, 0.168, 0.044, t("Color: ", "色: ") + bmW(t, ART_COLORS[st.ink]), "#ffffff", "left");
+      for (i = 0; i < 16; i++) gq(ui, "c" + i, 0.067 + i % 8 * 0.109, 0.362 - Math.floor(i / 8) * 0.109, 0.089, 0.089, ART_PAL[i], 0, "ink:" + i, "[" + t(ART_COLORS[i][0], ART_COLORS[i][1]) + "]");
+      gt(ui, "cn", 0.02, 0.168, 0.044, t("Color: ", "色: ") + t(ART_COLORS[st.ink][0], ART_COLORS[st.ink][1]), "#ffffff", "left");
       tool("t0", 0.158, 0.075, 0.28, st.tool === "pen", "[" + t("PEN", "ペン") + "]", "tool:pen"); tool("t1", 0.449, 0.075, 0.28, st.tool === "eraser", "[" + t("ERASER", "消しゴム") + "]", "tool:eraser"); tool("t2", 0.74, 0.075, 0.28, st.tool === "fill", "[" + t("FILL", "塗る") + "]", "tool:fill");
       tool("t3", 0.158, -0.04, 0.28, false, "[" + t("UNDO", "戻す") + "] " + st.back.length, "undo"); tool("t4", 0.449, -0.04, 0.28, false, "[" + t("CLEAR", "全消し") + "]", "clear"); tool("t5", 0.74, -0.04, 0.28, st.line, st.line ? t("LINE: ON", "なぞり描き ON") : t("LINE: OFF", "なぞり描き OFF"), "line");
       gb(ui, "sh", 0.449, -0.175, 0.862, 0.12, "#1f8a48", t("SAVE / WALLPAPER / POST TO SNS", "保存・壁紙・SNSに投稿"), "share", 0.052);
