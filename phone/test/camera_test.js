@@ -38,7 +38,7 @@ const api = {
   },
   playSound(p, n) { sounds.push(n); }
 };
-const boot = () => { const c = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(c); vm.runInContext(code, c); c.PHONE_CONFIG.HUD_TEXT = true; c.PHONE_CONFIG.CAM_STYLE = "phone"; return c; };
+const boot = () => { const c = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(c); vm.runInContext(code, c); c.PHONE_CONFIG.LABELS = false; c.PHONE_CONFIG.HUD_TEXT = true; c.PHONE_CONFIG.CAM_STYLE = "phone"; return c; };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 let most = 0;
 const count = () => { const p = ctx.PHONES.p1; return p ? p.chrome.length + p.content.length - p.nBlocks : 0; };        // Box meshes

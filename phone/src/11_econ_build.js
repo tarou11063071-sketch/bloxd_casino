@@ -15,7 +15,17 @@ function ecPlan(stage, T) {
     q = T[(x + TW_X) / TW_TILE + "," + (z - EC_SOUTH[0]) / TW_TILE] || [0, 0]; k = Math.min(TW_X, x + TW_TILE - 1); i = Math.min(EC_SOUTH[1], z + TW_TILE - 1);
     q = twHeights(q[0], q[1]); put(x, 1, z, k, q[1], i, "Air"); put(x, q[0], z, k, -1, i, "Dirt"); put(x, 0, z, k, 0, i, "Grass Block");
   }
+  if (stage === "base" && TW.e) L = ecClear();
   return L.concat(arPlan(stage));
+}
+// A town that is built anew: first everything above the ground goes (also trees), but not on plots that somebody owns or where people have built around the town
+function ecClear() {
+  var L = [], x, z, y, a, ok = function (x, z) { return x <= TG.X && tgFree(x, z, x, z) === "1" && !TW_PLOTS.some(function (p) { return x >= p.x && x < p.x + 9 && z >= p.z && z < p.z + 9; }); };
+  for (z = TG.Z0; z <= TG.Z1; z++) for (x = -TG.X, a = null; x <= TG.X + 1; x++) {
+    if (ok(x, z)) { if (a === null) a = x; } else if (a !== null) { for (y = 1; y < 45; y += 11) L.push([a, y, z, x - 1, y + 10, z, "Air"]); a = null; }
+  }
+  TW_PLOTS.forEach(function (p) { if (!TW_OWN[p.n]) for (y = 1; y < 45; y += 11) L.push([p.x, y, p.z, p.x + 8, y + 10, p.z + 8, "Air"]); });
+  return L;
 }
 function ecoSouth() {                                        // the south district belongs to the town: protected, and its plots
   if (!TW || !(TW.d === 1 || TW.d === 2)) return;
@@ -53,7 +63,7 @@ function ecBuildTick(now) {
     TW.d = 1; TW.t = T; TW.j = name; TW.i = 0; ecoSouth(); twSave();
   }
   if (TW.j !== name) { TW.j = name; TW.i = 0; EC_OPS = null; twSave(); }
-  if (!EC_OPS) EC_OPS = ecPlan(name, TW.t || {});
+  if (!EC_OPS) { if (name === "base" && TW.e) TW.i = 0; EC_OPS = ecPlan(name, TW.t || {}); }      // a list with ecClear can be another one after a restart: from the start
   TW.i = TW.i || 0;
   while (TW.i < EC_OPS.length && !camNearLimit()) {
     o = EC_OPS[TW.i]; v = (o[3] - o[0] + 1) * (o[4] - o[1] + 1) * (o[5] - o[2] + 1);
@@ -65,6 +75,7 @@ function ecBuildTick(now) {
   if (TW.i < EC_OPS.length) { if (TW.i % 40 === 0) twSave(); return; }
   s = EC_STAGE.indexOf(name); again = name === "base" && TW.e > 0; EC_OPS = null; TW.i = 0; TW.j = null; TW.t = null;
   if (AR_PARTS[name]) TW.m[name] = 1; else { TW.e = Math.max(TW.e || 0, s + 1); if (!s) TW.r = EC_REV; }
+  if (again) { for (k in TW.m || {}) if (TW.m[k] === 1) delete TW.m[k]; TW_PLOTS.forEach(function (p) { if (!TW_OWN[p.n]) twMark(p); }); }      // the buildings around the town come again too
   if (name === "south") { TW.d = 2; ecoSouth(); TW_PLOTS.slice(20).forEach(twMark); }
   EC_SPOTS.forEach(ecHide); twSave();
   onlineIds().forEach(function (p) {
@@ -125,7 +136,7 @@ function ecStream() {                                        // markers only whe
     EC_IDS[s.mesh] = s; ecTag(s.mesh, s.jp + " / " + s.en, "#ffffff", s.big ? 30 : 18); vmAll(s.mesh, "canAttack", false);
     if (!s.big) vmTap(s.mesh, "[開く / OPEN] " + s.jp);
   });
-  var k = JSON.stringify(Object.keys(EC_IDS)); if (k !== EC_KEPT) { EC_KEPT = k; dbSetP(null, "eco_mesh", k); }
+  var k = JSON.stringify(Object.keys(EC_IDS).concat(tuIds())); if (k !== EC_KEPT) { EC_KEPT = k; dbSetP(null, "eco_mesh", k); }
 }
 function ecoOpen(pid, app, st) {
   var ph = PHONES[pid];
@@ -137,6 +148,8 @@ function ecoOpen(pid, app, st) {
   if (st) { ph.appState[app] = st; phoneRenderApp(ph); }
 }
 function ecoUse(pid, s) {
+  var w = s.app === "cash" || s.id === "blozon" ? tuState(pid, s.app) : null;
+  if (w) { ecoOpen(pid, s.app, w); if (ECO_GO[pid] === s.id) ecoGo(pid, null); return; }
   ecoOpen(pid, s.app, s.cat !== undefined ? { cat: BLOZON_CATS.length + s.cat, item: null } : s.st ? JSON.parse(JSON.stringify(s.st)) : null);
   if (ECO_GO[pid] === s.id) ecoGo(pid, null);
 }
@@ -169,14 +182,16 @@ function ecoPlace(pid, id) {                                 // -> [x, y, z] or 
 function ecoPlaceName(pid, id) { var s = ecSpot(id); return s ? tl(pid, s.en, s.jp) : id === "land" ? tl(pid, "LAND", "土地") : tl(pid, "SHOP", "お店"); }
 function ecoGo(pid, id) { if (id) ECO_GO[pid] = id; else delete ECO_GO[pid]; ecoArrow(pid); }
 function ecoArrow(pid) {
-  var q = ecoGoal(pid), id = ECO_GO[pid] || (q && ecoG(pid).a ? q[4] : null), p = null, me = camPos(pid), name = "", k, b = ECO_BAGS.filter(function (x) { return x.o === snsWho(pid); })[0];
-  if (ECO_GO[pid] && me && (p = ecoPlace(pid, id)) && camFar(me, p) < 3) { delete ECO_GO[pid]; ecoSay(pid, "You are there. Right click the block.", "到着しました。目の前のブロックを右クリックしてください。", "#80ff90"); id = q && ecoG(pid).a ? q[4] : null; p = null; }
+  var id = ECO_GO[pid], S = tuNow(pid), p = null, me = camPos(pid), name = "", k, b = ECO_BAGS.filter(function (x) { return x.o === snsWho(pid); })[0];
+  if (id && me && (p = ecoPlace(pid, id)) && camFar(me, p) < 3) { delete ECO_GO[pid]; ecoSay(pid, "You are there. Right click the block.", "到着しました。目の前のブロックを右クリックしてください。", "#80ff90"); id = p = null; }
   if (b) { p = [b.x, b.y + 0.5, b.z]; name = tl(pid, "Your Coins", "落としたコイン"); }
   else if (id) { p = p || ecoPlace(pid, id); name = ecoPlaceName(pid, id); }
+  else if (S && S.at) { p = S.at; name = S.name; }
+  tuShow(pid, S, p, id ? name : "");
   k = p ? p.map(Math.round).join() + name : "";
   if (typeof api.setDirectionArrow !== "function" || (ECO_ARROW[pid] || "") === k) return;
   ECO_ARROW[pid] = k;
-  if (p) apiTry("setDirectionArrow", pid, "eco", p, name, true, { color: b ? "#ff8080" : "#ffd83a", fontSize: "16px" }); else apiTry("clearDirectionArrow", pid, "eco");
+  if (p) apiTry("setDirectionArrow", pid, "eco", p, name, true, { color: b ? "#ff8080" : "#ffe030", fontSize: "26px", fontWeight: "700" }); else apiTry("clearDirectionArrow", pid, "eco");
 }
 
 // ---- Into the callbacks of the phone ----------------------------------------------------------------------------------------
@@ -185,6 +200,7 @@ function ecoArrow(pid) {
   var VIEWS = { guide: "main", goal: "main", help: "how", req: "req", request: "req", job: "job", tax: "tax", box: "box", company: "co", loan: "loan", project: "fund", news: "news", staff: "staff", hiring: "board", board: "board", work: "work", listing: "ipo", ipo: "ipo", stock: "app:stock", stocks: "app:stock" };
   var cmd = function (pid, s) {
     var q = String(s).trim().replace(/^[\/!]/, "").toLowerCase().split(/\s+/)[0];
+    if (q === "tutorial" || q === "tuto") { twLoad(); tuCommand(pid, String(s).trim().toLowerCase().split(/\s+/)[1]); return true; }
     if (!VIEWS.hasOwnProperty(q)) return false;
     twLoad(); vmLoad(); if (/^app:/.test(VIEWS[q])) ecoOpen(pid, VIEWS[q].slice(4)); else ecoOpen(pid, "eco", { view: VIEWS[q] }); return true;
   };
@@ -208,10 +224,10 @@ function ecoArrow(pid) {
       if (!EC_LOADED) { EC_LOADED = true; (dbGetJSON(null, "eco_mesh", null) || []).forEach(function (id) { if (!PMESH[id] && !VM_IDS[id] && !EC_IDS[id]) try { api.deleteMeshEntity(id); } catch (e) {} }); }      // left from an earlier run of the code
       ecBuildTick(now);
     }, null);
-    if (now - EC_AT >= 250) { EC_AT = now; psafe(function () { var ids = onlineIds(); ecoBagTick(now, ids); ecStream(); }, null); }
+    if (now - EC_AT >= 250) { EC_AT = now; psafe(function () { tuMove(now); }, null); psafe(function () { var ids = onlineIds(); ecoBagTick(now, ids); ecStream(); }, null); }
     psafe(function () { ecoTick(now); }, null);
     return r;
   };
-  C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; return leave0(pid); };
-  C.onClose = function () { psafe(function () { ecoBagsBack(); EC_SPOTS.forEach(ecHide); dbSetP(null, "eco_mesh", "[]"); if (TW && twDone() && (TW.i || TG_JOB || TW.d === 1)) twSave(); }, null); return close0(); };
+  C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; tuEnd(pid); return leave0(pid); };
+  C.onClose = function () { psafe(function () { ecoBagsBack(); EC_SPOTS.forEach(ecHide); Object.keys(TU).forEach(tuHide); dbSetP(null, "eco_mesh", "[]"); if (TW && twDone() && (TW.i || TG_JOB || TW.d === 1)) twSave(); }, null); return close0(); };
 })();

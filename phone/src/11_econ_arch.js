@@ -7,7 +7,7 @@
 // x and z from the middle of the first street, y from the ground (0 = the ground itself, 1 = first block above it). When and in which order: 11_econ_build.js
 // Rules: a plan never touches a plot. Floors are at 0, ways are 3 blocks high, the cells of markers (EC_SPOTS at) stay empty.
 // ============================================================================
-var EC_REV = 2;                                              // goes up when the buildings of "base" change: a town that stands is built anew (plots are never touched)
+var EC_REV = 3;                                              // goes up when the buildings of "base" change: a town that stands is built anew (plots are never touched)
 var AR_PARTS = { east: [37, -6, 58, 32], west: [-58, -6, -37, 32], park: [-36, -28, 36, -15] };      // extra parts and the ground that they need: x1, z1, x2, z2
 var AR_FLOWER = ["Red Tulip", "Daisy", "Orange Tulip", "Bluebell", "Pink Tulip", "Dandelion", "Allium", "White Tulip"];
 function arSlab(b, top) { return b + " Slab|meta|rot1|" + (top ? "top" : "bot"); }
@@ -18,13 +18,6 @@ function arPen(L) {
   P.dot = function (a, b, c, n) { L.push([a, b, c, a, b, c, n]); };
   P.both = function (a, b, c, d, e, f, n) { P.put(a, b, c, d, e, f, n); P.put(-a, b, c, -d, e, f, n); };      // mirrored too
   P.clear = function (x1, z1, x2, z2, h) { for (var y = 1, d = Math.max(1, Math.floor(1500 / ((x2 - x1 + 1) * (z2 - z1 + 1)))); y <= h; y += d) P.put(x1, y, z1, x2, Math.min(h, y + d - 1), z2, "Air"); };
-  P.tree = function (x, z, kind, h) {                        // round trees, pines
-    var w = { cherry: ["Cherry Log", "Cherry Leaves"], maple: ["Maple Log", "Maple Leaves"], red: ["Maple Log", "Autumn Maple Leaves"], pine: ["Pine Log", "Pine Leaves"], plum: ["Plum Log", "Plum Leaves"] }[kind], y, r;
-    h = h || 4;
-    if (kind === "pine") for (y = 3; y <= h + 4; y++) { r = y > h + 2 ? 0 : (h + 4 - y) % 2 ? 1 : 2; if (r === 2) { P.put(x - 2, y, z - 1, x + 2, y, z + 1, w[1]); P.put(x - 1, y, z - 2, x + 1, y, z + 2, w[1]); } else { P.put(x - r, y, z, x + r, y, z, w[1]); if (r) P.put(x, y, z - r, x, y, z + r, w[1]); } }
-    else { P.put(x - 2, h, z - 1, x + 2, h + 1, z + 1, w[1]); P.put(x - 1, h, z - 2, x + 1, h + 1, z + 2, w[1]); P.put(x - 1, h + 2, z - 1, x + 1, h + 2, z + 1, w[1]); P.dot(x, h + 3, z, w[1]); }
-    P.put(x, 1, z, x, h, z, w[0]);
-  };
   P.lamp = function (x, z) { P.dot(x, 1, z, "Stone Bricks"); P.put(x, 2, z, x, 3, z, "Pine Fence"); P.dot(x, 4, z, "Glow Lamp"); P.dot(x, 5, z, arSlab("Black Concrete")); };
   P.beds = function (x1, z1, x2, z2, k) { for (var x = x1, i = k || 0; x <= x2; x++) for (var z = z1; z <= z2; z++) P.dot(x, 1, z, AR_FLOWER[i++ % AR_FLOWER.length]); };
   P.ball = function (cx, cy, cz, r, n, most) { for (var y = 0; y <= r; y++) for (var z = -r; z <= r; z++) { var w = (r + 0.4) * (r + 0.4) - y * y * (most || 1) - z * z; if (w >= 0) { w = Math.floor(Math.sqrt(w)); P.put(cx - w, cy + y, cz + z, cx + w, cy + y, cz + z, n); } } };      // half a ball
@@ -60,8 +53,8 @@ function arSquare(P) {
   // the fountain
   put(-2, 1, 11, 2, 1, 15, "Block of Quartz"); put(-1, 1, 12, 1, 1, 14, "Water"); [[-2, 11], [2, 11], [-2, 15], [2, 15]].forEach(function (c) { P.dot(c[0], 1, c[1], "Chiseled Block of Quartz"); P.dot(c[0], 2, c[1], "Lantern"); });
   put(0, 1, 13, 0, 3, 13, "Chiseled Block of Quartz"); put(-1, 4, 13, 1, 4, 13, arSlab("White Concrete")); put(0, 4, 12, 0, 4, 14, arSlab("White Concrete")); P.dot(0, 4, 13, "Block of Quartz"); P.dot(0, 5, 13, "Glow Lamp"); P.dot(0, 6, 13, "Block of Gold");
-  // cherry trees in beds, benches, flowers along the plots
-  [[-3, 6], [3, 6], [-3, 20], [3, 20]].forEach(function (t, k) { put(t[0], 0, t[1] - 1, t[0], 0, t[1] + 1, "Grass Block"); P.tree(t[0], t[1], "cherry", 4); P.dot(t[0], 1, t[1] - 1, AR_FLOWER[k * 2]); P.dot(t[0], 1, t[1] + 1, AR_FLOWER[k * 2 + 1]); });
+  // beds, benches, flowers along the plots
+  [[-3, 6], [3, 6], [-3, 20], [3, 20]].forEach(function (t, k) { put(t[0], 0, t[1] - 1, t[0], 0, t[1] + 1, "Grass Block"); P.dot(t[0], 1, t[1], AR_FLOWER[k + 3]); P.dot(t[0], 1, t[1] - 1, AR_FLOWER[k * 2]); P.dot(t[0], 1, t[1] + 1, AR_FLOWER[k * 2 + 1]); });
   both(4, 1, 12, 4, 1, 14, arSlab("Cedar")); both(4, 1, 11, 4, 1, 11, "Cedar Fence"); both(4, 1, 15, 4, 1, 15, "Cedar Fence");
   for (z = 4, i = 0; z <= 22; z++, i++) if (z !== 13) both(5, 1, z, 5, 1, z, AR_FLOWER[i % 4]);
   // guide board (north), request board (south)
@@ -168,7 +161,7 @@ function arBank(q) {                                         // small temple wit
 function arAvenue(P, s) {                                    // joins the ends of both streets. s: 1 = east, -1 = west
   var z, put = function (a, b, c, d, e, f, n) { P.put(a * s, b, c, d * s, e, f, n); };
   put(37, 1, -3, 41, 5, 29, "Air"); put(37, 0, -3, 41, 0, 29, "Smooth Stone"); put(37, 0, -2, 40, 0, 28, "Gray Concrete"); put(37, 0, 4, 37, 0, 22, "Smooth Stone"); for (z = 5; z < 22; z += 5) put(39, 0, z, 39, 0, z + 1, "White Concrete"); for (z = 11; z <= 15; z += 2) put(38, 0, z, 40, 0, z, "White Concrete");
-  [-3, 5, 21, 29].forEach(function (k) { P.lamp(41 * s, k); }); [-1, 2, 24, 27].forEach(function (k, i) { P.tree(45 * s, k - (i < 2 ? 2 : -2), i % 3 ? "red" : "maple", 4); });
+  [-3, 5, 21, 29].forEach(function (k) { P.lamp(41 * s, k); });
   put(37, 1, 5, 37, 1, 21, "Maple Leaves"); put(37, 1, 12, 37, 1, 14, "Air");
 }
 function arExchange(P) {
@@ -223,8 +216,7 @@ function arPark(P) {                                         // north: x -36 .. 
   // pavilion
   x = 23; z = -22; put(x - 3, 0, z - 3, x + 3, 0, z + 3, "Smooth Sandstone"); put(x - 2, 0, z - 2, x + 2, 0, z + 2, "White Planks"); [[-3, -3], [3, -3], [-3, 3], [3, 3], [-3, 0], [3, 0], [0, -3]].forEach(function (c) { put(x + c[0], 1, z + c[1], x + c[0], 4, z + c[1], "Block of Quartz"); }); [[-2, -3, -1, -3], [1, -3, 2, -3], [-3, -2, -3, -1], [3, -2, 3, -1], [-3, 1, -3, 2], [3, 1, 3, 2]].forEach(function (c) { put(x + c[0], 1, z + c[1], x + c[2], 1, z + c[3], "Cherry Fence"); });
   put(x - 4, 5, z - 4, x + 4, 5, z + 4, arSlab("Cyan Concrete")); for (i = 0; i < 3; i++) put(x - 3 + i, 5 + i, z - 3 + i, x + 3 - i, 5 + i, z + 3 - i, "Cyan Concrete"); P.dot(x, 8, z, "Block of Gold"); P.dot(x, 5, z, "Glow Lamp"); put(x, 0, z + 4, x, 0, -17, "Smooth Sandstone"); put(-23, 0, -20, -23, 0, -17, "Smooth Sandstone");
-  // trees, beds, benches, lamps
-  [[-33, -26, "pine", 6], [-33, -20, "maple", 5], [-13, -26, "red", 4], [-15, -21, "cherry", 4], [14, -26, "cherry", 4], [13, -20, "red", 5], [32, -26, "pine", 5], [33, -19, "maple", 4], [-10, -28, "pine", 4], [9, -28, "pine", 6], [-28, -27, "plum", 4], [29, -27, "plum", 4]].forEach(function (t) { P.tree(t[0], t[1], t[2], t[3]); });
+  // beds, benches, lamps (no trees in the town: they are in the way)
   P.beds(-12, -18, -6, -18, 0); P.beds(6, -18, 12, -18, 4); P.beds(-20, -18, -17, -18, 2); P.beds(17, -18, 20, -18, 6); P.both(4, 1, -18, 5, 1, -18, arSlab("Cedar")); [-29, -10, 10, 28].forEach(function (k) { P.lamp(k, -15); });
   for (i = 0; i < 40; i++) { a = i * 7919 % 73 - 36; x = i * 104729 % 11 - 28; if (Math.abs(a) > 10 && Math.abs(Math.abs(a) - 23) > 6 && [-33, -13, -15, 14, 13, 32, 33, -28, 29].indexOf(a) < 0) P.dot(a, 1, x, i % 3 ? "Tall Grass" : AR_FLOWER[i % 8]); }
 }

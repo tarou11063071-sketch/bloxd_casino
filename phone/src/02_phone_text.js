@@ -141,7 +141,7 @@ function labelColor(bg) {                                  // dark letters on a 
   var v = parseInt(bg.slice(1), 16);
   return (((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11) > 125 ? "#14161c" : "#ffffff";
 }
-function labelInk(color) { return color && pLum(color) > 110 ? color : "#ffffff"; }      // the game draws a black edge around name tags: dark letters can not be read
+function labelInk(color) { var v = color ? pLum(color) : 0; return v > 175 ? color : v > 110 ? pMix(color, "#ffffff", 0.4) : "#ffffff"; }      // the game draws a black edge around name tags: dark letters can not be read
 // The mesh that carries the text for (x, y) of the screen. pPlace puts it on the line from the eyes to that point, a bit in front,
 // so the text stays on its button from every angle, and LABEL_UP lower, because a name tag floats above its mesh.
 function labelHost(ph, x, y, icon, size) {
@@ -285,11 +285,28 @@ function glyphFail(pid, id, o) {                            // was it the sign? 
   if (PHONES[pid]) PHONES[pid].timers.push({ at: Date.now(), fn: function () { if (PHONES[pid]) rebuildPhone(pid); } });
   return true;
 }
+// Lines of text get as big as the free room around them allows (not on computers and in games that draw many times a second)
+function labelGrow(ph, q) {
+  if (ph.pc || phoneFast(ph)) return;
+  var i, j, r, o, z, x, w, k, ok;
+  for (i = 0; i < q.length; i++) {
+    r = q[i]; if (!r[10] || r[3] > 0.07) continue;
+    for (k = 1.4; k > 1.04; k -= 0.07) {
+      z = r[3] * k; w = r[2] * k; x = r[11] === "left" ? r[0] + (w - r[2]) / 2 : r[11] === "right" ? r[0] - (w - r[2]) / 2 : r[0];
+      ok = z <= 0.062 && Math.abs(x) + w / 2 <= 0.29;
+      for (j = 0; ok && j < q.length; j++) if (j !== i) {
+        o = q[j];
+        if (Math.abs(o[0] - x) < (o[2] + w) / 2 + 0.008 && Math.abs(o[1] - r[1]) < (o[3] + z) / 2 * 1.06) ok = false;
+      }
+      if (ok) { r[0] = x; r[2] = w; r[3] = z; break; }
+    }
+  }
+}
 // after a screen is drawn: labels for everything that asked for one
 function flushLabels(ph, from) {                             // from: words in line before this one stay as they are
   if (ph.lite) { liteFlush(ph); return; }
   var q = ph.labelReq || [], sr = ph.signRects || [];
-  ph.labelReq = [];
+  ph.labelReq = []; labelGrow(ph, q);
   if (lettersOn(ph.pid)) {                                 // words on buttons first, then the rest while there is room
     for (var b = 0; b < q.length; b++) { var of = q[b][8] || q[b]; q[b][8] = letterPlate(ph, of[0], of[1]); }
     q = q.filter(function (r) { return r[8] && !r[9]; }).concat(q.filter(function (r) { return r[9]; }), q.filter(function (r) { return !r[8] && !r[9]; }));

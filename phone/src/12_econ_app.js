@@ -65,7 +65,7 @@ registerApp({
     if (q) {
       this.text(ui, 0, 0.44, 0.036, t("NEXT GOAL ", "次の目標 ") + (g.s + 1) + "/" + ECO_GOALS.length + t("   prize ", "   報酬 ") + q[3], "#ffe070");
       this.text(ui, 0, 0.39, 0.052, t(q[1], q[2]), "#ffffff");
-      ui.button(0, 0.311, 0.46, 0.072, g.a ? "#25a04a" : "#4a4c54", "", "arrow", g.a ? t("ARROW: ON", "矢印の案内: オン") : t("ARROW: OFF", "矢印の案内: オフ"));
+      ui.button(-0.1, 0.311, 0.34, 0.072, g.a ? "#25a04a" : "#4a4c54", "", "arrow", g.a ? t("GUIDE: ON", "矢印で案内: オン") : t("GUIDE: OFF", "矢印で案内: オフ")); ui.button(0.18, 0.311, 0.2, 0.072, "#50545e", "", "skip", st.sure === "skip" ? t("SURE?", "本当に?") : t("SKIP", "とばす"));
     } else {
       this.text(ui, 0, 0.41, 0.044, t("All goals are done!", "目標をすべて達成！"), "#ffe070");
       this.text(ui, 0, 0.335, 0.036, t("Wallet ", "財布 ") + pfmt(PD(pid).coins) + t("  Bank ", "  銀行 ") + pfmt(PD(pid).bank), "#ffffff");
@@ -109,7 +109,7 @@ registerApp({
     };
     st.tab = st.tab || 0;
     ui.button(-0.148, 0.425, 0.284, 0.09, st.tab ? "#3a3a44" : "#b04028", "", "tab:0", t("THE TOWN", "町の依頼")); ui.button(0.148, 0.425, 0.284, 0.09, st.tab ? "#b04028" : "#3a3a44", "", "tab:1", t("PLAYERS ", "みんなの依頼 ") + ecoReqs().length);
-    this.text(ui, 0, 0.352, 0.034, st.tab ? t("Bring some of it: paid at once", "一部だけの納品もOK。すぐに払われます") : t("New every day. Bring all of it", "毎日0時に新しくなります。全部そろえて納品"), "#cfd6e4");
+    this.text(ui, 0, 0.352, 0.034, st.tab ? t("Bring some of it: paid at once", "一部だけでもすぐに払われます") : t("New every day. Bring all of it", "毎日新しい3つ。全部そろえて納品"), "#cfd6e4");
     if (!st.tab) {
       L = ecoTown(pid);
       for (i = 0; i < 3; i++) {
@@ -168,7 +168,7 @@ registerApp({
       this.text(ui, -0.27, y + 0.026, 0.044, twName(pid, L[i]) + (L[i].wild ? t(" (outside)", " (町の外)") : ""), "#ffffff", "left", 0.29); this.text(ui, -0.27, y - 0.027, 0.034, d > 0 ? t("Paid for " + d + " day(s)", "あと " + d + "日分 支払い済み") : d < 0 ? t("Not paid: " + -d + " day(s)", -d + "日分 未払い") : t("Tax today", "今日の分から支払い"), d < 0 ? "#ff8080" : "#80ff90", "left", 0.3);
       ui.button(0.165, y, 0.24, 0.095, "#25704a", "", "ahead:" + L[i].n, t("PAY 7 DAYS", "7日分前払い"));
     }
-    this.text(ui, 0, -0.115, 0.034, t("Tax a day: town ", "土地税 1日: 町 ") + ECO.TAX + t(", outside ", " / 町の外 ") + ECO.TAX_WILD + t(". By itself", "。自動で支払い"), "#ffffff"); this.text(ui, 0, -0.165, 0.034, t("Not paid for 7 days: for sale again", "7日分たまると売り出しに戻ります"), "#ffb0a0");
+    this.text(ui, 0, -0.115, 0.034, t("Tax a day: town ", "土地税 1日 ") + ECO.TAX + t(", outside ", " (町の外 ") + ECO.TAX_WILD + t(". By itself", ")"), "#ffffff"); this.text(ui, 0, -0.165, 0.034, t("Not paid for 7 days: for sale again", "7日分たまると売り出しに戻ります"), "#ffb0a0");
     ui.button(-0.148, -0.245, 0.284, 0.095, "#3a6a2a", "", "land", t("TOWN PLOTS", "町の区画")); ui.button(0.148, -0.245, 0.284, 0.095, "#8a6a20", "", "wild", t("LAND OUTSIDE", "町の外の土地"));
     ui.button(N > 1 ? -0.148 : 0, -0.35, N > 1 ? 0.284 : 0.58, 0.095, "#c8502a", "", "shop", t("MY MACHINES", "自販機の管理")); if (N > 1) ui.button(0.148, -0.35, 0.284, 0.095, "#3a4a6a", "", "page", t("NEXT ", "次の土地 ") + (st.p + 1) + "/" + N);
     this.back(ui);
@@ -398,6 +398,7 @@ registerApp({
     if (k === "how") { st.view = "how"; st.how = n; return true; }
     if (k === "app") { ecoOpen(pid, a); return false; }
     if (k === "arrow") { g = ecoG(pid); if (ecoGoal(pid)) { g.a = g.a ? 0 : 1; ecoGSave(pid); ecoArrow(pid); if (g.a) ecoGoalSay(pid); } return true; }
+    if (k === "skip") { if (twice("skip")) tuCommand(pid, "skip"); return true; }
     if (k === "to") { ecoGo(pid, a); ecoSay(pid, "Follow the arrow: " + ecoPlaceName(pid, a), "矢印の方向へ進んでください: " + ecoPlaceName(pid, a)); closePhone(pid); return false; }
     if (k === "page") { st.p = st.view === "req" && (st.p + 1) * 3 >= ecoReqs().length ? 0 : (st.p || 0) + 1; return true; }
     if (k === "tab") { st.tab = n; st.p = 0; return true; }

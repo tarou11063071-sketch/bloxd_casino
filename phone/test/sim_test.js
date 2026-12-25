@@ -70,7 +70,7 @@ const api = {
 };
 const FakeDate = { now() { return clock; } };          // like the game: Date.now() works, "new Date" does not
 const ctx = { PHONE_DEBUG_TEXT: (t, c, l) => { if (ctx.__dbg) console.log("[skip]", t, c, l); }, api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) };
-vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.LOCK = false; ctx.PHONE_CONFIG.HUD_TEXT = true; ctx.PHONE_CONFIG.PRIVATE = true; ctx.PHONE_CONFIG.CAM_STYLE = "phone";    // test the private mode too
+vm.createContext(ctx); vm.runInContext(code, ctx); ctx.PHONE_CONFIG.LABELS = false; ctx.PHONE_CONFIG.LOCK = false; ctx.PHONE_CONFIG.HUD_TEXT = true; ctx.PHONE_CONFIG.PRIVATE = true; ctx.PHONE_CONFIG.CAM_STYLE = "phone";    // test the private mode too
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 function press(pid, prompt) {
@@ -158,7 +158,7 @@ db.p1phone_letters = "off"; ctx.PPD.p1.letters = undefined; ctx.phoneTextCfg("p1
 {
   const items = shop.items.slice(), keep = { pos: pos.p1, W: new Map(WORLD) }; pos.p1 = [0, 5, 0]; facing.p1 = [0, 0, 1]; WORLD.set("0,5,3", "Oak Log");
   ctx.playerCommand("p1", "/bslot_place"); tick(100); const n0 = WORLD.size; ctx.openPhone("p1", "bank"); tick(3500); const nm = meshes.size;
-  const c2 = { api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push("reload: " + (e.stack || e)) }; vm.createContext(c2); vm.runInContext(code, c2); c2.PHONE_CONFIG.HUD_TEXT = true;
+  const c2 = { api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push("reload: " + (e.stack || e)) }; vm.createContext(c2); vm.runInContext(code, c2); c2.PHONE_CONFIG.LABELS = false; c2.PHONE_CONFIG.HUD_TEXT = true;
   const old = ctx.PMESH; ctx.PMESH = c2.PMESH; ctx.OUTS = {};
   for (let i = 0; i < 10; i++) { clock += 50; c2.tick(50); }
   check(nm > 20 && meshes.size === 0, "old phone meshes are gone " + nm + " -> " + meshes.size);

@@ -93,9 +93,9 @@ function phoneKeepEnd(ph) { var K = ph.keep, k; ph.keep = null; if (K) for (k in
 // An old mesh for this place, or null: the same one, or one that looks the same and stands near, then it is moved (1 call; a new one needs 6)
 function phoneKept(ph, x, y, z, w, h, d, look) {
   var K = ph.keep, L = K.at[keepKey(x, y, z, w, h, d, look)] || [], best = null, far = 0.45 * ph.S, p, m, i, q;
-  for (i = L.length; i--;) if (K.left[L[i]]) { m = PMESH[L[i]]; delete K.left[m.id]; m.cap = null; return m; }
+  for (i = L.length; i--;) if (K.left[L[i]] && PMESH[L[i]]) { m = PMESH[L[i]]; delete K.left[m.id]; m.cap = null; return m; }
   L = K.like[keepKey(0, 0, 0, w, h, d, look)] || [];
-  for (i = L.length; i--;) if (K.left[L[i]]) { m = PMESH[L[i]]; q = Math.abs(m.lx - x) + Math.abs(m.ly - y); if (q < far) { far = q; best = m; } }
+  for (i = L.length; i--;) if (K.left[L[i]] && PMESH[L[i]]) { m = PMESH[L[i]]; q = Math.abs(m.lx - x) + Math.abs(m.ly - y); if (q < far) { far = q; best = m; } }
   if (!(m = best)) return null;
   delete K.left[m.id]; m.cap = m.txt = null;
   p = phoneToWorld(ph.frame, x, y, z); m.lx = x; m.ly = y; m.lz = z; m.wx = p[0]; m.wy = p[1]; m.wz = p[2];
@@ -566,7 +566,7 @@ function makeUI(ph) {
     // one line of real text exactly as it is, in every text mode: letters size high, x = its middle, or its left / right end
     line: function (x, y, size, text, color, align, em) {
       var w = (em || textEm(text)) * size;
-      ph.labelReq.push([align === "left" ? x + w / 2 : align === "right" ? x - w / 2 : x, y, w, size, text, null, color || null, true, null, null, true]);
+      ph.labelReq.push([align === "left" ? x + w / 2 : align === "right" ? x - w / 2 : x, y, w, size, text, null, color || null, true, null, null, true, align]);
     },
     // the game's own picture of an item or block
     item: function (x, y, size, name) { return drawItemIcon(ph, x, y, size, name); },
@@ -861,6 +861,7 @@ function phoneRender(ph) {
   if (ph.backAt && !phoneRealText(ph)) ui.sign(ph.backAt[0], ph.backAt[1], 0.042, "<", "#ffffff");
   phoneNavSigns(ph, ui);
   phoneCaps(ph, ui);
+  if (ph.app !== "home") psafe(function () { tuMark(ph, ui); }, null);
   flushLabels(ph);
   ph.infoKey = null; ph.infoIds = null;
   phoneInfoDraw(ph);

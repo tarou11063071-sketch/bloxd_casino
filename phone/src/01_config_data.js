@@ -62,7 +62,7 @@ var PHONE_CONFIG = {
   MIN_MESHES: 35,                 // enough for every button; decoration and signs are left out first
   HARD_MESHES: 98,                // with labels: a player sees only the nearest 100 Box meshes
   MAX_LABELS: 27,                 // name tag labels per screen
-  LABELS: false,                  // name tag labels for new players (each player: Settings > Text)
+  LABELS: true,                   // real words (also Japanese) as name tags. false: words made of blocks for new players (each player: Settings > Text)
   LABEL_K: 0.005,                 // blocks per font px (guess: fit it with /phone_text)
   LABEL_UP: 0.455,                // blocks from the mesh up to its name tag (measured in game screenshots)
   LABEL_RISE: 0.42,               // and this part of its letter height more: big words stood too high (measured: clock 0.061, small words 0.02)
