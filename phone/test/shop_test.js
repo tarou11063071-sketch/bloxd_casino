@@ -45,9 +45,9 @@ const PARTS = {
     check(T.x === 0 && T.z === -13 && Math.abs(T.y - 64) <= 3, "around the lobby, at the height of the ground " + JSON.stringify(T));
     for (let x = -36; x <= 36; x += 4) check(blk(x, T.y, T.z) !== "Air" && blk(x, T.y + 1, T.z) === "Air" && blk(x, T.y + 2, T.z) === "Air", "the street is free at " + x);
     let holes = 0, tall = 0; for (let x = -36; x <= 36; x++) for (let z = -14; z <= 40; z++) { if (/^Air$/.test(blk(x, T.y, T.z + z)) || blk(x, T.y - 1, T.z + z) === "Air") holes++; if (/Elm/.test(blk(x, T.y + 9, T.z + z) + blk(x, T.y + 3, T.z + z))) tall++; } check(!holes && !tall, "flat ground: " + holes + " holes, " + tall + " trees left");
-    check(ctx.TW_PLOTS.length === 20, "20 plots " + ctx.TW_PLOTS.length); for (const p of ctx.TW_PLOTS) { const q = ctx.twPost(p); check(blk(...q) === "Yellow Concrete" && blk(q[0], T.y, q[2]) === "White Concrete", "post of plot " + p.n); }
+    check(ctx.TW_PLOTS.length === 8, "8 big plots " + ctx.TW_PLOTS.length); for (const p of ctx.TW_PLOTS) { const q = ctx.twPost(p); check(blk(...q) === "Yellow Concrete" && blk(q[0], T.y, q[2]) === "White Concrete", "post of plot " + p.n); }
     for (const [k, r] of [[0, 0], [6, 0], [0, 3], [6, 3]]) {      // [3, 0] and [3, 3] are the Trade House and the Town Hall now (econ_test.js)
-      const R = ctx.TW_ROWS[r], x = -34 + k * 10 + 4, z = T.z + R[0] + (R[1] > 0 ? 7 : 1); check(blk(x, T.y + 1, z) === "Air" && blk(x, T.y + 2, z) === "Air" && blk(x + 1, T.y + 1, z) !== "Air" && blk(x, T.y + 1, z + R[1]) === "Air", "way into house " + k + "/" + r); }
+      const R = [[-12, 1], 0, 0, [30, -1]][r], x = -34 + k * 10 + 4, z = T.z + R[0] + (R[1] > 0 ? 7 : 1); check(blk(x, T.y + 1, z) === "Air" && blk(x, T.y + 2, z) === "Air" && blk(x + 1, T.y + 1, z) !== "Air" && blk(x, T.y + 1, z + R[1]) === "Air", "way into house " + k + "/" + r); }
     check(ctx.MAP_SPOTS.some((s) => s.id === "town"), "on the map"); const n = W.size; tick(5000); check(W.size === n, "built once");
     // nobody changes the town, the owner builds on the own plot
     const p = ctx.TW_PLOTS[0], x = T.x + p.x + 4, z = T.z + p.z + 4, no = (q, a, b, c) => ctx.onPlayerAttemptChangeBlock(q, a, b, c, "Air", "Stone") === "preventChange" && ctx.onPlayerAttemptBreakBlock(q, a, b, c) === "preventChange";

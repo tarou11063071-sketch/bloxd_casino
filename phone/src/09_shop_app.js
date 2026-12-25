@@ -32,9 +32,9 @@ registerApp({
       if (!twDone()) ui.line(0, 0.2, 0.045, TW ? t("The town is being built", "町を作っている途中です") : t("No town yet (/town)", "町はまだありません (/town)"), "#ffffff");
       else if (!p) ui.line(0, 0.2, 0.045, t("All land is sold", "空いている土地はありません"), "#ffffff");
       else {
-        ui.line(0, 0.29, 0.042, t("9 x 9 blocks", "9 x 9 ブロック") + (p.best ? t(", beside the square", "・広場のとなり") : ""), "#cfe8c0");
+        ui.line(0, 0.29, 0.042, twW(p) + " x " + twD(p) + t(" blocks", " ブロック") + (p.d > 9 ? t(", big plot", "・大きな区画") : ""), "#cfe8c0");
         ui.line(0, 0.21, 0.046, o ? t("Owner: ", "持ち主: ") + o[1] : t("For sale: ", "売り出し中: ") + pfmt(twPrice(p)) + coinWord(pid), o ? "#ffffff" : "#ffd860");
-        if (q[1]) { var c = camPos(pid); ui.line(0, 0.13, 0.042, compassText(pid, TW.x + p.x + 4 - c[0], TW.z + p.z + 4 - c[2]) + "  " + q[1] + t(" blocks away", "ブロック先"), "#a9d4ff"); }
+        if (q[1]) { var c = camPos(pid); ui.line(0, 0.13, 0.042, compassText(pid, TW.x + p.x + twW(p) / 2 - c[0], TW.z + p.z + twD(p) / 2 - c[2]) + "  " + q[1] + t(" blocks away", "ブロック先"), "#a9d4ff"); }
         if (!o) ui.button(0, 0.01, 0.56, 0.13, PD(pid).coins >= twPrice(p) ? "#25a04a" : "#6a3030", "", "buy:" + p.n, t("BUY ", "購入する ") + pfmt(twPrice(p)));
         else if (twMine(pid, p)) this.mine(ui, p, st, 0.035);
       }

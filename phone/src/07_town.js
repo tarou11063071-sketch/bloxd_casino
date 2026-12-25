@@ -4,7 +4,7 @@
 // The town is built once, by itself, as soon as somebody is near TOWN.CENTER (the lobby). First the ground is looked at: where somebody has built
 // something, over water or on steep ground nothing is touched, and the next place around the lobby is tried. Then it is built in small steps:
 //   1. the ground of the town is made flat   2. the ground around it too: flat, then gentle slopes up or down to the land (tg...)   3. the buildings (11_econ_arch.js)
-// Two streets, a square with a fountain between them, 20 plots of 9 x 9 blocks (yellow post = for sale), 36 more in the south (home1, home2).
+// Two streets, a square with a fountain between them, 8 big plots (14 x 19 and 19 x 9, yellow post = for sale), 36 of 9 x 9 in the south (home1, home2).
 // Nobody can change blocks in the town, only the owner on the own plot. OUTSIDE nobody can put blocks on land that is not bought either (digging is free):
 // squares of 16 x 16 blocks are for sale everywhere (/land, twWild...). What may be changed where: twStop.
 // Saved for the world: "town" { x, y, z, n: steps done, t: heights of the tiles, g: ground around it, e, r, m: buildings (11_econ_build.js) },
@@ -14,7 +14,7 @@
 var TOWN = {
   ON: true,
   CENTER: [0, 0],               // x, z of the lobby
-  PRICE: 3000, PRICE_BEST: 5000,      // Coins; best = beside the square
+  PRICE: 3000, PRICE_BIG: 10000, PRICE_HOME: 2000,      // Coins; big: 14 x 19 in the middle, home: the streets in the south
   BACK: 0.5,                    // part of the price that comes back when a plot is sold
   MOST: 2,                      // plots for each player
   STEEP: 16,                    // most difference of height that is made flat
@@ -30,11 +30,21 @@ var TOWN = {
 };
 var TW = null, TW_OWN = null, TW_OPS = null, TW_JOB = null, TW_AT = 0, TW_SAY = 0;
 var TW_X = 36, TW_Z0 = -14, TW_Z1 = 40, TW_TILE = 9;           // size around the middle of the first street
-var TW_ROWS = [[-12, 1, "h..H..h"], [4, -1, "...S..."], [14, 1, "...S..."], [30, -1, "h..B..h"]];      // first z, side of the street (1: at the high end), what stands there: . = plot
-var TW_PLOTS = [];
-(function () {
-  TW_ROWS.forEach(function (r) { for (var k = 0; k < 7; k++) if (r[2].charAt(k) === ".") TW_PLOTS.push({ n: TW_PLOTS.length + 1, x: -34 + k * 10, z: r[0], side: r[1], best: k === 2 || k === 4 }); });
-})();
+var TW_PLOTS = [[-24, -12, 19, 9, 1], [6, -12, 19, 9, 1], [-34, 4, 14, 19, -1], [-19, 4, 14, 19, -1], [6, 4, 14, 19, -1], [21, 4, 14, 19, -1], [-24, 30, 19, 9, -1], [6, 30, 19, 9, -1]].map(function (q, i) { return { n: i + 1, x: q[0], z: q[1], w: q[2], d: q[3], side: q[4] }; });      // the big ones in the middle: x, z, width, depth, side of the street (1: at the high end). Others: 9 x 9
+function twW(p) { return p.w || 9; }
+function twD(p) { return p.d || 9; }
+function twAt(p, x, z) { return x >= p.x && x < p.x + twW(p) && z >= p.z && z < p.z + twD(p); }      // x, z from the middle of the town
+function twOld() {                                           // a town with the 20 small plots of before: their owners get the price back, goods of their shops go into their box. ecoLandBack takes the shops away
+  var L = TW_PLOTS, n = 1, O = [];
+  [[-12, 1, "1245"], [4, -1, "012456"], [14, 1, "012456"], [30, -1, "1245"]].forEach(function (r) { r[2].split("").forEach(function (k) { O.push({ n: n++, x: -34 + k * 10, z: r[0], side: r[1] }); }); });
+  vmLoad(); TW_PLOTS = O;
+  try { O.forEach(function (p) {
+    var o = TW_OWN[p.n], q; if (!o) return;
+    ecoLandBack(p); q = p.x === -14 || p.x === 6 ? 5000 : 3000; ecoBoxAdd(o[0], q); q = snsOnline(o[0]);
+    if (q) twSay(q, "The middle of the town has big plots now. Your old plot was taken back: the full price is in your box (/box).", "町の中心が大きな区画に変わりました。前の土地の代金は全額、受取ボックスにあります (/box)。", "#80ff90");
+  }); } finally { TW_PLOTS = L; }
+  TW.b = 1; twSave();
+}
 // Built by somebody: such a place is left alone
 var TW_MADE = /plank|brick|glass|concrete|wool|chalk|chest|door|workbench|furnace|\bbed\b|bookshelf|slab|neon|lamp|lantern|torch|fence|ladder|carpet|ceramic|board|sign|protector|smooth|barrier|iron block|block of|code/i;
 var TW_SOFT = /^(air|grass|)$|leaves|log|flower|tall|mushroom|cactus|bush|sapling|vine|dandelion|poppy|rose|tulip|fern|melon|pumpkin|wheat|daisy|bluebell|forget-me|allium|bluet|lily|berries|root/i;
@@ -49,17 +59,17 @@ function twDone() { return !!TW && TW.n < 0; }
 function twSpot() { if (!MAP_SPOTS.some(function (s) { return s.id === "town"; })) MAP_SPOTS.push({ id: "town", name: "Town", jp: "町", pos: [TW.x, TW.y + 1, TW.z], color: "#ffd83a" }); }
 function twIn(x, y, z) { return !!TW && Math.abs(x - TW.x) <= TW_X && z - TW.z >= TW_Z0 && z - TW.z <= TW_Z1 && y >= TW.y - 6 && y <= TW.y + 40; }
 function twPlotAt(x, z) {                                    // a plot of the town, or a square outside that somebody owns
-  for (var i = 0; twDone() && i < TW_PLOTS.length; i++) { var p = TW_PLOTS[i], a = x - TW.x - p.x, b = z - TW.z - p.z; if (a >= 0 && a < 9 && b >= 0 && b < 9) return p; }
+  for (var i = 0; twDone() && i < TW_PLOTS.length; i++) { if (twAt(TW_PLOTS[i], x - TW.x, z - TW.z)) return TW_PLOTS[i]; }
   i = twCell(x, z);
   return TW_OWN && TW_OWN[i] ? twLand(i) : null;
 }
 function twMine(pid, p) { return !!p && !!TW_OWN[p.n] && TW_OWN[p.n][0] === snsWho(pid); }
 function twPrice(p) {
-  if (!p.wild) return p.best ? TOWN.PRICE_BEST : TOWN.PRICE;
+  if (!p.wild) return p.d > 9 ? TOWN.PRICE_BIG : p.n > 27 ? TOWN.PRICE_HOME : TOWN.PRICE;
   var c = TW ? [TW.x, TW.z] : TOWN.CENTER, f = Math.max(Math.abs(p.x + TOWN.WILD / 2 - c[0]), Math.abs(p.z + TOWN.WILD / 2 - c[1]));
   return TOWN.WILD_PRICE.filter(function (q) { return f <= q[0]; })[0][1];
 }
-function twPost(p) { return p.wild ? [p.x + 8, (TW_OWN[p.n] || [])[4] || (TW ? TW.y + 1 : 65), p.z + 8] : [TW.x + p.x + 4, TW.y + 1, TW.z + p.z + (p.side > 0 ? 8 : 0)]; }
+function twPost(p) { return p.wild ? [p.x + 8, (TW_OWN[p.n] || [])[4] || (TW ? TW.y + 1 : 65), p.z + 8] : [TW.x + p.x + (twW(p) > 14 ? 8 : twW(p) >> 1), TW.y + 1, TW.z + p.z + (p.side > 0 ? twD(p) - 1 : 0)]; }
 // Land outside the town: squares of the world, named "x,z". { n: name, x, z: first block, wild: true }
 var TW_WILD = {};
 function twCell(x, z) { return Math.floor(x / TOWN.WILD) + "," + Math.floor(z / TOWN.WILD); }
@@ -87,21 +97,21 @@ function twAgain(what) { if (++TW_FAIL < 5) return true; TW_FAIL = 0; PHONE_ERRO
 // Edge and post of a plot: white and yellow = for sale, green = sold
 function twMark(p) {
   if (p.wild) return;
-  var x = TW.x + p.x, y = TW.y, z = TW.z + p.z, o = TW_OWN[p.n], b = o ? "Lime Concrete" : "White Concrete", q = twPost(p);
-  twSet(x, y, z, x + 8, y, z, b); twSet(x, y, z + 8, x + 8, y, z + 8, b); twSet(x, y, z, x, y, z + 8, b); twSet(x + 8, y, z, x + 8, y, z + 8, b);
+  var x = TW.x + p.x, y = TW.y, z = TW.z + p.z, o = TW_OWN[p.n], b = o ? "Lime Concrete" : "White Concrete", q = twPost(p), w = x + twW(p) - 1, d = z + twD(p) - 1;
+  twSet(x, y, z, w, y, z, b); twSet(x, y, d, w, y, d, b); twSet(x, y, z, x, y, d, b); twSet(w, y, z, w, y, d, b);
   if (o) { if (/Yellow/.test(blockAt(q[0], q[1], q[2]))) twSet(q[0], q[1], q[2], q[0], q[1] + 1, q[2], "Air"); }
   else if (/^(Air|)$/.test(blockAt(q[0], q[1], q[2]))) twSet(q[0], q[1], q[2], q[0], q[1] + 1, q[2], "Yellow Concrete");
 }
 function twSay(pid, en, jp, color) { pmsg(pid, "[" + tl(pid, "TOWN", "町") + "] " + tl(pid, en, jp), color || "#ffd860"); }
 
 // ---- Buying land ---------------------------------------------------------------------------------------
-function twMost(wild) { return (wild ? TOWN.WILD_MOST : TOWN.MOST) + (ecoLevel() > 3 ? 1 : 0); }
+function twMost(wild, pid) { return (wild ? TOWN.WILD_MOST : TOWN.MOST + (pid && coOf(pid) ? ECO.PERK_LAND : 0)) + (ecoLevel() > 3 ? 1 : 0); }
 function twOwned(pid) { return twLands().filter(function (p) { return twMine(pid, p); }); }      // plots first
 function twBuy(pid, p) {
   var d = PD(pid), c = twPrice(p);
   if (TW_OWN[p.n]) { twSay(pid, "This plot is sold.", "この土地は売却済みです。", "#ff8080"); return false; }
   if (p.wild && !twWildFree(p)) { twSay(pid, "This belongs to the town.", "ここは町の土地なので買えません。", "#ff8080"); return false; }
-  if (twOwned(pid).filter(function (q) { return !q.wild === !p.wild; }).length >= twMost(p.wild)) { twSay(pid, "At most " + twMost(p.wild) + (p.wild ? " squares outside" : " plots in the town") + " for each player.", (p.wild ? "町の外の土地は1人 " : "町の土地は1人 ") + twMost(p.wild) + " つまでです。", "#ff8080"); return false; }
+  if (twOwned(pid).filter(function (q) { return !q.wild === !p.wild; }).length >= twMost(p.wild, pid)) { twSay(pid, "At most " + twMost(p.wild, pid) + (p.wild ? " squares outside" : " plots in the town") + " for each player.", (p.wild ? "町の外の土地は1人 " : "町の土地は1人 ") + twMost(p.wild, pid) + " つまでです。", "#ff8080"); return false; }
   if (p.wild && twLands().length - TW_PLOTS.length >= TOWN.WILD_ALL) { twSay(pid, "All land outside is sold.", "町の外の土地は売り切れました。", "#ff8080"); return false; }
   if (d.coins < c) { twSay(pid, "Not enough Coins: " + pfmt(d.coins) + " / " + pfmt(c), "コインが足りません: " + pfmt(d.coins) + " / " + pfmt(c), "#ff8080"); return false; }
   d.coins = d.coins - c; statAdd(pid, "spent", c);
@@ -124,7 +134,7 @@ function twNear(pid) {
   if (!q || !twDone()) return null;
   var p = twPlotAt(Math.floor(q[0]), Math.floor(q[2]));
   if (p && !p.wild) return [p, 0];
-  TW_PLOTS.forEach(function (c) { var f = Math.abs(TW.x + c.x + 4.5 - q[0]) + Math.abs(TW.z + c.z + 4.5 - q[2]); if (!TW_OWN[c.n] && f < far) { far = f; best = c; } });
+  TW_PLOTS.forEach(function (c) { var f = Math.abs(TW.x + c.x + twW(c) / 2 - q[0]) + Math.abs(TW.z + c.z + twD(c) / 2 - q[2]); if (!TW_OWN[c.n] && f < far) { far = f; best = c; } });
   return best && [best, Math.round(far)];
 }
 // Why may this player not change this block? null: it is allowed. "town": it belongs to the town, "other": to somebody else, "free": nobody has bought it
@@ -308,7 +318,7 @@ function tgEnd(J, s) { TG_JOB = null; TW.g = TW.g.slice(0, J.i) + s + TW.g.slice
 function twStart(J) {
   var T = {}, k;
   for (k in J.T) T[k] = [J.T[k][0] - J.level, J.T[k][1] - J.level];
-  TW = { x: J.x, y: J.level, z: J.z, n: 0, t: T, r: EC_REV }; TW_OPS = twPlan(T); twSave();
+  TW = { x: J.x, y: J.level, z: J.z, n: 0, t: T, r: EC_REV, b: 1 }; TW_OPS = twPlan(T); twSave();
   onlineIds().forEach(function (p) { twSay(p, "A town is being built near the lobby.", "ロビーの近くに町を作っています。"); });
 }
 function twBuildStep() {

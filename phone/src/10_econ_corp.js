@@ -50,7 +50,7 @@ function stockFact(s, e) {
 // d: day of the open books, u: who was there, z: work of the founder [today, in all]
 // l: null, or shares { p: first price, v: price now, r: Coins of the buyers, s: shares sold, d: dividend in %, h: { who: [name, shares, cost] }, w: bad days }
 function coFill(c) {
-  c.k = c.k || 0; c.e = c.e || 0; c.h = c.h || 0; c.r = c.r || ECO.CO_RATE[0]; c.a = c.a || []; c.b = c.b || [0, 0]; c.g = c.g || []; c.t = c.t || 0; c.d = c.d || ecoDay(); c.u = c.u || []; c.z = c.z || [0, 0]; c.l = c.l || null;
+  c.k = c.k || 0; c.e = c.e || 0; c.h = c.h || 0; c.r = c.r || ECO.CO_RATE[0]; c.a = c.a || []; c.b = c.b || [0, 0]; c.g = c.g || []; c.t = c.t || 0; c.d = c.d || ecoDay(); c.u = c.u || []; c.z = c.z || [0, 0]; c.l = c.l || null; c.p = c.p || 0; c.f = c.f || null;
   c.w.forEach(function (q) { q[2] = q[2] || 0; if (q[3] === undefined) q[3] = null; q[4] = q[4] || 0; q[5] = q[5] || 0; });
   return c;
 }
@@ -60,38 +60,44 @@ function coAll() {
   String(dbGetP(null, "co_l") || "").split(",").forEach(function (id) { var q = id && dbGetJSON(null, "co:" + id, null), c, k; if (!q || !q.length) return; c = { id: Number(id), n: q[0], o: q[1], on: q[2], m: q[3], s: q[4], w: q[5] || [] }; for (k in q[6] || {}) c[k] = q[6][k]; CO.push(coFill(c)); });
   return CO;
 }
-function coSave(c) { dbSetP(null, "co:" + c.id, CO.indexOf(c) < 0 ? "" : JSON.stringify([c.n, c.o, c.on, c.m, c.s, c.w, { k: c.k, e: c.e, h: c.h, r: c.r, a: c.a, b: c.b, g: c.g, t: c.t, d: c.d, u: c.u, z: c.z, l: c.l }])); }
+function coSave(c) { dbSetP(null, "co:" + c.id, CO.indexOf(c) < 0 ? "" : JSON.stringify([c.n, c.o, c.on, c.m, c.s, c.w, { k: c.k, e: c.e, h: c.h, r: c.r, a: c.a, b: c.b, g: c.g, t: c.t, d: c.d, u: c.u, z: c.z, l: c.l, p: c.p, f: c.f }])); }
 function coList() { dbSetP(null, "co_l", CO.map(function (c) { return c.id; }).join(",")); }
 function coFind(id) { return coAll().filter(function (c) { return c.id === id; })[0] || null; }
 function coOfWho(w) { return coAll().filter(function (c) { return c.o === w || c.w.some(function (q) { return q[0] === w; }); })[0] || null; }
 function coOf(pid) { return coOfWho(snsWho(pid)); }
-function coBoss(pid, c) { return !!c && c.o === snsWho(pid); }
+function coBoss(pid, c) { var w = snsWho(pid), u; return !!c && (c.o === w || !!(u = coUp(c)) && u.o === w); }      // the president, and the one of the parent company
 function coMan(who, c) { return c.w.filter(function (q) { return q[0] === who; })[0] || null; }
 function coRole(who, c) { var q; return c.o === who ? 2 : (q = coMan(who, c)) ? q[2] : -1; }
-function coLead(pid, c) { return !!c && coRole(snsWho(pid), c) > 0; }      // may take in people
+function coLead(pid, c) { return !!c && (coRole(snsWho(pid), c) > 0 || coBoss(pid, c)); }      // may take in people
 function coRoleName(pid, r) { return tl(pid, CO_ROLE[r][0], CO_ROLE[r][1]); }
 function coKind(c) { return CO_KINDS[c.k] || CO_KINDS[0]; }
-function coTell(c, en, jp, not) { c.w.map(function (q) { return q[0]; }).concat([c.o]).forEach(function (w) { var p = snsOnline(w); if (p && p !== not) coSay(p, en, jp); }); }
+function coTell(c, en, jp, not) { c.w.map(function (q) { return q[0]; }).concat([c.o || (coUp(c) || c).o]).forEach(function (w) { var p = snsOnline(w); if (p && p !== not) coSay(p, en, jp); }); }
 function coSay(pid, en, jp, color) { pmsg(pid, "[" + tl(pid, "COMPANY", "会社") + "] " + tl(pid, en, jp), color || "#ffd860"); }
 function coRank() { return coAll().slice().sort(function (a, b) { return coNet(b) - coNet(a); }); }
-function coNet(c) { return c.m + c.e * ECO.HIRE / 2; }        // what the company owns: Coins, and the staff for half of what they cost
+function coNet(c) { return c.m + c.e * ECO.HIRE / 2 + coSubs(c).reduce(function (n, q) { return n + coNet(q) / 2; }, 0); }        // what the company owns: Coins, and the staff and the subsidiaries for half
 
 // ---- Founding, account, people --------------------------------------------------------------------------------------
-function coNew(pid, name, kind) {
+function coNew(pid, name, kind, up) {                        // up: the parent company, it pays for its subsidiary
   var L = coAll(), id = 1, c;
   name = cleanText(name).slice(0, 12);
-  if (!name || coOf(pid)) return null;
+  if (!name || (up ? !coBoss(pid, up) || up.p || coSubs(up).length >= ECO.SUBS : coOf(pid))) return null;
   if (L.some(function (q) { return q.n === name; })) { coSay(pid, "This name is taken.", "その名前はもう使われています。", "#ff8080"); return null; }
   if (L.length >= ECO.CO_ALL) { coSay(pid, "There are too many companies.", "会社の数が上限です。", "#ff8080"); return null; }
-  if (!ecoPay(pid, ECO.CO_COST)) return null;
-  ecoFundAdd(ECO.CO_COST); savePhoneData(pid); L.forEach(function (q) { id = Math.max(id, q.id + 1); });
-  c = coFill({ id: id, n: name, o: snsWho(pid), on: pname(pid), m: 0, s: 0, w: [], k: kind || 0 }); L.push(c); coSave(c); coList(); pSound(pid, "big"); ecoDid(pid, "co");
+  if (up) { if (up.m < ECO.SUB_COST) { coSay(pid, "The account needs " + pfmt(ECO.SUB_COST) + " Coins.", "会社のお金が " + pfmt(ECO.SUB_COST) + "コイン必要です。", "#ff8080"); return null; } up.m -= ECO.SUB_COST; up.b[1] += ECO.SUB_COST; coSave(up); }
+  else if (!ecoPay(pid, ECO.CO_COST)) return null;
+  ecoFundAdd(up ? ECO.SUB_COST : ECO.CO_COST); savePhoneData(pid); L.forEach(function (q) { id = Math.max(id, q.id + 1); });
+  c = coFill({ id: id, n: name, o: up ? "" : snsWho(pid), on: up ? up.n : pname(pid), m: 0, s: 0, w: [], k: kind || 0, p: up ? up.id : 0 }); L.push(c); coSave(c); coList(); pSound(pid, "big"); ecoDid(pid, "co");
   coSay(pid, "Founded: " + name + ". Next: put Coins into the account, then hire staff.", "「" + name + "」を設立しました。次は「お金」で入金して、「従業員」を雇いましょう。", "#80ff90");
   ecoNews(ecoShort(c) + " was founded", "「" + ecoShort(c) + "」が設立された");
   return c;
 }
 function coMove(pid, c, n) {                                 // n > 0: into the account, n < 0: out of it (only the founder, and not when others own shares)
   if (!c) return false;
+  var u = coUp(c);
+  if (u && (u.o === snsWho(pid) || n < 0)) {                 // between parent and subsidiary, never into a wallet
+    if (u.o !== snsWho(pid) || n < 0 && c.l) { coSay(pid, "Only the parent company takes Coins out.", "お金を引き出せるのは親会社だけです (上場中は配当のみ)。", "#ff8080"); return false; }
+    n = n > 0 ? Math.min(n, u.m) : -Math.min(-n, c.m); if (!n) return false; u.m -= n; c.m += n; coSave(u); coSave(c); pSound(pid); return true;
+  }
   if (n > 0) { if (ecoLoanStop(pid) || !ecoPay(pid, n, true)) return false; c.m += n; coTell(c, pname(pid) + " put in " + pfmt(n) + " Coins", pname(pid) + " さんが " + pfmt(n) + "コインを入金しました", pid); }
   else {
     if (!coBoss(pid, c)) return false;
@@ -163,9 +169,12 @@ function coOut(who, c) {                                     // leaves, or is se
 }
 function coEnd(pid, c) {                                     // the Coins go to the founder, or to all who own shares
   if (!coBoss(pid, c)) return false;
+  var u = coUp(c);
+  if (u && u.o !== snsWho(pid)) { c.o = ""; c.on = u.n; coSave(c); return true; }      // the president of a subsidiary only leaves
+  coSubs(c).forEach(function (q) { if (q.o) { q.p = 0; coSave(q); } else coEnd(pid, q); });
   coTell(c, "The company " + c.n + " is closed", "会社「" + c.n + "」は解散しました"); ecoNews(ecoShort(c) + " was closed", "「" + ecoShort(c) + "」が解散した");
   if (c.l) coUnlist(c);
-  CO.splice(CO.indexOf(c), 1); coSave(c); coList(); PD(pid).coins += c.m; c.m = 0; savePhoneData(pid);
+  CO.splice(CO.indexOf(c), 1); coSave(c); coList(); if (u) { u.m += c.m; coSave(u); } else PD(pid).coins += c.m; c.m = 0; savePhoneData(pid);
   return true;
 }
 function ecoSalary(pid) {                                    // once a day, when somebody of the company plays
@@ -194,6 +203,7 @@ function coWork(pid, c, it, most) {
   n = cashTake(pid, it[0], most); if (!n) return 0;
   q = coWorth(pid, c, it, n); ecoSoldAdd(it, n); coPoints(pid, c, q[0] + q[1]); c.m += q[1]; c.b[0] += q[1]; coHere(c, pid); coSave(c);
   PD(pid).coins += q[0]; statAdd(pid, "earned", q[0]); ecoCredit(pid, q[0]); savePhoneData(pid); ecoDid(pid, "sell"); pSound(pid, "big");
+  if (ecoL(pid).w !== ecoDay()) { ecoL(pid).w = ecoDay(); ecoLSave(pid); PD(pid).coins += ECO.PERK_DAY; statAdd(pid, "earned", ECO.PERK_DAY); savePhoneData(pid); coSay(pid, "Work bonus of today: +" + ECO.PERK_DAY + " Coins", "今日の出勤手当: +" + ECO.PERK_DAY + "コイン", "#80ff90"); }
   coSay(pid, "Work done: " + it[0] + " x" + n + ". You +" + pfmt(q[0]) + ", company +" + pfmt(q[1]), "納品しました: " + it[2] + " x" + n + "。自分 +" + pfmt(q[0]) + "、会社 +" + pfmt(q[1]), "#80ff90");
   return n;
 }
@@ -225,11 +235,12 @@ function coSettle(c, day) {
   if (L && net > 0) {                                        // a part of the profit supports the price, a part goes to all who own shares
     n = Math.min(c.m, Math.floor(net * ECO.BACK)); L.r += n; c.m -= n; d = Math.min(c.m, Math.floor(net * L.d / 100));
     if (d > 0) {
-      n = Math.floor(d * ECO.FOUNDER / ECO.SHARES); if (n) { ecoBoxAdd(c.o, n); all += n; coPaid(c, c.o, n); }
+      n = Math.floor(d * ECO.FOUNDER / ECO.SHARES); if (n) { all += n; if (coUp(c)) coGive(c, n); else { ecoBoxAdd(c.o, n); coPaid(c, c.o, n); } }
       for (k in L.h) { h = Math.floor(d * L.h[k][1] / ECO.SHARES); if (h) { ecoBoxAdd(k, h); all += h; coPaid(c, k, h); } }
       c.m -= all + Math.floor(d * (ECO.SHARES - ECO.FOUNDER - ECO.FLOAT) / ECO.SHARES);
     }
   }
+  if (coUp(c) && net > 0 && (n = Math.min(c.m, Math.floor(net * ECO.SUB_PART)))) { c.m -= n; coGive(c, n); }      // for the parent company
   c.g.push([day, inn, out, tax, net]); if (c.g.length > 7) c.g.shift(); c.t++; c.b = [0, 0]; c.u = []; c.z[0] = 0; c.w.forEach(function (q) { q[4] = 0; });
   coTell(c, "Statement: income " + pfmt(inn) + " - costs " + pfmt(out) + " - tax " + pfmt(tax) + " = profit " + (net < 0 ? "-" : "") + pfmt(Math.abs(net)), "決算: 収入 " + pfmt(inn) + " - 費用 " + pfmt(out) + " - 税 " + pfmt(tax) + " = 利益 " + (net < 0 ? "-" : "") + pfmt(Math.abs(net)));
   if (L) {
@@ -241,9 +252,9 @@ function coSettle(c, day) {
 }
 function coPaid(c, who, n) { var p = snsOnline(who); if (p) { coSay(p, "Dividend of " + c.n + ": +" + pfmt(n) + " Coins (/box)", "「" + c.n + "」の配当: +" + pfmt(n) + "コイン (受取ボックス /box)", "#80ff90"); pSound(p); } }
 function coTick() {                                       // every 20 seconds, and when a new day starts
-  var d = ecoDay();
+  var d = ecoDay(), on = coAll().filter(function (c) { return c.u.length; }).map(function (c) { return c.id; });
   coAll().forEach(function (c) {
-    if (c.d !== d) { if (c.u.length) coSettle(c, c.d); c.d = d; coSave(c); }
+    if (c.d !== d) { if (c.u.length || on.indexOf(c.p) >= 0) coSettle(c, c.d); c.d = d; coSave(c); }
   });
   if (ECO_FLOW_NEW) { ECO_FLOW_NEW = false; dbSetP(null, "eco_flow", JSON.stringify(ECO_FLOW)); }
 }
@@ -290,7 +301,7 @@ function coStocks() {                                        // for the list of 
 function coDeal(pid, c, q, v) {                              // q > 0: buys, < 0: sells, v: Coins. -> null, or why not [false, English, Japanese]
   var l = c.l, who = snsWho(pid), h = l.h[who];
   if (q > 0) {
-    if (coRole(who, c) >= 0) return [false, "People of the company can not buy its shares (insider trading).", "自分の会社の株は買えません (インサイダー取引の禁止)。"];
+    if (coRole(who, c) >= 0 || coBoss(pid, c)) return [false, "People of the company can not buy its shares (insider trading).", "自分の会社の株は買えません (インサイダー取引の禁止)。"];
     if ((h ? h[1] : 0) + q > ECO.EACH) return [false, "At most " + ECO.EACH + " shares of a company for each player.", "会社の株は1人 " + ECO.EACH + " 株までです。"];
     if (l.s + q > ECO.FLOAT) return [false, l.s >= ECO.FLOAT ? "Sold out: wait until somebody sells." : "Only " + (ECO.FLOAT - l.s) + " shares are left.", l.s >= ECO.FLOAT ? "売り切れです。だれかが売るのを待ちましょう。" : "残りは " + (ECO.FLOAT - l.s) + " 株です。"];
     return null;

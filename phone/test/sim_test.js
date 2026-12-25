@@ -34,7 +34,7 @@ const api = {
   setEntityRotation(id, x, y, z) { if (refuseTurn) throw new Error("no rotation"); if (![x, y, z].every(Number.isFinite) || x || z) throw new Error("bad rotation"); meshes.get(id).rot = y; }, getEntityRotation: (id) => [0, meshes.get(id).rot || 0, 0],
   deleteMeshEntity(id) { if (!meshes.delete(id)) throw new Error("delete missing " + id); },
   setTargetedPlayerSettingForEveryone(id, k, v) { if (k === "canSee") meshes.get(id).everyone = v; },
-  setOtherEntitySettings(p, id, o) { for (const k in o) this.setOtherEntitySetting(p, id, k, o[k]); }, setOtherEntitySetting(p, id, k, v) { const m = meshes.get(id); if (k === "canSee" && v) m.seenBy.add(p); else { m.set[k] = v; if (ctx.PMESH[id].pid !== p) throw new Error("setting for a stranger"); } },
+  setOtherEntitySettings(p, id, o) { for (const k in o) this.setOtherEntitySetting(p, id, k, o[k]); }, setOtherEntitySetting(p, id, k, v) { if (k === "lobbyLeaderboardValues") return; const m = meshes.get(id); if (k === "canSee" && v) m.seenBy.add(p); else { m.set[k] = v; if (ctx.PMESH[id].pid !== p) throw new Error("setting for a stranger"); } },
   getPlayerDbValue(p, k) { return db[p + k] === undefined ? null : db[p + k]; },
   setPlayerDbValue(p, k, v) { db[p + k] = v; },
   getLobbyDbValue(k) { return lobbyDb[k] === undefined ? null : lobbyDb[k]; }, setLobbyDbValue(k, v) { lobbyDb[k] = v; },

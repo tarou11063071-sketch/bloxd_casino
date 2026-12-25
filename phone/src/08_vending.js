@@ -27,7 +27,7 @@ function vmFind(id) { for (var i = 0; i < VMS.length; i++) if (VMS[i].id === id)
 function vmOf(pid) { var o = snsWho(pid); return VMS.filter(function (m) { return m.o === o; }); }
 function vmOwner(m) { return snsOnline(m.o); }
 function vmMine(pid, m) { return !!m && m.o === snsWho(pid); }
-function vmMost(pid, k) { return k ? VM_KINDS[k].most : VM.maxPerPlayer + (ecoJob(pid) === "merchant" ? ECO.JOB_VM : 0); }
+function vmMost(pid, k) { return k ? VM_KINDS[k].most : VM.maxPerPlayer + (ecoJob(pid) === "merchant" ? ECO.JOB_VM : 0) + (coOf(pid) ? ECO.PERK_VM + (coOf(pid).o === snsWho(pid) ? ECO.PERK_BOSS : 0) : 0); }
 function vmHas(pid, k) { var d = PD(pid), q = "vm_own" + (k || ""); d.vmOwn = d.vmOwn || {}; if (d.vmOwn[q] === undefined) d.vmOwn[q] = Number(dbGetP(pid, q)) || 0; return d.vmOwn[q]; }
 function vmCount(pid, k) { return vmOf(pid).filter(function (m) { return m.k === (k || 0); }).length; }
 function vmName(pid, k) { return tl(pid, VM_KINDS[k || 0].en, VM_KINDS[k || 0].jp); }

@@ -42,7 +42,7 @@ function ecoCourier(pid, pay) {                              // extra pay for a 
 // ---- License: strong and precious things in vending machines -----------------------------------------------------
 var ECO_LIC = /^(Diamond|Moonstone|Knight|Amethite|Cursemetal|Magmasteel|Rubellite|Serpentite|Astral|Geo)( |$)|^Block of (Diamond|Moonstone|Gold|Emerald|Lunite)$|^Gold (Sword|Pickaxe|Axe|Bow|Helmet|Chestplate|Leggings|Boots|Gauntlets)$/;
 function ecoNeedLic(name) { return ECO.LIC > 0 && ECO_LIC.test(name); }
-function ecoLic(pid) { return !!ecoL(pid).v; }
+function ecoLic(pid) { var c = coOf(pid); return !!ecoL(pid).v || !!c && c.o === snsWho(pid); }      // the president of a company has one
 function ecoLicBuy(pid) {
   if (ecoLic(pid) || !ecoPay(pid, ECO.LIC)) return false;
   ecoFundAdd(ECO.LIC); ecoL(pid).v = 1; ecoLSave(pid); savePhoneData(pid); pSound(pid, "big");
@@ -60,6 +60,7 @@ function ecoDeath(pid, p) {
   if (!d || !ECO.DEATH || now - (ECO_DEAD[pid] || 0) < 3000) return;
   p = p || camPos(pid); delete ECO_DYING[pid]; ECO_DEAD[pid] = now; n = Math.floor(d.coins * ECO.DEATH);
   if (n < 1 || !p) return;
+  if (coOf(pid)) { ecoSay(pid, "The insurance of your company: you lost no Coins.", "会社の保険のおかげで、コインを落とさずにすみました。", "#80ff90"); return; }
   d.coins = d.coins - n; savePhoneData(pid);
   b = { x: p[0], y: p[1], z: p[2], c: n, o: snsWho(pid), pid: pid, n: pname(pid), at: now, id: null }; ECO_BAGS.push(b);
   if (ECO_BAGS.length > 12) ecoBagEnd(ECO_BAGS[0]);

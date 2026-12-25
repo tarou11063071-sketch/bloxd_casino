@@ -20,10 +20,10 @@ function ecPlan(stage, T) {
 // ---- Level ground first: nothing is built before every column of the place has been looked at and is really flat and empty --------------------
 // Tile by tile (9 x 9): look, take away or fill, look again, until nothing is left. Not on plots that somebody owns, not where people have built around the town
 var EC_FLAT = null, EC_HIGH = 45, EC_DEEP = 20, EC_TRIES = 6;
-function ecFlatArea(name) { return name === "base" ? [-TG.X, TG.Z0, TG.X, 66] : name === "south" ? [-TW_X, EC_SOUTH[0], TW_X, EC_SOUTH[1]] : AR_PARTS[name] || null; }
+function ecFlatArea(name) { return name === "base" ? [-TG.X, TG.Z0, TG.X, 58] : name === "south" ? [-TW_X, EC_SOUTH[0], TW_X, EC_SOUTH[1]] : AR_PARTS[name] || null; }
 function ecFlatOk(x, z) {
   if (!tgCore(x, z) && tgFree(x, z, x, z) !== "1") return false;
-  return !TW_PLOTS.some(function (p) { return TW_OWN[p.n] && x >= p.x && x < p.x + 9 && z >= p.z && z < p.z + 9; });
+  return !TW_PLOTS.some(function (p) { return TW_OWN[p.n] && twAt(p, x, z); });
 }
 function ecFlatStart(name) {
   var a = ecFlatArea(name), x, z, Q = [];
@@ -76,12 +76,12 @@ function ecFlatStep(now) {                                   // true: still at w
 function ecoSouth() {                                        // the south district belongs to the town: protected, and its plots
   if (!TW || !(TW.d === 1 || TW.d === 2)) return;
   TW_Z1 = EC_SOUTH[1];
-  if (TW.d === 2 && !twLand(21)) for (var k = 0; k < 7; k++) TW_PLOTS.push({ n: 21 + k, x: -34 + k * 10, z: 48, side: -1, best: false });
+  if (TW.d === 2 && !twLand(21)) for (var k = 0; k < 7; k++) TW_PLOTS.push({ n: 21 + k, x: -34 + k * 10, z: 48, side: -1 });
 }
 function ecoHomes() {                                        // the plots of the homes, numbers from 28 on (21 - 27: south district)
   [72, 98].forEach(function (z, h) {
     if (!TW || !TW.m || TW.m["home" + (h + 1)] !== 1 || twLand(28 + h * 18)) return;
-    for (var k = 0; k < 18; k++) TW_PLOTS.push({ n: 28 + h * 18 + k, x: AR_HOME_X[k % 9], z: k < 9 ? z - 12 : z + 4, side: k < 9 ? 1 : -1, best: false });
+    for (var k = 0; k < 18; k++) TW_PLOTS.push({ n: 28 + h * 18 + k, x: AR_HOME_X[k % 9], z: k < 9 ? z - 12 : z + 4, side: k < 9 ? 1 : -1 });
   });
 }
 function ecDone(name) { return twDone() && (AR_PARTS[name] ? !!TW.m && TW.m[name] === 1 : (TW.e || 0) > EC_STAGE.indexOf(name)); }
@@ -97,6 +97,7 @@ function ecNext() {                                          // what is built no
 }
 function ecBuildTick(now) {
   if (!TOWN.ON || !twDone() || typeof api.setBlockRect !== "function") return;
+  if (!TW.b) twOld();
   if (!TW.j && !EC_LOOK && tgTick(now)) return;              // the ground first
   var name = ecNext(), n = 0, o, v, k, T = null, s, again;
   if (!name) return;
@@ -294,6 +295,6 @@ function ecoArrow(pid) {
     psafe(function () { ecoTick(now); }, null);
     return r;
   };
-  C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; tuEnd(pid); delete LANG_WAIT[pid]; psafe(function () { rtpLeave(pid); }, null); return leave0(pid); };
+  C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; lbLeave(pid); tuEnd(pid); delete LANG_WAIT[pid]; psafe(function () { rtpLeave(pid); }, null); return leave0(pid); };
   C.onClose = function () { psafe(function () { ecoBagsBack(); EC_SPOTS.forEach(ecHide); Object.keys(TU).forEach(tuHide); dbSetP(null, "eco_mesh", "[]"); if (TW && twDone() && (TW.i || TG_JOB || TW.d === 1)) twSave(); }, null); return close0(); };
 })();

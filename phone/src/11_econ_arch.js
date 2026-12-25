@@ -8,7 +8,7 @@
 // x and z from the middle of the first street, y from the ground (0 = the ground itself, 1 = first block above it). When and in which order: 11_econ_build.js
 // Rules: a plan never touches a plot. Floors are at 0, ways are 3 blocks high, the cells of markers (EC_SPOTS at) stay empty.
 // ============================================================================
-var EC_REV = 4;                                              // goes up when the buildings of "base" change: a town that stands is built anew (plots are never touched)
+var EC_REV = 5;                                              // goes up when the buildings of "base" change: a town that stands is built anew (plots are never touched)
 var AR_PARTS = { east: [37, -6, 58, 32], west: [-58, -6, -37, 32], park: [-36, -28, 36, -15], home1: [-58, 59, 58, 85], home2: [-58, 86, 58, 112] };      // extra parts and the ground that they need: x1, z1, x2, z2
 var AR_FLOWER = ["Red Tulip", "Daisy", "Orange Tulip", "Bluebell", "Pink Tulip", "Dandelion", "Allium", "White Tulip"];
 function arSlab(b, top) { return b + " Slab|meta|rot1|" + (top ? "top" : "bot"); }
@@ -241,7 +241,8 @@ function arPlan(name) {
     [0, 26].forEach(function (s) { arStreet(P, s, true); }); arSquare(P); arTrade(P); arHall(P);
     AR_LOTS.forEach(function (l) { (l[4] && ecDone(l[4]) ? l[5] : l[3])(P.lot(l[0], l[1], l[2])); });
     // hedges and flowers between the plots
-    [15, 25].forEach(function (h) { [[-11, -5], [4, 11], [15, 22], [31, 37]].forEach(function (r) { P.both(h, 1, r[0], h, 1, r[1], "Maple Leaves"); }); }); P.both(6, 1, 13, 34, 1, 13, "Maple Leaves"); for (x = 10; x < 34; x += 5) P.both(x, 1, 13, x, 1, 13, AR_FLOWER[x / 5 % 8]);
+    P.both(6, 0, -12, 25, 0, -4, "Grass Block"); P.both(6, 0, 4, 34, 0, 22, "Grass Block"); P.both(6, 0, 30, 25, 0, 38, "Grass Block"); TW_PLOTS.forEach(function (p) { if (p.n < 9) { x = TW_OWN[p.n] ? "Lime Concrete" : "White Concrete"; z = p.z + p.d - 1; P.put(p.x, 0, p.z, p.x + p.w - 1, 0, p.z, x); P.put(p.x, 0, z, p.x + p.w - 1, 0, z, x); P.put(p.x, 0, p.z, p.x, 0, z, x); P.put(p.x + p.w - 1, 0, p.z, p.x + p.w - 1, 0, z, x); } });
+    [[25, -11, -5], [20, 4, 22], [25, 31, 37]].forEach(function (r) { P.both(r[0], 1, r[1], r[0], 1, r[2], "Maple Leaves"); });
     P.both(6, 1, -13, 14, 1, -13, "Maple Leaves"); P.both(16, 1, -13, 36, 1, -13, "Maple Leaves"); if (TW.d === 2) { arStreet(P, 44, false); arGates(P, 44); }
     [0, 26].forEach(function (s) { arGates(P, s); });
   }

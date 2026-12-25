@@ -27,7 +27,7 @@ var BLOZON_CATS = [   // item: [Bloxd item name, amount, price, Japanese name, i
   { id: "SHOP FRONT", jp: "店先の品", color: "#8a5a30", items: [["Shop Sign", 1, 500, "看板", "#ffe070", "v4"], ["Cash Register", 1, 1500, "レジ", "#40c060", "v5"]] }
 ];
 function blozonItemName(pid, it) { return tl(pid, it[0], it[3]); }
-function blozonPrice(it) { return Math.ceil(it[2] * BLOZON_PRICE_RATE * (ecoEvent().sale || 1)); }
+function blozonPrice(it, pid) { return Math.ceil(it[2] * BLOZON_PRICE_RATE * (ecoEvent().sale || 1) * (pid && coOf(pid) ? ECO.PERK_OFF : 1)); }
 // Shops of the town project (10_econ_life.js): these pages come when the town has built them
 var BLOZON_TOWN = [
   { id: "FARM SHOP", jp: "農園の店", color: "#5a8a2a", items: [
@@ -68,7 +68,7 @@ registerApp({
     ui.block(0, 0.4, 0.29, 0.1, cat.color, "BLOZON - " + t(cat.id, cat.jp) + " " + (st.cat + 1) + "/" + n, 0.012, letters ? ui.w(cat.id, cat.jp) : t(cat.id, cat.jp));
     ui.button(0.215, 0.4, 0.12, 0.1, "#3a3a44", t("[NEXT] ", "[次へ] ") + t(L0[next].id, L0[next].jp), "cat:" + next, ">");
     for (var i = 0; i < cat.items.length; i++) {
-      var it = cat.items[i], y = 0.27 - i * 0.13, price = blozonPrice(it), nm = blozonItemName(pid, it);
+      var it = cat.items[i], y = 0.27 - i * 0.13, price = blozonPrice(it, pid), nm = blozonItemName(pid, it);
       ui.button(0, y, 0.56, 0.115, "#26262c", t("[SEE] ", "[見る] ") + nm + " x" + it[1] + " (" + price + coinWord(pid) + ")", "see:" + i, null);
       ui.part(-0.222, y, 0.098, 0.098, pShade(it[4], 0.35), 0.014, 0.006, pShade(it[4], 0.25));      // tile behind the picture
       var name = (blozonShort(ui, it) || nm) + (it[1] > 1 ? " x" + it[1] : ""), two = !letters && textEm(name) > 6.5 && /^(.+?の|\S+ )(.+)$/.exec(name);      // long names: two lines
@@ -78,17 +78,17 @@ registerApp({
     }
     for (var pc = 0; pc < cat.items.length; pc++) {
       if (cat.items[pc][5]) pcPicture(ui, -0.222, 0.27 - pc * 0.13, 0.085, cat.items[pc][5]); else ui.item(-0.222, 0.27 - pc * 0.13, 0.085, cat.items[pc][0]);
-      ui.sign(0.18, 0.27 - pc * 0.13, 0.045, String(blozonPrice(cat.items[pc])), coins >= blozonPrice(cat.items[pc]) ? "#ffc040" : poor, { maxW: 0.17 });
+      ui.sign(0.18, 0.27 - pc * 0.13, 0.045, String(blozonPrice(cat.items[pc], pid)), coins >= blozonPrice(cat.items[pc], pid) ? "#ffc040" : poor, { maxW: 0.17 });
     }
     ui.sign(-0.215, 0.4, 0.05, "<", "#ffffff"); ui.sign(0.215, 0.4, 0.05, ">", "#ffffff");
     var L = ["BLOZON - " + t(cat.id, cat.jp), t("Coins: ", "コイン: ") + pfmt(coins)];
-    for (var k = 0; k < cat.items.length; k++) L.push(blozonItemName(pid, cat.items[k]) + " x" + cat.items[k][1] + " : " + pfmt(blozonPrice(cat.items[k])) + coinWord(pid));
+    for (var k = 0; k < cat.items.length; k++) L.push(blozonItemName(pid, cat.items[k]) + " x" + cat.items[k][1] + " : " + pfmt(blozonPrice(cat.items[k], pid)) + coinWord(pid));
     L.push(t("Click an item to see it.", "商品をクリックすると大きく表示します。"));
     ui.hud(L);
   },
   // One item: big picture, name, amount, price, BUY
   itemRender: function (pid, ui, it, coins) {
-    var t = ui.t, nm = blozonItemName(pid, it), price = blozonPrice(it), own = it[5] && pcHas(pid, it[5]), can = own || coins >= price, bg = "#26262c", poor = lettersOn(pid) ? "#ffffff" : "#ff8a80";
+    var t = ui.t, nm = blozonItemName(pid, it), price = blozonPrice(it, pid), own = it[5] && pcHas(pid, it[5]), can = own || coins >= price, bg = "#26262c", poor = lettersOn(pid) ? "#ffffff" : "#ff8a80";
     ui.block(0, 0.27, 0.42, 0.42, bg, nm + " x" + it[1], 0.012, null);
     ui.part(0, 0.27, 0.38, 0.38, pShade(it[4], 0.35), 0.004, 0.008, pShade(it[4], 0.25));
     ui.block(0, 0.0, 0.56, 0.1, bg, nm + " x" + it[1], 0.012, (blozonShort(ui, it) || nm) + " x" + it[1]);
@@ -111,7 +111,7 @@ registerApp({
     if (btn === "putv" && it && it[5]) return !vmPutStart(pid, Number(it[5].slice(1)));
     if (btn !== "buy" || !it) return false;
     if (it[5] && pcHas(pid, it[5])) { pcGive(pid, it[5]); return false; }
-    var d = PD(pid), nm = blozonItemName(pid, it), price = blozonPrice(it);
+    var d = PD(pid), nm = blozonItemName(pid, it), price = blozonPrice(it, pid);
     if (d.coins < price) { ui.toast(t("Not enough Coins: " + nm + " costs " + pfmt(price) + " (you have " + pfmt(d.coins) + ")", "コインが足りません: " + nm + " は " + pfmt(price) + "コイン (所持 " + pfmt(d.coins) + ")"), "#ff4040"); return false; }
     d.coins = d.coins - price;
     var got = blozonDeliver(pid, it[0], it[1]), back = Math.floor(price * (it[1] - got) / it[1]);
