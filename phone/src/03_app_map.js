@@ -29,10 +29,10 @@ var MAP_READS = 0;                                   // api.getBlock calls so fa
 // ---- One column of the world ---------------------------------------------------------------
 // hint: height of a column next to it, or null. -> { c: [r,g,b], h, empty } or null = not loaded
 function mapColumn(x, z, meY, hint) {
-  var top = hint === null ? meY + 48 : hint + 12, low = Math.min(meY, hint === null ? meY : hint) - 40, y, b, n, gone = false, plant = null, clear = null, deep = 0, sea = 0, wet = null, k;
+  var top = hint === null ? meY + 48 : hint + 5, low = Math.min(meY, hint === null ? meY : hint) - 40, y, b, n, gone = false, plant = null, clear = null, deep = 0, sea = 0, wet = null, k;
   var at = function (yy) { MAP_READS++; b = camBlock(blockAt(x, yy, z)); if (b.unloaded) gone = true; return !b.skip && !b.unloaded; };
   if (typeof api.isBlockInLoadedChunk === "function" && psafe(function () { return api.isBlockInLoadedChunk(x, Math.floor(meY), z); }, true) === false) return null;
-  if (hint !== null) for (k = 48; k > 12; k -= 9) if (at(hint + k)) { top = hint + k; break; }      // something high: a tower, a tree on a hill
+  if (hint !== null) for (k = 48; k > 5; k -= 9) if (at(hint + k)) { top = hint + k; break; }      // something high: a tower, a tree on a hill
   for (n = 0; n < 70 && at(top); n++) top++;         // inside a hill: up to the air
   for (y = top; y >= low; y--) {
     if (!at(y)) { if (b.unloaded) y -= 3; if (deep) break; continue; }

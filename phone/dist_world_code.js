@@ -241,7 +241,7 @@ var PHONE_CONFIG = {
   MAP_SKY_FAR: 90,                // a chosen place must be so near (the game only draws what is near the player)
   MAP_MEMORY: true,               // the map remembers where players have been, for everybody in this world (one color per 16 x 16 blocks)
   MAP_MEMORY_NEAR: 4,             // so many fields around a walking player
-  MAP_MEMORY_READS: 150,          // api.getBlock calls per tick for it, all players together
+  MAP_MEMORY_READS: 80,           // api.getBlock calls per tick for it, all players together
   MAP_MEMORY_TILES: 60,           // saved pieces of 512 x 512 blocks, the oldest goes first
   MAP_SAVE_MS: 5000,              // one changed piece is saved this often
   DB_MAP: "phone_map",
@@ -1037,7 +1037,8 @@ function phoneFixed(ph, eye) {
   for (i = 0; i < ph.content.length; i++) if ((m = PMESH[ph.content[i]]) && m.isLabel) pPlace(m, ph);
 }
 function phoneFollow(ph, now) {
-  if (!PHONE_CONFIG.FOLLOW && !ph.fix || now - ph.followAt < (ph.fix ? 100 : PHONE_CONFIG.FOLLOW_MS) * (ph.att ? 1 : PHONE_SHARE)) return;
+  var calm = ph.fix || !ATT_TRY && (ph.att || now - (ph.moveAt || 0) > 400);      // nobody walks (or the game carries it): half as many, bigger steps
+  if (!PHONE_CONFIG.FOLLOW && !ph.fix || now - ph.followAt < (calm ? 100 : PHONE_CONFIG.FOLLOW_MS) * (ph.att ? 1 : PHONE_SHARE)) return;
   var gap = Math.min(1000, now - ph.followAt) / 1000;
   ph.followAt = now;
   var pid = ph.pid;
@@ -1073,7 +1074,7 @@ function phoneFollow(ph, now) {
     if (wl < 1e-6) w = [-dir[2], 0, dir[0]], wl = Math.sqrt(w[0] * w[0] + w[2] * w[2]) || 1;
     var c = Math.cos(dead), s = Math.sin(dead);
     var t = [dir[0] * c + w[0] / wl * s, dir[1] * c + w[1] / wl * s, dir[2] * c + w[2] / wl * s];
-    var k = Math.max(0.05, Math.min(1, PHONE_CONFIG.FOLLOW_SMOOTH));
+    var k = Math.max(0.05, Math.min(1, PHONE_CONFIG.FOLLOW_SMOOTH * (calm ? 1.55 : 1)));
     var nu = [u[0] + (t[0] - u[0]) * k, u[1] + (t[1] - u[1]) * k, u[2] + (t[2] - u[2]) * k];
     var nl = Math.sqrt(nu[0] * nu[0] + nu[1] * nu[1] + nu[2] * nu[2]) || 1;
     u = [nu[0] / nl, nu[1] / nl, nu[2] / nl];
@@ -1083,7 +1084,7 @@ function phoneFollow(ph, now) {
   ph.posWas = pos.slice();
   labelFlat(ph, !att && now - (ph.moveAt || 0) < PHONE_CONFIG.TEXT_FLAT_MS, now);
   var resized = false;
-  if (now - ph.nearAt >= (ph.near ? 1200 : 300)) {        // quick to come closer, slow to go back
+  if (now - ph.nearAt >= (ph.near || calm && !ph.chase ? 1200 : 300)) {        // quick to come closer, slow to go back
     ph.nearAt = now;
     var nb = phoneFit(ph, eye);
     if (nb <= ph.fit || now - (ph.moveAt || 0) < 400) ph.upAt = 0; else if (!ph.upAt) ph.upAt = now;
@@ -2595,10 +2596,10 @@ var MAP_READS = 0;                                   // api.getBlock calls so fa
 // ---- One column of the world ---------------------------------------------------------------
 // hint: height of a column next to it, or null. -> { c: [r,g,b], h, empty } or null = not loaded
 function mapColumn(x, z, meY, hint) {
-  var top = hint === null ? meY + 48 : hint + 12, low = Math.min(meY, hint === null ? meY : hint) - 40, y, b, n, gone = false, plant = null, clear = null, deep = 0, sea = 0, wet = null, k;
+  var top = hint === null ? meY + 48 : hint + 5, low = Math.min(meY, hint === null ? meY : hint) - 40, y, b, n, gone = false, plant = null, clear = null, deep = 0, sea = 0, wet = null, k;
   var at = function (yy) { MAP_READS++; b = camBlock(blockAt(x, yy, z)); if (b.unloaded) gone = true; return !b.skip && !b.unloaded; };
   if (typeof api.isBlockInLoadedChunk === "function" && psafe(function () { return api.isBlockInLoadedChunk(x, Math.floor(meY), z); }, true) === false) return null;
-  if (hint !== null) for (k = 48; k > 12; k -= 9) if (at(hint + k)) { top = hint + k; break; }      // something high: a tower, a tree on a hill
+  if (hint !== null) for (k = 48; k > 5; k -= 9) if (at(hint + k)) { top = hint + k; break; }      // something high: a tower, a tree on a hill
   for (n = 0; n < 70 && at(top); n++) top++;         // inside a hill: up to the air
   for (y = top; y >= low; y--) {
     if (!at(y)) { if (b.unloaded) y -= 3; if (deep) break; continue; }

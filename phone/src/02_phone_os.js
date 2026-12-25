@@ -355,7 +355,8 @@ function phoneFixed(ph, eye) {
   for (i = 0; i < ph.content.length; i++) if ((m = PMESH[ph.content[i]]) && m.isLabel) pPlace(m, ph);
 }
 function phoneFollow(ph, now) {
-  if (!PHONE_CONFIG.FOLLOW && !ph.fix || now - ph.followAt < (ph.fix ? 100 : PHONE_CONFIG.FOLLOW_MS) * (ph.att ? 1 : PHONE_SHARE)) return;
+  var calm = ph.fix || !ATT_TRY && (ph.att || now - (ph.moveAt || 0) > 400);      // nobody walks (or the game carries it): half as many, bigger steps
+  if (!PHONE_CONFIG.FOLLOW && !ph.fix || now - ph.followAt < (calm ? 100 : PHONE_CONFIG.FOLLOW_MS) * (ph.att ? 1 : PHONE_SHARE)) return;
   var gap = Math.min(1000, now - ph.followAt) / 1000;
   ph.followAt = now;
   var pid = ph.pid;
@@ -391,7 +392,7 @@ function phoneFollow(ph, now) {
     if (wl < 1e-6) w = [-dir[2], 0, dir[0]], wl = Math.sqrt(w[0] * w[0] + w[2] * w[2]) || 1;
     var c = Math.cos(dead), s = Math.sin(dead);
     var t = [dir[0] * c + w[0] / wl * s, dir[1] * c + w[1] / wl * s, dir[2] * c + w[2] / wl * s];
-    var k = Math.max(0.05, Math.min(1, PHONE_CONFIG.FOLLOW_SMOOTH));
+    var k = Math.max(0.05, Math.min(1, PHONE_CONFIG.FOLLOW_SMOOTH * (calm ? 1.55 : 1)));
     var nu = [u[0] + (t[0] - u[0]) * k, u[1] + (t[1] - u[1]) * k, u[2] + (t[2] - u[2]) * k];
     var nl = Math.sqrt(nu[0] * nu[0] + nu[1] * nu[1] + nu[2] * nu[2]) || 1;
     u = [nu[0] / nl, nu[1] / nl, nu[2] / nl];
@@ -401,7 +402,7 @@ function phoneFollow(ph, now) {
   ph.posWas = pos.slice();
   labelFlat(ph, !att && now - (ph.moveAt || 0) < PHONE_CONFIG.TEXT_FLAT_MS, now);
   var resized = false;
-  if (now - ph.nearAt >= (ph.near ? 1200 : 300)) {        // quick to come closer, slow to go back
+  if (now - ph.nearAt >= (ph.near || calm && !ph.chase ? 1200 : 300)) {        // quick to come closer, slow to go back
     ph.nearAt = now;
     var nb = phoneFit(ph, eye);
     if (nb <= ph.fit || now - (ph.moveAt || 0) < 400) ph.upAt = 0; else if (!ph.upAt) ph.upAt = now;

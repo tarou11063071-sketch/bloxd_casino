@@ -238,7 +238,7 @@ var PHONE_CONFIG = {
   MAP_SKY_FAR: 90,                // a chosen place must be so near (the game only draws what is near the player)
   MAP_MEMORY: true,               // the map remembers where players have been, for everybody in this world (one color per 16 x 16 blocks)
   MAP_MEMORY_NEAR: 4,             // so many fields around a walking player
-  MAP_MEMORY_READS: 150,          // api.getBlock calls per tick for it, all players together
+  MAP_MEMORY_READS: 80,           // api.getBlock calls per tick for it, all players together
   MAP_MEMORY_TILES: 60,           // saved pieces of 512 x 512 blocks, the oldest goes first
   MAP_SAVE_MS: 5000,              // one changed piece is saved this often
   DB_MAP: "phone_map",
