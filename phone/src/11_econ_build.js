@@ -90,7 +90,8 @@ function ecNext() {                                          // what is built no
   if (TW.j) return TW.j;
   if (!TW.e || (TW.r || 0) < EC_REV) return "base";
   if (TOWN.FLAT) for (k in AR_PARTS) {
-    a = AR_PARTS[k]; TW.m = TW.m || {}; if (TW.m[k]) continue;
+    a = AR_PARTS[k]; TW.m = TW.m || {}; if (TW.m[k] || /^way/.test(k) && TW.m["home" + k.charAt(3)] !== 1) continue;      // the roads after the streets that they lead to
+   
     s = tgFree(a[0], a[1], a[2], a[3]); if (s === "1") return k; if (s === "2") { TW.m[k] = 2; twSave(); }
   }
   return TW.e <= ecoLevel() ? EC_STAGE[TW.e] : null;
@@ -106,7 +107,7 @@ function ecBuildTick(now) {
     if (!EC_LOOK) {
       EC_T = now + 5000;
       if (!onlineIds().some(function (p) { var q = camPos(p); return q && Math.abs(q[0] - TW.x) < 60 && Math.abs(q[2] - TW.z - 40) < 60; })) return;
-      EC_LOOK = twLook(TW.x, TW.z, TW.y); EC_LOOK.z0 = EC_SOUTH[0]; EC_LOOK.z1 = EC_SOUTH[1]; EC_LOOK.fix = TW.y; EC_T = 0;
+      EC_LOOK = twLook(TW.x, TW.z, TW.y); EC_LOOK.z0 = EC_SOUTH[0]; EC_LOOK.z1 = EC_SOUTH[1]; EC_LOOK.fix = TW.y; EC_LOOK.own = !!TW.m && TW.m.way1w === 1 && TW.m.way1e === 1; EC_T = 0;
     }
     if (!EC_LOOK.L && twLookStep(EC_LOOK) || !EC_LOOK.bad && twSureStep(EC_LOOK)) return;
     o = EC_LOOK; EC_LOOK = null; EC_T = now + 5000;
@@ -132,12 +133,12 @@ function ecBuildTick(now) {
   s = EC_STAGE.indexOf(name); again = name === "base" && TW.e > 0; EC_OPS = null; TW.i = 0; TW.j = null; TW.t = null;
   if (AR_PARTS[name]) TW.m[name] = 1; else { TW.e = Math.max(TW.e || 0, s + 1); if (!s) TW.r = EC_REV; }
   if (again) for (k in TW.m || {}) if (TW.m[k] === 1 && !/^home/.test(k)) delete TW.m[k];      // the buildings around the town come again too
-  if (name === "south") { TW.d = 2; ecoSouth(); for (k = 21; k < 28; k++) twMark(twLand(k)); }
+  if (name === "south") { if (TW.m) TW.m.way1w = TW.m.way1e = 0; TW.d = 2; ecoSouth(); for (k = 21; k < 28; k++) twMark(twLand(k)); }
   if (/^home/.test(name)) { ecoHomes(); TW_PLOTS.forEach(function (p) { if (p.n > 27 && Math.floor((p.n - 28) / 18) === Number(name.charAt(4)) - 1) twMark(p); }); }
   EC_SPOTS.forEach(ecHide); twSave();
   onlineIds().forEach(function (p) {
     if (name === "base") ecoSay(p, (again ? "The town has new buildings." : "The town is ready.") + " Yellow posts: land for sale. /guide shows you around.", (again ? "町の建物が新しくなりました。" : "町が完成しました。") + "黄色い柱の土地が売り出し中です。/guide で案内します。", "#80ff90");
-    else if (AR_PARTS[name]) ecoSay(p, EC_OPEN[name][0], EC_OPEN[name][1], "#80ff90");
+    else if (AR_PARTS[name]) { if (EC_OPEN[name]) ecoSay(p, EC_OPEN[name][0], EC_OPEN[name][1], "#80ff90"); }
     else ecoSay(p, ECO_STAGES[s - 1][0] + " is open!", "「" + ECO_STAGES[s - 1][1] + "」が完成しました！", "#80ff90");
   });
 }
@@ -251,7 +252,7 @@ function ecoArrow(pid) {
   else if (S && S.at) { p = S.at; name = S.name; }
   tuShow(pid, S, p, id ? name : "");
   k = p ? p.map(Math.round).join() + name : "";
-  if (typeof api.setDirectionArrow !== "function" || (ECO_ARROW[pid] || "") === k) return;
+  if (typeof api.setDirectionArrow !== "function" || ECO_ARROW[pid] === k) return;
   ECO_ARROW[pid] = k;
   if (p) apiTry("setDirectionArrow", pid, "eco", p, name, true, { color: b ? "#ff8080" : "#ffe030", fontSize: "26px", fontWeight: "700" }); else apiTry("clearDirectionArrow", pid, "eco");
 }

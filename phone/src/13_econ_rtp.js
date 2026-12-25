@@ -22,7 +22,7 @@ function rtpUse(pid) {
   if (left > 0) { ecoSay(pid, "RTP again in " + left + " s.", "次のRTPまであと" + left + "秒です。", "#ff8080"); return; }
   if (PHONES[pid]) closePhone(pid, true);
   if (ECO_GO[pid] === "rtp") delete ECO_GO[pid];
-  RTP_GO[pid] = { back: [me[0], me[1], me[2]], n: 0 };
+  tuHide(pid); RTP_GO[pid] = { back: [me[0], me[1], me[2]], n: 0 };
   ecoSay(pid, "RTP: looking for a place ...", "RTP: 行き先を探しています…", "#80d8ff"); rtpNext(pid, RTP_GO[pid], now);
 }
 function rtpMax() { return TW.y + 1 > RTP.MAX_Y ? RTP.HIGH : RTP.MAX_Y; }      // a world whose town stands higher has no ground below it: no limit there

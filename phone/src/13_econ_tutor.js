@@ -5,7 +5,7 @@
 //   On the phone: a yellow frame and an arrow at the button that has to be pressed.
 //   /tutorial = on or off   /tutorial skip = next goal (without its Coins)
 // ============================================================================
-var TU = {}, TU_DOTS = 6, TU_INK = "#ffe030", TU_NEAR = 5;     // TU: { player: { S: step, ids, to: place, hud } }
+var TU = {}, TU_OLD = [], TU_DOTS = 6, TU_INK = "#ffe030", TU_NEAR = 5;     // TU: { player: { S: step, ids, to: place, hud } }
 function tuEarn(pid, need, why, whyJp) {                     // Coins are missing: sell something, or go and get something
   var it = PHONE_CONFIG.CASH_ITEMS.filter(function (q) { return cashHave(pid, q[0]) > 0; })[0], n = Math.max(0, need - Math.floor(PD(pid).coins)), i, S;
   if (it) {
@@ -73,7 +73,7 @@ function tuNow(pid) {
 // ---- At the side of the screen -------------------------------------------------------------------------------------
 function tuHud(pid, S) {
   var T = TU[pid], q = S && ecoGoal(pid), t = function (a, b) { return tl(pid, a, b); }, L, how, o, was = T.hud || "";
-  if (!S || phoneHudOn(pid) && PHONES[pid]) { if (was) { T.hud = ""; if (!S) pOpt(pid, "RightInfoText", ""); } return; }
+  if (!S || phoneHudOn(pid) && PHONES[pid]) { if (T.hud !== "") { T.hud = ""; if (!S) pOpt(pid, "RightInfoText", ""); } return; }
   if (was === S.key) return;
   phoneHudGone(pid); T.hud = S.key;
   how = S.tap ? t("Press the button in the yellow frame", "黄色い枠のボタンを押そう") : S.tip && (S.near || !S.at) ? t(S.tip, S.tipJp) : !S.at ? "" : S.near ? S.open ? t("Right click the counter or post", "目の前の台や柱を右クリック") : "" : t("Follow the yellow arrow", "黄色い矢印と点の方へ進もう");
@@ -84,15 +84,22 @@ function tuHud(pid, S) {
   try { api.setClientOption(pid, "RightInfoText", L); } catch (e) { pOpt(pid, "RightInfoText", L.map(function (l) { return l.str; }).join("")); }
 }
 // ---- In the world: arrow and dots, only for this player. Not while the phone is open: its boxes come first -----------------------
-function tuIds() { var L = []; for (var k in TU) L = L.concat(TU[k].ids || []); return L.filter(function (i) { return i !== null; }); }
-function tuHide(pid) { var T = TU[pid]; if (T && T.ids) { T.ids.forEach(vmDrop); T.ids = null; } }
+function tuIds() { var L = []; for (var k in TU) L = L.concat(TU[k].ids || []); return L.concat(TU_OLD.map(function (q) { return q[0]; })).filter(function (i) { return i !== null; }); }
+function tuHide(pid) { var T = TU[pid]; if (T && T.ids) { T.ids.forEach(tuDrop); T.ids = null; } }
+function tuDrop(id) {                                        // out of sight first: also when the game does not take it away at once (then again and again)
+  if (id === null) return;
+  vmAll(id, "canSee", false); apiTry("setPosition", id, 0, -90, 0);
+  var r = vmDrop(id); if (r === false || r === null) TU_OLD.push([id, 0]);
+}
 function tuEnd(pid) { tuHide(pid); delete TU[pid]; }
 function tuBox(pid, p, w, h, tag) {
-  var id = vmMesh("Box", { width: w, height: h, depth: w, diffuseColor: pColor(TU_INK), emissiveColor: pColor(TU_INK) }, p, p[1]);
-  if (id === null) return null;
+  var id = vmMesh("Box", { width: w, height: h, depth: w, diffuseColor: pColor(TU_INK), emissiveColor: pColor(TU_INK), hideDist: 140 }, p, p[1]);
+  TU[pid].ids.push(id); if (id === null) return;             // remembered before anything else can go wrong
   apiTry("setTargetedPlayerSettingForEveryone", id, "canSee", false); pEnt(pid, id, "canSee", true); pEnt(pid, id, "canAttack", false);
-  if (tag) pEnt(pid, id, "nameTagInfo", { backgroundColor: "rgba(10,14,20,0.8)", content: [{ str: tag, style: { color: TU_INK, fontSize: "34px", fontWeight: "700" } }] });
-  return id;
+  if (tag) tuTag(pid, id, tag);
+}
+function tuTag(pid, id, tag) {
+  pEnt(pid, id, "nameTagInfo", { backgroundColor: "rgba(10,14,20,0.8)", content: [{ str: tag, style: { color: TU_INK, fontSize: "34px", fontWeight: "700" } }] });
 }
 function tuShow(pid, S, to, own) {
   var T = TU[pid] || (TU[pid] = {}), ph = PHONES[pid], k = S && S.press.length ? S.key : "", name = own || S && S.name || "", key = to ? to.map(Math.round).join() + name : "";
@@ -104,9 +111,11 @@ function tuShow(pid, S, to, own) {
   T.k = k;
   if (!to || ph || PMESH_COUNT > PHONE_CONFIG.TOTAL_MESH_LIMIT - 120) { tuHide(pid); return; }
   if (T.ids && T.to === key) return;
-  tuHide(pid); T.to = key; T.at = to; T.up = S && S.at === to && S.up || 0; T.ids = [];      // over a tree, not in its leaves
-  [[0.25, 0.25], [0.65, 0.25], [1.05, 0.25], [0.35, 0.8]].forEach(function (q, i) { T.ids.push(tuBox(pid, [to[0], to[1] + T.up + 2 + i * 0.25, to[2]], q[0], q[1], i === 3 ? name : "")); });      // a thick arrow that points down
-  for (var i = 0; i < TU_DOTS; i++) T.ids.push(tuBox(pid, to, 0.22, 0.22, ""));
+  T.to = key; T.at = to; T.up = S && S.at === to && S.up || 0;      // over a tree, not in its leaves
+  if (T.ids && T.ids[3] !== null && T.name && name) { if (T.name !== name) tuTag(pid, T.ids[3], T.name = name); tuPlace(pid, Date.now()); return; }      // the same boxes go to the next place
+  tuHide(pid); T.ids = []; T.name = name;
+  [[0.25, 0.25], [0.65, 0.25], [1.05, 0.25], [0.35, 0.8]].forEach(function (q, i) { tuBox(pid, [to[0], to[1] + T.up + 2 + i * 0.25, to[2]], q[0], q[1], i === 3 ? name : ""); });      // a thick arrow that points down
+  for (var i = 0; i < TU_DOTS; i++) tuBox(pid, to, 0.22, 0.22, "");
   tuPlace(pid, Date.now());
 }
 function tuPlace(pid, now) {
@@ -119,7 +128,7 @@ function tuPlace(pid, now) {
     if (T.ids[4 + i] !== null) apiTry("setPosition", T.ids[4 + i], me[0] + (a[0] - me[0]) * x, me[1] + 0.25 + Math.max(-k, Math.min(k, a[1] - me[1])) * x, me[2] + (a[2] - me[2]) * x);
   }
 }
-function tuMove(now) { for (var k in TU) if (TU[k].ids) tuPlace(k, now); }
+function tuMove(now) { TU_OLD = TU_OLD.filter(function (q) { return apiTry("deleteMeshEntity", q[0]) === false && ++q[1] < 40; }); for (var k in TU) if (TU[k].ids) tuPlace(k, now); }
 // ---- On the phone ---------------------------------------------------------------------------------------------------------
 function tuMark(ph, ui) {
   if (ph.pc || ph.app === "settings") return;

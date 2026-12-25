@@ -231,7 +231,7 @@ function vmRoom() {                                          // meshes for all m
   var n = 0, k; for (k in PHONES) n++;
   return PHONE_CROWD || n > 3 ? VM.KEEP : Math.max(VM.KEEP, 380 - n * 98 - (PMESH_COUNT - VM_MESH > n * 98 ? 60 : 0));
 }
-function vmDrop(id) { if (id === null || id === undefined) return; delete VM_IDS[id]; apiTry("deleteMeshEntity", id); VM_MESH--; PMESH_COUNT = Math.max(0, PMESH_COUNT - 1); }
+function vmDrop(id) { if (id === null || id === undefined) return; delete VM_IDS[id]; VM_MESH--; PMESH_COUNT = Math.max(0, PMESH_COUNT - 1); return apiTry("deleteMeshEntity", id); }
 function vmMesh(type, opts, p, y) {
   if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
   var id = null;

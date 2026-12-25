@@ -12088,7 +12088,7 @@ function twLookStep(J) {
     for (k = 0; k < 90; k++, y--) {
       b = blockAt(x, y, z).split("|")[0]; n++;
       if (/^unloaded$/i.test(b)) { J.bad = 4; return false; }
-      if (TW_MADE.test(b)) { J.bad = 1; return false; }
+      if (TW_MADE.test(b) && !(J.own && Math.abs(dx) > 34)) { J.bad = 1; return false; }      // own: the roads of the town at the sides (south district)
       if (top === null && !/^(Air|)$/.test(b)) top = y;
       if (!TW_SOFT.test(b)) break;
     }
@@ -12115,7 +12115,7 @@ function twSureStep(J) {
     q = J.L[0]; w = q[3] - q[0] + 1; h = q[4] - q[1] + 1; d = q[5] - q[2] + 1; v = J.v || 0;
     b = blockAt(q[0] + v % w, q[1] + Math.floor(v / w / d), q[2] + Math.floor(v / w) % d).split("|")[0]; n++;
     if (/^unloaded$/i.test(b)) { J.bad = 4; return false; }
-    if (TW_MADE.test(b)) { J.bad = 1; return false; }
+    if (TW_MADE.test(b) && !(J.own && Math.abs(q[0] + v % w - J.x) > 34)) { J.bad = 1; return false; }
     J.v = v + 1; if (J.v >= w * h * d) { J.v = 0; J.L.shift(); }
   }
   return J.L.length > 0;
@@ -12495,7 +12495,7 @@ function vmRoom() {                                          // meshes for all m
   var n = 0, k; for (k in PHONES) n++;
   return PHONE_CROWD || n > 3 ? VM.KEEP : Math.max(VM.KEEP, 380 - n * 98 - (PMESH_COUNT - VM_MESH > n * 98 ? 60 : 0));
 }
-function vmDrop(id) { if (id === null || id === undefined) return; delete VM_IDS[id]; apiTry("deleteMeshEntity", id); VM_MESH--; PMESH_COUNT = Math.max(0, PMESH_COUNT - 1); }
+function vmDrop(id) { if (id === null || id === undefined) return; delete VM_IDS[id]; VM_MESH--; PMESH_COUNT = Math.max(0, PMESH_COUNT - 1); return apiTry("deleteMeshEntity", id); }
 function vmMesh(type, opts, p, y) {
   if (PMESH_COUNT >= PHONE_CONFIG.TOTAL_MESH_LIMIT) return null;
   var id = null;
@@ -13885,13 +13885,13 @@ function xmPay(pid) {                                        // dividends, and t
 // ----------------------------------------------------------------------------
 //   base    streets, square, Trade House (sandstone hall with a portico), Town Hall (brick, clock tower), 4 houses in 4 styles, gates
 //   east    avenue and Stock Exchange (columns, pediment, dome, price board)     west   avenue and Business Center (glass tower)
-//   home1, home2   south: two streets with 18 plots each
+//   home1, home2   south: two streets with 18 plots each       way1w ... way2e   the roads from the town to these streets, 7 wide, west and east
 //   park    north of the town: windmill, pond, pavilion, trees                   farm, smith, bank, south: town project
 // x and z from the middle of the first street, y from the ground (0 = the ground itself, 1 = first block above it). When and in which order: 11_econ_build.js
 // Rules: a plan never touches a plot. Floors are at 0, ways are 3 blocks high, the cells of markers (EC_SPOTS at) stay empty.
 // ============================================================================
-var EC_REV = 5;                                              // goes up when the buildings of "base" change: a town that stands is built anew (plots are never touched)
-var AR_PARTS = { east: [37, -6, 58, 32], west: [-58, -6, -37, 32], park: [-36, -28, 36, -15], home1: [-58, 59, 58, 85], home2: [-58, 86, 58, 112] };      // extra parts and the ground that they need: x1, z1, x2, z2
+var EC_REV = 6;                                              // goes up when the buildings of "base" change: a town that stands is built anew (plots are never touched)
+var AR_PARTS = { east: [37, -6, 58, 32], west: [-58, -6, -37, 32], park: [-36, -28, 36, -15], home1: [-58, 59, 58, 85], home2: [-58, 86, 58, 112], way1w: [-41, 30, -35, 75], way1e: [35, 30, 41, 75], way2w: [-41, 76, -35, 101], way2e: [35, 76, 41, 101] };      // extra parts and the ground that they need: x1, z1, x2, z2
 var AR_FLOWER = ["Red Tulip", "Daisy", "Orange Tulip", "Bluebell", "Pink Tulip", "Dandelion", "Allium", "White Tulip"];
 function arSlab(b, top) { return b + " Slab|meta|rot1|" + (top ? "top" : "bot"); }
 // All that a plan is drawn with. L: the list
@@ -13925,15 +13925,20 @@ function arStreet(P, z, ends, w) {                             // 7 wide, from g
   if (ends) for (x = -4; x <= 4; x += 2) P.put(x, 0, z - 2, x, 0, z + 2, "White Concrete");      // crossing to the square
   for (x = -35; x <= 35; x += 10) [z - 3, z + 3].forEach(function (s) { P.put(x, 1, s, x, 5, s, "Air"); P.lamp(x, s); });
 }
-// Homes in the south: a street with 9 plots on each side. A way on both sides, between the plots, leads there from the second street
+// The road to the homes: s = 1 east, -1 west. k = 1: from the avenue to the first street, 2: on to the second one
+function arWay(P, s, k) {
+  var a = k < 2 ? 30 : 76, c = k < 2 ? 72 : 98, z, put = function (x, z, x2, z2, n) { P.put(x * s, 0, z, x2 * s, 0, z2, n); };
+  put(35, a, 41, c + 3, "Smooth Stone"); put(36, a, 40, c + 4 - k, "Gray Concrete"); put(35, c - 2, 41, c + 2, "Gray Concrete");      // open to the street on both sides
+  if (k < 2) { if (TW.m[s > 0 ? "east" : "west"] === 1) put(37, 29, 40, 29, "Gray Concrete"); if (TW.d === 2) put(35, 42, 35, 46, "Gray Concrete"); }
+  for (z = a + 2; z < c - 7; z += 5) put(38, z, 38, z + 1, "White Concrete");
+  for (z = 36; z < 41; z += 2) put(z, c - 5, z, c - 4, "White Concrete");      // crossing
+  for (z = a + 5; z < c - 5; z += 10) if (z !== 45) { P.lamp(35 * s, z); P.lamp(41 * s, z); }
+}
+// Homes in the south: a street with 9 plots on each side
 var AR_HOME_X = [-50, -34, -24, -14, -4, 6, 16, 26, 42];
 function arHomes(P, z) {
   arStreet(P, z, false, 52);
-  [-39, 37].forEach(function (x) {
-    if (z > 72) P.put(x, 0, 76, x + 2, 0, z - 4, "Smooth Stone");
-    else { if (tgFree(x, 30, x + 2, 58) === "1") P.put(x, 0, 30, x + 2, 0, 58, "Smooth Stone"); P.put(x, 0, 59, x + 2, 0, z - 4, "Smooth Stone"); }
-  });
-  P.both(41, 1, z - 13, 49, 1, z - 13, "Maple Leaves"); P.put(-34, 1, z - 13, 34, 1, z - 13, "Maple Leaves"); for (var x = -30, i = 0; x < 34; x += 10) P.dot(x, 1, z - 13, AR_FLOWER[i++ % 8]);
+  P.both(42, 1, z - 13, 49, 1, z - 13, "Maple Leaves"); P.put(-34, 1, z - 13, 34, 1, z - 13, "Maple Leaves"); for (var x = -30, i = 0; x < 34; x += 10) P.dot(x, 1, z - 13, AR_FLOWER[i++ % 8]);
   P.both(52, 1, z - 3, 52, 3, z - 3, "Stone Bricks"); P.both(52, 1, z + 3, 52, 3, z + 3, "Stone Bricks"); P.both(52, 4, z - 3, 52, 4, z - 3, "Glow Lamp"); P.both(52, 4, z + 3, 52, 4, z + 3, "Glow Lamp");
 }
 function arGates(P, z) {
@@ -14099,7 +14104,7 @@ function arBusiness(P) {                                     // glass tower with
 }
 function arPark(P) {                                         // north: x -36 .. 36, z -28 .. -15
   var put = P.put, i, a, x, z;
-  put(-15, 0, -17, 15, 0, -16, "Smooth Sandstone"); P.both(15, 0, -17, 15, 0, -13, "Smooth Sandstone"); put(-29, 0, -17, -15, 0, -16, "Smooth Sandstone"); put(15, 0, -17, 27, 0, -16, "Smooth Sandstone");
+  put(-15, 0, -17, 15, 0, -16, "Smooth Sandstone"); P.both(25, 0, -17, 25, 0, -14, "Smooth Sandstone"); put(-29, 0, -17, -15, 0, -16, "Smooth Sandstone"); put(15, 0, -17, 27, 0, -16, "Smooth Sandstone");
   // pond with a bridge
   [[-25, 5], [-24, 7], [-23, 8], [-22, 8], [-21, 7], [-20, 5]].forEach(function (r) { put(-r[1], 0, r[0], r[1], 0, r[0], "Water"); put(-r[1], -1, r[0], r[1], -1, r[0], "Sand"); }); [[-25, 6], [-20, 6], [-23, 9], [-22, 9]].forEach(function (r) { P.both(r[1], 0, r[0], r[1], 0, r[0], "Sand"); });
   put(-1, 0, -19, 1, 0, -18, "Smooth Sandstone"); put(-1, 0, -27, 1, 0, -26, "Smooth Sandstone"); put(-1, 1, -26, 1, 1, -19, arSlab("Cedar")); P.both(2, 1, -26, 2, 1, -19, "Cedar Fence"); [-26, -19].forEach(function (k) { P.both(2, 2, k, 2, 2, k, "Lantern"); });
@@ -14124,16 +14129,17 @@ function arPlan(name) {
     AR_LOTS.forEach(function (l) { (l[4] && ecDone(l[4]) ? l[5] : l[3])(P.lot(l[0], l[1], l[2])); });
     // hedges and flowers between the plots
     P.both(6, 0, -12, 25, 0, -4, "Grass Block"); P.both(6, 0, 4, 34, 0, 22, "Grass Block"); P.both(6, 0, 30, 25, 0, 38, "Grass Block"); TW_PLOTS.forEach(function (p) { if (p.n < 9) { x = TW_OWN[p.n] ? "Lime Concrete" : "White Concrete"; z = p.z + p.d - 1; P.put(p.x, 0, p.z, p.x + p.w - 1, 0, p.z, x); P.put(p.x, 0, z, p.x + p.w - 1, 0, z, x); P.put(p.x, 0, p.z, p.x, 0, z, x); P.put(p.x + p.w - 1, 0, p.z, p.x + p.w - 1, 0, z, x); } });
-    [[25, -11, -5], [20, 4, 22], [25, 31, 37]].forEach(function (r) { P.both(r[0], 1, r[1], r[0], 1, r[2], "Maple Leaves"); });
-    P.both(6, 1, -13, 14, 1, -13, "Maple Leaves"); P.both(16, 1, -13, 36, 1, -13, "Maple Leaves"); if (TW.d === 2) { arStreet(P, 44, false); arGates(P, 44); }
+    [[20, 4, 22], [25, 31, 37]].forEach(function (r) { P.both(r[0], 1, r[1], r[0], 1, r[2], "Maple Leaves"); });
+    P.both(6, 1, -13, 24, 1, -13, "Maple Leaves"); P.both(26, 1, -13, 36, 1, -13, "Maple Leaves"); P.both(25, 0, -13, 25, 0, -4, "Smooth Sandstone"); if (TW.d === 2) arStreet(P, 44, false, 34);
     [0, 26].forEach(function (s) { arGates(P, s); });
   }
   if (name === "farm" || name === "smith" || name === "bank") AR_LOTS.forEach(function (l) { if (l[4] === name) l[5](P.lot(l[0], l[1], l[2])); });
-  if (name === "south") { arStreet(P, 44, false); P.both(35, 0, 30, 36, 0, 40, "Smooth Stone"); P.both(6, 0, 39, 34, 0, 40, "Smooth Stone"); arGates(P, 44); }      // with ways from the second street
+  if (name === "south") { arStreet(P, 44, false, 34); P.both(35, 0, 30, 36, 0, 40, "Smooth Stone"); P.both(6, 0, 39, 34, 0, 40, "Smooth Stone"); }      // with ways from the second street
   if (name === "east") { arAvenue(P, 1); arExchange(P); }
   if (name === "west") { arAvenue(P, -1); arBusiness(P); }
   if (name === "park") arPark(P);
   if (name === "home1" || name === "home2") arHomes(P, name === "home1" ? 72 : 98);
+  if (/^way/.test(name)) arWay(P, name.charAt(4) === "e" ? 1 : -1, Number(name.charAt(3)));
   return L;
 }
 
@@ -14230,7 +14236,8 @@ function ecNext() {                                          // what is built no
   if (TW.j) return TW.j;
   if (!TW.e || (TW.r || 0) < EC_REV) return "base";
   if (TOWN.FLAT) for (k in AR_PARTS) {
-    a = AR_PARTS[k]; TW.m = TW.m || {}; if (TW.m[k]) continue;
+    a = AR_PARTS[k]; TW.m = TW.m || {}; if (TW.m[k] || /^way/.test(k) && TW.m["home" + k.charAt(3)] !== 1) continue;      // the roads after the streets that they lead to
+   
     s = tgFree(a[0], a[1], a[2], a[3]); if (s === "1") return k; if (s === "2") { TW.m[k] = 2; twSave(); }
   }
   return TW.e <= ecoLevel() ? EC_STAGE[TW.e] : null;
@@ -14246,7 +14253,7 @@ function ecBuildTick(now) {
     if (!EC_LOOK) {
       EC_T = now + 5000;
       if (!onlineIds().some(function (p) { var q = camPos(p); return q && Math.abs(q[0] - TW.x) < 60 && Math.abs(q[2] - TW.z - 40) < 60; })) return;
-      EC_LOOK = twLook(TW.x, TW.z, TW.y); EC_LOOK.z0 = EC_SOUTH[0]; EC_LOOK.z1 = EC_SOUTH[1]; EC_LOOK.fix = TW.y; EC_T = 0;
+      EC_LOOK = twLook(TW.x, TW.z, TW.y); EC_LOOK.z0 = EC_SOUTH[0]; EC_LOOK.z1 = EC_SOUTH[1]; EC_LOOK.fix = TW.y; EC_LOOK.own = !!TW.m && TW.m.way1w === 1 && TW.m.way1e === 1; EC_T = 0;
     }
     if (!EC_LOOK.L && twLookStep(EC_LOOK) || !EC_LOOK.bad && twSureStep(EC_LOOK)) return;
     o = EC_LOOK; EC_LOOK = null; EC_T = now + 5000;
@@ -14272,12 +14279,12 @@ function ecBuildTick(now) {
   s = EC_STAGE.indexOf(name); again = name === "base" && TW.e > 0; EC_OPS = null; TW.i = 0; TW.j = null; TW.t = null;
   if (AR_PARTS[name]) TW.m[name] = 1; else { TW.e = Math.max(TW.e || 0, s + 1); if (!s) TW.r = EC_REV; }
   if (again) for (k in TW.m || {}) if (TW.m[k] === 1 && !/^home/.test(k)) delete TW.m[k];      // the buildings around the town come again too
-  if (name === "south") { TW.d = 2; ecoSouth(); for (k = 21; k < 28; k++) twMark(twLand(k)); }
+  if (name === "south") { if (TW.m) TW.m.way1w = TW.m.way1e = 0; TW.d = 2; ecoSouth(); for (k = 21; k < 28; k++) twMark(twLand(k)); }
   if (/^home/.test(name)) { ecoHomes(); TW_PLOTS.forEach(function (p) { if (p.n > 27 && Math.floor((p.n - 28) / 18) === Number(name.charAt(4)) - 1) twMark(p); }); }
   EC_SPOTS.forEach(ecHide); twSave();
   onlineIds().forEach(function (p) {
     if (name === "base") ecoSay(p, (again ? "The town has new buildings." : "The town is ready.") + " Yellow posts: land for sale. /guide shows you around.", (again ? "町の建物が新しくなりました。" : "町が完成しました。") + "黄色い柱の土地が売り出し中です。/guide で案内します。", "#80ff90");
-    else if (AR_PARTS[name]) ecoSay(p, EC_OPEN[name][0], EC_OPEN[name][1], "#80ff90");
+    else if (AR_PARTS[name]) { if (EC_OPEN[name]) ecoSay(p, EC_OPEN[name][0], EC_OPEN[name][1], "#80ff90"); }
     else ecoSay(p, ECO_STAGES[s - 1][0] + " is open!", "「" + ECO_STAGES[s - 1][1] + "」が完成しました！", "#80ff90");
   });
 }
@@ -14391,7 +14398,7 @@ function ecoArrow(pid) {
   else if (S && S.at) { p = S.at; name = S.name; }
   tuShow(pid, S, p, id ? name : "");
   k = p ? p.map(Math.round).join() + name : "";
-  if (typeof api.setDirectionArrow !== "function" || (ECO_ARROW[pid] || "") === k) return;
+  if (typeof api.setDirectionArrow !== "function" || ECO_ARROW[pid] === k) return;
   ECO_ARROW[pid] = k;
   if (p) apiTry("setDirectionArrow", pid, "eco", p, name, true, { color: b ? "#ff8080" : "#ffe030", fontSize: "26px", fontWeight: "700" }); else apiTry("clearDirectionArrow", pid, "eco");
 }
@@ -14954,7 +14961,7 @@ function rtpUse(pid) {
   if (left > 0) { ecoSay(pid, "RTP again in " + left + " s.", "次のRTPまであと" + left + "秒です。", "#ff8080"); return; }
   if (PHONES[pid]) closePhone(pid, true);
   if (ECO_GO[pid] === "rtp") delete ECO_GO[pid];
-  RTP_GO[pid] = { back: [me[0], me[1], me[2]], n: 0 };
+  tuHide(pid); RTP_GO[pid] = { back: [me[0], me[1], me[2]], n: 0 };
   ecoSay(pid, "RTP: looking for a place ...", "RTP: 行き先を探しています…", "#80d8ff"); rtpNext(pid, RTP_GO[pid], now);
 }
 function rtpMax() { return TW.y + 1 > RTP.MAX_Y ? RTP.HIGH : RTP.MAX_Y; }      // a world whose town stands higher has no ground below it: no limit there
@@ -15101,7 +15108,7 @@ function tuGather(pid, item) {
 //   On the phone: a yellow frame and an arrow at the button that has to be pressed.
 //   /tutorial = on or off   /tutorial skip = next goal (without its Coins)
 // ============================================================================
-var TU = {}, TU_DOTS = 6, TU_INK = "#ffe030", TU_NEAR = 5;     // TU: { player: { S: step, ids, to: place, hud } }
+var TU = {}, TU_OLD = [], TU_DOTS = 6, TU_INK = "#ffe030", TU_NEAR = 5;     // TU: { player: { S: step, ids, to: place, hud } }
 function tuEarn(pid, need, why, whyJp) {                     // Coins are missing: sell something, or go and get something
   var it = PHONE_CONFIG.CASH_ITEMS.filter(function (q) { return cashHave(pid, q[0]) > 0; })[0], n = Math.max(0, need - Math.floor(PD(pid).coins)), i, S;
   if (it) {
@@ -15169,7 +15176,7 @@ function tuNow(pid) {
 // ---- At the side of the screen -------------------------------------------------------------------------------------
 function tuHud(pid, S) {
   var T = TU[pid], q = S && ecoGoal(pid), t = function (a, b) { return tl(pid, a, b); }, L, how, o, was = T.hud || "";
-  if (!S || phoneHudOn(pid) && PHONES[pid]) { if (was) { T.hud = ""; if (!S) pOpt(pid, "RightInfoText", ""); } return; }
+  if (!S || phoneHudOn(pid) && PHONES[pid]) { if (T.hud !== "") { T.hud = ""; if (!S) pOpt(pid, "RightInfoText", ""); } return; }
   if (was === S.key) return;
   phoneHudGone(pid); T.hud = S.key;
   how = S.tap ? t("Press the button in the yellow frame", "黄色い枠のボタンを押そう") : S.tip && (S.near || !S.at) ? t(S.tip, S.tipJp) : !S.at ? "" : S.near ? S.open ? t("Right click the counter or post", "目の前の台や柱を右クリック") : "" : t("Follow the yellow arrow", "黄色い矢印と点の方へ進もう");
@@ -15180,15 +15187,22 @@ function tuHud(pid, S) {
   try { api.setClientOption(pid, "RightInfoText", L); } catch (e) { pOpt(pid, "RightInfoText", L.map(function (l) { return l.str; }).join("")); }
 }
 // ---- In the world: arrow and dots, only for this player. Not while the phone is open: its boxes come first -----------------------
-function tuIds() { var L = []; for (var k in TU) L = L.concat(TU[k].ids || []); return L.filter(function (i) { return i !== null; }); }
-function tuHide(pid) { var T = TU[pid]; if (T && T.ids) { T.ids.forEach(vmDrop); T.ids = null; } }
+function tuIds() { var L = []; for (var k in TU) L = L.concat(TU[k].ids || []); return L.concat(TU_OLD.map(function (q) { return q[0]; })).filter(function (i) { return i !== null; }); }
+function tuHide(pid) { var T = TU[pid]; if (T && T.ids) { T.ids.forEach(tuDrop); T.ids = null; } }
+function tuDrop(id) {                                        // out of sight first: also when the game does not take it away at once (then again and again)
+  if (id === null) return;
+  vmAll(id, "canSee", false); apiTry("setPosition", id, 0, -90, 0);
+  var r = vmDrop(id); if (r === false || r === null) TU_OLD.push([id, 0]);
+}
 function tuEnd(pid) { tuHide(pid); delete TU[pid]; }
 function tuBox(pid, p, w, h, tag) {
-  var id = vmMesh("Box", { width: w, height: h, depth: w, diffuseColor: pColor(TU_INK), emissiveColor: pColor(TU_INK) }, p, p[1]);
-  if (id === null) return null;
+  var id = vmMesh("Box", { width: w, height: h, depth: w, diffuseColor: pColor(TU_INK), emissiveColor: pColor(TU_INK), hideDist: 140 }, p, p[1]);
+  TU[pid].ids.push(id); if (id === null) return;             // remembered before anything else can go wrong
   apiTry("setTargetedPlayerSettingForEveryone", id, "canSee", false); pEnt(pid, id, "canSee", true); pEnt(pid, id, "canAttack", false);
-  if (tag) pEnt(pid, id, "nameTagInfo", { backgroundColor: "rgba(10,14,20,0.8)", content: [{ str: tag, style: { color: TU_INK, fontSize: "34px", fontWeight: "700" } }] });
-  return id;
+  if (tag) tuTag(pid, id, tag);
+}
+function tuTag(pid, id, tag) {
+  pEnt(pid, id, "nameTagInfo", { backgroundColor: "rgba(10,14,20,0.8)", content: [{ str: tag, style: { color: TU_INK, fontSize: "34px", fontWeight: "700" } }] });
 }
 function tuShow(pid, S, to, own) {
   var T = TU[pid] || (TU[pid] = {}), ph = PHONES[pid], k = S && S.press.length ? S.key : "", name = own || S && S.name || "", key = to ? to.map(Math.round).join() + name : "";
@@ -15200,9 +15214,11 @@ function tuShow(pid, S, to, own) {
   T.k = k;
   if (!to || ph || PMESH_COUNT > PHONE_CONFIG.TOTAL_MESH_LIMIT - 120) { tuHide(pid); return; }
   if (T.ids && T.to === key) return;
-  tuHide(pid); T.to = key; T.at = to; T.up = S && S.at === to && S.up || 0; T.ids = [];      // over a tree, not in its leaves
-  [[0.25, 0.25], [0.65, 0.25], [1.05, 0.25], [0.35, 0.8]].forEach(function (q, i) { T.ids.push(tuBox(pid, [to[0], to[1] + T.up + 2 + i * 0.25, to[2]], q[0], q[1], i === 3 ? name : "")); });      // a thick arrow that points down
-  for (var i = 0; i < TU_DOTS; i++) T.ids.push(tuBox(pid, to, 0.22, 0.22, ""));
+  T.to = key; T.at = to; T.up = S && S.at === to && S.up || 0;      // over a tree, not in its leaves
+  if (T.ids && T.ids[3] !== null && T.name && name) { if (T.name !== name) tuTag(pid, T.ids[3], T.name = name); tuPlace(pid, Date.now()); return; }      // the same boxes go to the next place
+  tuHide(pid); T.ids = []; T.name = name;
+  [[0.25, 0.25], [0.65, 0.25], [1.05, 0.25], [0.35, 0.8]].forEach(function (q, i) { tuBox(pid, [to[0], to[1] + T.up + 2 + i * 0.25, to[2]], q[0], q[1], i === 3 ? name : ""); });      // a thick arrow that points down
+  for (var i = 0; i < TU_DOTS; i++) tuBox(pid, to, 0.22, 0.22, "");
   tuPlace(pid, Date.now());
 }
 function tuPlace(pid, now) {
@@ -15215,7 +15231,7 @@ function tuPlace(pid, now) {
     if (T.ids[4 + i] !== null) apiTry("setPosition", T.ids[4 + i], me[0] + (a[0] - me[0]) * x, me[1] + 0.25 + Math.max(-k, Math.min(k, a[1] - me[1])) * x, me[2] + (a[2] - me[2]) * x);
   }
 }
-function tuMove(now) { for (var k in TU) if (TU[k].ids) tuPlace(k, now); }
+function tuMove(now) { TU_OLD = TU_OLD.filter(function (q) { return apiTry("deleteMeshEntity", q[0]) === false && ++q[1] < 40; }); for (var k in TU) if (TU[k].ids) tuPlace(k, now); }
 // ---- On the phone ---------------------------------------------------------------------------------------------------------
 function tuMark(ph, ui) {
   if (ph.pc || ph.app === "settings") return;

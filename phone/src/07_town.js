@@ -193,7 +193,7 @@ function twLookStep(J) {
     for (k = 0; k < 90; k++, y--) {
       b = blockAt(x, y, z).split("|")[0]; n++;
       if (/^unloaded$/i.test(b)) { J.bad = 4; return false; }
-      if (TW_MADE.test(b)) { J.bad = 1; return false; }
+      if (TW_MADE.test(b) && !(J.own && Math.abs(dx) > 34)) { J.bad = 1; return false; }      // own: the roads of the town at the sides (south district)
       if (top === null && !/^(Air|)$/.test(b)) top = y;
       if (!TW_SOFT.test(b)) break;
     }
@@ -220,7 +220,7 @@ function twSureStep(J) {
     q = J.L[0]; w = q[3] - q[0] + 1; h = q[4] - q[1] + 1; d = q[5] - q[2] + 1; v = J.v || 0;
     b = blockAt(q[0] + v % w, q[1] + Math.floor(v / w / d), q[2] + Math.floor(v / w) % d).split("|")[0]; n++;
     if (/^unloaded$/i.test(b)) { J.bad = 4; return false; }
-    if (TW_MADE.test(b)) { J.bad = 1; return false; }
+    if (TW_MADE.test(b) && !(J.own && Math.abs(q[0] + v % w - J.x) > 34)) { J.bad = 1; return false; }
     J.v = v + 1; if (J.v >= w * h * d) { J.v = 0; J.L.shift(); }
   }
   return J.L.length > 0;
