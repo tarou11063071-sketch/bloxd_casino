@@ -8,26 +8,28 @@
 pcApp("trade", "Trade Pro", "トレードPro", "gauge-high", "#123a6a", {
   word: "TRADE", wordJp: "トレード",
   render: function (pid, ui) {
-    var st = ui.state, t = ui.t, i, s, y, ch, q, hold, c;
-    st.sel = st.sel || 0; st.qty = st.qty || 0; q = STOCK_QTYS[st.qty];
-    for (i = 0; i < STOCKS.length; i++) {
-      s = STOCKS[i]; y = 0.335 - i * 0.155; ch = stockChange(s.id); hold = stockHold(pid, s.id);
-      ui.button(-0.66, y, 0.46, 0.142, st.sel === i ? "#24508c" : "#1c2029", "[" + stockName(pid, s) + "]", "sel:" + i, null);
+    var st = ui.state, t = ui.t, i, s, y, ch, q, hold, c, L = stockAll(), k;
+    st.sel = st.sel || 0; st.qty = st.qty || 0; if (st.sel >= L.length) st.sel = 0; q = STOCK_QTYS[st.qty]; st.ids = L.map(function (x) { return x.id; });
+    for (k = 0; k < STOCK_PAGE; k++) {
+      i = Math.floor(st.sel / STOCK_PAGE) * STOCK_PAGE + k; if (!(s = L[i])) break; y = 0.335 - k * 0.145; ch = stockChange(s.id); hold = stockHold(pid, s.id);
+      ui.button(-0.66, y, 0.46, 0.134, st.sel === i ? "#24508c" : "#1c2029", "[" + stockName(pid, s) + "]", "sel:" + i, null);
       pcT(ui, -0.87, y + 0.034, 0.044, stockName(pid, s), "#ffffff", "left", 0.42);
       pcT(ui, -0.87, y - 0.03, 0.05, pfmt(stockPrice(s.id)) + "  " + tagInk(ch < 0 ? "#ff8a8a" : "#6df0a0") + (ch < 0 ? "" : "+") + ch + "%", "#ffffff", "left", 0.42);
     }
-    s = STOCKS[st.sel]; hold = stockHold(pid, s.id); c = Math.round(hold.q * stockPrice(s.id) - hold.c);
+    pcBtn(ui, -0.66, -0.235, 0.46, 0.085, "#2b303c", t("NEXT ", "次の銘柄 ") + (Math.floor(st.sel / STOCK_PAGE) + 1) + "/" + Math.ceil(L.length / STOCK_PAGE), "page");
+    s = L[st.sel]; hold = stockHold(pid, s.id); c = Math.round(hold.q * stockPrice(s.id) - hold.c);
     pcPart(ui, 0.24, 0.095, 1.3, 0.62, "#0f131b");
-    pcT(ui, -0.4, -0.255, 0.046, t("You have ", "保有 ") + pfmt(hold.q) + "   " + t("Profit ", "損益 ") + tagInk(c < 0 ? "#ff8a8a" : "#6df0a0") + (c < 0 ? "-" : "+") + pfmt(Math.abs(c)), "#ffffff", "left", 0.75);
+    pcT(ui, -0.4, -0.255, 0.046, t("You have ", "保有 ") + pfmt(hold.q) + "   " + t("Profit ", "損益 ") + tagInk(c < 0 ? "#ff8a8a" : "#6df0a0") + (c < 0 ? "-" : "+") + pfmt(Math.abs(c)), "#ffffff", "left", 0.6);
+    pcT(ui, 0.23, -0.255, 0.042, t("Today: ", "今日: ") + stockWhy(pid, s), "#a9d4ff", "left", 0.66);
     pcBtn(ui, -0.66, -0.345, 0.46, 0.1, "#7a5a10", t("AMOUNT x", "数量 x") + q, "qty");
-    pcBtn(ui, -0.26, -0.345, 0.3, 0.1, "#1f8a48", t("BUY ", "買う ") + pfmt(q * stockPrice(s.id)), "buy:" + st.sel);
+    pcBtn(ui, -0.26, -0.345, 0.3, 0.1, "#1f8a48", t("BUY ", "買う ") + pfmt(stockSum(s, q)[0] + stockSum(s, q)[1]), "buy:" + st.sel);
     pcBtn(ui, 0.06, -0.345, 0.3, 0.1, "#b83030", t("SELL", "売る") + " x" + q, "sell:" + st.sel);
     pcBtn(ui, 0.38, -0.345, 0.3, 0.1, "#7a2a50", t("SELL ALL", "全部売る"), "all");
     pcBtn(ui, 0.725, -0.345, 0.35, 0.1, "#2b303c", st.line ? t("CANDLES", "棒グラフ") : t("LINE", "折れ線"), "line");
     this.chart(ui);
   },
   chart: function (ui) {
-    var st = ui.state, t = ui.t, s = STOCKS[st.sel], h = stockLong(s), n = st.line ? 15 : 22, hi, lo, i, a, b, x, w = 1.08 / n, Y, last;
+    var st = ui.state, t = ui.t, s = stockAll()[st.sel] || STOCKS[0], h = stockLong(s), n = st.line ? 15 : 22, hi, lo, i, a, b, x, w = 1.08 / n, Y, last;
     h = h.slice(-n - 1); hi = Math.max.apply(null, h); lo = Math.min.apply(null, h); st.ver = STOCK_STATE.version; last = h[h.length - 1];
     Y = function (v) { return -0.17 + (hi === lo ? 0.2 : (v - lo) / (hi - lo) * 0.46); };
     camPart(ui, "chart", function () {
@@ -50,7 +52,7 @@ pcApp("trade", "Trade Pro", "トレードPro", "gauge-high", "#123a6a", {
   },
   onTick: function (pid, ui) { if (ui.state.ver !== STOCK_STATE.version) ui.refresh(); else this.next(ui); },
   onClick: function (pid, b, ui) {
-    var st = ui.state, s = STOCKS[st.sel], h = stockHold(pid, s.id), v;
+    var st = ui.state, h = stockHold(pid, APP_REGISTRY.stock.pick(st, st.sel).id), v;
     if (b === "line") { st.line = !st.line; return true; }
     if (b !== "all") return APP_REGISTRY.stock.onClick(pid, b, ui);
     if (!h.q) return false;

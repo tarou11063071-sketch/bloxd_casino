@@ -116,7 +116,7 @@ registerApp({
       ui.toast(t("Delivery failed for " + nm + " (is your inventory full?) - Coins refunded", nm + " を届けられませんでした (持ち物がいっぱい?) - コインを返しました"), "#ff4040");
       return false;
     }
-    statAdd(pid, "spent", price - back);
+    statAdd(pid, "spent", price - back); ecoFlow("shop", price - back);
     ui.toast("[BLOZON] " + t("Delivered: ", "お届け完了: ") + nm + " x" + got + " (-" + pfmt(price - back) + coinWord(pid) + ")" + (back ? t("  No room for the rest, refunded.", "  入りきらない分は返金しました。") : ""), "#80ff90");
     pSound(pid);
     return true;

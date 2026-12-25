@@ -5,16 +5,16 @@
 //   Requests   the town asks for 3 things every day (each player can do each once), players ask for things and pay in advance
 //   Land tax   for each plot and day, from the bank or the wallet. Only days on which somebody plays count. Not paid for long: the land is for sale again
 //   Box        what waits for a player: delivered things, Coins that come back. Also while they are away
-//   Goals      6 steps for beginners, with an arrow to the place
+//   Goals      8 steps for beginners, with an arrow to the place
 // Saved for the world: "eco_mkt" { item: [sold, time] }, "eco_days" [last day, count], "eco_rl" "1,2", "eco_r:<id>" = one request, "eco_box:<who>" { c: Coins, i: { item: n } }
 // Saved for a player: "eco_day" [day, [done ...]], "eco_guide" { s: step, f: { flag: 1 }, a: arrow }
-// Jobs, license, coins lost at death, companies, town project, loans: 10_econ_life.js. The buildings: 11_econ_build.js, the app: 12_econ_app.js
+// Jobs, license, coins lost at death, town project, loans: 10_econ_life.js. Companies, shares, news: 10_econ_corp.js. The buildings: 11_econ_build.js, the app: 12_econ_app.js
 // ============================================================================
 var ECO = {
   DROP: 10, LOW: 30,            // % less for each step of CASH_ITEMS, and the lowest %
   UP_MS: 20 * 60000,            // one step up again after this time
   EVENTS: true,                 // something special every day (ECO_EVENTS)
-  TAX: 100,                     // Coins for one plot and day (0 = no tax)
+  TAX: 100, TAX_WILD: 50,       // Coins a day for a plot in the town, for a square outside (0 = no tax)
   TAX_FREE: 7,                  // days without tax after buying
   TAX_LATE: 7,                  // so many days may stay unpaid
   TAX_AHEAD: 30,                // most days paid in advance
@@ -28,7 +28,16 @@ var ECO = {
   LIC: 10000,                   // business license
   DEATH: 0.1, BAG_MS: 300000,   // part of the wallet that is dropped at death (0 = off), and how long it lies there
   LOAN_FIRST: 500, LOAN_MOST: 10000, LOAN_COST: 0.1, LOAN_PART: 0.3,      // interest once, and the part of what is earned that is kept back
-  CO_COST: 10000, CO_MEN: 8, CO_ALL: 30, CO_PAY: [0, 100, 300, 500, 1000],
+  CO_COST: 10000, CO_MEN: 8, CO_ALL: 30, CO_PAY: [0, 100, 200, 300, 500, 1000],      // company: founding, people, companies, wages to choose from
+  CO_RATE: [100, 90, 80, 60],   // goods for the company: so much % of the price goes to the worker at once
+  CO_DAY: 2000,                 // most extra Coins a day that the town pays for the goods of one player
+  HIRE: 1000, WAGE: 100, MAKE: 200,      // staff: Coins for one, wage a day, what one brings in on a normal day
+  STAFF: 3, STAFF_MAN: 2, STAFF_LIST: 5, // most staff: 3, +2 for each player of the company, +5 on the stock market
+  CO_TAX: 0.1,                  // of the profit
+  IPO_DAYS: 3, IPO_NET: 20000, IPO_FEE: 5000,      // to get on the stock market: statements, what the company owns, fee
+  SHARES: 100, FOUNDER: 50, FLOAT: 30, EACH: 10,   // shares: all, of the founder, for players, most for one player (the other 20: investors of the town)
+  DEPTH: 300, BACK: 0.2, CO_DIV: [0, 10, 30, 50],  // how little a deal moves the price, part of the profit that supports the price, dividends to choose from
+  STOCK_FEE: 0.01, STOCK_MOST: 30000,    // fee for buying and selling; most of one stock for each player, in Coins at its normal price
   FUND: [20000, 50000, 100000, 200000],      // town project: Coins for farm shop, smithy, bank, south district
   DAY_SHIFT: 9 * 3600000        // a new day starts at midnight in Japan
 };
@@ -46,16 +55,19 @@ function ecoPctAt(it, sold) { return Math.max(ECO.LOW, 100 - ECO.DROP * Math.flo
 function ecoPct(it) { return ecoPctAt(it, ecoSold(it)); }
 // What is special today. it: these things bring x times the price, town: the town pays x times, sale: BLOZON is cheaper, tax: no land tax
 var ECO_EVENTS = [
-  { en: "Iron shortage: iron brings 2x", jp: "鉄不足: 鉄の換金が2倍", it: ["Iron Bar", "Raw Iron"], x: 2 },
-  { en: "Town festival: requests pay 1.5x", jp: "町のお祭り: 町の依頼が1.5倍", town: 1.5 },
-  { en: "Cold wave: coal brings 2x", jp: "寒波: 石炭の換金が2倍", it: ["Coal"], x: 2 },
-  { en: "Big sale: BLOZON 20% off", jp: "大売り出し: BLOZONが2割引", sale: 0.8 },
-  { en: "Harvest festival: crops bring 2x", jp: "収穫祭: 作物の換金が2倍", it: ["Wheat", "Carrot", "Corn"], x: 2 },
-  { en: "Jewel boom: gems bring 1.5x", jp: "宝石ブーム: 宝石の換金が1.5倍", it: ["Diamond", "Moonstone"], x: 1.5 },
-  { en: "No land tax today", jp: "免税の日: 今日は土地税なし", tax: 1 },
-  { en: "Building boom: logs, copper 2x", jp: "建築ブーム: 原木と銅が2倍", it: ["Maple Log", "Copper Bar"], x: 2 }
+  { id: "iron", en: "Iron shortage: iron brings 2x", jp: "鉄不足: 鉄の換金が2倍", it: ["Iron Bar", "Raw Iron"], x: 2 },
+  { id: "fest", en: "Town festival: requests pay 1.5x", jp: "町のお祭り: 町の依頼が1.5倍", town: 1.5 },
+  { id: "coal", en: "Cold wave: coal brings 2x", jp: "寒波: 石炭の換金が2倍", it: ["Coal"], x: 2 },
+  { id: "sale", en: "Big sale: BLOZON 20% off", jp: "大売り出し: BLOZONが2割引", sale: 0.8 },
+  { id: "crop", en: "Harvest festival: crops bring 2x", jp: "収穫祭: 作物の換金が2倍", it: ["Wheat", "Carrot", "Corn"], x: 2 },
+  { id: "gem", en: "Jewel boom: gems bring 1.5x", jp: "宝石ブーム: 宝石の換金が1.5倍", it: ["Diamond", "Moonstone"], x: 1.5 },
+  { id: "tax", en: "Tax holiday: no land tax today", jp: "免税の日: 今日は土地税なし", tax: 1 },
+  { id: "build", en: "Building boom: logs, copper 2x", jp: "建築ブーム: 原木と銅が2倍", it: ["Maple Log", "Copper Bar"], x: 2 }
 ];
-function ecoEvent() { return ECO.EVENTS ? ECO_EVENTS[(ecoDay() * 5 + 2) % ECO_EVENTS.length] : {}; }
+function ecoDice(day, k) { var h = (day * 7919 + k * 104729) % 1000003; return (h * 31 + Math.floor(h / 7)) % 1009; }      // looks like chance, always the same for a day
+function ecoEventOn(day) { return ECO.EVENTS ? ECO_EVENTS[day % 2 * 4 + ecoDice(day, 1) % 4] : {}; }      // never the same twice in a row
+function ecoEvent() { return ecoEventOn(ecoDay()); }
+function ecoForecast() { var d = ecoDay() + 1; return ECO.EVENTS ? ecoDice(d, 2) % 10 < 7 ? ecoEventOn(d) : ECO_EVENTS[ecoDice(d, 3) % ECO_EVENTS.length] : {}; }      // what the news say about tomorrow: right 7 times out of 10
 function ecoHot(it) { var e = ecoEvent(); return !!e.it && e.it.indexOf(it[0]) >= 0; }
 function ecoAt(it, sold, pid) { return Math.max(1, Math.round(it[1] * ecoPctAt(it, sold) / 100 * (ecoHot(it) ? ecoEvent().x : 1) * ecoJobSell(pid, it[0]))); }
 function ecoPrice(it, pid) { return ecoAt(it, ecoSold(it), pid); }
@@ -101,7 +113,7 @@ function ecoTownGive(pid, i) {
   if (ecoOdd(pid, q[0])) return false;
   n = cashTake(pid, q[0], q[1]);
   if (n < q[1]) { if (n) ecoBoxAdd(snsWho(pid), 0, q[0], n); ecoSay(pid, "The game did not take the items. What was taken is in your box.", "アイテムを受け取れませんでした。取り出された分は受取ボックスに入っています。", "#ff8080"); return false; }
-  done.push(i); dbSetP(pid, "eco_day", JSON.stringify(PD(pid).ecoDay)); PD(pid).coins += q[2]; statAdd(pid, "earned", q[2]); ecoCredit(pid, q[2]); savePhoneData(pid); pSound(pid, "big");
+  done.push(i); dbSetP(pid, "eco_day", JSON.stringify(PD(pid).ecoDay)); PD(pid).coins += q[2]; statAdd(pid, "earned", q[2]); ecoCredit(pid, q[2]); savePhoneData(pid); pSound(pid, "big"); coTown(pid, q[2]);
   ecoSay(pid, "Request done: +" + pfmt(q[2]) + " Coins", "依頼達成: +" + pfmt(q[2]) + "コイン", "#80ff90"); ecoDid(pid, "req");
   return true;
 }
@@ -167,8 +179,9 @@ var ECO_DAYS = null;
 function ecoDays() { if (!ECO_DAYS) ECO_DAYS = dbGetJSON(null, "eco_days", null) || [0, 0]; return ECO_DAYS[1]; }      // number of days on which somebody played
 function ecoPaid(p) { return TW_OWN[p.n][2] - ecoDays(); }      // days that are paid; below 0: owed
 function ecoOwnSave() { dbSetP(null, "town_own", JSON.stringify(TW_OWN)); }
-function ecoTaxPay(pid, p, days, wallet) {                   // -> days that were paid. Bank first
-  var d = PD(pid), n = Math.min(days, Math.floor((d.bank + d.coins) / ECO.TAX)), c = n * ECO.TAX, b = Math.min(d.bank, c);
+function ecoTax(p) { return p.wild ? ECO.TAX_WILD : ECO.TAX; }
+function ecoTaxPay(pid, p, days) {                           // -> days that were paid. Bank first
+  var d = PD(pid), one = ecoTax(p), n = one ? Math.min(days, Math.floor((d.bank + d.coins) / one)) : days, c = n * one, b = Math.min(d.bank, c);
   if (n <= 0) return 0;
   d.bank -= b; if (c > b) d.coins = d.coins - (c - b);
   TW_OWN[p.n][2] += n; statAdd(pid, "spent", c); ecoFundAdd(c); savePhoneData(pid); ecoOwnSave();
@@ -178,13 +191,13 @@ function ecoTaxAhead(pid, p) {
   var n = Math.min(7, ECO.TAX_AHEAD - ecoPaid(p)), k;
   if (n <= 0) { ecoSay(pid, "Paid for the longest time already.", "これ以上は前払いできません (最大" + ECO.TAX_AHEAD + "日分)。"); return 0; }
   k = ecoTaxPay(pid, p, n);
-  if (k) ecoSay(pid, "Land tax: " + k + " days paid (-" + pfmt(k * ECO.TAX) + " Coins)", "土地税を " + k + " 日分前払いしました (-" + pfmt(k * ECO.TAX) + "コイン)", "#80ff90");
+  if (k) ecoSay(pid, "Land tax: " + k + " days paid (-" + pfmt(k * ecoTax(p)) + " Coins)", "土地税を " + k + " 日分前払いしました (-" + pfmt(k * ecoTax(p)) + "コイン)", "#80ff90");
   else ecoSay(pid, "Not enough Coins.", "コインが足りません。", "#ff8080");
   return k;
 }
 function ecoTaxTick() {
-  if (!TW_OWN || !twDone() || !ECO.TAX) return;
-  TW_PLOTS.forEach(function (p) {
+  if (!TW_OWN || !ECO.TAX) return;
+  twLands().forEach(function (p) {
     var o = TW_OWN[p.n], pid, n, k;
     if (!o) return;
     if (typeof o[2] !== "number") { o[2] = ecoDays() + ECO.TAX_FREE; ecoOwnSave(); }      // bought before there was a tax
@@ -192,8 +205,8 @@ function ecoTaxTick() {
     if (n <= 0) return;
     if (pid && PD(pid)) {
       k = ecoTaxPay(pid, p, n); n -= k;
-      if (k) ecoSay(pid, "Land tax for plot " + p.n + ": -" + pfmt(k * ECO.TAX) + " Coins", "土地" + p.n + "番の土地税: -" + pfmt(k * ECO.TAX) + "コイン");
-      if (n > 0 && n <= ECO.TAX_LATE && PD(pid).ecoWarn !== ecoDays() + ":" + p.n) { PD(pid).ecoWarn = ecoDays() + ":" + p.n; ecoSay(pid, "You can not pay the land tax of plot " + p.n + ". It is for sale again in " + (ECO.TAX_LATE + 1 - n) + " day(s).", "土地" + p.n + "番の土地税が払えません。あと " + (ECO.TAX_LATE + 1 - n) + " 日で売り出しに戻ります。", "#ff8080"); }
+      if (k) ecoSay(pid, "Land tax for " + twName(pid, p) + ": -" + pfmt(k * ecoTax(p)) + " Coins", twName(pid, p) + "の土地税: -" + pfmt(k * ecoTax(p)) + "コイン");
+      if (n > 0 && n <= ECO.TAX_LATE && PD(pid).ecoWarn !== ecoDays() + ":" + p.n) { PD(pid).ecoWarn = ecoDays() + ":" + p.n; ecoSay(pid, "You can not pay the land tax of " + twName(pid, p) + ". It is for sale again in " + (ECO.TAX_LATE + 1 - n) + " day(s).", twName(pid, p) + "の土地税が払えません。あと " + (ECO.TAX_LATE + 1 - n) + " 日で売り出しに戻ります。", "#ff8080"); }
     }
     if (n > ECO.TAX_LATE) ecoLandBack(p, pid);
   });
@@ -201,7 +214,7 @@ function ecoTaxTick() {
 function ecoLandBack(p, pid) {                               // goods and sales of the machines there go into the box of the owner
   var o = TW_OWN[p.n];
   VMS.slice().forEach(function (m) {
-    if (twPlotAt(m.x, m.z) !== p) return;
+    if ((twPlotAt(m.x, m.z) || {}).n !== p.n) return;
     for (var i = VM_FALL.length; i--;) if (VM_FALL[i].m === m) vmFallEnd(VM_FALL[i], true);
     m.s.forEach(function (s) { if (s && s[1] > 0) ecoBoxAdd(m.o, 0, s[0], s[1]); });
     if (m.e > 0) { if (VM.currencyMode === "gold") ecoBoxAdd(m.o, 0, VM.GOLD_ITEM, m.e); else ecoBoxAdd(m.o, m.e); }
@@ -209,7 +222,7 @@ function ecoLandBack(p, pid) {                               // goods and sales 
     VMS.splice(VMS.indexOf(m), 1); vmDirty(m); vmFlush(); vmList();
   });
   delete TW_OWN[p.n]; ecoOwnSave(); twMark(p);
-  if (pid) ecoSay(pid, "Plot " + p.n + " is for sale again, the tax was not paid. Goods of your machines are in your box.", "土地税が払われなかったため、土地" + p.n + "番は売り出しに戻りました。自販機の中身は受取ボックスにあります。", "#ff8080");
+  if (pid) ecoSay(pid, twName(pid, p) + " is for sale again, the tax was not paid. Goods of your machines are in your box.", "土地税が払われなかったため、" + twName(pid, p) + "は売り出しに戻りました。自販機の中身は受取ボックスにあります。", "#ff8080");
 }
 
 // ---- Goals for beginners ----------------------------------------------------------------------------------------------------
@@ -219,8 +232,10 @@ var ECO_GOALS = [
   ["sell", "Sell something", "資源を売る", 200, "cash", "Dig ores or cut trees, then right click the gold counter in the Trade House.", "鉱石や原木を集めて、交易所の金色のカウンターを右クリックします。"],
   ["job", "Choose a job", "職業を選ぶ", 100, "job", "Right click the green counter in the Town Hall. The first job is free.", "役場の緑のカウンターを右クリック。最初の1回は無料です。"],
   ["req", "Do a request", "依頼を1つ達成する", 300, "req", "The town wants 3 things every day. It pays 1.5 times the price.", "町は毎日3つの品をほしがっています。換金の1.5倍もらえます。"],
-  ["land", "Buy your land", "自分の土地を買う", 300, "land", "Right click a yellow post (3,000 Coins). You can build there.", "黄色い柱を右クリックで購入 (3,000コイン)。自由に建築できます。"],
-  ["shop", "Open your shop", "お店を開く", 500, "shop", "Buy a vending machine in the Trade House, then type !vending on your land.", "交易所の通販で自販機を買い、自分の土地で !vending と入力します。"]
+  ["land", "Buy your land", "自分の土地を買う", 300, "land", "Right click a yellow post (3,000 Coins). Blocks can only be put on your own land.", "黄色い柱を右クリックで購入 (3,000コイン)。建築できるのは自分の土地だけです。"],
+  ["shop", "Open your shop", "お店を開く", 500, "shop", "Buy a vending machine in the Trade House, then type !vending on your land.", "交易所の通販で自販機を買い、自分の土地で !vending と入力します。"],
+  ["co", "Work for a company", "会社に入る", 500, "office", "Business Center (west): answer a hiring notice, or found your own company.", "西のビジネスセンターで求人に応募するか、自分の会社を作ります。"],
+  ["stock", "Buy a stock", "株を買ってみる", 500, "xch", "Stock Exchange (east): buy 1 stock. It can go up and down.", "東の証券取引所で、株を1つ買ってみましょう。上がることも下がることもあります。"]
 ];
 function ecoG(pid) { var d = PD(pid), g = d.ecoG; if (!g) { g = d.ecoG = dbGetJSON(pid, "eco_guide", null) || {}; g.s = g.s || 0; g.f = g.f || {}; if (g.a === undefined) g.a = 1; } return g; }
 function ecoGSave(pid) { dbSetP(pid, "eco_guide", JSON.stringify(ecoG(pid))); }
@@ -230,7 +245,7 @@ function ecoGoalTick(pid) {
   var g = ecoG(pid), q = ecoGoal(pid), p, ph = PHONES[pid], at;
   if (!q) return;
   if (q[0] === "visit" && twDone() && (p = camPos(pid)) && twIn(p[0], p[1], p[2])) g.f.visit = 1;
-  if (q[0] === "land" && TW_OWN && twOwned(pid).length || q[0] === "shop" && vmOf(pid).length) g.f[q[0]] = 1;
+  if (q[0] === "land" && TW_OWN && twOwned(pid).length || q[0] === "shop" && vmOf(pid).length || q[0] === "co" && coOf(pid) || q[0] === "stock" && stockValue(pid) > 0) g.f[q[0]] = 1;
   if (!g.f[q[0]]) return;
   g.s++; ecoGSave(pid); PD(pid).coins += q[3]; statAdd(pid, "earned", q[3]); savePhoneData(pid); pSound(pid, "big");
   ecoSay(pid, "GOAL " + g.s + "/" + ECO_GOALS.length + " DONE: " + q[1] + "  +" + pfmt(q[3]) + " Coins", "目標 " + g.s + "/" + ECO_GOALS.length + " 達成: " + q[2] + "  +" + pfmt(q[3]) + "コイン", "#80ff90");
@@ -243,6 +258,7 @@ function ecoNewDay(ids) {                                    // the first look a
   var e = ecoEvent(), k;
   twLoad();
   if (e.tax && TW_OWN) { for (k in TW_OWN) if (typeof TW_OWN[k][2] === "number") TW_OWN[k][2]++; ecoOwnSave(); }
+  coTick();
   ids.forEach(function (pid) { if (PPD[pid]) ecoEventSay(pid); });
 }
 function ecoEventSay(pid) { var e = ecoEvent(); if (e.en) ecoSay(pid, "TODAY: " + e.en, "今日のできごと 【" + e.jp + "】", "#a9d4ff"); }
@@ -258,6 +274,6 @@ function ecoTick(now) {
   if (ECO_DAYS[0] !== d) { ECO_DAYS = [d, ECO_DAYS[1] + 1]; dbSetP(null, "eco_days", JSON.stringify(ECO_DAYS)); ECO_SLOW = 0; ecoNewDay(ids); }
   ids.forEach(function (pid) { if (PPD[pid]) { ecoGoalTick(pid); ecoArrow(pid); ecoSalary(pid); } });
   if (now - ECO_SLOW < 20000) return;
-  ECO_SLOW = now; ecoTaxTick();
+  ECO_SLOW = now; ecoTaxTick(); coTick();
   ecoReqs().slice().forEach(function (r) { if (d > r.e) { ecoReqEnd(r); var w = snsOnline(r.o); if (w) ecoSay(w, "A request ran out, the Coins are in your box.", "依頼の期限が切れました。残りのコインは受取ボックスにあります。"); } });
 }

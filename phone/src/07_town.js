@@ -2,10 +2,13 @@
 // 07_town.js  -  The town near the lobby, and the land in it that players buy
 // ----------------------------------------------------------------------------
 // The town is built once, by itself, as soon as somebody is near TOWN.CENTER (the lobby). First the ground is looked at: where somebody has built
-// something, over water or on steep ground nothing is touched, and the next place around the lobby is tried. Then it is built in small steps.
-// Two streets, a square with a fountain between them, 6 houses, 20 plots of 9 x 9 blocks (yellow post = for sale).
-// Nobody can change blocks in the town, only the owner on the own plot. A shop (vending machines, 08_vending.js) needs a plot.
-// Saved for the world: "town" { x, y, z, n: steps done, t: heights of the tiles, e: steps of the new buildings (11_econ_build.js) }, "town_own" { plot: [owner id, name, first day without land tax paid] }
+// something, over water or on steep ground nothing is touched, and the next place around the lobby is tried. Then it is built in small steps:
+//   1. the ground of the town is made flat   2. the ground around it too: flat, then gentle slopes up or down to the land (tg...)   3. the buildings (11_econ_arch.js)
+// Two streets, a square with a fountain between them, 20 plots of 9 x 9 blocks (yellow post = for sale).
+// Nobody can change blocks in the town, only the owner on the own plot. OUTSIDE nobody can put blocks on land that is not bought either (digging is free):
+// squares of 16 x 16 blocks are for sale everywhere (/land, twWild...). What may be changed where: twStop.
+// Saved for the world: "town" { x, y, z, n: steps done, t: heights of the tiles, g: ground around it, e, r, m: buildings (11_econ_build.js) },
+//                      "town_own" { plot or "x,z" of a square: [owner id, name, first day without land tax paid, 1 = the company may build too, height] }
 // Commands: /town (where is it)   /town here (nothing was built yet: build it around me)   /land (buy, sell)
 // ============================================================================
 var TOWN = {
@@ -17,7 +20,13 @@ var TOWN = {
   STEEP: 16,                    // most difference of height that is made flat
   PER_TICK: 1500,               // blocks set in one tick
   LOOK: 260,                    // blocks looked at in one tick, first every 3rd column
-  LOOK_ALL: 700                 // then every single block that would be replaced
+  LOOK_ALL: 700,                // then every single block that would be replaced
+  FLAT: true,                   // the ground around the town is made flat too
+  LAND_ONLY: true,              // blocks can only be put on land that was bought. false: everywhere outside the town
+  WILD_OK: [],                  // blocks that may be put everywhere all the same, for example ["Torch", "Maple Sapling"]
+  BUILDERS: [],                 // names of players who may build and break everywhere (the owner of the world)
+  WILD: 16, WILD_MOST: 3, WILD_ALL: 300,              // land outside: size of a square, squares for each player, for the whole world
+  WILD_PRICE: [[150, 3000], [400, 2000], [1e9, 1000]]      // Coins: up to so many blocks from the town
 };
 var TW = null, TW_OWN = null, TW_OPS = null, TW_JOB = null, TW_AT = 0, TW_SAY = 0;
 var TW_X = 36, TW_Z0 = -14, TW_Z1 = 40, TW_TILE = 9;           // size around the middle of the first street
@@ -28,7 +37,7 @@ var TW_PLOTS = [];
 })();
 // Built by somebody: such a place is left alone
 var TW_MADE = /plank|brick|glass|concrete|wool|chalk|chest|door|workbench|furnace|\bbed\b|bookshelf|slab|neon|lamp|lantern|torch|fence|ladder|carpet|ceramic|board|sign|protector|smooth|barrier|iron block|block of|code/i;
-var TW_SOFT = /^(air|)$|leaves|log|flower|tall|mushroom|cactus|bush|sapling|vine|dandelion|poppy|rose|tulip|fern|melon|pumpkin|wheat/i;
+var TW_SOFT = /^(air|grass|)$|leaves|log|flower|tall|mushroom|cactus|bush|sapling|vine|dandelion|poppy|rose|tulip|fern|melon|pumpkin|wheat|daisy|bluebell|forget-me|allium|bluet|lily|berries|root/i;
 
 function twLoad() {
   if (TW_OWN) return;
@@ -39,17 +48,42 @@ function twSave() { dbSetP(null, "town", JSON.stringify(TW)); }
 function twDone() { return !!TW && TW.n < 0; }
 function twSpot() { if (!MAP_SPOTS.some(function (s) { return s.id === "town"; })) MAP_SPOTS.push({ id: "town", name: "Town", jp: "町", pos: [TW.x, TW.y + 1, TW.z], color: "#ffd83a" }); }
 function twIn(x, y, z) { return !!TW && Math.abs(x - TW.x) <= TW_X && z - TW.z >= TW_Z0 && z - TW.z <= TW_Z1 && y >= TW.y - 6 && y <= TW.y + 40; }
-function twPlotAt(x, z) {
-  if (!twDone()) return null;
-  for (var i = 0; i < TW_PLOTS.length; i++) { var p = TW_PLOTS[i], a = x - TW.x - p.x, b = z - TW.z - p.z; if (a >= 0 && a < 9 && b >= 0 && b < 9) return p; }
-  return null;
+function twPlotAt(x, z) {                                    // a plot of the town, or a square outside that somebody owns
+  for (var i = 0; twDone() && i < TW_PLOTS.length; i++) { var p = TW_PLOTS[i], a = x - TW.x - p.x, b = z - TW.z - p.z; if (a >= 0 && a < 9 && b >= 0 && b < 9) return p; }
+  i = twCell(x, z);
+  return TW_OWN && TW_OWN[i] ? twLand(i) : null;
 }
 function twMine(pid, p) { return !!p && !!TW_OWN[p.n] && TW_OWN[p.n][0] === snsWho(pid); }
-function twPrice(p) { return p.best ? TOWN.PRICE_BEST : TOWN.PRICE; }
-function twPost(p) { return [TW.x + p.x + 4, TW.y + 1, TW.z + p.z + (p.side > 0 ? 8 : 0)]; }
-function twSet(x, y, z, x2, y2, z2, name) { return psafe(function () { api.setBlockRect([x, y, z], [x2, y2, z2], name); return true; }, false); }
+function twPrice(p) {
+  if (!p.wild) return p.best ? TOWN.PRICE_BEST : TOWN.PRICE;
+  var c = TW ? [TW.x, TW.z] : TOWN.CENTER, f = Math.max(Math.abs(p.x + TOWN.WILD / 2 - c[0]), Math.abs(p.z + TOWN.WILD / 2 - c[1]));
+  return TOWN.WILD_PRICE.filter(function (q) { return f <= q[0]; })[0][1];
+}
+function twPost(p) { return p.wild ? [p.x + 8, (TW_OWN[p.n] || [])[4] || (TW ? TW.y + 1 : 65), p.z + 8] : [TW.x + p.x + 4, TW.y + 1, TW.z + p.z + (p.side > 0 ? 8 : 0)]; }
+// Land outside the town: squares of the world, named "x,z". { n: name, x, z: first block, wild: true }
+var TW_WILD = {};
+function twCell(x, z) { return Math.floor(x / TOWN.WILD) + "," + Math.floor(z / TOWN.WILD); }
+function twLand(n) {                                         // number of a plot, or name of a square -> the land, or null
+  if (!/,/.test(String(n))) return TW_PLOTS[Number(n) - 1] || null;
+  if (!TW_WILD[n]) { var q = String(n).split(",").map(Number); if (q.length !== 2 || !isFinite(q[0]) || !isFinite(q[1])) return null; TW_WILD[n] = { n: String(n), x: q[0] * TOWN.WILD, z: q[1] * TOWN.WILD, wild: true }; }
+  return TW_WILD[n];
+}
+function twLands() { return TW_PLOTS.concat(Object.keys(TW_OWN || {}).filter(function (k) { return /,/.test(k); }).map(twLand)); }      // all plots, and all squares that have an owner
+function twWildFree(p) {                                     // can this square be sold? Not where the town is, or may be built
+  var a = p.x, b = a + TOWN.WILD - 1, c = p.z, d = c + TOWN.WILD - 1, m;
+  if (TW) { m = TG.X + TG.S; return b < TW.x - m || a > TW.x + m || d < TW.z + TG.Z0 - TG.S || c > TW.z + TG.Z1 + TG.S; }
+  m = TOWN.CENTER; return b < m[0] - 160 || a > m[0] + 160 || d < m[1] - 160 || c > m[1] + 160;
+}
+function twName(pid, p) { return p.wild ? tl(pid, "Land " + p.n, "土地 " + p.n) : tl(pid, "Plot " + p.n, "土地" + p.n + "番"); }
+function twSet(x, y, z, x2, y2, z2, name) {
+  return psafe(function () {
+    try { api.setBlockRect([x, y, z], [x2, y2, z2], name); } catch (e) { if (!/\|meta\|/.test(name)) throw e; api.setBlockRect([x, y, z], [x2, y2, z2], name.split("|")[0]); }      // the game does not know this turn of the block
+    return true;
+  }, false);
+}
 // Edge and post of a plot: white and yellow = for sale, green = sold
 function twMark(p) {
+  if (p.wild) return;
   var x = TW.x + p.x, y = TW.y, z = TW.z + p.z, o = TW_OWN[p.n], b = o ? "Lime Concrete" : "White Concrete", q = twPost(p);
   twSet(x, y, z, x + 8, y, z, b); twSet(x, y, z + 8, x + 8, y, z + 8, b); twSet(x, y, z, x, y, z + 8, b); twSet(x + 8, y, z, x + 8, y, z + 8, b);
   if (o) { if (/Yellow/.test(blockAt(q[0], q[1], q[2]))) twSet(q[0], q[1], q[2], q[0], q[1] + 1, q[2], "Air"); }
@@ -58,24 +92,27 @@ function twMark(p) {
 function twSay(pid, en, jp, color) { pmsg(pid, "[" + tl(pid, "TOWN", "町") + "] " + tl(pid, en, jp), color || "#ffd860"); }
 
 // ---- Buying land ---------------------------------------------------------------------------------------
-function twMost() { return TOWN.MOST + (ecoLevel() > 3 ? 1 : 0); }
-function twOwned(pid) { return TW_PLOTS.filter(function (p) { return twMine(pid, p); }); }
+function twMost(wild) { return (wild ? TOWN.WILD_MOST : TOWN.MOST) + (ecoLevel() > 3 ? 1 : 0); }
+function twOwned(pid) { return twLands().filter(function (p) { return twMine(pid, p); }); }      // plots first
 function twBuy(pid, p) {
   var d = PD(pid), c = twPrice(p);
   if (TW_OWN[p.n]) { twSay(pid, "This plot is sold.", "この土地は売却済みです。", "#ff8080"); return false; }
-  if (twOwned(pid).length >= twMost()) { twSay(pid, "At most " + twMost() + " plots for each player.", "土地は1人 " + twMost() + " つまでです。", "#ff8080"); return false; }
+  if (p.wild && !twWildFree(p)) { twSay(pid, "This belongs to the town.", "ここは町の土地なので買えません。", "#ff8080"); return false; }
+  if (twOwned(pid).filter(function (q) { return !q.wild === !p.wild; }).length >= twMost(p.wild)) { twSay(pid, "At most " + twMost(p.wild) + (p.wild ? " squares outside" : " plots in the town") + " for each player.", (p.wild ? "町の外の土地は1人 " : "町の土地は1人 ") + twMost(p.wild) + " つまでです。", "#ff8080"); return false; }
+  if (p.wild && twLands().length - TW_PLOTS.length >= TOWN.WILD_ALL) { twSay(pid, "All land outside is sold.", "町の外の土地は売り切れました。", "#ff8080"); return false; }
   if (d.coins < c) { twSay(pid, "Not enough Coins: " + pfmt(d.coins) + " / " + pfmt(c), "コインが足りません: " + pfmt(d.coins) + " / " + pfmt(c), "#ff8080"); return false; }
   d.coins = d.coins - c; statAdd(pid, "spent", c);
-  TW_OWN[p.n] = [snsWho(pid), pname(pid), ecoDays() + ECO.TAX_FREE]; dbSetP(null, "town_own", JSON.stringify(TW_OWN)); twMark(p); pSound(pid, "big");
-  twSay(pid, "Plot " + p.n + " is yours. You can build here and put up vending machines (!vending).", "土地" + p.n + "番を購入しました。ここに建築でき、自販機も置けます (!vending)。", "#80ff90");
+  TW_OWN[p.n] = [snsWho(pid), pname(pid), ecoDays() + ECO.TAX_FREE]; if (p.wild) { c = camPos(pid); TW_OWN[p.n].push(0, c ? Math.floor(c[1]) + 1 : 65); twBorder(pid, p); }
+  dbSetP(null, "town_own", JSON.stringify(TW_OWN)); twMark(p); pSound(pid, "big"); ecoFlow("land", 1);
+  twSay(pid, twName(pid, p) + " is yours. You can build here and put up vending machines (!vending).", twName(pid, p) + "を購入しました。ここに建築でき、自販機も置けます (!vending)。", "#80ff90");
   return true;
 }
 function twSell(pid, p) {
   var back = Math.floor(twPrice(p) * TOWN.BACK);
   if (!twMine(pid, p)) return false;
-  if (VMS.some(function (m) { return twPlotAt(m.x, m.z) === p; })) { twSay(pid, "Remove your vending machines first.", "先に自販機を撤去してください。", "#ff8080"); return false; }
+  if (VMS.some(function (m) { return (twPlotAt(m.x, m.z) || {}).n === p.n; })) { twSay(pid, "Remove your vending machines first.", "先に自販機を撤去してください。", "#ff8080"); return false; }
   delete TW_OWN[p.n]; dbSetP(null, "town_own", JSON.stringify(TW_OWN)); PD(pid).coins = PD(pid).coins + back; twMark(p);
-  twSay(pid, "Plot " + p.n + " sold: +" + pfmt(back) + " Coins", "土地" + p.n + "番を売却しました: +" + pfmt(back) + "コイン", "#80ff90");
+  twSay(pid, twName(pid, p) + " sold: +" + pfmt(back) + " Coins", twName(pid, p) + "を売却しました: +" + pfmt(back) + "コイン", "#80ff90");
   return true;
 }
 // The plot under the feet, or the nearest one that is for sale. -> [plot, distance]
@@ -83,15 +120,45 @@ function twNear(pid) {
   var q = camPos(pid), best = null, far = 1e9;
   if (!q || !twDone()) return null;
   var p = twPlotAt(Math.floor(q[0]), Math.floor(q[2]));
-  if (p) return [p, 0];
+  if (p && !p.wild) return [p, 0];
   TW_PLOTS.forEach(function (c) { var f = Math.abs(TW.x + c.x + 4.5 - q[0]) + Math.abs(TW.z + c.z + 4.5 - q[2]); if (!TW_OWN[c.n] && f < far) { far = f; best = c; } });
   return best && [best, Math.round(far)];
 }
-// false: this player may not change this block
-function twMay(pid, x, y, z) {
-  if (!TOWN.ON || !twIn(x, y, z) || !twDone() && !TW_OPS) return true;
-  return y >= TW.y - 2 && twMine(pid, twPlotAt(x, z));
+// Why may this player not change this block? null: it is allowed. "town": it belongs to the town, "other": to somebody else, "free": nobody has bought it
+function twBuilder(pid, p) { var o = p && TW_OWN[p.n], c; return !!o && (o[0] === snsWho(pid) || !!o[3] && !!(c = coOf(pid)) && c === coOfWho(o[0])); }      // the owner, and the company if the owner wants it
+function twStop(pid, x, y, z, put) {                         // put: name of the block that is put there, "" = taken away
+  var p;
+  if (!TOWN.ON || TOWN.BUILDERS.indexOf(pname(pid)) >= 0) return null;
+  twLoad();
+  if (twIn(x, y, z)) { if (!twDone()) return "town"; p = twPlotAt(x, z); return y >= TW.y - 2 && twBuilder(pid, p) ? null : p && TW_OWN[p.n] ? "other" : "town"; }
+  if (tgIn(x, y, z)) return "town";
+  p = twPlotAt(x, z);
+  if (p && p.wild) return twBuilder(pid, p) ? null : "other";
+  return put && TOWN.LAND_ONLY && TOWN.WILD_OK.indexOf(put.split("|")[0]) < 0 ? "free" : null;
 }
+function twView(pid) { var p = camPos(pid); return !p || twIn(p[0], p[1], p[2]) || tgIn(p[0], p[1], p[2]) ? "land" : "wild"; }      // the page of the shop app that fits to the place
+var TW_WARN = {};
+function twWhy(pid, x, z, why) {                          // says it, not for every click
+  var now = Date.now(), p = twPlotAt(x, z), q = p || twLand(twCell(x, z)), k = why + (p ? p.n : "");
+  if (TW_WARN[pid] && TW_WARN[pid][0] === k && now - TW_WARN[pid][1] < 6000) return;
+  TW_WARN[pid] = [k, now];
+  if (why === "other") twSay(pid, "This land belongs to " + TW_OWN[p.n][1] + ".", "ここは " + TW_OWN[p.n][1] + " さんの土地です。", "#ff8080");
+  else if (why === "town") twSay(pid, p ? "This plot is for sale. Buy it to build here: right click the yellow post." : "This belongs to the town. Buy a plot (yellow post) to build.", p ? "この区画は売り出し中です。黄色い柱を右クリックで買うと建築できます。" : "ここは町のものなので変えられません。黄色い柱の区画を買うと建築できます。", "#ff8080");
+  else if (twWildFree(q)) { twSay(pid, "Nobody has bought this land. Buy it to build here: /land (16 x 16 blocks, " + pfmt(twPrice(q)) + " Coins). Digging is free.", "まだ買っていない土地には建てられません。/land で買えます (16 x 16 ブロック、" + pfmt(twPrice(q)) + "コイン)。掘るのは自由です。", "#ff8080"); twBorder(pid, q); }
+  else twSay(pid, "You can only build on land that you have bought.", "自分で買った土地にだけ建築できます。", "#ff8080");
+}
+// Shows where a square ends: 4 lines and 4 posts for some seconds
+var TW_LINES = [];
+function twBorder(pid, p) {
+  var q = camPos(pid), w = TOWN.WILD, o = TW_OWN[p.n], c = !o ? "#ffd83a" : o[0] === snsWho(pid) ? "#40e060" : "#ff5040", L = [], y, add = function (x, z, a, h, b) { var id = vmMesh("Box", { width: a, height: h, depth: b, diffuseColor: pColor(c), emissiveColor: pColor(c), hideDist: 60 }, [x, y, z], y); if (id !== null) { L.push(id); vmAll(id, "canAttack", false); } };
+  if (!q || !p.wild || TW_LINES.some(function (l) { return l.n === p.n; })) return;
+  if (TW_LINES.length > 1) twBorderEnd(0);
+  y = Math.floor(q[1]) + 0.1;
+  [[0, 0], [w, 0], [0, w], [w, w]].forEach(function (e) { add(p.x + e[0], p.z + e[1], 0.2, 5, 0.2); });
+  if (!PHONE_CROWD) { y += 0.9; [0, w].forEach(function (e) { add(p.x + w / 2, p.z + e, w, 0.1, 0.1); add(p.x + e, p.z + w / 2, 0.1, 0.1, w); }); }
+  TW_LINES.push({ n: p.n, at: Date.now(), L: L });
+}
+function twBorderEnd(i) { TW_LINES.splice(i, 1).forEach(function (l) { l.L.forEach(vmDrop); }); }
 
 // ---- Looking for a place ---------------------------------------------------------------------------------
 function twPlaces() {
@@ -154,37 +221,88 @@ function twPlan(T) {
     q = twHeights(q[0], q[1]); put(x, 1, z, k, q[1], i, "Air");
     put(x, q[0], z, k, -1, i, "Dirt"); put(x, 0, z, k, 0, i, "Grass Block");
   }
-  [0, 26].forEach(function (z) {                             // streets
-    put(-TW_X, 0, z - 3, TW_X, 0, z + 3, "Stone Bricks"); put(-TW_X, 0, z - 2, TW_X, 0, z + 2, "Gray Concrete");
-    for (x = -34; x < 34; x += 5) put(x, 0, z, x + 1, 0, z, "White Concrete");
-    for (x = -35; x <= 35; x += 10) [z - 3, z + 3].forEach(function (s) { put(x, 1, s, x, 3, s, "Black Concrete"); put(x, 4, s, x, 4, s, "Lantern"); });
-  });
-  put(-4, 0, 3, 4, 0, 23, "Sandstone Bricks"); put(-4, 0, 3, -4, 0, 23, "Stone Bricks"); put(4, 0, 3, 4, 0, 23, "Stone Bricks");      // the square
-  put(-2, 1, 11, 2, 1, 15, "Stone Bricks"); put(-1, 1, 12, 1, 1, 14, "Water"); put(0, 1, 13, 0, 3, 13, "White Concrete"); put(0, 4, 13, 0, 4, 13, "Lantern");
-  [[-3, 6], [3, 6], [-3, 20], [3, 20]].forEach(function (t) { put(t[0] - 1, 4, t[1] - 1, t[0] + 1, 5, t[1] + 1, "Maple Leaves"); put(t[0], 6, t[1], t[0], 6, t[1], "Maple Leaves"); put(t[0], 1, t[1], t[0], 4, t[1], "Maple Log"); });
-  var W = [["White Concrete", "Maple Wood Planks", "Red Concrete"], ["Yellow Chalk", "Pine Wood Planks", "Brown Concrete"], ["Light Blue Concrete", "White Planks", "Blue Concrete"], ["Bricks", "Cedar Wood Planks", "Gray Concrete"]], h = 0;
-  for (r = 0; r < TW_ROWS.length; r++) for (k = 0; k < 7; k++) {
-    q = TW_ROWS[r][2].charAt(k);
-    if (q === "h") twHouse(put, -34 + k * 10, TW_ROWS[r][0], TW_ROWS[r][1], W[h++], 4);
-    if (q === "H") twHouse(put, -34 + k * 10, TW_ROWS[r][0], TW_ROWS[r][1], ["White Concrete", "Sandstone Bricks", "Yellow Concrete"], 6);
-    if (q === "B") twHouse(put, -34 + k * 10, TW_ROWS[r][0], TW_ROWS[r][1], ["Black Concrete", "White Planks", "Orange Concrete"], 6);
-  }
   return L;
 }
-function twHouse(put, x, z, side, c, h) {                     // c: [wall, floor and corners, roof]
-  var f = side > 0 ? z + 7 : z + 1, i, e, zi = [z + 1, z + 7], ins = side > 0 ? z + 3 : z + 5;
-  put(x + 1, 0, z + 1, x + 7, 0, z + 7, c[1]); put(x + 1, 1, z + 1, x + 7, h, z + 7, c[0]); put(x + 2, 1, z + 2, x + 6, h, z + 6, "Air");
-  for (i = 0; i < 4; i++) { e = [x + (i % 2 ? 7 : 1), zi[i >> 1]]; put(e[0], 1, e[1], e[0], h, e[1], c[1]); }
-  put(x + 4, 1, f, x + 4, 2, f, "Air");                        // way in
-  [x + 1, x + 7].forEach(function (w) { put(w, 2, z + 3, w, h - 1, z + 5, "Glass"); });
-  put(x + 2, 2, f, x + 2, h - 1, f, "Glass"); put(x + 6, 2, f, x + 6, h - 1, f, "Glass");
-  put(x, h + 1, z, x + 8, h + 1, z + 8, c[2]); put(x + 1, h + 2, z + 1, x + 7, h + 2, z + 7, c[2]); put(x + 2, h + 3, z + 2, x + 6, h + 3, z + 6, c[2]);
-  put(x + 4, h, z + 4, x + 4, h, z + 4, "Lantern"); put(x + 2, 1, ins, x + 2, 1, ins, "Bookshelf"); put(x + 6, 1, ins, x + 6, 1, ins, "Workbench");
+
+// ---- The ground around the town ------------------------------------------------------------------------------
+// Tile by tile (9 x 9): every column is looked at, then it is cut or filled. Flat up to TG.X / Z0 / Z1, then a slope that gets steeper toward the land.
+// A tile with something that somebody has built is left alone (and is not protected). TW.g has a letter for each tile: 0 = to do, 1 = done, 2 = left alone
+var TG = { X: 58, Z0: -28, Z1: 66, S: 14, T: 9, UP: 44, DOWN: 40, FILL: 24, CALLS: 70 }, TG_NX = Math.ceil((2 * (TG.X + TG.S) + 1) / TG.T), TG_NZ = Math.ceil((TG.Z1 - TG.Z0 + 2 * TG.S + 1) / TG.T), TG_JOB = null, TG_AT = 0, TG_L = null;
+var TG_TOP = /^(Sand|Red Sand|Snow|Gravel|Grass Block|\w+ Grass Block)$/;
+function tgOut(x, z) { var a = Math.max(0, Math.abs(x) - TG.X), b = Math.max(0, TG.Z0 - z, z - TG.Z1); return Math.sqrt(a * a + b * b); }      // how far outside the flat part
+function tgMost(e) { return e <= 0 ? 0 : Math.max(1, Math.round(e * 0.5 + e * e / 10)); }      // so much higher or lower than the town it may be there
+function tgCore(x, z) { return Math.abs(x) <= TW_X && z >= TW_Z0 && z <= TW_Z1; }
+function tgTile(x, z) { var a = Math.floor((x + TG.X + TG.S) / TG.T), b = Math.floor((z - TG.Z0 + TG.S) / TG.T); return a < 0 || b < 0 || a >= TG_NX || b >= TG_NZ || tgOut(x, z) > TG.S ? -1 : b * TG_NX + a; }
+function tgIn(x, y, z) { var i; return !!TW && !!TW.g && y >= TW.y - 12 && y <= TW.y + 40 && (i = tgTile(x - TW.x, z - TW.z)) >= 0 && TW.g.charAt(i) !== "2"; }
+function tgFree(x1, z1, x2, z2) {                            // the state of all tiles there: "1" = all flat, "2" = one is left alone, "0" = not ready
+  var x, z, r = "1", i, s;
+  for (x = x1; ; x = Math.min(x2, x + TG.T)) { for (z = z1; ; z = Math.min(z2, z + TG.T)) { i = tgTile(x, z); s = tgCore(x, z) ? "1" : i < 0 ? "2" : (TW.g || "").charAt(i) || "0"; if (s === "2") return "2"; if (s === "0") r = "0"; if (z >= z2) break; } if (x >= x2) break; }
+  return r;
 }
+function tgColumn(x, z) {                                    // [ground, top, block of the ground, height of the water] | null: somebody has built here | false: not loaded
+  var y = TW.y + TG.UP, k, b, top = null, wet = null;
+  for (k = 0; k < 4 && !/^(Air|)$/.test(blockAt(x, y, z).split("|")[0]); k++) y += 14;
+  for (; y > TW.y - TG.DOWN; y--) {
+    b = blockAt(x, y, z).split("|")[0]; TG_JOB.look++;
+    if (/^unloaded$/i.test(b)) return false;
+    if (TW_MADE.test(b)) return null;
+    if (/water|lava/i.test(b)) { if (wet === null) wet = y; if (top === null) top = y; continue; }
+    if (top === null && !/^(Air|)$/.test(b)) top = y;
+    if (!TW_SOFT.test(b)) break;
+  }
+  return [y, top === null ? y : top, b, wet];
+}
+function tgWant(x, z, c) {                                   // what has to be set in a column: [from, to, block ...], x and z from the middle of the town
+  var e = tgOut(x, z), m = tgMost(e), to = Math.max(TW.y - m, Math.min(TW.y + m, c[0])), wet = c[3] !== null && c[3] > to && e > 0, top = !e ? "Grass Block" : wet ? "Sand" : TG_TOP.test(c[2]) ? c[2] : "Grass Block", L = [], low = Math.max(c[0], to - TG.FILL);
+  if (to === c[0] && e) return L;                            // stays as it is
+  if (!wet && c[1] > to) L.push(to + 1, c[1], "Air");
+  if (to > c[0] || !e) { if (to - 1 > low) L.push(low + 1, to - 1, "Dirt"); }
+  L.push(to, to, top);
+  return L;
+}
+function tgTick(now) {                                       // true: still at work, the buildings wait
+  var n = 0, i, k, x, z, q, J, s, L, r, ids;
+  if (!TOWN.FLAT) return false;
+  if (!TW.g || TW.g.length !== TG_NX * TG_NZ) { TW.g = ""; for (i = 0; i < TG_NX * TG_NZ; i++) TW.g += "0"; twSave(); }
+  if (!TG_JOB) {
+    if (TW.g.indexOf("0") < 0 || now < TG_AT) return false;
+    if (!TG_L) { TG_L = []; for (i = 0; i < TW.g.length; i++) { x = -TG.X - TG.S + (i % TG_NX) * TG.T; z = TG.Z0 - TG.S + Math.floor(i / TG_NX) * TG.T; TG_L.push([i, x, z, Math.max(Math.abs(x + 4), Math.abs(z + 4 - 19))]); } TG_L.sort(function (a, b) { return a[3] - b[3]; }); }
+    for (i = 0; i < TG_L.length && !TG_JOB; i++) {
+      q = TG_L[i]; if (TW.g.charAt(q[0]) !== "0") continue;
+      if (apiTry("isBlockInLoadedChunk", TW.x + q[1], TW.y, TW.z + q[2]) === false || apiTry("isBlockInLoadedChunk", TW.x + q[1] + 8, TW.y, TW.z + q[2] + 8) === false) continue;
+      TG_JOB = { i: q[0], x: q[1], z: q[2], k: 0, C: [], L: null, look: 0 };
+    }
+    if (!TG_JOB) { TG_AT = now + 4000; return false; }       // nobody is near the rest: later
+  }
+  J = TG_JOB; J.look = 0;
+  while (!J.L && J.look < TOWN.LOOK_ALL && !camNearLimit()) {      // look at all 81 columns
+    if (J.k === 81) { J.L = []; break; }
+    x = J.x + J.k % 9; z = J.z + Math.floor(J.k / 9); J.k++;
+    if (tgCore(x, z) || tgOut(x, z) > TG.S) { J.C.push(null); continue; }
+    q = tgColumn(TW.x + x, TW.z + z);
+    if (q === false) { TG_JOB = null; TG_AT = now + 3000; return true; }
+    if (q === null) { tgEnd(J, "2"); return true; }
+    J.C.push(tgWant(x, z, q));
+  }
+  if (!J.L) return true;
+  if (J.k === 81) {                                          // the same in a row: one box
+    J.k = 82;
+    for (i = 0; i < 81; i = k) { s = J.C[i] && J.C[i].join(); for (k = i + 1; k % 9 && s && J.C[k] && J.C[k].join() === s; k++); for (q = J.C[i], r = 0; q && r < q.length; r += 3) for (n = q[r]; n <= q[r + 1]; n += 60) J.L.push([J.x + i % 9, n, J.z + Math.floor(i / 9), J.x + (k - 1) % 9, Math.min(q[r + 1], n + 59), q[r + 2]]); }
+    onlineIds().forEach(function (p) {                       // nobody is buried or falls
+      var a = camPos(p), c = a && [Math.floor(a[0]) - TW.x - J.x, Math.floor(a[2]) - TW.z - J.z], d = c && c[0] >= 0 && c[0] < 9 && c[1] >= 0 && c[1] < 9 && J.C[c[1] * 9 + c[0]];
+      if (d && d.length && Math.abs(a[1] - d[d.length - 3] - 1) > 0.6) apiTry("setPosition", p, a[0], d[d.length - 3] + 1.2, a[2]);
+    });
+  }
+  for (n = i = 0; J.L.length && n < TOWN.PER_TICK && i < TG.CALLS && !camNearLimit(); i++) { L = J.L.shift(); n += (L[3] - L[0] + 1) * (L[4] - L[1] + 1); if (!twSet(TW.x + L[0], L[1], TW.z + L[2], TW.x + L[3], L[4], TW.z + L[2], L[5])) PHONE_ERRORS.push("ground: " + L[5]); }
+  if (!J.L.length) tgEnd(J, "1");
+  return true;
+}
+function tgEnd(J, s) { TG_JOB = null; TW.g = TW.g.slice(0, J.i) + s + TW.g.slice(J.i + 1); if (J.i % 6 === 0 || TW.g.indexOf("0") < 0) twSave(); }
+
 function twStart(J) {
   var T = {}, k;
   for (k in J.T) T[k] = [J.T[k][0] - J.level, J.T[k][1] - J.level];
-  TW = { x: J.x, y: J.level, z: J.z, n: 0, t: T }; TW_OPS = twPlan(T); twSave();
+  TW = { x: J.x, y: J.level, z: J.z, n: 0, t: T, r: EC_REV }; TW_OPS = twPlan(T); twSave();
   onlineIds().forEach(function (p) { twSay(p, "A town is being built near the lobby.", "ロビーの近くに町を作っています。"); });
 }
 function twBuildStep() {
@@ -198,10 +316,10 @@ function twBuildStep() {
     n += v; TW.n++;
   }
   if (TW.n < TW_OPS.length) { if (TW.n % 20 === 0) twSave(); return; }
-  TW.n = -1; TW.t = null; TW_OPS = null; twSave(); TW_PLOTS.forEach(twMark); twSpot();
-  onlineIds().forEach(function (p) { twSay(p, "The town is ready. Yellow posts: land for sale. Right click a post, or /land", "町が完成しました。黄色い柱の土地が売り出し中です。柱を右クリックするか /land で購入できます。", "#80ff90"); });
+  TW.n = -1; TW.t = null; TW_OPS = null; twSave(); TW_PLOTS.forEach(twMark); twSpot();      // it goes on with the ground around it and the buildings: ecBuildTick
 }
 function twTick(now) {
+  for (var b = TW_LINES.length; b--;) if (now - TW_LINES[b].at > 12000) twBorderEnd(b);
   if (!TOWN.ON || twDone() || typeof api.setBlockRect !== "function") return;
   twLoad();
   if (TW) { if (!twDone()) twBuildStep(); return; }
@@ -229,5 +347,5 @@ function twCommand(pid, arg) {
   twLoad();
   if (TW) { twSay(pid, (twDone() ? "The town: " : "It is being built: ") + "x " + TW.x + ", y " + (TW.y + 1) + ", z " + TW.z, (twDone() ? "町の場所: " : "作っている途中です: ") + "x " + TW.x + ", y " + (TW.y + 1) + ", z " + TW.z); return; }
   if (arg === "here" && p) { TW_JOB = twLook(Math.floor(p[0]), Math.floor(p[2]) - 13, Math.floor(p[1])); TW_JOB.who = pid; twSay(pid, "Looking at the ground...", "地面を調べています..."); return; }
-  twSay(pid, "There is no town yet. /town here builds it around you (72 x 55 blocks, natural ground only).", "町はまだありません。/town here で今いる場所の周り (72 x 55 ブロック、自然の地面だけ) に作れます。");
+  twSay(pid, "There is no town yet. /town here builds it around you (natural ground only).", "町はまだありません。/town here で今いる場所の周り (自然の地面だけ) に作れます。");
 }

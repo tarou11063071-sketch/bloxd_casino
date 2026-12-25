@@ -1,6 +1,6 @@
 // ============================================================================
 // 09_shop_app.js  -  App "My Shop": your vending machines (fill, prices, sales, color) and land in the town
-//   views: main, m (one machine), s (one slot), land. shopOpen(pid, state) opens it from the world
+//   views: main, m (one machine), s (one slot), land (plots of the town), wild (squares outside). shopOpen(pid, state) opens it from the world
 // ============================================================================
 function shopOpen(pid, st) {
   var ph = PHONES[pid];
@@ -21,9 +21,9 @@ function shopNear(pid, m) { var p = camPos(pid); if (p && camFar(p, [m.x, m.y, m
 registerApp({
   id: "shop", name: "My Shop", jp: "お店", iconColor: "#c8502a", icon: [0, 0.16, 0.66, 0.24, "#ffe0b0"],
   defaultInstalled: false, price: 0,
-  description: "Your vending machines and land in the town.", descJp: "自販機の管理と、町の土地の購入。",
+  description: "Your vending machines and your land.", descJp: "自販機の管理と、土地の購入。",
   render: function (pid, ui) {
-    var st = ui.state, t = ui.t, L = vmOf(pid), m = st.m && vmFind(st.m), back = function (to) { ui.button(0, -0.46, 0.5, 0.085, PCOL.GREY, "", "go:" + to, t("BACK", "戻る")); }, i, s, y, q, p, o;
+    var st = ui.state, t = ui.t, L = vmOf(pid), m = st.m && vmFind(st.m), back = function (to) { ui.button(0, -0.46, 0.5, 0.085, PCOL.GREY, "", "go:" + to, t("BACK", "戻る")); }, i, s, y, q, p, o, at;
     if ((st.view === "m" || st.view === "s") && !vmMine(pid, m)) st.view = "main";
     if (st.view === "land") {
       twLoad(); q = st.plot ? [TW_PLOTS[st.plot - 1], 0] : twNear(pid); p = q && q[0]; o = p && TW_OWN[p.n];
@@ -35,11 +35,29 @@ registerApp({
         ui.line(0, 0.21, 0.046, o ? t("Owner: ", "持ち主: ") + o[1] : t("For sale: ", "売り出し中: ") + pfmt(twPrice(p)) + coinWord(pid), o ? "#ffffff" : "#ffd860");
         if (q[1]) { var c = camPos(pid); ui.line(0, 0.13, 0.042, compassText(pid, TW.x + p.x + 4 - c[0], TW.z + p.z + 4 - c[2]) + "  " + q[1] + t(" blocks away", "ブロック先"), "#a9d4ff"); }
         if (!o) ui.button(0, 0.01, 0.56, 0.13, PD(pid).coins >= twPrice(p) ? "#25a04a" : "#6a3030", "", "buy:" + p.n, t("BUY ", "購入する ") + pfmt(twPrice(p)));
-        else if (twMine(pid, p)) ui.button(0, 0.01, 0.56, 0.13, "#b04028", "", "sell:" + p.n, (st.sure ? t("SURE? SELL +", "本当に売却 +") : t("SELL +", "売却する +")) + pfmt(Math.floor(twPrice(p) * TOWN.BACK)));
+        else if (twMine(pid, p)) this.mine(ui, p, st, 0.035);
       }
-      ui.line(0, -0.13, 0.042, t("Your land: ", "所有中の土地: ") + (twOwned(pid).map(function (w) { return w.n; }).join(", ") || t("none", "なし")), "#ffffff");
-      if (twDone()) ui.line(0, -0.21, 0.042, t("For sale: ", "販売中: ") + TW_PLOTS.filter(function (w) { return !TW_OWN[w.n]; }).length + " / " + TW_PLOTS.length, "#ffffff");
-      if (st.plot && twDone()) ui.button(0, -0.34, 0.5, 0.085, PCOL.BLUE, "", "near", t("NEAREST LAND", "近くの土地を見る"));
+      ui.line(0, -0.15, 0.04, t("Your plots: ", "所有中の区画: ") + (twOwned(pid).filter(function (w) { return !w.wild; }).map(function (w) { return w.n; }).join(", ") || t("none", "なし")), "#ffffff");
+      if (twDone()) ui.line(0, -0.21, 0.04, t("For sale: ", "販売中: ") + TW_PLOTS.filter(function (w) { return !TW_OWN[w.n]; }).length + " / " + TW_PLOTS.length, "#ffffff");
+      if (st.plot && twDone()) ui.button(-0.145, -0.33, 0.27, 0.085, PCOL.BLUE, "", "near", t("NEAREST", "近くの区画"));
+      ui.button(st.plot && twDone() ? 0.145 : 0, -0.33, st.plot && twDone() ? 0.27 : 0.56, 0.085, "#8a6a20", "", "wild", t("LAND OUTSIDE", "町の外の土地"));
+      back("main"); return;
+    }
+    if (st.view === "wild") {                                  // 9 squares around the player, north at the top. The one in the middle: where the player stands
+      twLoad(); at = camPos(pid) || [0, 0, 0]; if (!st.at) st.at = twCell(Math.floor(at[0]), Math.floor(at[2]));
+      q = twLand(st.at); p = twLand(st.cell || st.at); o = TW_OWN[p.n];
+      ui.block(0, 0.42, 0.56, 0.08, "#8a6a20", t("LAND OUTSIDE", "町の外の土地"), 0.012, t("LAND OUTSIDE THE TOWN", "町の外の土地"));
+      ui.line(0, 0.352, 0.033, t("Digging is free. To build, buy the land", "掘るのは自由。建てるには土地を買います"), "#cfd6e4");
+      for (i = 0; i < 9; i++) {
+        s = twLand((q.x / TOWN.WILD + i % 3 - 1) + "," + (q.z / TOWN.WILD + 1 - Math.floor(i / 3))); y = TW_OWN[s.n];
+        ui.button((i % 3 - 1) * 0.128, 0.27 - Math.floor(i / 3) * 0.106, 0.12, 0.098, s.n === p.n ? "#d0a020" : y ? (twMine(pid, s) ? "#25a04a" : "#a03028") : twWildFree(s) ? "#4a5a48" : "#2a4a8a", "", "cell:" + s.n, y ? (twMine(pid, s) ? t("MINE", "自分") : t("SOLD", "他の人")) : twWildFree(s) ? (i === 4 ? t("HERE", "ここ") : t("FREE", "空き")) : t("TOWN", "町"));
+      }
+      s = o ? t("Owner: ", "持ち主: ") + o[1] : twWildFree(p) ? t("16 x 16 blocks: ", "16 x 16 ブロック: ") + pfmt(twPrice(p)) + coinWord(pid) : t("This belongs to the town", "ここは町の土地です");
+      ui.line(0, -0.03, Math.min(0.044, 0.56 / snsEm(s)), s, o ? "#ffffff" : "#ffd860");
+      if (o && twMine(pid, p)) this.mine(ui, p, st, -0.115);
+      else if (!o && twWildFree(p)) ui.button(0, -0.125, 0.56, 0.115, PD(pid).coins >= twPrice(p) ? "#25a04a" : "#6a3030", "", "buy:" + p.n, t("BUY ", "購入する ") + pfmt(twPrice(p)));
+      ui.button(-0.145, -0.255, 0.27, 0.085, "#3a6ad0", "", "line", t("SHOW THE EDGE", "境界を見る")); ui.button(0.145, -0.255, 0.27, 0.085, "#3a6a2a", "", "land", t("TOWN PLOTS", "町の区画"));
+      ui.line(0, -0.335, 0.036, t("Yours outside: ", "町の外の所有数: ") + twOwned(pid).filter(function (w) { return w.wild; }).length + " / " + twMost(true) + t("   tax ", "   税 ") + ECO.TAX_WILD + t(" a day", " / 日"), "#ffffff");
       back("main"); return;
     }
     if (st.view === "m") {
@@ -76,18 +94,27 @@ registerApp({
       if (s) ui.button(0, y, 0.56, 0.092, VM_COLORS[s.c][3], "", "open:" + s.id, t("MACHINE ", "自販機 ") + s.id + t("", "号") + "  " + t("sales ", "売上 ") + pfmt(s.e));
       else if (i === L.length) ui.line(0, y, 0.038, vmHas(pid) > L.length ? t("On your land: !vending", "自分の土地で !vending") : t("Machines: BLOZON > SHOP GOODS", "自販機は BLOZON のお店用品で販売中"), "#c0c8d8");
     }
-    ui.button(0, -0.3, 0.56, 0.11, "#3a6a2a", "", "land", t("LAND IN THE TOWN", "町の土地を見る・買う"));
+    ui.button(-0.145, -0.3, 0.27, 0.11, "#3a6a2a", "", "land", t("TOWN PLOTS", "町の区画")); ui.button(0.145, -0.3, 0.27, 0.11, "#8a6a20", "", "wild", t("LAND OUTSIDE", "町の外の土地"));
     if (L.length > 5) ui.button(0, -0.42, 0.56, 0.085, PCOL.GREY, "", "more", t("MORE MACHINES ", "ほかの自販機 ") + (st.p + 1) + "/2");
     ui.hud([t("My Shop", "お店")]);
   },
+  mine: function (ui, p, st, y) {                              // own land: sell it, let the company build there
+    var o = TW_OWN[p.n], t = ui.t;
+    ui.button(-0.145, y, 0.27, 0.105, "#b04028", "", "sell:" + p.n, (st.sure ? t("SURE? +", "本当に? +") : t("SELL +", "売却 +")) + pfmt(Math.floor(twPrice(p) * TOWN.BACK)));
+    ui.button(0.145, y, 0.27, 0.105, o[3] ? "#25704a" : "#4a4c54", "", "team:" + p.n, o[3] ? t("COMPANY: ON", "会社も建築: 可") : t("COMPANY: OFF", "会社も建築: 不可"));
+  },
   onClick: function (pid, btn, ui) {
-    var st = ui.state, k = btn.split(":"), n = Number(k[1]), m = st.m && vmFind(st.m), sure = st.sure;
+    var st = ui.state, k = btn.split(":"), n = Number(k[1]), m = st.m && vmFind(st.m), sure = st.sure, p;
     st.sure = null;
     if (k[0] === "go") { st.view = k[1]; return true; }
     if (k[0] === "more") { st.p = 1 - st.p; return true; }
     if (k[0] === "land" || k[0] === "near") { st.view = "land"; st.plot = null; return true; }
-    if (k[0] === "buy") { twBuy(pid, TW_PLOTS[n - 1]); return true; }
-    if (k[0] === "sell") { if (!sure) st.sure = 1; else twSell(pid, TW_PLOTS[n - 1]); return true; }
+    if (k[0] === "wild") { st.view = "wild"; st.at = st.cell = null; return true; }
+    if (k[0] === "cell") { st.cell = k[1]; return true; }
+    if (k[0] === "line") { twBorder(pid, twLand(st.cell || st.at)); vmSay(pid, "Look at the lines around the land (12 seconds).", "土地の周りの線を見てください (12秒間)。", "#ffd860"); return false; }
+    if (k[0] === "team") { p = twLand(k[1]); if (twMine(pid, p)) { TW_OWN[p.n][3] = TW_OWN[p.n][3] ? 0 : 1; ecoOwnSave(); } return true; }
+    if (k[0] === "buy") { p = twLand(k[1]); if (p) twBuy(pid, p); return true; }
+    if (k[0] === "sell") { if (!sure) st.sure = 1; else twSell(pid, twLand(k[1])); return true; }
     if (k[0] === "place") { vmPlace(pid); return true; }
     if (k[0] === "open") { st.m = n; st.view = "m"; return true; }
     if (!vmMine(pid, m)) { st.view = "main"; return true; }

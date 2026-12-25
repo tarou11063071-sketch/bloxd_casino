@@ -263,15 +263,15 @@ openApp("マーケット");
 { const v0 = ctx.STOCK_STATE.version; while (ctx.STOCK_STATE.version === v0) tick(50);      // right after a price update
   const p0 = ctx.stockPrice("BLX");
   press("p1", "[数量]"); press("p1", "[買う] BLOXD株 x10");
-  check(ctx.PPD.p1.stocks.BLX.q === 10 && ctx.PPD.p1.coins === 10000 - p0 * 10, "buy 10 BLOXD");
+  check(ctx.PPD.p1.stocks.BLX.q === 10 && ctx.PPD.p1.coins === 10000 - p0 * 10 - Math.ceil(p0 * 10 * 0.01), "buy 10 BLOXD, fee 1%");
   tick(31000);
   check(ctx.STOCK_STATE.version >= 1 && ctx.STOCK_STATE.hist.BLX.length >= 2, "prices moved");
   check(/損益/.test(hud.p1) && /次の値動きまで/.test(hud.p1), "market HUD P/L");
   const c1 = ctx.PPD.p1.coins;
   press("p1", "[売る] BLOXD株 x10");
   const p1 = ctx.stockPrice("BLX");        // read after press(): press ticks 300 ms first, a due price update can land there
-  check(ctx.PPD.p1.stocks.BLX.q === 0 && ctx.PPD.p1.coins === c1 + p1 * 10, "sell 10 at the new price");
-  check(ctx.PPD.p1.stats.stockProfit === (p1 - p0) * 10, "stock profit counted " + ctx.PPD.p1.stats.stockProfit);
+  check(ctx.PPD.p1.stocks.BLX.q === 0 && ctx.PPD.p1.coins === c1 + p1 * 10 - Math.ceil(p1 * 10 * 0.01), "sell 10 at the new price");
+  check(ctx.PPD.p1.stats.stockProfit === (p1 - p0) * 10 - Math.ceil(p1 * 10 * 0.01), "stock profit counted " + ctx.PPD.p1.stats.stockProfit);
   press("p1", "[売る] BLOXD株"); check(chat.some((c) => /保有は 0 だけ/.test(c)), "can not sell what you do not hold");
   press("p1", "[チャート] ダイヤコイン"); check(ctx.PHONES.p1.appState.stock.sel === 1, "select chart");
 }

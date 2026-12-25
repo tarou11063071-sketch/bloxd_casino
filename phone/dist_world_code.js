@@ -567,7 +567,7 @@ function statAdd(pid, key, v) { var s = PD(pid).stats; s[key] = (s[key] || 0) + 
 function statMax(pid, key, v) { var s = PD(pid).stats; if (!(s[key] >= v)) { s[key] = v; markDirty(pid); } }
 // one casino game ended: bet taken, payout given (0 = lost)
 function statGame(pid, bet, payout) {
-  statAdd(pid, "plays", 1);
+  statAdd(pid, "plays", 1); ecoFlow("plays", 1);
   if (payout > bet) { statAdd(pid, "wins", 1); statMax(pid, "maxWin", payout - bet); }
   if (payout > 0) statAdd(pid, "earned", payout);
   statAdd(pid, "bet", bet);
@@ -8704,7 +8704,7 @@ registerApp({
       ui.toast(t("Delivery failed for " + nm + " (is your inventory full?) - Coins refunded", nm + " を届けられませんでした (持ち物がいっぱい?) - コインを返しました"), "#ff4040");
       return false;
     }
-    statAdd(pid, "spent", price - back);
+    statAdd(pid, "spent", price - back); ecoFlow("shop", price - back);
     ui.toast("[BLOZON] " + t("Delivered: ", "お届け完了: ") + nm + " x" + got + " (-" + pfmt(price - back) + coinWord(pid) + ")" + (back ? t("  No room for the rest, refunded.", "  入りきらない分は返金しました。") : ""), "#80ff90");
     pSound(pid);
     return true;
@@ -12708,26 +12708,28 @@ pcApp("web", "BLOXGRAM Web", "BLOXGRAM Web", "heart", "#d6336c", {
 pcApp("trade", "Trade Pro", "トレードPro", "gauge-high", "#123a6a", {
   word: "TRADE", wordJp: "トレード",
   render: function (pid, ui) {
-    var st = ui.state, t = ui.t, i, s, y, ch, q, hold, c;
-    st.sel = st.sel || 0; st.qty = st.qty || 0; q = STOCK_QTYS[st.qty];
-    for (i = 0; i < STOCKS.length; i++) {
-      s = STOCKS[i]; y = 0.335 - i * 0.155; ch = stockChange(s.id); hold = stockHold(pid, s.id);
-      ui.button(-0.66, y, 0.46, 0.142, st.sel === i ? "#24508c" : "#1c2029", "[" + stockName(pid, s) + "]", "sel:" + i, null);
+    var st = ui.state, t = ui.t, i, s, y, ch, q, hold, c, L = stockAll(), k;
+    st.sel = st.sel || 0; st.qty = st.qty || 0; if (st.sel >= L.length) st.sel = 0; q = STOCK_QTYS[st.qty]; st.ids = L.map(function (x) { return x.id; });
+    for (k = 0; k < STOCK_PAGE; k++) {
+      i = Math.floor(st.sel / STOCK_PAGE) * STOCK_PAGE + k; if (!(s = L[i])) break; y = 0.335 - k * 0.145; ch = stockChange(s.id); hold = stockHold(pid, s.id);
+      ui.button(-0.66, y, 0.46, 0.134, st.sel === i ? "#24508c" : "#1c2029", "[" + stockName(pid, s) + "]", "sel:" + i, null);
       pcT(ui, -0.87, y + 0.034, 0.044, stockName(pid, s), "#ffffff", "left", 0.42);
       pcT(ui, -0.87, y - 0.03, 0.05, pfmt(stockPrice(s.id)) + "  " + tagInk(ch < 0 ? "#ff8a8a" : "#6df0a0") + (ch < 0 ? "" : "+") + ch + "%", "#ffffff", "left", 0.42);
     }
-    s = STOCKS[st.sel]; hold = stockHold(pid, s.id); c = Math.round(hold.q * stockPrice(s.id) - hold.c);
+    pcBtn(ui, -0.66, -0.235, 0.46, 0.085, "#2b303c", t("NEXT ", "次の銘柄 ") + (Math.floor(st.sel / STOCK_PAGE) + 1) + "/" + Math.ceil(L.length / STOCK_PAGE), "page");
+    s = L[st.sel]; hold = stockHold(pid, s.id); c = Math.round(hold.q * stockPrice(s.id) - hold.c);
     pcPart(ui, 0.24, 0.095, 1.3, 0.62, "#0f131b");
-    pcT(ui, -0.4, -0.255, 0.046, t("You have ", "保有 ") + pfmt(hold.q) + "   " + t("Profit ", "損益 ") + tagInk(c < 0 ? "#ff8a8a" : "#6df0a0") + (c < 0 ? "-" : "+") + pfmt(Math.abs(c)), "#ffffff", "left", 0.75);
+    pcT(ui, -0.4, -0.255, 0.046, t("You have ", "保有 ") + pfmt(hold.q) + "   " + t("Profit ", "損益 ") + tagInk(c < 0 ? "#ff8a8a" : "#6df0a0") + (c < 0 ? "-" : "+") + pfmt(Math.abs(c)), "#ffffff", "left", 0.6);
+    pcT(ui, 0.23, -0.255, 0.042, t("Today: ", "今日: ") + stockWhy(pid, s), "#a9d4ff", "left", 0.66);
     pcBtn(ui, -0.66, -0.345, 0.46, 0.1, "#7a5a10", t("AMOUNT x", "数量 x") + q, "qty");
-    pcBtn(ui, -0.26, -0.345, 0.3, 0.1, "#1f8a48", t("BUY ", "買う ") + pfmt(q * stockPrice(s.id)), "buy:" + st.sel);
+    pcBtn(ui, -0.26, -0.345, 0.3, 0.1, "#1f8a48", t("BUY ", "買う ") + pfmt(stockSum(s, q)[0] + stockSum(s, q)[1]), "buy:" + st.sel);
     pcBtn(ui, 0.06, -0.345, 0.3, 0.1, "#b83030", t("SELL", "売る") + " x" + q, "sell:" + st.sel);
     pcBtn(ui, 0.38, -0.345, 0.3, 0.1, "#7a2a50", t("SELL ALL", "全部売る"), "all");
     pcBtn(ui, 0.725, -0.345, 0.35, 0.1, "#2b303c", st.line ? t("CANDLES", "棒グラフ") : t("LINE", "折れ線"), "line");
     this.chart(ui);
   },
   chart: function (ui) {
-    var st = ui.state, t = ui.t, s = STOCKS[st.sel], h = stockLong(s), n = st.line ? 15 : 22, hi, lo, i, a, b, x, w = 1.08 / n, Y, last;
+    var st = ui.state, t = ui.t, s = stockAll()[st.sel] || STOCKS[0], h = stockLong(s), n = st.line ? 15 : 22, hi, lo, i, a, b, x, w = 1.08 / n, Y, last;
     h = h.slice(-n - 1); hi = Math.max.apply(null, h); lo = Math.min.apply(null, h); st.ver = STOCK_STATE.version; last = h[h.length - 1];
     Y = function (v) { return -0.17 + (hi === lo ? 0.2 : (v - lo) / (hi - lo) * 0.46); };
     camPart(ui, "chart", function () {
@@ -12750,7 +12752,7 @@ pcApp("trade", "Trade Pro", "トレードPro", "gauge-high", "#123a6a", {
   },
   onTick: function (pid, ui) { if (ui.state.ver !== STOCK_STATE.version) ui.refresh(); else this.next(ui); },
   onClick: function (pid, b, ui) {
-    var st = ui.state, s = STOCKS[st.sel], h = stockHold(pid, s.id), v;
+    var st = ui.state, h = stockHold(pid, APP_REGISTRY.stock.pick(st, st.sel).id), v;
     if (b === "line") { st.line = !st.line; return true; }
     if (b !== "all") return APP_REGISTRY.stock.onClick(pid, b, ui);
     if (!h.q) return false;
@@ -13314,8 +13316,10 @@ var NET_WIKI = [
   ["Computer", "パソコン", "Desktop: look at a desk, type /pc place, right click it.|Laptop: look at a desk, right click: it stays there. Battery: 30 minutes.|[_] minimize   [口] bigger screen   [X] close the window|CPU = work pay, GPU = Sweeper pay, SSD = pictures.|Some pages have no bookmark. Players keep s _ c _ _ t s.", "デスクトップ: 机を見て /pc place で設置し、右クリックで起動。|ノートPC: 机を見て右クリックで置く。バッテリーは30分です。|[_] 最小化   [口] 画面を大きく   [X] 閉じる|強化: CPU=仕事の報酬、GPU=マインの報酬、SSD=絵の保存枠。|ブックマークに出ないページもあります。合言葉は「ひ?つ」。"],
   ["Blokemon", "ブロモン", "Meet them in high grass. Weaken them, throw a ball.|Water beats fire, fire beats grass, grass beats water.|Nature: one value +10%, another -10%. Free to change.|PC BOX: swap the team, choose 4 moves, compare two.|3 or more in the team: battles against other players.", "草むらを歩くと野生のブロモンが出ます。弱らせてボールを投げよう。|水は炎に、炎は草に、草は水に強いです。|性格で1つの能力が+10%、別の1つが-10%。無料で変更できます。|PCのブロモンボックスで入れ替え・技の編成・比較ができます。|手持ち3体以上で、ほかの人と対戦やランク戦ができます。"],
   ["BloxSweeper", "マイン", "Open all cells without a mine. The first click is safe.|A number = how many mines are in the 8 cells around it.|[FLAG] marks a mine. Then [OPEN] on a number that has|all of its flags opens the other cells around it.|Pay: 20 / 50 / 120 Coins (all games: 300 a day at most).", "地雷のないマスを全部開けばクリア。最初の1マスは必ず安全。|数字は、まわり8マスにある地雷の数です。|[旗] で地雷に目印。旗がそろった数字を [開く] で押すと、|まわりのマスをまとめて開けます。|報酬: 初級20・中級50・上級120コイン (ゲーム全体で1日300まで)。"],
-  ["BloxPaint", "ペイント", "Choose a color, look at a dot, click. FILL paints an area.|LINE: click once, draw with your eyes, click again.|UNDO takes back up to 20 steps.|SAVE: 3 pictures, every level of the SSD gives one more (up to 8).|Then: wallpaper of PC and phone, or a post on BLOXGRAM.", "色を選び、マスを見てクリック。「塗る」は範囲をまとめて塗ります。|「なぞり描き」: クリックで開始、視線で描いて、もう一度で終了。|「戻す」で20手まで戻せます。|保存は3枚、SSDを強化するごとに+1枚 (最大8枚)。|作品はPCとスマホの壁紙や、BLOXGRAMの投稿に使えます。"]];
-var NET_TIPS = ["Stock prices tend to come back to: BLOXD 100, Diamond 500, Casino 200, Moon 50.|Buy far below these numbers, sell above them.|A desktop PC pays 10% more for work than a laptop, before any upgrade.|CASH: 9 Raw Gold are worth more than 5 Gold Bars.|BloxSweeper: 1-2-1 in a line: mines beside both 1, none beside the 2.|Blokemon: a resting move and a good defense beat most trainers.", "株価はこの値に戻りやすい: BLOXD 100・ダイヤ 500・カジノ 200・ムーン 50。|この数字よりずっと安いときに買い、高いときに売ろう。|デスクトップPCは強化前でも、ノートPCより仕事の報酬が10%多い。|換金: 金の原石9個は、金インゴット5個より高く売れます。|マイン: 一列に並んだ 1-2-1 は、1の前が地雷、2の前は安全。|ブロモン: 回復技と高い防御で、たいていのトレーナーに勝てます。"];
+  ["BloxPaint", "ペイント", "Choose a color, look at a dot, click. FILL paints an area.|LINE: click once, draw with your eyes, click again.|UNDO takes back up to 20 steps.|SAVE: 3 pictures, every level of the SSD gives one more (up to 8).|Then: wallpaper of PC and phone, or a post on BLOXGRAM.", "色を選び、マスを見てクリック。「塗る」は範囲をまとめて塗ります。|「なぞり描き」: クリックで開始、視線で描いて、もう一度で終了。|「戻す」で20手まで戻せます。|保存は3枚、SSDを強化するごとに+1枚 (最大8枚)。|作品はPCとスマホの壁紙や、BLOXGRAMの投稿に使えます。"],
+  ["Stocks", "株と上場", "A stock is a small part of a company. Buy low, sell high.|The news move the price at once: read what is up tomorrow.|A company of players can get on the market: 100 shares.|If you own some, you get dividends: a part of the profit.|Never put in Coins that you need. Prices also fall.", "株は会社の持ち分です。安く買い、高く売ると利益になります。|イベントは株価にすぐ反映。「明日のうわさ」を見て先に動こう。|プレイヤーの会社も上場できます。1社100株です。|株を持っていると、利益の一部が配当として届きます。|値下がりもします。生活に必要なお金は入れないこと。"],
+  ["Company", "会社", "Found one for 10,000 Coins in the Business Center, or apply.|People bring goods (WORK), hired staff works by itself.|Each day: income - wages - 10% tax = profit.|3 statements, 20,000 Coins and a profit: ready for the market.|Blocks can only be put on land that you have bought (/land).", "ビジネスセンターで1万コインで設立、または求人に応募します。|社員は品物を納品、雇った従業員は毎日自動で働きます。|1日ごとの決算: 収入 - 費用 - 税10% = 利益。|決算3回・資産2万・黒字がそろうと、上場できます。|建築できるのは、買った土地だけです (/land)。"]];
+var NET_TIPS = ["Prices tend to come back to: BLOXD 100, Diamond 500, Casino 200, Mining 120, Foods 80, Estate 300.|The rumour about tomorrow is right 7 times out of 10.|A desktop PC pays 10% more for work than a laptop, before any upgrade.|CASH: 9 Raw Gold are worth more than 5 Gold Bars.|BloxSweeper: 1-2-1 in a line: mines beside both 1, none beside the 2.|Blokemon: a resting move and a good defense beat most trainers.", "戻りやすい株価: BLOXD 100・ダイヤ 500・カジノ 200・鉱業 120・食品 80・不動産 300。|「明日のうわさ」が当たるのは10回に7回。先に買うなら少しだけ。|デスクトップPCは強化前でも、ノートPCより仕事の報酬が10%多い。|換金: 金の原石9個は、金インゴット5個より高く売れます。|マイン: 一列に並んだ 1-2-1 は、1の前が地雷、2の前は安全。|ブロモン: 回復技と高い防御で、たいていのトレーナーに勝てます。"];
 
 function netFind(s) {                                        // what was typed -> page, or "wiki:n", or null
   var i, q = String(s).toLowerCase().replace(/^\s+|\s+$/g, "").replace(/^\w+:\/\//, "").replace(/\/+$/, "");
@@ -13336,7 +13340,7 @@ function pcTyped(pid, w, text) {                             // PENDING_CHAT { p
   if (!ph || ph.app !== "pc:net" || word === "cancel" || word === "キャンセル") return;
   netGo(pid, ph.appState["pc:net"], netFind(text), text); phoneRenderApp(ph);
 }
-function netMood(s) { var k = stockPrice(s.id) / s.base; return k < 0.75 ? ["cheap: buy", "割安・買い時", "#6df0a0"] : k > 1.3 ? ["high: sell", "割高・売り時", "#ff9a9a"] : ["normal", "ふつう", "#ffffff"]; }
+function netMood(s) { var k = stockPrice(s.id) / (s.co ? coValue(s.co) : s.base); return k < 0.75 ? ["cheap: buy", "割安・買い時", "#6df0a0"] : k > 1.3 ? ["high: sell", "割高・売り時", "#ff9a9a"] : ["normal", "ふつう", "#ffffff"]; }
 pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
   word: "BROWSER", wordJp: "ブラウザ",
   tab: function (st, t) { var k = st.h ? st.h[st.i].split(":")[0] : "home", q = NET_PAGES.filter(function (p) { return p[0] === k; })[0]; return (k === "home" || !q ? t("New tab", "新しいタブ") : t(q[1], q[2])) + " - BloxNet"; },
@@ -13366,15 +13370,17 @@ pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
     pcT(ui, 0, -0.35, 0.04, t("Not everything is in the bookmarks. Try a word in the address bar...", "ブックマークにないページもあるらしい... アドレスバーに言葉を入れてみよう"), "#ffd860", "center", 1.7);
   },
   p_news: function (pid, ui, t) {
-    var i, N = PHONE_CONFIG.NET_NEWS, L = [], S = STOCKS.slice().sort(function (a, b) { return Math.abs(stockChange(b.id)) - Math.abs(stockChange(a.id)); })[0], c = stockChange(S.id), p = snsStore().posts[0], T = netTops("coins")[0], W = netTops("sw2")[0] || netTops("sw1")[0] || netTops("sw0")[0];
+    var i, N = PHONE_CONFIG.NET_NEWS, L = [], S = stockAll().sort(function (a, b) { return Math.abs(stockChange(b.id)) - Math.abs(stockChange(a.id)); })[0], c = stockChange(S.id), E = ecoNewsAll()[0], F = ecoForecast(), p = snsStore().posts[0], T = netTops("coins")[0], W = netTops("sw2")[0] || netTops("sw1")[0] || netTops("sw0")[0];
     L.push(["#5ab0ff", t("Players online now: ", "いまオンライン: ") + onlineIds().length + t("", "人")]);
     L.push([c < 0 ? "#ff9a9a" : "#6df0a0", stockName(pid, S) + (c < 0 ? t(" falls ", " が下落 ") : c ? t(" rises ", " が上昇 ") : t(" steady ", " は横ばい ")) + c + "%  (" + pfmt(stockPrice(S.id)) + ")"]);
+    L.push(["#6df0a0", t("Tomorrow, they say: ", "明日のうわさ: ") + (F.en ? t(F.en.split(":")[0], F.jp.split(":")[0]) : "-")]);
+    if (E) L.push(["#ffd860", t("Economy: ", "経済: ") + snsCut(t(E[1], E[2]), 24)]);
     L.push(["#ffd860", t("Games of the day: ", "今日のお題: ") + gMissions(pid).slice(0, 2).map(function (q) { return gName(pid, q.g); }).join(", ")]);
     if (p) L.push(["#ff9ab8", t("New post by ", "新しい投稿 ") + snsCut(p.name, 9) + ": " + snsCut(snsTextOf(p, t), 12)]);
     if (T) L.push(["#ffe25a", t("Richest player: ", "いちばんのお金持ち: ") + snsCut(T[1], 10) + "  " + pfmt(T[2]) + coinWord(pid)]);
     if (W) L.push(["#8fe0ff", t("BloxSweeper champion: ", "マイン最速: ") + snsCut(W[1], 10) + "  " + W[2] + t(" s", "秒")]);
     pcT(ui, -0.86, 0.205, 0.054, glyphInk(pid, "bolt") + t("LIVE", "速報"), "#ffffff");
-    for (i = 0; i < L.length; i++) pcT(ui, -0.86, 0.125 - i * 0.082, 0.044, tagInk(L[i][0]) + "● " + tagInk("#ffffff") + L[i][1], "#ffffff", "left", 0.9);
+    for (i = 0; i < L.length && i < 7; i++) pcT(ui, -0.86, 0.125 - i * 0.075, 0.044, tagInk(L[i][0]) + "● " + tagInk("#ffffff") + L[i][1], "#ffffff", "left", 0.9);
     pcPart(ui, 0.485, -0.078, 0.8, 0.635, "#222b3d", 0); pcT(ui, 0.115, 0.205, 0.054, glyphInk(pid, "file-lines") + t("UPDATES", "お知らせ"), "#ffffff");
     for (i = 0; i < N.length && i < 7; i++) pcT(ui, 0.115, 0.125 - i * 0.076, 0.042, t(N[i][0], N[i][1]), "#dbe5ec", "left", 0.75);
   },
@@ -13390,20 +13396,20 @@ pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
   },
   p_wiki: function (pid, ui, t, st, at) {
     var n = Number(at.slice(5)) || 0, i, L = t(NET_WIKI[n][2], NET_WIKI[n][3]).split("|");
-    for (i = 0; i < NET_WIKI.length; i++) pcBtn(ui, -0.68, 0.185 - i * 0.115, 0.4, 0.1, i === n ? "#1f5fd0" : "#28303f", t(NET_WIKI[i][0], NET_WIKI[i][1]), "to:wiki:" + i);
+    for (i = 0; i < NET_WIKI.length; i++) pcBtn(ui, -0.68, 0.19 - i * 0.088, 0.4, 0.078, i === n ? "#1f5fd0" : "#28303f", t(NET_WIKI[i][0], NET_WIKI[i][1]), "to:wiki:" + i);
     pcT(ui, -0.44, 0.195, 0.064, t(NET_WIKI[n][0], NET_WIKI[n][1]), "#ffe25a", "left", 1.2);
     for (i = 0; i < L.length; i++) pcT(ui, -0.44, 0.1 - i * 0.092, 0.048, L[i], "#ffffff", "left", 1.3);
   },
-  p_market: function (pid, ui, t) {
-    var i, s, c, h, m, C = PHONE_CONFIG.CASH_ITEMS, y;
-    pcT(ui, -0.86, 0.205, 0.05, glyphInk(pid, "gauge-high") + t("STOCKS", "株式市場"), "#ffe25a"); pcPart(ui, 0.555, -0.078, 0.65, 0.635, "#222b3d", 0); pcT(ui, 0.26, 0.205, 0.05, glyphInk(pid, "gem") + t("RESOURCES (app CASH)", "資源の買取 (換金アプリ)"), "#ffe25a", "left", 0.6);
-    for (i = 0; i < STOCKS.length; i++) {
-      s = STOCKS[i]; c = stockChange(s.id); h = stockLong(s); m = netMood(s); y = 0.12 - i * 0.12;
+  p_market: function (pid, ui, t, st) {
+    var i, s, c, h, m, C = PHONE_CONFIG.CASH_ITEMS, y, S = stockAll(), N = Math.ceil(S.length / STOCK_PAGE), P = (st.mp || 0) % N;
+    pcT(ui, -0.86, 0.205, 0.05, glyphInk(pid, "gauge-high") + t("STOCKS  index ", "株式市場  町の指数 ") + pfmt(ecoIndex()), "#ffe25a"); pcPart(ui, 0.555, -0.078, 0.65, 0.635, "#222b3d", 0); pcT(ui, 0.26, 0.205, 0.05, glyphInk(pid, "gem") + t("RESOURCES (app CASH)", "資源の買取 (換金アプリ)"), "#ffe25a", "left", 0.6);
+    for (i = 0; i < STOCK_PAGE && (s = S[P * STOCK_PAGE + i]); i++) {
+      c = stockChange(s.id); h = stockLong(s); m = netMood(s); y = 0.12 - i * 0.12;
       pcT(ui, -0.86, y, 0.048, stockName(pid, s) + "  " + tagInk("#ffd860") + pfmt(stockPrice(s.id)) + "  " + tagInk(c < 0 ? "#ff8a8a" : "#6df0a0") + (c < 0 ? "" : "+") + c + "%", "#ffffff", "left", 1.03);
-      pcT(ui, -0.86, y - 0.05, 0.038, t("low ", "安値 ") + pfmt(Math.min.apply(null, h)) + t("  high ", "  高値 ") + pfmt(Math.max.apply(null, h)) + "   " + tagInk(m[2]) + t(m[0], m[1]), "#c3ccd8", "left", 1.03);
+      pcT(ui, -0.86, y - 0.05, 0.038, t("low ", "安値 ") + pfmt(Math.min.apply(null, h)) + t("  high ", "  高値 ") + pfmt(Math.max.apply(null, h)) + "   " + tagInk(m[2]) + t(m[0], m[1]) + tagInk("#a9d4ff") + "   " + stockWhy(pid, s), "#c3ccd8", "left", 1.03);
     }
-    pcBtn(ui, -0.33, -0.36, 1.06, 0.08, "#123a6a", t("OPEN TRADE PRO", "トレードProを開く"), "go:pc:trade");
-    for (i = 0; i < C.length && i < 8; i++) pcT(ui, 0.26, 0.12 - i * 0.065, 0.042, t(C[i][0], C[i][2]) + "  " + tagInk("#ffd860") + pfmt(C[i][1]) + coinWord(pid), "#ffffff", "left", 0.6);
+    pcBtn(ui, -0.7, -0.36, 0.32, 0.08, "#2b303c", t("NEXT ", "次へ ") + (P + 1) + "/" + N, "mp"); pcBtn(ui, -0.16, -0.36, 0.72, 0.08, "#123a6a", t("OPEN TRADE PRO", "トレードProを開く"), "go:pc:trade");
+    for (i = 0; i < C.length && i < 8; i++) pcT(ui, 0.26, 0.12 - i * 0.065, 0.042, t(C[i][0], C[i][2]) + "  " + tagInk("#ffd860") + pfmt(ecoPrice(C[i])) + coinWord(pid), "#ffffff", "left", 0.6);
   },
   p_secret: function (pid, ui, t) {
     var L = t(NET_TIPS[0], NET_TIPS[1]).split("|"), i;
@@ -13418,6 +13424,7 @@ pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
     var st = ui.state;
     if (b === "back") { if (!st.i) return false; st.i--; }
     else if (b === "next") { if (st.i >= st.h.length - 1) return false; st.i++; }
+    else if (b === "mp") st.mp = (st.mp || 0) + 1;
     else if (b === "lv") st.k = ((st.k || 0) + 1) % 3;
     else if (b === "url") { PENDING_CHAT[pid] = { pc: "url" }; pcSay(pid, "Type an address (bloxnet://news) or a word in the chat. \"cancel\" = stop", "アドレス (bloxnet://news) や調べたい言葉をチャットに入力してください。cancel で中止", "#ffd860"); }
     else if (b.indexOf("to:") === 0) netGo(pid, st, b.slice(3));
@@ -13428,50 +13435,58 @@ pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
 
 // ---------------------------------------------------------------- 04_estock.js
 // ============================================================================
-// 04_estock.js  -  MARKET (STOCK): stocks / crypto with moving prices
+// 04_estock.js  -  MARKET (STOCK): stocks that move with the economy of the world, and the companies of players
 // ----------------------------------------------------------------------------
-// Prices change every STOCK_TICK_MS (random walk, pulled back toward a middle that moves too).
-// Buy / sell with wallet Coins; holdings and cost are saved per player.
-// Prices are saved for the world ("eco_stock").
-// Screen: 4 rows (name, trend, BUY, SELL) + price chart of the selected one = 23 meshes
+// Prices change every STOCK_TICK_MS: a random walk, pulled back toward a middle that moves too, times stockFact (10_econ_corp.js): the event of
+// the day, how much of a thing was sold (CASH), how busy BLOZON, the casino and the land office are. News are in the price at once.
+// Buy / sell with wallet Coins, fee ECO.STOCK_FEE for the town. Holdings and cost are saved per player, those of companies with the company.
+// Prices are saved for the world ("eco_stock"). stockAll(): the stocks of the town, then the companies on the market (coStocks)
+// Screen: 4 rows on a page (name, trend, BUY, SELL) + price chart of the selected one = 23 meshes
 // ============================================================================
+// ev: events that are good for it, it: things whose price counts, flow: [what is counted in a day, so much is busy, reason]
 var STOCKS = [
-  { id: "BLX",  name: "BLOXD Inc.",      jp: "BLOXD株",       word: "BLX", color: "#2a6ae0", base: 100, vol: 0.05 },
-  { id: "DIA",  name: "Diamond Coin",    jp: "ダイヤコイン",   word: "ダイヤ", color: "#30d0e0", base: 500, vol: 0.12 },
-  { id: "CAS",  name: "Casino Holdings", jp: "カジノ株",       word: "カジノ", color: "#d83050", base: 200, vol: 0.07 },
-  { id: "MOON", name: "Moon Token",      jp: "ムーントークン", word: "ムーン", color: "#a070ff", base: 50,  vol: 0.2 }
+  { id: "BLX",  name: "BLOXD Inc.",      jp: "BLOXD株",       word: "BLX", color: "#2a6ae0", base: 100, vol: 0.04, ev: ["sale"], flow: ["shop", 30000, "BLOZON sells well", "通販がよく売れている"], en1: "Runs the shop BLOZON", jp1: "通販BLOZONの会社" },
+  { id: "DIA",  name: "Diamond Coin",    jp: "ダイヤコイン",   word: "ダイヤ", color: "#30d0e0", base: 500, vol: 0.08, ev: ["gem"], it: ["Diamond", "Moonstone"], en1: "Follows the price of gems", jp1: "宝石の値段と連動" },
+  { id: "CAS",  name: "Casino Holdings", jp: "カジノ株",       word: "カジノ", color: "#d83050", base: 200, vol: 0.06, ev: ["fest"], flow: ["plays", 200, "the casino is full", "カジノがにぎわっている"], en1: "Owns the casino", jp1: "カジノの運営会社" },
+  { id: "MOON", name: "Moon Token",      jp: "ムーントークン", word: "ムーン", color: "#a070ff", base: 50,  vol: 0.18, en1: "Pure chance, very wild", jp1: "理由なく大きく動く。運まかせ" },
+  { id: "MINE", name: "Town Mining",     jp: "町鉱業",         word: "鉱業", color: "#5a6a82", base: 120, vol: 0.04, ev: ["iron", "coal"], it: ["Iron Bar", "Raw Iron", "Coal", "Copper Bar"], en1: "Digs iron, coal and copper", jp1: "鉄・石炭・銅を掘る会社" },
+  { id: "FARM", name: "Harvest Foods",   jp: "収穫フーズ",     word: "食品", color: "#4a8a2a", base: 80,  vol: 0.04, ev: ["crop"], it: ["Wheat", "Carrot", "Corn"], en1: "Grows wheat, carrots, corn", jp1: "小麦・ニンジン・トウモロコシ" },
+  { id: "LAND", name: "Town Estate",     jp: "町不動産",       word: "不動産", color: "#a0622a", base: 300, vol: 0.03, ev: ["build", "tax"], it: ["Maple Log"], flow: ["land", 4, "land sells well", "土地がよく売れている"], en1: "Builds and sells land", jp1: "土地と建築の会社" }
 ];
-var STOCK_Y = 0.405, STOCK_ROW = 0.132;                       // first row, distance of the rows
+var STOCK_Y = 0.405, STOCK_ROW = 0.132, STOCK_PAGE = 4;       // first row, distance of the rows, rows on a page
 var STOCK_TICK_MS = 30000;
 var STOCK_HIST = 6;               // prices kept for the chart
 var STOCK_QTYS = [1, 10, 100];
-var STOCK_STATE = { prices: {}, hist: {}, mid: {}, at: 0, version: 0 };
+var STOCK_STATE = { prices: {}, hist: {}, mid: {}, fact: {}, at: 0, version: 0 };
 (function () {
   for (var i = 0; i < STOCKS.length; i++) { var s = STOCKS[i]; STOCK_STATE.prices[s.id] = s.base; STOCK_STATE.hist[s.id] = [s.base]; }
 })();
+function stockAll() { return STOCKS.concat(coStocks()); }
+function stockFind(id) { return stockAll().filter(function (s) { return s.id === id; })[0] || null; }
 
 function stockTick(now) {
   if (!STOCK_STATE.at) { STOCK_STATE.at = now; stockLoad(); return; }
   if (now - STOCK_STATE.at < STOCK_TICK_MS) return;
   STOCK_STATE.at = now;
   for (var i = 0; i < STOCKS.length; i++) {
-    var s = STOCKS[i], p = STOCK_STATE.prices[s.id];
-    p = p * (1 + (Math.random() * 2 - 1) * s.vol);
+    var s = STOCKS[i], p = STOCK_STATE.prices[s.id], f = stockFact(s)[0];
+    p = p * f / (STOCK_STATE.fact[s.id] || f) * (1 + (Math.random() * 2 - 1) * s.vol); STOCK_STATE.fact[s.id] = f;      // news are in the price at once
     var a = STOCK_STATE.mid[s.id] = Math.max(s.base * 0.4, Math.min(s.base * 2.5, stockMid(s) * (1 + (Math.random() * 2 - 1) * s.vol * 0.3)));
-    p += (a - p) * 0.03;                          // slowly back toward the middle, which moves too: a low price may stay low
-    p = Math.max(1, Math.round(p));
-    STOCK_STATE.prices[s.id] = p;
-    var h = STOCK_STATE.hist[s.id];
-    h.push(p);
-    if (h.length > STOCK_HIST) h.shift();
-    h = stockLong(s); h.push(p); if (h.length > STOCK_LONG) h.shift();
+    p += (a * f - p) * 0.03;                      // slowly back toward the middle, which moves too: a low price may stay low
+    stockPut(s.id, Math.max(1, Math.round(p)));
   }
+  coStockTick();
   STOCK_STATE.version++;
-  dbSetP(null, "eco_stock", JSON.stringify(STOCKS.map(function (s) { return [s.id, stockPrice(s.id), Math.round(stockMid(s))]; })));
+  dbSetP(null, "eco_stock", JSON.stringify(STOCKS.map(function (s) { return [s.id, stockPrice(s.id), Math.round(stockMid(s)), Math.round(STOCK_STATE.fact[s.id] * 1000) / 1000]; })));
+}
+function stockPut(id, p) {                                   // a new price
+  var h = STOCK_STATE.hist[id];
+  STOCK_STATE.prices[id] = p; h.push(p); if (h.length > STOCK_HIST) h.shift();
+  if ((h = STOCK_PAST[id])) { h.push(p); if (h.length > STOCK_LONG) h.shift(); }
 }
 function stockMid(s) { return STOCK_STATE.mid[s.id] || s.base; }
 function stockLoad() {                                       // the prices of before the restart
-  (dbGetJSON(null, "eco_stock", null) || []).forEach(function (q) { if (STOCK_STATE.hist[q[0]] && q[1] > 0) { STOCK_STATE.prices[q[0]] = q[1]; STOCK_STATE.hist[q[0]] = [q[1]]; STOCK_STATE.mid[q[0]] = q[2]; STOCK_PAST[q[0]] = null; } });
+  (dbGetJSON(null, "eco_stock", null) || []).forEach(function (q) { if (STOCK_STATE.hist[q[0]] && q[1] > 0) { STOCK_STATE.prices[q[0]] = q[1]; STOCK_STATE.hist[q[0]] = [q[1]]; STOCK_STATE.mid[q[0]] = q[2]; if (q[3] > 0) STOCK_STATE.fact[q[0]] = q[3]; STOCK_PAST[q[0]] = null; } });
   STOCK_STATE.version++;
 }
 // The big chart of the PC: STOCK_LONG prices. At the start the market has a past too: a walk that ends at today's price
@@ -13483,93 +13498,108 @@ function stockLong(s) {
   for (i = 1; i < STOCK_LONG; i++) { p = Math.max(1, Math.round((p + (s.base - p) * 0.03) * (1 + (Math.random() * 2 - 1) * s.vol))); h.unshift(p); }
   return h;
 }
-function stockPrice(id) { return STOCK_STATE.prices[id]; }
+function stockPrice(id) { var p = STOCK_STATE.prices[id], c; return p === undefined && /^C\d/.test(id) && (c = coFind(Number(id.slice(1)))) && c.l ? coPrice(c) : p; }
 function stockChange(id) {                        // % since the last price
   var h = STOCK_STATE.hist[id];
   if (h.length < 2) return 0;
   return Math.round((h[h.length - 1] / h[h.length - 2] - 1) * 1000) / 10;
 }
 function stockName(pid, s) { return tl(pid, s.name, s.jp); }
-function stockHold(pid, id) { var st = PD(pid).stocks; return st[id] || (st[id] = { q: 0, c: 0 }); }
-function stockValue(pid) {
-  var v = 0;
-  for (var i = 0; i < STOCKS.length; i++) v += stockHold(pid, STOCKS[i].id).q * stockPrice(STOCKS[i].id);
-  return v;
+function stockWhy(pid, s) { var f = stockFact(s); return tl(pid, f[1], f[2]); }      // why it moves today
+function stockHold(pid, id) {                                // { q: shares, c: what they cost }
+  var st, c, h;
+  if (/^C\d/.test(id)) { c = coFind(Number(id.slice(1))); h = c && c.l && c.l.h[snsWho(pid)]; return { q: h ? h[1] : 0, c: h ? h[2] : 0 }; }
+  st = PD(pid).stocks; return st[id] || (st[id] = { q: 0, c: 0 });
+}
+function stockValue(pid) { var v = 0; stockAll().forEach(function (s) { v += stockHold(pid, s.id).q * stockPrice(s.id); }); return v; }
+function stockMost(s) { return s.co ? ECO.EACH : Math.max(10, Math.floor(ECO.STOCK_MOST / s.base / 10) * 10); }      // so many for one player
+function stockSum(s, q) { var v = stockPrice(s.id) * Math.abs(q), l = s.co && s.co.l; if (l) v = q > 0 ? Math.ceil(l.v * q * ECO.DEPTH / (ECO.DEPTH - q)) : Math.floor(l.v * -q * ECO.DEPTH / (ECO.DEPTH - q)); return [v, Math.max(1, Math.ceil(v * ECO.STOCK_FEE))]; }      // [Coins, fee]; q < 0: sells
+// q > 0: buys, q < 0: sells. -> [done, English, Japanese]
+function stockDeal(pid, s, q) {
+  var d = PD(pid), n = Math.abs(q), hold = stockHold(pid, s.id), v = stockSum(s, q), all = q > 0 ? v[0] + v[1] : v[0] - v[1], no, profit, nm = stockName(pid, s), C = coinWord(pid);
+  if (q < 0 && hold.q < n) return [false, "You hold only " + hold.q + ".", "保有は " + hold.q + " だけです。"];
+  if (s.co && (no = coDeal(pid, s.co, q, v[0]))) return no;
+  if (q > 0) {
+    if (hold.q + n > stockMost(s)) return [false, "At most " + stockMost(s) + " of this for each player.", "この銘柄は1人 " + stockMost(s) + " 株までです。"];
+    if (d.coins < all) return [false, "Not enough Coins (" + pfmt(all) + " needed).", "コインが足りません (" + pfmt(all) + "コイン必要)。"];
+    d.coins -= all;
+    if (s.co) coDealDo(pid, s.co, q, v[0]); else { hold.q += n; hold.c += v[0]; }
+  } else {
+    profit = Math.round(all - hold.c / hold.q * n);
+    if (s.co) coDealDo(pid, s.co, q, v[0]); else { hold.c -= hold.c / hold.q * n; hold.q -= n; if (hold.q === 0) hold.c = 0; }
+    d.coins += all; statAdd(pid, "stockProfit", profit); if (profit > 0) statAdd(pid, "earned", profit);
+  }
+  ecoFundAdd(v[1]); ecoDid(pid, "stock"); if (s.co) savePhoneData(pid); else markDirty(pid);
+  return q > 0 ? [true, "Bought " + nm + " x" + n + " (-" + pfmt(all) + C + ", fee " + v[1] + ")", "購入: " + nm + " x" + n + " (-" + pfmt(all) + C + "、手数料 " + v[1] + ")"]
+    : [true, "Sold " + nm + " x" + n + " (+" + pfmt(all) + C + ", P/L " + (profit >= 0 ? "+" : "") + pfmt(profit) + ")", "売却: " + nm + " x" + n + " (+" + pfmt(all) + C + "、損益 " + (profit >= 0 ? "+" : "") + pfmt(profit) + ")"];
 }
 
 registerApp({
   id: "stock", name: "Market", jp: "マーケット", iconColor: "#12204a", icon: [0.12, -0.04, 0.16, 0.5, "#30e070"],
   defaultInstalled: false, price: 0,
-  description: "Stocks and crypto: buy, sell, profit and loss.", descJp: "株と仮想通貨: 買う・売る・損益の確認。",
+  description: "Stocks and companies: buy, sell, profit and loss.", descJp: "株と上場企業: 買う・売る・損益の確認。",
+  pick: function (st, i) { var L = stockAll(); return st.ids && stockFind(st.ids[i]) || L[i] || L[0]; },      // the stock that was shown with this number
   render: function (pid, ui) {
-    var st = ui.state, t = ui.t;
+    var st = ui.state, t = ui.t, L = stockAll(), pages = Math.ceil(L.length / STOCK_PAGE), k, i, s, y, p, ch, hold, up, sel;
     if (st.sel === undefined) st.sel = 0;
     if (st.qty === undefined) st.qty = 0;
-    var q = STOCK_QTYS[st.qty];
-    for (var i = 0; i < STOCKS.length; i++) {
-      var s = STOCKS[i], y = STOCK_Y - i * STOCK_ROW, p = stockPrice(s.id), ch = stockChange(s.id), hold = stockHold(pid, s.id);
-      var up = ch >= 0, sel = st.sel === i;
+    if (st.sel >= L.length) st.sel = 0;
+    st.ids = L.map(function (x) { return x.id; }); st.page = Math.floor(st.sel / STOCK_PAGE);
+    var q = STOCK_QTYS[st.qty], a = st.page * STOCK_PAGE;
+    for (k = 0; k < STOCK_PAGE && a + k < L.length; k++) {
+      i = a + k; s = L[i]; y = STOCK_Y - k * STOCK_ROW; p = stockPrice(s.id); ch = stockChange(s.id); hold = stockHold(pid, s.id);
+      up = ch >= 0; sel = st.sel === i;
       ui.button(-0.13, y, 0.3, 0.118, sel ? pShade(s.color, 1.3) : s.color,
         t("[CHART] ", "[チャート] ") + stockName(pid, s) + " " + p + " (" + (up ? "+" : "") + ch + "%)" + t("  held ", "  保有 ") + hold.q, "sel:" + i, labelsOn(pid) ? null : ui.w(s.id + " " + p, s.word + " " + p) || stockName(pid, s) + " " + p);
       if (labelsOn(pid)) { ui.label(-0.13, y + 0.028, 0.296, 0.06, stockName(pid, s), s.color, null, false, [-0.13, y]); ui.label(-0.13, y - 0.028, 0.296, 0.066, p + "  " + (up ? "+" : "") + ch + "%", s.color, up ? "#7dffa8" : "#ff9a9a", false, [-0.13, y]); }
       ui.part(0.036, y, 0.018, up ? 0.06 : 0.03, up ? "#30e070" : "#ff4040", 0.004, 0.012, up ? "#30e070" : "#ff4040");
-      ui.button(0.108, y, 0.11, 0.118, "#1f8a48", t("[BUY] ", "[買う] ") + stockName(pid, s) + " x" + q + " (" + pfmt(p * q) + coinWord(pid) + ")", "buy:" + i, t("BUY", "買う"));
-      ui.button(0.225, y, 0.11, 0.118, "#b83030", t("[SELL] ", "[売る] ") + stockName(pid, s) + " x" + q + " (" + pfmt(p * q) + coinWord(pid) + ")", "sell:" + i, t("SELL", "売る"));
+      ui.button(0.108, y, 0.11, 0.118, "#1f8a48", t("[BUY] ", "[買う] ") + stockName(pid, s) + " x" + q + " (" + pfmt(stockSum(s, q)[0]) + coinWord(pid) + ")", "buy:" + i, t("BUY", "買う"));
+      ui.button(0.225, y, 0.11, 0.118, "#b83030", t("[SELL] ", "[売る] ") + stockName(pid, s) + " x" + q + " (" + pfmt(stockSum(s, -q)[0]) + coinWord(pid) + ")", "sell:" + i, t("SELL", "売る"));
     }
-    // chart of the selected one: 6 bars, height = price
-    var ss = STOCKS[st.sel], h = STOCK_STATE.hist[ss.id], mx = 1, mn = 1e9;
-    for (var k = 0; k < h.length; k++) { mx = Math.max(mx, h[k]); mn = Math.min(mn, h[k]); }
-    for (var b = 0; h.length > 1 && b < h.length; b++) {
+    var info = PHONES[pid].max >= 60 && !PHONES[pid].lite && !lettersOn(pid), bw = info ? 0.186 : 0.27, bx = info ? 0.195 : 0.145, lab = labelsOn(pid);      // room for the button of the explanation
+    if (info) ui.button(0, -0.42, bw, 0.09, "#3a7aff", t("[HOW TO] What is a stock?", "[説明] 株の買い方"), "how", t("HOW TO", "説明"));
+    ui.button(-bx, -0.42, bw, 0.09, PCOL.GOLD, t("[AMOUNT] x", "[数量] x") + q + t(" (click = change)", " (クリックで変更)"), "qty", lab ? t("AMOUNT x", "数 x") + q : ui.w("AMOUNT X" + q, "カズ X" + q));
+    ui.button(bx, -0.42, bw, 0.09, "#3a4a6a", t("[NEXT] More stocks", "[次へ] ほかの銘柄"), "page", lab ? t("NEXT ", "次へ ") + (st.page + 1) + "/" + pages : ui.w("NEXT " + (st.page + 1) + "/" + pages, "ツギ " + (st.page + 1) + "/" + pages));
+    // the selected one: why it moves, and a chart of 6 bars, height = price
+    s = L[st.sel]; var h = STOCK_STATE.hist[s.id], mx = 1, mn = 1e9;
+    if (labelsOn(pid) && (PHONES[pid].max >= 60 || PHONES[pid].lite)) { k = t("Today: ", "今日: ") + stockWhy(pid, s); ui.line(0, -0.082, Math.min(0.036, 0.57 / snsEm(k)), k, "#a9d4ff"); }
+    for (k = 0; k < h.length; k++) { mx = Math.max(mx, h[k]); mn = Math.min(mn, h[k]); }
+    for (var b = 0; h.length > 1 && b < h.length && ui.meshesLeft() > 0; b++) {
       var hh = 0.04 + (mx === mn ? 0.1 : (h[b] - mn) / (mx - mn) * 0.16), last = b === h.length - 1;
       var col = b > 0 && h[b] < h[b - 1] ? "#ff5050" : "#40e080";
-      ui.part(-0.22 + b * 0.088, -0.31 + hh / 2, 0.068, hh, last ? "#ffe040" : col, 0.004, 0.012, last ? "#ffe040" : col,
-        stockName(pid, ss) + " " + h[b]);
+      ui.part(-0.22 + b * 0.088, -0.325 + hh / 2, 0.068, hh, last ? "#ffe040" : col, 0.004, 0.012, last ? "#ffe040" : col,
+        stockName(pid, s) + " " + h[b]);
     }
-    ui.button(0, -0.42, 0.55, 0.09, PCOL.GOLD, t("[AMOUNT] x", "[数量] x") + q + t(" (click = change)", " (クリックで変更)"), "qty", ui.w("AMOUNT X" + q, "カズ X" + q));
-    // prices on the name buttons (green = up, red = down), amount, B / S
-    for (var pr = 0; pr < STOCKS.length; pr++) ui.sign(0.0, STOCK_Y - pr * STOCK_ROW, 0.05, signNum(stockPrice(STOCKS[pr].id)), "#ffffff", { align: "right", maxW: 0.22 });
-    ui.sign(0, -0.42, 0.042, "x" + q, "#2a1c06", { maxW: 0.14 });
-    if (ui.meshesLeft() >= STOCKS.length * 3) for (var bs = 0; bs < STOCKS.length; bs++) { ui.sign(0.108, STOCK_Y - bs * STOCK_ROW, 0.04, "+", "#ffffff"); ui.sign(0.225, STOCK_Y - bs * STOCK_ROW, 0.04, "-", "#ffffff"); }
+    k = Math.min(STOCK_PAGE, L.length - a);
+    for (i = 0; i < k; i++) ui.sign(0.0, STOCK_Y - i * STOCK_ROW, 0.05, signNum(stockPrice(L[a + i].id)), "#ffffff", { align: "right", maxW: 0.22 });      // price on the name button (green = up, red = down)
+    ui.sign(-bx, -0.42, 0.042, "x" + q, "#2a1c06", { maxW: 0.14 });
+    if (ui.meshesLeft() >= k * 3) for (var bs = 0; bs < k; bs++) { ui.sign(0.108, STOCK_Y - bs * STOCK_ROW, 0.04, "+", "#ffffff"); ui.sign(0.225, STOCK_Y - bs * STOCK_ROW, 0.04, "-", "#ffffff"); }
     st.drawnVersion = STOCK_STATE.version;
     this.hudLines(pid, ui);
   },
   hudLines: function (pid, ui) {
-    var t = ui.t, L = [], total = 0;
-    for (var i = 0; i < STOCKS.length; i++) {
-      var s = STOCKS[i], p = stockPrice(s.id), ch = stockChange(s.id), hold = stockHold(pid, s.id);
-      var pl = hold.q * p - hold.c;
+    var t = ui.t, L = [], total = 0, a = (ui.state.page || 0) * STOCK_PAGE;
+    stockAll().forEach(function (s, i) {
+      var p = stockPrice(s.id), ch = stockChange(s.id), hold = stockHold(pid, s.id), pl = hold.q * p - hold.c;
       total += pl;
-      L.push(stockName(pid, s) + ": " + p + " (" + (ch >= 0 ? "+" : "") + ch + "%)" +
+      if (i >= a && i < a + STOCK_PAGE) L.push(stockName(pid, s) + ": " + p + " (" + (ch >= 0 ? "+" : "") + ch + "%)" +
         (hold.q ? t("  held ", "  保有 ") + hold.q + t("  P/L ", "  損益 ") + (pl >= 0 ? "+" : "") + pfmt(pl) : ""));
-    }
+    });
     L.push(t("Total P/L: ", "損益合計: ") + (total >= 0 ? "+" : "") + pfmt(total) + "   " + t("Value: ", "評価額: ") + pfmt(stockValue(pid)));
     L.push(t("Next price update in ", "次の値動きまで ") + Math.max(0, Math.ceil((STOCK_STATE.at + STOCK_TICK_MS - Date.now()) / 1000)) + t(" s", "秒"));
     ui.hud(L);
   },
   onClick: function (pid, btn, ui) {
-    var st = ui.state, t = ui.t, d = PD(pid), q = st.all || STOCK_QTYS[st.qty];      // all: SELL ALL of the PC
+    var st = ui.state, q = st.all || STOCK_QTYS[st.qty], r;      // all: SELL ALL of the PC
     if (btn === "qty") { st.qty = (st.qty + 1) % STOCK_QTYS.length; return true; }
+    if (btn === "how") { ecoOpen(pid, "eco", { view: "how", how: 7 }); return false; }
+    if (btn === "page") { st.sel = (Math.floor(st.sel / STOCK_PAGE) + 1) * STOCK_PAGE; if (st.sel >= stockAll().length) st.sel = 0; return true; }
     if (btn.indexOf("sel:") === 0) { st.sel = Number(btn.slice(4)); return true; }
     var buy = btn.indexOf("buy:") === 0, sell = btn.indexOf("sell:") === 0;
     if (!buy && !sell) return false;
-    var s = STOCKS[Number(btn.slice(buy ? 4 : 5))], p = stockPrice(s.id), hold = stockHold(pid, s.id);
-    if (buy) {
-      if (d.coins < p * q) { ui.toast(t("Not enough Coins (" + pfmt(p * q) + " needed).", "コインが足りません (" + pfmt(p * q) + "コイン必要)。"), "#ff8080"); return false; }
-      d.coins = d.coins - p * q;
-      hold.q += q; hold.c += p * q;
-      ui.toast(t("Bought ", "購入: ") + stockName(pid, s) + " x" + q + " (-" + pfmt(p * q) + coinWord(pid) + ")", "#80ff90");
-    } else {
-      if (hold.q < q) { ui.toast(t("You hold only " + hold.q + ".", "保有は " + hold.q + " だけです。"), "#ff8080"); return false; }
-      var avg = hold.c / hold.q, profit = Math.round((p - avg) * q);
-      hold.c -= avg * q; hold.q -= q;
-      if (hold.q === 0) hold.c = 0;
-      d.coins = d.coins + p * q;
-      statAdd(pid, "stockProfit", profit);
-      if (profit > 0) statAdd(pid, "earned", profit);
-      ui.toast(t("Sold ", "売却: ") + stockName(pid, s) + " x" + q + " (+" + pfmt(p * q) + coinWord(pid) + t(", P/L ", "、損益 ") + (profit >= 0 ? "+" : "") + pfmt(profit) + ")", profit >= 0 ? "#80ff90" : "#ffb060");
-    }
-    markDirty(pid);
-    return true;
+    r = stockDeal(pid, this.pick(st, Number(btn.slice(buy ? 4 : 5))), buy ? q : -q);
+    ui.toast(ui.t(r[1], r[2]), !r[0] ? "#ff8080" : buy || !/-/.test(r[1].split("P/L")[1] || "") ? "#80ff90" : "#ffb060");
+    return r[0];
   },
   onTick: function (pid, ui) {
     if (ui.state.drawnVersion !== STOCK_STATE.version) ui.refresh();   // prices moved: redraw
@@ -14509,10 +14539,13 @@ function bsCommand(pid, command) {
 // 07_town.js  -  The town near the lobby, and the land in it that players buy
 // ----------------------------------------------------------------------------
 // The town is built once, by itself, as soon as somebody is near TOWN.CENTER (the lobby). First the ground is looked at: where somebody has built
-// something, over water or on steep ground nothing is touched, and the next place around the lobby is tried. Then it is built in small steps.
-// Two streets, a square with a fountain between them, 6 houses, 20 plots of 9 x 9 blocks (yellow post = for sale).
-// Nobody can change blocks in the town, only the owner on the own plot. A shop (vending machines, 08_vending.js) needs a plot.
-// Saved for the world: "town" { x, y, z, n: steps done, t: heights of the tiles, e: steps of the new buildings (11_econ_build.js) }, "town_own" { plot: [owner id, name, first day without land tax paid] }
+// something, over water or on steep ground nothing is touched, and the next place around the lobby is tried. Then it is built in small steps:
+//   1. the ground of the town is made flat   2. the ground around it too: flat, then gentle slopes up or down to the land (tg...)   3. the buildings (11_econ_arch.js)
+// Two streets, a square with a fountain between them, 20 plots of 9 x 9 blocks (yellow post = for sale).
+// Nobody can change blocks in the town, only the owner on the own plot. OUTSIDE nobody can put blocks on land that is not bought either (digging is free):
+// squares of 16 x 16 blocks are for sale everywhere (/land, twWild...). What may be changed where: twStop.
+// Saved for the world: "town" { x, y, z, n: steps done, t: heights of the tiles, g: ground around it, e, r, m: buildings (11_econ_build.js) },
+//                      "town_own" { plot or "x,z" of a square: [owner id, name, first day without land tax paid, 1 = the company may build too, height] }
 // Commands: /town (where is it)   /town here (nothing was built yet: build it around me)   /land (buy, sell)
 // ============================================================================
 var TOWN = {
@@ -14524,7 +14557,13 @@ var TOWN = {
   STEEP: 16,                    // most difference of height that is made flat
   PER_TICK: 1500,               // blocks set in one tick
   LOOK: 260,                    // blocks looked at in one tick, first every 3rd column
-  LOOK_ALL: 700                 // then every single block that would be replaced
+  LOOK_ALL: 700,                // then every single block that would be replaced
+  FLAT: true,                   // the ground around the town is made flat too
+  LAND_ONLY: true,              // blocks can only be put on land that was bought. false: everywhere outside the town
+  WILD_OK: [],                  // blocks that may be put everywhere all the same, for example ["Torch", "Maple Sapling"]
+  BUILDERS: [],                 // names of players who may build and break everywhere (the owner of the world)
+  WILD: 16, WILD_MOST: 3, WILD_ALL: 300,              // land outside: size of a square, squares for each player, for the whole world
+  WILD_PRICE: [[150, 3000], [400, 2000], [1e9, 1000]]      // Coins: up to so many blocks from the town
 };
 var TW = null, TW_OWN = null, TW_OPS = null, TW_JOB = null, TW_AT = 0, TW_SAY = 0;
 var TW_X = 36, TW_Z0 = -14, TW_Z1 = 40, TW_TILE = 9;           // size around the middle of the first street
@@ -14535,7 +14574,7 @@ var TW_PLOTS = [];
 })();
 // Built by somebody: such a place is left alone
 var TW_MADE = /plank|brick|glass|concrete|wool|chalk|chest|door|workbench|furnace|\bbed\b|bookshelf|slab|neon|lamp|lantern|torch|fence|ladder|carpet|ceramic|board|sign|protector|smooth|barrier|iron block|block of|code/i;
-var TW_SOFT = /^(air|)$|leaves|log|flower|tall|mushroom|cactus|bush|sapling|vine|dandelion|poppy|rose|tulip|fern|melon|pumpkin|wheat/i;
+var TW_SOFT = /^(air|grass|)$|leaves|log|flower|tall|mushroom|cactus|bush|sapling|vine|dandelion|poppy|rose|tulip|fern|melon|pumpkin|wheat|daisy|bluebell|forget-me|allium|bluet|lily|berries|root/i;
 
 function twLoad() {
   if (TW_OWN) return;
@@ -14546,17 +14585,42 @@ function twSave() { dbSetP(null, "town", JSON.stringify(TW)); }
 function twDone() { return !!TW && TW.n < 0; }
 function twSpot() { if (!MAP_SPOTS.some(function (s) { return s.id === "town"; })) MAP_SPOTS.push({ id: "town", name: "Town", jp: "町", pos: [TW.x, TW.y + 1, TW.z], color: "#ffd83a" }); }
 function twIn(x, y, z) { return !!TW && Math.abs(x - TW.x) <= TW_X && z - TW.z >= TW_Z0 && z - TW.z <= TW_Z1 && y >= TW.y - 6 && y <= TW.y + 40; }
-function twPlotAt(x, z) {
-  if (!twDone()) return null;
-  for (var i = 0; i < TW_PLOTS.length; i++) { var p = TW_PLOTS[i], a = x - TW.x - p.x, b = z - TW.z - p.z; if (a >= 0 && a < 9 && b >= 0 && b < 9) return p; }
-  return null;
+function twPlotAt(x, z) {                                    // a plot of the town, or a square outside that somebody owns
+  for (var i = 0; twDone() && i < TW_PLOTS.length; i++) { var p = TW_PLOTS[i], a = x - TW.x - p.x, b = z - TW.z - p.z; if (a >= 0 && a < 9 && b >= 0 && b < 9) return p; }
+  i = twCell(x, z);
+  return TW_OWN && TW_OWN[i] ? twLand(i) : null;
 }
 function twMine(pid, p) { return !!p && !!TW_OWN[p.n] && TW_OWN[p.n][0] === snsWho(pid); }
-function twPrice(p) { return p.best ? TOWN.PRICE_BEST : TOWN.PRICE; }
-function twPost(p) { return [TW.x + p.x + 4, TW.y + 1, TW.z + p.z + (p.side > 0 ? 8 : 0)]; }
-function twSet(x, y, z, x2, y2, z2, name) { return psafe(function () { api.setBlockRect([x, y, z], [x2, y2, z2], name); return true; }, false); }
+function twPrice(p) {
+  if (!p.wild) return p.best ? TOWN.PRICE_BEST : TOWN.PRICE;
+  var c = TW ? [TW.x, TW.z] : TOWN.CENTER, f = Math.max(Math.abs(p.x + TOWN.WILD / 2 - c[0]), Math.abs(p.z + TOWN.WILD / 2 - c[1]));
+  return TOWN.WILD_PRICE.filter(function (q) { return f <= q[0]; })[0][1];
+}
+function twPost(p) { return p.wild ? [p.x + 8, (TW_OWN[p.n] || [])[4] || (TW ? TW.y + 1 : 65), p.z + 8] : [TW.x + p.x + 4, TW.y + 1, TW.z + p.z + (p.side > 0 ? 8 : 0)]; }
+// Land outside the town: squares of the world, named "x,z". { n: name, x, z: first block, wild: true }
+var TW_WILD = {};
+function twCell(x, z) { return Math.floor(x / TOWN.WILD) + "," + Math.floor(z / TOWN.WILD); }
+function twLand(n) {                                         // number of a plot, or name of a square -> the land, or null
+  if (!/,/.test(String(n))) return TW_PLOTS[Number(n) - 1] || null;
+  if (!TW_WILD[n]) { var q = String(n).split(",").map(Number); if (q.length !== 2 || !isFinite(q[0]) || !isFinite(q[1])) return null; TW_WILD[n] = { n: String(n), x: q[0] * TOWN.WILD, z: q[1] * TOWN.WILD, wild: true }; }
+  return TW_WILD[n];
+}
+function twLands() { return TW_PLOTS.concat(Object.keys(TW_OWN || {}).filter(function (k) { return /,/.test(k); }).map(twLand)); }      // all plots, and all squares that have an owner
+function twWildFree(p) {                                     // can this square be sold? Not where the town is, or may be built
+  var a = p.x, b = a + TOWN.WILD - 1, c = p.z, d = c + TOWN.WILD - 1, m;
+  if (TW) { m = TG.X + TG.S; return b < TW.x - m || a > TW.x + m || d < TW.z + TG.Z0 - TG.S || c > TW.z + TG.Z1 + TG.S; }
+  m = TOWN.CENTER; return b < m[0] - 160 || a > m[0] + 160 || d < m[1] - 160 || c > m[1] + 160;
+}
+function twName(pid, p) { return p.wild ? tl(pid, "Land " + p.n, "土地 " + p.n) : tl(pid, "Plot " + p.n, "土地" + p.n + "番"); }
+function twSet(x, y, z, x2, y2, z2, name) {
+  return psafe(function () {
+    try { api.setBlockRect([x, y, z], [x2, y2, z2], name); } catch (e) { if (!/\|meta\|/.test(name)) throw e; api.setBlockRect([x, y, z], [x2, y2, z2], name.split("|")[0]); }      // the game does not know this turn of the block
+    return true;
+  }, false);
+}
 // Edge and post of a plot: white and yellow = for sale, green = sold
 function twMark(p) {
+  if (p.wild) return;
   var x = TW.x + p.x, y = TW.y, z = TW.z + p.z, o = TW_OWN[p.n], b = o ? "Lime Concrete" : "White Concrete", q = twPost(p);
   twSet(x, y, z, x + 8, y, z, b); twSet(x, y, z + 8, x + 8, y, z + 8, b); twSet(x, y, z, x, y, z + 8, b); twSet(x + 8, y, z, x + 8, y, z + 8, b);
   if (o) { if (/Yellow/.test(blockAt(q[0], q[1], q[2]))) twSet(q[0], q[1], q[2], q[0], q[1] + 1, q[2], "Air"); }
@@ -14565,24 +14629,27 @@ function twMark(p) {
 function twSay(pid, en, jp, color) { pmsg(pid, "[" + tl(pid, "TOWN", "町") + "] " + tl(pid, en, jp), color || "#ffd860"); }
 
 // ---- Buying land ---------------------------------------------------------------------------------------
-function twMost() { return TOWN.MOST + (ecoLevel() > 3 ? 1 : 0); }
-function twOwned(pid) { return TW_PLOTS.filter(function (p) { return twMine(pid, p); }); }
+function twMost(wild) { return (wild ? TOWN.WILD_MOST : TOWN.MOST) + (ecoLevel() > 3 ? 1 : 0); }
+function twOwned(pid) { return twLands().filter(function (p) { return twMine(pid, p); }); }      // plots first
 function twBuy(pid, p) {
   var d = PD(pid), c = twPrice(p);
   if (TW_OWN[p.n]) { twSay(pid, "This plot is sold.", "この土地は売却済みです。", "#ff8080"); return false; }
-  if (twOwned(pid).length >= twMost()) { twSay(pid, "At most " + twMost() + " plots for each player.", "土地は1人 " + twMost() + " つまでです。", "#ff8080"); return false; }
+  if (p.wild && !twWildFree(p)) { twSay(pid, "This belongs to the town.", "ここは町の土地なので買えません。", "#ff8080"); return false; }
+  if (twOwned(pid).filter(function (q) { return !q.wild === !p.wild; }).length >= twMost(p.wild)) { twSay(pid, "At most " + twMost(p.wild) + (p.wild ? " squares outside" : " plots in the town") + " for each player.", (p.wild ? "町の外の土地は1人 " : "町の土地は1人 ") + twMost(p.wild) + " つまでです。", "#ff8080"); return false; }
+  if (p.wild && twLands().length - TW_PLOTS.length >= TOWN.WILD_ALL) { twSay(pid, "All land outside is sold.", "町の外の土地は売り切れました。", "#ff8080"); return false; }
   if (d.coins < c) { twSay(pid, "Not enough Coins: " + pfmt(d.coins) + " / " + pfmt(c), "コインが足りません: " + pfmt(d.coins) + " / " + pfmt(c), "#ff8080"); return false; }
   d.coins = d.coins - c; statAdd(pid, "spent", c);
-  TW_OWN[p.n] = [snsWho(pid), pname(pid), ecoDays() + ECO.TAX_FREE]; dbSetP(null, "town_own", JSON.stringify(TW_OWN)); twMark(p); pSound(pid, "big");
-  twSay(pid, "Plot " + p.n + " is yours. You can build here and put up vending machines (!vending).", "土地" + p.n + "番を購入しました。ここに建築でき、自販機も置けます (!vending)。", "#80ff90");
+  TW_OWN[p.n] = [snsWho(pid), pname(pid), ecoDays() + ECO.TAX_FREE]; if (p.wild) { c = camPos(pid); TW_OWN[p.n].push(0, c ? Math.floor(c[1]) + 1 : 65); twBorder(pid, p); }
+  dbSetP(null, "town_own", JSON.stringify(TW_OWN)); twMark(p); pSound(pid, "big"); ecoFlow("land", 1);
+  twSay(pid, twName(pid, p) + " is yours. You can build here and put up vending machines (!vending).", twName(pid, p) + "を購入しました。ここに建築でき、自販機も置けます (!vending)。", "#80ff90");
   return true;
 }
 function twSell(pid, p) {
   var back = Math.floor(twPrice(p) * TOWN.BACK);
   if (!twMine(pid, p)) return false;
-  if (VMS.some(function (m) { return twPlotAt(m.x, m.z) === p; })) { twSay(pid, "Remove your vending machines first.", "先に自販機を撤去してください。", "#ff8080"); return false; }
+  if (VMS.some(function (m) { return (twPlotAt(m.x, m.z) || {}).n === p.n; })) { twSay(pid, "Remove your vending machines first.", "先に自販機を撤去してください。", "#ff8080"); return false; }
   delete TW_OWN[p.n]; dbSetP(null, "town_own", JSON.stringify(TW_OWN)); PD(pid).coins = PD(pid).coins + back; twMark(p);
-  twSay(pid, "Plot " + p.n + " sold: +" + pfmt(back) + " Coins", "土地" + p.n + "番を売却しました: +" + pfmt(back) + "コイン", "#80ff90");
+  twSay(pid, twName(pid, p) + " sold: +" + pfmt(back) + " Coins", twName(pid, p) + "を売却しました: +" + pfmt(back) + "コイン", "#80ff90");
   return true;
 }
 // The plot under the feet, or the nearest one that is for sale. -> [plot, distance]
@@ -14590,15 +14657,45 @@ function twNear(pid) {
   var q = camPos(pid), best = null, far = 1e9;
   if (!q || !twDone()) return null;
   var p = twPlotAt(Math.floor(q[0]), Math.floor(q[2]));
-  if (p) return [p, 0];
+  if (p && !p.wild) return [p, 0];
   TW_PLOTS.forEach(function (c) { var f = Math.abs(TW.x + c.x + 4.5 - q[0]) + Math.abs(TW.z + c.z + 4.5 - q[2]); if (!TW_OWN[c.n] && f < far) { far = f; best = c; } });
   return best && [best, Math.round(far)];
 }
-// false: this player may not change this block
-function twMay(pid, x, y, z) {
-  if (!TOWN.ON || !twIn(x, y, z) || !twDone() && !TW_OPS) return true;
-  return y >= TW.y - 2 && twMine(pid, twPlotAt(x, z));
+// Why may this player not change this block? null: it is allowed. "town": it belongs to the town, "other": to somebody else, "free": nobody has bought it
+function twBuilder(pid, p) { var o = p && TW_OWN[p.n], c; return !!o && (o[0] === snsWho(pid) || !!o[3] && !!(c = coOf(pid)) && c === coOfWho(o[0])); }      // the owner, and the company if the owner wants it
+function twStop(pid, x, y, z, put) {                         // put: name of the block that is put there, "" = taken away
+  var p;
+  if (!TOWN.ON || TOWN.BUILDERS.indexOf(pname(pid)) >= 0) return null;
+  twLoad();
+  if (twIn(x, y, z)) { if (!twDone()) return "town"; p = twPlotAt(x, z); return y >= TW.y - 2 && twBuilder(pid, p) ? null : p && TW_OWN[p.n] ? "other" : "town"; }
+  if (tgIn(x, y, z)) return "town";
+  p = twPlotAt(x, z);
+  if (p && p.wild) return twBuilder(pid, p) ? null : "other";
+  return put && TOWN.LAND_ONLY && TOWN.WILD_OK.indexOf(put.split("|")[0]) < 0 ? "free" : null;
 }
+function twView(pid) { var p = camPos(pid); return !p || twIn(p[0], p[1], p[2]) || tgIn(p[0], p[1], p[2]) ? "land" : "wild"; }      // the page of the shop app that fits to the place
+var TW_WARN = {};
+function twWhy(pid, x, z, why) {                          // says it, not for every click
+  var now = Date.now(), p = twPlotAt(x, z), q = p || twLand(twCell(x, z)), k = why + (p ? p.n : "");
+  if (TW_WARN[pid] && TW_WARN[pid][0] === k && now - TW_WARN[pid][1] < 6000) return;
+  TW_WARN[pid] = [k, now];
+  if (why === "other") twSay(pid, "This land belongs to " + TW_OWN[p.n][1] + ".", "ここは " + TW_OWN[p.n][1] + " さんの土地です。", "#ff8080");
+  else if (why === "town") twSay(pid, p ? "This plot is for sale. Buy it to build here: right click the yellow post." : "This belongs to the town. Buy a plot (yellow post) to build.", p ? "この区画は売り出し中です。黄色い柱を右クリックで買うと建築できます。" : "ここは町のものなので変えられません。黄色い柱の区画を買うと建築できます。", "#ff8080");
+  else if (twWildFree(q)) { twSay(pid, "Nobody has bought this land. Buy it to build here: /land (16 x 16 blocks, " + pfmt(twPrice(q)) + " Coins). Digging is free.", "まだ買っていない土地には建てられません。/land で買えます (16 x 16 ブロック、" + pfmt(twPrice(q)) + "コイン)。掘るのは自由です。", "#ff8080"); twBorder(pid, q); }
+  else twSay(pid, "You can only build on land that you have bought.", "自分で買った土地にだけ建築できます。", "#ff8080");
+}
+// Shows where a square ends: 4 lines and 4 posts for some seconds
+var TW_LINES = [];
+function twBorder(pid, p) {
+  var q = camPos(pid), w = TOWN.WILD, o = TW_OWN[p.n], c = !o ? "#ffd83a" : o[0] === snsWho(pid) ? "#40e060" : "#ff5040", L = [], y, add = function (x, z, a, h, b) { var id = vmMesh("Box", { width: a, height: h, depth: b, diffuseColor: pColor(c), emissiveColor: pColor(c), hideDist: 60 }, [x, y, z], y); if (id !== null) { L.push(id); vmAll(id, "canAttack", false); } };
+  if (!q || !p.wild || TW_LINES.some(function (l) { return l.n === p.n; })) return;
+  if (TW_LINES.length > 1) twBorderEnd(0);
+  y = Math.floor(q[1]) + 0.1;
+  [[0, 0], [w, 0], [0, w], [w, w]].forEach(function (e) { add(p.x + e[0], p.z + e[1], 0.2, 5, 0.2); });
+  if (!PHONE_CROWD) { y += 0.9; [0, w].forEach(function (e) { add(p.x + w / 2, p.z + e, w, 0.1, 0.1); add(p.x + e, p.z + w / 2, 0.1, 0.1, w); }); }
+  TW_LINES.push({ n: p.n, at: Date.now(), L: L });
+}
+function twBorderEnd(i) { TW_LINES.splice(i, 1).forEach(function (l) { l.L.forEach(vmDrop); }); }
 
 // ---- Looking for a place ---------------------------------------------------------------------------------
 function twPlaces() {
@@ -14661,37 +14758,88 @@ function twPlan(T) {
     q = twHeights(q[0], q[1]); put(x, 1, z, k, q[1], i, "Air");
     put(x, q[0], z, k, -1, i, "Dirt"); put(x, 0, z, k, 0, i, "Grass Block");
   }
-  [0, 26].forEach(function (z) {                             // streets
-    put(-TW_X, 0, z - 3, TW_X, 0, z + 3, "Stone Bricks"); put(-TW_X, 0, z - 2, TW_X, 0, z + 2, "Gray Concrete");
-    for (x = -34; x < 34; x += 5) put(x, 0, z, x + 1, 0, z, "White Concrete");
-    for (x = -35; x <= 35; x += 10) [z - 3, z + 3].forEach(function (s) { put(x, 1, s, x, 3, s, "Black Concrete"); put(x, 4, s, x, 4, s, "Lantern"); });
-  });
-  put(-4, 0, 3, 4, 0, 23, "Sandstone Bricks"); put(-4, 0, 3, -4, 0, 23, "Stone Bricks"); put(4, 0, 3, 4, 0, 23, "Stone Bricks");      // the square
-  put(-2, 1, 11, 2, 1, 15, "Stone Bricks"); put(-1, 1, 12, 1, 1, 14, "Water"); put(0, 1, 13, 0, 3, 13, "White Concrete"); put(0, 4, 13, 0, 4, 13, "Lantern");
-  [[-3, 6], [3, 6], [-3, 20], [3, 20]].forEach(function (t) { put(t[0] - 1, 4, t[1] - 1, t[0] + 1, 5, t[1] + 1, "Maple Leaves"); put(t[0], 6, t[1], t[0], 6, t[1], "Maple Leaves"); put(t[0], 1, t[1], t[0], 4, t[1], "Maple Log"); });
-  var W = [["White Concrete", "Maple Wood Planks", "Red Concrete"], ["Yellow Chalk", "Pine Wood Planks", "Brown Concrete"], ["Light Blue Concrete", "White Planks", "Blue Concrete"], ["Bricks", "Cedar Wood Planks", "Gray Concrete"]], h = 0;
-  for (r = 0; r < TW_ROWS.length; r++) for (k = 0; k < 7; k++) {
-    q = TW_ROWS[r][2].charAt(k);
-    if (q === "h") twHouse(put, -34 + k * 10, TW_ROWS[r][0], TW_ROWS[r][1], W[h++], 4);
-    if (q === "H") twHouse(put, -34 + k * 10, TW_ROWS[r][0], TW_ROWS[r][1], ["White Concrete", "Sandstone Bricks", "Yellow Concrete"], 6);
-    if (q === "B") twHouse(put, -34 + k * 10, TW_ROWS[r][0], TW_ROWS[r][1], ["Black Concrete", "White Planks", "Orange Concrete"], 6);
-  }
   return L;
 }
-function twHouse(put, x, z, side, c, h) {                     // c: [wall, floor and corners, roof]
-  var f = side > 0 ? z + 7 : z + 1, i, e, zi = [z + 1, z + 7], ins = side > 0 ? z + 3 : z + 5;
-  put(x + 1, 0, z + 1, x + 7, 0, z + 7, c[1]); put(x + 1, 1, z + 1, x + 7, h, z + 7, c[0]); put(x + 2, 1, z + 2, x + 6, h, z + 6, "Air");
-  for (i = 0; i < 4; i++) { e = [x + (i % 2 ? 7 : 1), zi[i >> 1]]; put(e[0], 1, e[1], e[0], h, e[1], c[1]); }
-  put(x + 4, 1, f, x + 4, 2, f, "Air");                        // way in
-  [x + 1, x + 7].forEach(function (w) { put(w, 2, z + 3, w, h - 1, z + 5, "Glass"); });
-  put(x + 2, 2, f, x + 2, h - 1, f, "Glass"); put(x + 6, 2, f, x + 6, h - 1, f, "Glass");
-  put(x, h + 1, z, x + 8, h + 1, z + 8, c[2]); put(x + 1, h + 2, z + 1, x + 7, h + 2, z + 7, c[2]); put(x + 2, h + 3, z + 2, x + 6, h + 3, z + 6, c[2]);
-  put(x + 4, h, z + 4, x + 4, h, z + 4, "Lantern"); put(x + 2, 1, ins, x + 2, 1, ins, "Bookshelf"); put(x + 6, 1, ins, x + 6, 1, ins, "Workbench");
+
+// ---- The ground around the town ------------------------------------------------------------------------------
+// Tile by tile (9 x 9): every column is looked at, then it is cut or filled. Flat up to TG.X / Z0 / Z1, then a slope that gets steeper toward the land.
+// A tile with something that somebody has built is left alone (and is not protected). TW.g has a letter for each tile: 0 = to do, 1 = done, 2 = left alone
+var TG = { X: 58, Z0: -28, Z1: 66, S: 14, T: 9, UP: 44, DOWN: 40, FILL: 24, CALLS: 70 }, TG_NX = Math.ceil((2 * (TG.X + TG.S) + 1) / TG.T), TG_NZ = Math.ceil((TG.Z1 - TG.Z0 + 2 * TG.S + 1) / TG.T), TG_JOB = null, TG_AT = 0, TG_L = null;
+var TG_TOP = /^(Sand|Red Sand|Snow|Gravel|Grass Block|\w+ Grass Block)$/;
+function tgOut(x, z) { var a = Math.max(0, Math.abs(x) - TG.X), b = Math.max(0, TG.Z0 - z, z - TG.Z1); return Math.sqrt(a * a + b * b); }      // how far outside the flat part
+function tgMost(e) { return e <= 0 ? 0 : Math.max(1, Math.round(e * 0.5 + e * e / 10)); }      // so much higher or lower than the town it may be there
+function tgCore(x, z) { return Math.abs(x) <= TW_X && z >= TW_Z0 && z <= TW_Z1; }
+function tgTile(x, z) { var a = Math.floor((x + TG.X + TG.S) / TG.T), b = Math.floor((z - TG.Z0 + TG.S) / TG.T); return a < 0 || b < 0 || a >= TG_NX || b >= TG_NZ || tgOut(x, z) > TG.S ? -1 : b * TG_NX + a; }
+function tgIn(x, y, z) { var i; return !!TW && !!TW.g && y >= TW.y - 12 && y <= TW.y + 40 && (i = tgTile(x - TW.x, z - TW.z)) >= 0 && TW.g.charAt(i) !== "2"; }
+function tgFree(x1, z1, x2, z2) {                            // the state of all tiles there: "1" = all flat, "2" = one is left alone, "0" = not ready
+  var x, z, r = "1", i, s;
+  for (x = x1; ; x = Math.min(x2, x + TG.T)) { for (z = z1; ; z = Math.min(z2, z + TG.T)) { i = tgTile(x, z); s = tgCore(x, z) ? "1" : i < 0 ? "2" : (TW.g || "").charAt(i) || "0"; if (s === "2") return "2"; if (s === "0") r = "0"; if (z >= z2) break; } if (x >= x2) break; }
+  return r;
 }
+function tgColumn(x, z) {                                    // [ground, top, block of the ground, height of the water] | null: somebody has built here | false: not loaded
+  var y = TW.y + TG.UP, k, b, top = null, wet = null;
+  for (k = 0; k < 4 && !/^(Air|)$/.test(blockAt(x, y, z).split("|")[0]); k++) y += 14;
+  for (; y > TW.y - TG.DOWN; y--) {
+    b = blockAt(x, y, z).split("|")[0]; TG_JOB.look++;
+    if (/^unloaded$/i.test(b)) return false;
+    if (TW_MADE.test(b)) return null;
+    if (/water|lava/i.test(b)) { if (wet === null) wet = y; if (top === null) top = y; continue; }
+    if (top === null && !/^(Air|)$/.test(b)) top = y;
+    if (!TW_SOFT.test(b)) break;
+  }
+  return [y, top === null ? y : top, b, wet];
+}
+function tgWant(x, z, c) {                                   // what has to be set in a column: [from, to, block ...], x and z from the middle of the town
+  var e = tgOut(x, z), m = tgMost(e), to = Math.max(TW.y - m, Math.min(TW.y + m, c[0])), wet = c[3] !== null && c[3] > to && e > 0, top = !e ? "Grass Block" : wet ? "Sand" : TG_TOP.test(c[2]) ? c[2] : "Grass Block", L = [], low = Math.max(c[0], to - TG.FILL);
+  if (to === c[0] && e) return L;                            // stays as it is
+  if (!wet && c[1] > to) L.push(to + 1, c[1], "Air");
+  if (to > c[0] || !e) { if (to - 1 > low) L.push(low + 1, to - 1, "Dirt"); }
+  L.push(to, to, top);
+  return L;
+}
+function tgTick(now) {                                       // true: still at work, the buildings wait
+  var n = 0, i, k, x, z, q, J, s, L, r, ids;
+  if (!TOWN.FLAT) return false;
+  if (!TW.g || TW.g.length !== TG_NX * TG_NZ) { TW.g = ""; for (i = 0; i < TG_NX * TG_NZ; i++) TW.g += "0"; twSave(); }
+  if (!TG_JOB) {
+    if (TW.g.indexOf("0") < 0 || now < TG_AT) return false;
+    if (!TG_L) { TG_L = []; for (i = 0; i < TW.g.length; i++) { x = -TG.X - TG.S + (i % TG_NX) * TG.T; z = TG.Z0 - TG.S + Math.floor(i / TG_NX) * TG.T; TG_L.push([i, x, z, Math.max(Math.abs(x + 4), Math.abs(z + 4 - 19))]); } TG_L.sort(function (a, b) { return a[3] - b[3]; }); }
+    for (i = 0; i < TG_L.length && !TG_JOB; i++) {
+      q = TG_L[i]; if (TW.g.charAt(q[0]) !== "0") continue;
+      if (apiTry("isBlockInLoadedChunk", TW.x + q[1], TW.y, TW.z + q[2]) === false || apiTry("isBlockInLoadedChunk", TW.x + q[1] + 8, TW.y, TW.z + q[2] + 8) === false) continue;
+      TG_JOB = { i: q[0], x: q[1], z: q[2], k: 0, C: [], L: null, look: 0 };
+    }
+    if (!TG_JOB) { TG_AT = now + 4000; return false; }       // nobody is near the rest: later
+  }
+  J = TG_JOB; J.look = 0;
+  while (!J.L && J.look < TOWN.LOOK_ALL && !camNearLimit()) {      // look at all 81 columns
+    if (J.k === 81) { J.L = []; break; }
+    x = J.x + J.k % 9; z = J.z + Math.floor(J.k / 9); J.k++;
+    if (tgCore(x, z) || tgOut(x, z) > TG.S) { J.C.push(null); continue; }
+    q = tgColumn(TW.x + x, TW.z + z);
+    if (q === false) { TG_JOB = null; TG_AT = now + 3000; return true; }
+    if (q === null) { tgEnd(J, "2"); return true; }
+    J.C.push(tgWant(x, z, q));
+  }
+  if (!J.L) return true;
+  if (J.k === 81) {                                          // the same in a row: one box
+    J.k = 82;
+    for (i = 0; i < 81; i = k) { s = J.C[i] && J.C[i].join(); for (k = i + 1; k % 9 && s && J.C[k] && J.C[k].join() === s; k++); for (q = J.C[i], r = 0; q && r < q.length; r += 3) for (n = q[r]; n <= q[r + 1]; n += 60) J.L.push([J.x + i % 9, n, J.z + Math.floor(i / 9), J.x + (k - 1) % 9, Math.min(q[r + 1], n + 59), q[r + 2]]); }
+    onlineIds().forEach(function (p) {                       // nobody is buried or falls
+      var a = camPos(p), c = a && [Math.floor(a[0]) - TW.x - J.x, Math.floor(a[2]) - TW.z - J.z], d = c && c[0] >= 0 && c[0] < 9 && c[1] >= 0 && c[1] < 9 && J.C[c[1] * 9 + c[0]];
+      if (d && d.length && Math.abs(a[1] - d[d.length - 3] - 1) > 0.6) apiTry("setPosition", p, a[0], d[d.length - 3] + 1.2, a[2]);
+    });
+  }
+  for (n = i = 0; J.L.length && n < TOWN.PER_TICK && i < TG.CALLS && !camNearLimit(); i++) { L = J.L.shift(); n += (L[3] - L[0] + 1) * (L[4] - L[1] + 1); if (!twSet(TW.x + L[0], L[1], TW.z + L[2], TW.x + L[3], L[4], TW.z + L[2], L[5])) PHONE_ERRORS.push("ground: " + L[5]); }
+  if (!J.L.length) tgEnd(J, "1");
+  return true;
+}
+function tgEnd(J, s) { TG_JOB = null; TW.g = TW.g.slice(0, J.i) + s + TW.g.slice(J.i + 1); if (J.i % 6 === 0 || TW.g.indexOf("0") < 0) twSave(); }
+
 function twStart(J) {
   var T = {}, k;
   for (k in J.T) T[k] = [J.T[k][0] - J.level, J.T[k][1] - J.level];
-  TW = { x: J.x, y: J.level, z: J.z, n: 0, t: T }; TW_OPS = twPlan(T); twSave();
+  TW = { x: J.x, y: J.level, z: J.z, n: 0, t: T, r: EC_REV }; TW_OPS = twPlan(T); twSave();
   onlineIds().forEach(function (p) { twSay(p, "A town is being built near the lobby.", "ロビーの近くに町を作っています。"); });
 }
 function twBuildStep() {
@@ -14705,10 +14853,10 @@ function twBuildStep() {
     n += v; TW.n++;
   }
   if (TW.n < TW_OPS.length) { if (TW.n % 20 === 0) twSave(); return; }
-  TW.n = -1; TW.t = null; TW_OPS = null; twSave(); TW_PLOTS.forEach(twMark); twSpot();
-  onlineIds().forEach(function (p) { twSay(p, "The town is ready. Yellow posts: land for sale. Right click a post, or /land", "町が完成しました。黄色い柱の土地が売り出し中です。柱を右クリックするか /land で購入できます。", "#80ff90"); });
+  TW.n = -1; TW.t = null; TW_OPS = null; twSave(); TW_PLOTS.forEach(twMark); twSpot();      // it goes on with the ground around it and the buildings: ecBuildTick
 }
 function twTick(now) {
+  for (var b = TW_LINES.length; b--;) if (now - TW_LINES[b].at > 12000) twBorderEnd(b);
   if (!TOWN.ON || twDone() || typeof api.setBlockRect !== "function") return;
   twLoad();
   if (TW) { if (!twDone()) twBuildStep(); return; }
@@ -14736,7 +14884,7 @@ function twCommand(pid, arg) {
   twLoad();
   if (TW) { twSay(pid, (twDone() ? "The town: " : "It is being built: ") + "x " + TW.x + ", y " + (TW.y + 1) + ", z " + TW.z, (twDone() ? "町の場所: " : "作っている途中です: ") + "x " + TW.x + ", y " + (TW.y + 1) + ", z " + TW.z); return; }
   if (arg === "here" && p) { TW_JOB = twLook(Math.floor(p[0]), Math.floor(p[2]) - 13, Math.floor(p[1])); TW_JOB.who = pid; twSay(pid, "Looking at the ground...", "地面を調べています..."); return; }
-  twSay(pid, "There is no town yet. /town here builds it around you (72 x 55 blocks, natural ground only).", "町はまだありません。/town here で今いる場所の周り (72 x 55 ブロック、自然の地面だけ) に作れます。");
+  twSay(pid, "There is no town yet. /town here builds it around you (natural ground only).", "町はまだありません。/town here で今いる場所の周り (自然の地面だけ) に作れます。");
 }
 
 // ---------------------------------------------------------------- 08_vending.js
@@ -14846,7 +14994,7 @@ function vmPlace(pid) {
     if (!/^(Air|)$|tall grass|flower/i.test(blockAt(c[0], c[1], c[2]).split("|")[0])) bad = bad || 1;
     if (VM.needLand && !twMine(pid, twPlotAt(c[0], c[2]))) bad = 2;
   });
-  if (bad === 2) { vmSay(pid, "A machine can only stand on your own land in the town. /land to buy some.", "自販機は町にある自分の土地にだけ置けます。土地は /land で購入できます。", "#ff8080"); return null; }
+  if (bad === 2) { vmSay(pid, "A machine can only stand on your own land. /land to buy some.", "自販機は自分の土地にだけ置けます。土地は /land で購入できます。", "#ff8080"); return null; }
   if (bad) { vmSay(pid, "There are blocks in the way (2 wide, 3 high, 2 deep must be free).", "ブロックがあって置けません (幅2・高さ3・奥行2の空きが必要です)。", "#ff8080"); return null; }
   for (i = 0; i < VMS.length; i++) id = Math.max(id, VMS[i].id + 1);
   m.id = id; VMS.push(m); vmMark(m, true); vmBuild(m); vmDirty(m); vmFlush(); vmList(); VM_AT = 0;
@@ -15045,7 +15193,7 @@ function vmClick(pid, x, y, z, eid) {
   var ph = PHONES[pid], h, now = Date.now(), p, i, q;
   if (ph && phoneGazeOn(ph)) return false;
   h = vmHit(pid, x, y, z, eid);
-  if (!h && twDone() && y > TW.y && y <= TW.y + 2 && (p = twPlotAt(Math.floor(x), Math.floor(z)))) { q = twPost(p); if (!TW_OWN[p.n] && q[0] === Math.floor(x) && q[2] === Math.floor(z)) h = ["post", p.n]; }
+  if (!h && twDone() && y > TW.y && y <= TW.y + 2 && (p = twPlotAt(Math.floor(x), Math.floor(z))) && !p.wild) { q = twPost(p); if (!TW_OWN[p.n] && q[0] === Math.floor(x) && q[2] === Math.floor(z)) h = ["post", p.n]; }
   if (!h) return false;
   if (now - (VM_CLICK[pid] || 0) < 400) return true;
   VM_CLICK[pid] = now;
@@ -15074,7 +15222,7 @@ function vmPicture(ui, x, y, s) {                            // small picture fo
   var cmd = function (pid, s) {
     var q = String(s).trim().replace(/^[\/!]/, "").toLowerCase().split(/\s+/);
     if (q[0] === "vending" || q[0] === "vm") { vmLoad(); twLoad(); psafe(function () { vmPlace(pid); }, null); return true; }
-    if (q[0] === "land" || q[0] === "shop") { twLoad(); shopOpen(pid, { view: q[0] === "land" ? "land" : "main" }); return true; }
+    if (q[0] === "land" || q[0] === "shop") { twLoad(); shopOpen(pid, { view: q[0] === "land" ? twView(pid) : "main" }); return true; }
     if (q[0] === "town") { twCommand(pid, q[1]); return true; }
     return false;
   };
@@ -15087,16 +15235,30 @@ function vmPicture(ui, x, y, s) {                            // small picture fo
   };
   C.onPlayerAttemptAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return vmClick(pid, x, y, z, eid); }, false)) return "preventAction"; return try0(pid, x, y, z, b, eid); };
   C.onPlayerAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return vmClick(pid, x, y, z, eid); }, false)) return; return alt0(pid, x, y, z, b, eid); };
-  C.onPlayerAttemptBreakBlock = C.onPlayerAttemptChangeBlock = function (pid, x, y, z, a, b) { if (vmAtBlock(x, y, z) || !psafe(function () { return twMay(pid, Math.floor(x), Math.floor(y), Math.floor(z)); }, true)) return "preventChange"; return brk0(pid, x, y, z, a, b); };
+  var stop = function (pid, x, y, z, put) {
+    var why = vmAtBlock(x, y, z) ? "vm" : psafe(function () { return twStop(pid, Math.floor(x), Math.floor(y), Math.floor(z), put); }, null);
+    if (why && why !== "vm") psafe(function () { twWhy(pid, Math.floor(x), Math.floor(z), why); }, null);
+    return !!why;
+  };
+  C.onPlayerAttemptBreakBlock = function (pid, x, y, z, a) { return stop(pid, x, y, z, "") ? "preventChange" : brk0(pid, x, y, z, a); };
+  C.onPlayerAttemptChangeBlock = function (pid, x, y, z, a, b) { return stop(pid, x, y, z, /^(Air|)$/.test(String(b || "")) ? "" : String(b)) ? "preventChange" : brk0(pid, x, y, z, a, b); };
+  C.onWorldAttemptChangeBlock = function (x, y, z, a, b, who) {      // explosions, water: also only on the own land
+    if (!who) return;
+    return psafe(function () {
+      var pid = snsOnline(who), why; x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+      why = vmAtBlock(x, y, z) ? "vm" : pid ? twStop(pid, x, y, z, "") : twIn(x, y, z) || tgIn(x, y, z) || TW_OWN && twPlotAt(x, z) ? "other" : null;
+      return why ? "preventChange" : undefined;
+    }, undefined);
+  };
   C.tick = function (ms) { var r = tick0(ms), now = Date.now(); psafe(function () { vmTick(now); }, null); psafe(function () { twTick(now); }, null); return r; };
-  C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; return leave0(pid); };
-  C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); vmFlush(); vmKeep(); if (TW && !twDone()) twSave(); }, null); return close0(); };
+  C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; delete TW_WARN[pid]; return leave0(pid); };
+  C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); while (TW_LINES.length) twBorderEnd(0); vmFlush(); vmKeep(); if (TW && !twDone()) twSave(); }, null); return close0(); };
 })();
 
 // ---------------------------------------------------------------- 09_shop_app.js
 // ============================================================================
 // 09_shop_app.js  -  App "My Shop": your vending machines (fill, prices, sales, color) and land in the town
-//   views: main, m (one machine), s (one slot), land. shopOpen(pid, state) opens it from the world
+//   views: main, m (one machine), s (one slot), land (plots of the town), wild (squares outside). shopOpen(pid, state) opens it from the world
 // ============================================================================
 function shopOpen(pid, st) {
   var ph = PHONES[pid];
@@ -15117,9 +15279,9 @@ function shopNear(pid, m) { var p = camPos(pid); if (p && camFar(p, [m.x, m.y, m
 registerApp({
   id: "shop", name: "My Shop", jp: "お店", iconColor: "#c8502a", icon: [0, 0.16, 0.66, 0.24, "#ffe0b0"],
   defaultInstalled: false, price: 0,
-  description: "Your vending machines and land in the town.", descJp: "自販機の管理と、町の土地の購入。",
+  description: "Your vending machines and your land.", descJp: "自販機の管理と、土地の購入。",
   render: function (pid, ui) {
-    var st = ui.state, t = ui.t, L = vmOf(pid), m = st.m && vmFind(st.m), back = function (to) { ui.button(0, -0.46, 0.5, 0.085, PCOL.GREY, "", "go:" + to, t("BACK", "戻る")); }, i, s, y, q, p, o;
+    var st = ui.state, t = ui.t, L = vmOf(pid), m = st.m && vmFind(st.m), back = function (to) { ui.button(0, -0.46, 0.5, 0.085, PCOL.GREY, "", "go:" + to, t("BACK", "戻る")); }, i, s, y, q, p, o, at;
     if ((st.view === "m" || st.view === "s") && !vmMine(pid, m)) st.view = "main";
     if (st.view === "land") {
       twLoad(); q = st.plot ? [TW_PLOTS[st.plot - 1], 0] : twNear(pid); p = q && q[0]; o = p && TW_OWN[p.n];
@@ -15131,11 +15293,29 @@ registerApp({
         ui.line(0, 0.21, 0.046, o ? t("Owner: ", "持ち主: ") + o[1] : t("For sale: ", "売り出し中: ") + pfmt(twPrice(p)) + coinWord(pid), o ? "#ffffff" : "#ffd860");
         if (q[1]) { var c = camPos(pid); ui.line(0, 0.13, 0.042, compassText(pid, TW.x + p.x + 4 - c[0], TW.z + p.z + 4 - c[2]) + "  " + q[1] + t(" blocks away", "ブロック先"), "#a9d4ff"); }
         if (!o) ui.button(0, 0.01, 0.56, 0.13, PD(pid).coins >= twPrice(p) ? "#25a04a" : "#6a3030", "", "buy:" + p.n, t("BUY ", "購入する ") + pfmt(twPrice(p)));
-        else if (twMine(pid, p)) ui.button(0, 0.01, 0.56, 0.13, "#b04028", "", "sell:" + p.n, (st.sure ? t("SURE? SELL +", "本当に売却 +") : t("SELL +", "売却する +")) + pfmt(Math.floor(twPrice(p) * TOWN.BACK)));
+        else if (twMine(pid, p)) this.mine(ui, p, st, 0.035);
       }
-      ui.line(0, -0.13, 0.042, t("Your land: ", "所有中の土地: ") + (twOwned(pid).map(function (w) { return w.n; }).join(", ") || t("none", "なし")), "#ffffff");
-      if (twDone()) ui.line(0, -0.21, 0.042, t("For sale: ", "販売中: ") + TW_PLOTS.filter(function (w) { return !TW_OWN[w.n]; }).length + " / " + TW_PLOTS.length, "#ffffff");
-      if (st.plot && twDone()) ui.button(0, -0.34, 0.5, 0.085, PCOL.BLUE, "", "near", t("NEAREST LAND", "近くの土地を見る"));
+      ui.line(0, -0.15, 0.04, t("Your plots: ", "所有中の区画: ") + (twOwned(pid).filter(function (w) { return !w.wild; }).map(function (w) { return w.n; }).join(", ") || t("none", "なし")), "#ffffff");
+      if (twDone()) ui.line(0, -0.21, 0.04, t("For sale: ", "販売中: ") + TW_PLOTS.filter(function (w) { return !TW_OWN[w.n]; }).length + " / " + TW_PLOTS.length, "#ffffff");
+      if (st.plot && twDone()) ui.button(-0.145, -0.33, 0.27, 0.085, PCOL.BLUE, "", "near", t("NEAREST", "近くの区画"));
+      ui.button(st.plot && twDone() ? 0.145 : 0, -0.33, st.plot && twDone() ? 0.27 : 0.56, 0.085, "#8a6a20", "", "wild", t("LAND OUTSIDE", "町の外の土地"));
+      back("main"); return;
+    }
+    if (st.view === "wild") {                                  // 9 squares around the player, north at the top. The one in the middle: where the player stands
+      twLoad(); at = camPos(pid) || [0, 0, 0]; if (!st.at) st.at = twCell(Math.floor(at[0]), Math.floor(at[2]));
+      q = twLand(st.at); p = twLand(st.cell || st.at); o = TW_OWN[p.n];
+      ui.block(0, 0.42, 0.56, 0.08, "#8a6a20", t("LAND OUTSIDE", "町の外の土地"), 0.012, t("LAND OUTSIDE THE TOWN", "町の外の土地"));
+      ui.line(0, 0.352, 0.033, t("Digging is free. To build, buy the land", "掘るのは自由。建てるには土地を買います"), "#cfd6e4");
+      for (i = 0; i < 9; i++) {
+        s = twLand((q.x / TOWN.WILD + i % 3 - 1) + "," + (q.z / TOWN.WILD + 1 - Math.floor(i / 3))); y = TW_OWN[s.n];
+        ui.button((i % 3 - 1) * 0.128, 0.27 - Math.floor(i / 3) * 0.106, 0.12, 0.098, s.n === p.n ? "#d0a020" : y ? (twMine(pid, s) ? "#25a04a" : "#a03028") : twWildFree(s) ? "#4a5a48" : "#2a4a8a", "", "cell:" + s.n, y ? (twMine(pid, s) ? t("MINE", "自分") : t("SOLD", "他の人")) : twWildFree(s) ? (i === 4 ? t("HERE", "ここ") : t("FREE", "空き")) : t("TOWN", "町"));
+      }
+      s = o ? t("Owner: ", "持ち主: ") + o[1] : twWildFree(p) ? t("16 x 16 blocks: ", "16 x 16 ブロック: ") + pfmt(twPrice(p)) + coinWord(pid) : t("This belongs to the town", "ここは町の土地です");
+      ui.line(0, -0.03, Math.min(0.044, 0.56 / snsEm(s)), s, o ? "#ffffff" : "#ffd860");
+      if (o && twMine(pid, p)) this.mine(ui, p, st, -0.115);
+      else if (!o && twWildFree(p)) ui.button(0, -0.125, 0.56, 0.115, PD(pid).coins >= twPrice(p) ? "#25a04a" : "#6a3030", "", "buy:" + p.n, t("BUY ", "購入する ") + pfmt(twPrice(p)));
+      ui.button(-0.145, -0.255, 0.27, 0.085, "#3a6ad0", "", "line", t("SHOW THE EDGE", "境界を見る")); ui.button(0.145, -0.255, 0.27, 0.085, "#3a6a2a", "", "land", t("TOWN PLOTS", "町の区画"));
+      ui.line(0, -0.335, 0.036, t("Yours outside: ", "町の外の所有数: ") + twOwned(pid).filter(function (w) { return w.wild; }).length + " / " + twMost(true) + t("   tax ", "   税 ") + ECO.TAX_WILD + t(" a day", " / 日"), "#ffffff");
       back("main"); return;
     }
     if (st.view === "m") {
@@ -15172,18 +15352,27 @@ registerApp({
       if (s) ui.button(0, y, 0.56, 0.092, VM_COLORS[s.c][3], "", "open:" + s.id, t("MACHINE ", "自販機 ") + s.id + t("", "号") + "  " + t("sales ", "売上 ") + pfmt(s.e));
       else if (i === L.length) ui.line(0, y, 0.038, vmHas(pid) > L.length ? t("On your land: !vending", "自分の土地で !vending") : t("Machines: BLOZON > SHOP GOODS", "自販機は BLOZON のお店用品で販売中"), "#c0c8d8");
     }
-    ui.button(0, -0.3, 0.56, 0.11, "#3a6a2a", "", "land", t("LAND IN THE TOWN", "町の土地を見る・買う"));
+    ui.button(-0.145, -0.3, 0.27, 0.11, "#3a6a2a", "", "land", t("TOWN PLOTS", "町の区画")); ui.button(0.145, -0.3, 0.27, 0.11, "#8a6a20", "", "wild", t("LAND OUTSIDE", "町の外の土地"));
     if (L.length > 5) ui.button(0, -0.42, 0.56, 0.085, PCOL.GREY, "", "more", t("MORE MACHINES ", "ほかの自販機 ") + (st.p + 1) + "/2");
     ui.hud([t("My Shop", "お店")]);
   },
+  mine: function (ui, p, st, y) {                              // own land: sell it, let the company build there
+    var o = TW_OWN[p.n], t = ui.t;
+    ui.button(-0.145, y, 0.27, 0.105, "#b04028", "", "sell:" + p.n, (st.sure ? t("SURE? +", "本当に? +") : t("SELL +", "売却 +")) + pfmt(Math.floor(twPrice(p) * TOWN.BACK)));
+    ui.button(0.145, y, 0.27, 0.105, o[3] ? "#25704a" : "#4a4c54", "", "team:" + p.n, o[3] ? t("COMPANY: ON", "会社も建築: 可") : t("COMPANY: OFF", "会社も建築: 不可"));
+  },
   onClick: function (pid, btn, ui) {
-    var st = ui.state, k = btn.split(":"), n = Number(k[1]), m = st.m && vmFind(st.m), sure = st.sure;
+    var st = ui.state, k = btn.split(":"), n = Number(k[1]), m = st.m && vmFind(st.m), sure = st.sure, p;
     st.sure = null;
     if (k[0] === "go") { st.view = k[1]; return true; }
     if (k[0] === "more") { st.p = 1 - st.p; return true; }
     if (k[0] === "land" || k[0] === "near") { st.view = "land"; st.plot = null; return true; }
-    if (k[0] === "buy") { twBuy(pid, TW_PLOTS[n - 1]); return true; }
-    if (k[0] === "sell") { if (!sure) st.sure = 1; else twSell(pid, TW_PLOTS[n - 1]); return true; }
+    if (k[0] === "wild") { st.view = "wild"; st.at = st.cell = null; return true; }
+    if (k[0] === "cell") { st.cell = k[1]; return true; }
+    if (k[0] === "line") { twBorder(pid, twLand(st.cell || st.at)); vmSay(pid, "Look at the lines around the land (12 seconds).", "土地の周りの線を見てください (12秒間)。", "#ffd860"); return false; }
+    if (k[0] === "team") { p = twLand(k[1]); if (twMine(pid, p)) { TW_OWN[p.n][3] = TW_OWN[p.n][3] ? 0 : 1; ecoOwnSave(); } return true; }
+    if (k[0] === "buy") { p = twLand(k[1]); if (p) twBuy(pid, p); return true; }
+    if (k[0] === "sell") { if (!sure) st.sure = 1; else twSell(pid, twLand(k[1])); return true; }
     if (k[0] === "place") { vmPlace(pid); return true; }
     if (k[0] === "open") { st.m = n; st.view = "m"; return true; }
     if (!vmMine(pid, m)) { st.view = "main"; return true; }
@@ -15209,16 +15398,16 @@ registerApp({
 //   Requests   the town asks for 3 things every day (each player can do each once), players ask for things and pay in advance
 //   Land tax   for each plot and day, from the bank or the wallet. Only days on which somebody plays count. Not paid for long: the land is for sale again
 //   Box        what waits for a player: delivered things, Coins that come back. Also while they are away
-//   Goals      6 steps for beginners, with an arrow to the place
+//   Goals      8 steps for beginners, with an arrow to the place
 // Saved for the world: "eco_mkt" { item: [sold, time] }, "eco_days" [last day, count], "eco_rl" "1,2", "eco_r:<id>" = one request, "eco_box:<who>" { c: Coins, i: { item: n } }
 // Saved for a player: "eco_day" [day, [done ...]], "eco_guide" { s: step, f: { flag: 1 }, a: arrow }
-// Jobs, license, coins lost at death, companies, town project, loans: 10_econ_life.js. The buildings: 11_econ_build.js, the app: 12_econ_app.js
+// Jobs, license, coins lost at death, town project, loans: 10_econ_life.js. Companies, shares, news: 10_econ_corp.js. The buildings: 11_econ_build.js, the app: 12_econ_app.js
 // ============================================================================
 var ECO = {
   DROP: 10, LOW: 30,            // % less for each step of CASH_ITEMS, and the lowest %
   UP_MS: 20 * 60000,            // one step up again after this time
   EVENTS: true,                 // something special every day (ECO_EVENTS)
-  TAX: 100,                     // Coins for one plot and day (0 = no tax)
+  TAX: 100, TAX_WILD: 50,       // Coins a day for a plot in the town, for a square outside (0 = no tax)
   TAX_FREE: 7,                  // days without tax after buying
   TAX_LATE: 7,                  // so many days may stay unpaid
   TAX_AHEAD: 30,                // most days paid in advance
@@ -15232,7 +15421,16 @@ var ECO = {
   LIC: 10000,                   // business license
   DEATH: 0.1, BAG_MS: 300000,   // part of the wallet that is dropped at death (0 = off), and how long it lies there
   LOAN_FIRST: 500, LOAN_MOST: 10000, LOAN_COST: 0.1, LOAN_PART: 0.3,      // interest once, and the part of what is earned that is kept back
-  CO_COST: 10000, CO_MEN: 8, CO_ALL: 30, CO_PAY: [0, 100, 300, 500, 1000],
+  CO_COST: 10000, CO_MEN: 8, CO_ALL: 30, CO_PAY: [0, 100, 200, 300, 500, 1000],      // company: founding, people, companies, wages to choose from
+  CO_RATE: [100, 90, 80, 60],   // goods for the company: so much % of the price goes to the worker at once
+  CO_DAY: 2000,                 // most extra Coins a day that the town pays for the goods of one player
+  HIRE: 1000, WAGE: 100, MAKE: 200,      // staff: Coins for one, wage a day, what one brings in on a normal day
+  STAFF: 3, STAFF_MAN: 2, STAFF_LIST: 5, // most staff: 3, +2 for each player of the company, +5 on the stock market
+  CO_TAX: 0.1,                  // of the profit
+  IPO_DAYS: 3, IPO_NET: 20000, IPO_FEE: 5000,      // to get on the stock market: statements, what the company owns, fee
+  SHARES: 100, FOUNDER: 50, FLOAT: 30, EACH: 10,   // shares: all, of the founder, for players, most for one player (the other 20: investors of the town)
+  DEPTH: 300, BACK: 0.2, CO_DIV: [0, 10, 30, 50],  // how little a deal moves the price, part of the profit that supports the price, dividends to choose from
+  STOCK_FEE: 0.01, STOCK_MOST: 30000,    // fee for buying and selling; most of one stock for each player, in Coins at its normal price
   FUND: [20000, 50000, 100000, 200000],      // town project: Coins for farm shop, smithy, bank, south district
   DAY_SHIFT: 9 * 3600000        // a new day starts at midnight in Japan
 };
@@ -15250,16 +15448,19 @@ function ecoPctAt(it, sold) { return Math.max(ECO.LOW, 100 - ECO.DROP * Math.flo
 function ecoPct(it) { return ecoPctAt(it, ecoSold(it)); }
 // What is special today. it: these things bring x times the price, town: the town pays x times, sale: BLOZON is cheaper, tax: no land tax
 var ECO_EVENTS = [
-  { en: "Iron shortage: iron brings 2x", jp: "鉄不足: 鉄の換金が2倍", it: ["Iron Bar", "Raw Iron"], x: 2 },
-  { en: "Town festival: requests pay 1.5x", jp: "町のお祭り: 町の依頼が1.5倍", town: 1.5 },
-  { en: "Cold wave: coal brings 2x", jp: "寒波: 石炭の換金が2倍", it: ["Coal"], x: 2 },
-  { en: "Big sale: BLOZON 20% off", jp: "大売り出し: BLOZONが2割引", sale: 0.8 },
-  { en: "Harvest festival: crops bring 2x", jp: "収穫祭: 作物の換金が2倍", it: ["Wheat", "Carrot", "Corn"], x: 2 },
-  { en: "Jewel boom: gems bring 1.5x", jp: "宝石ブーム: 宝石の換金が1.5倍", it: ["Diamond", "Moonstone"], x: 1.5 },
-  { en: "No land tax today", jp: "免税の日: 今日は土地税なし", tax: 1 },
-  { en: "Building boom: logs, copper 2x", jp: "建築ブーム: 原木と銅が2倍", it: ["Maple Log", "Copper Bar"], x: 2 }
+  { id: "iron", en: "Iron shortage: iron brings 2x", jp: "鉄不足: 鉄の換金が2倍", it: ["Iron Bar", "Raw Iron"], x: 2 },
+  { id: "fest", en: "Town festival: requests pay 1.5x", jp: "町のお祭り: 町の依頼が1.5倍", town: 1.5 },
+  { id: "coal", en: "Cold wave: coal brings 2x", jp: "寒波: 石炭の換金が2倍", it: ["Coal"], x: 2 },
+  { id: "sale", en: "Big sale: BLOZON 20% off", jp: "大売り出し: BLOZONが2割引", sale: 0.8 },
+  { id: "crop", en: "Harvest festival: crops bring 2x", jp: "収穫祭: 作物の換金が2倍", it: ["Wheat", "Carrot", "Corn"], x: 2 },
+  { id: "gem", en: "Jewel boom: gems bring 1.5x", jp: "宝石ブーム: 宝石の換金が1.5倍", it: ["Diamond", "Moonstone"], x: 1.5 },
+  { id: "tax", en: "Tax holiday: no land tax today", jp: "免税の日: 今日は土地税なし", tax: 1 },
+  { id: "build", en: "Building boom: logs, copper 2x", jp: "建築ブーム: 原木と銅が2倍", it: ["Maple Log", "Copper Bar"], x: 2 }
 ];
-function ecoEvent() { return ECO.EVENTS ? ECO_EVENTS[(ecoDay() * 5 + 2) % ECO_EVENTS.length] : {}; }
+function ecoDice(day, k) { var h = (day * 7919 + k * 104729) % 1000003; return (h * 31 + Math.floor(h / 7)) % 1009; }      // looks like chance, always the same for a day
+function ecoEventOn(day) { return ECO.EVENTS ? ECO_EVENTS[day % 2 * 4 + ecoDice(day, 1) % 4] : {}; }      // never the same twice in a row
+function ecoEvent() { return ecoEventOn(ecoDay()); }
+function ecoForecast() { var d = ecoDay() + 1; return ECO.EVENTS ? ecoDice(d, 2) % 10 < 7 ? ecoEventOn(d) : ECO_EVENTS[ecoDice(d, 3) % ECO_EVENTS.length] : {}; }      // what the news say about tomorrow: right 7 times out of 10
 function ecoHot(it) { var e = ecoEvent(); return !!e.it && e.it.indexOf(it[0]) >= 0; }
 function ecoAt(it, sold, pid) { return Math.max(1, Math.round(it[1] * ecoPctAt(it, sold) / 100 * (ecoHot(it) ? ecoEvent().x : 1) * ecoJobSell(pid, it[0]))); }
 function ecoPrice(it, pid) { return ecoAt(it, ecoSold(it), pid); }
@@ -15305,7 +15506,7 @@ function ecoTownGive(pid, i) {
   if (ecoOdd(pid, q[0])) return false;
   n = cashTake(pid, q[0], q[1]);
   if (n < q[1]) { if (n) ecoBoxAdd(snsWho(pid), 0, q[0], n); ecoSay(pid, "The game did not take the items. What was taken is in your box.", "アイテムを受け取れませんでした。取り出された分は受取ボックスに入っています。", "#ff8080"); return false; }
-  done.push(i); dbSetP(pid, "eco_day", JSON.stringify(PD(pid).ecoDay)); PD(pid).coins += q[2]; statAdd(pid, "earned", q[2]); ecoCredit(pid, q[2]); savePhoneData(pid); pSound(pid, "big");
+  done.push(i); dbSetP(pid, "eco_day", JSON.stringify(PD(pid).ecoDay)); PD(pid).coins += q[2]; statAdd(pid, "earned", q[2]); ecoCredit(pid, q[2]); savePhoneData(pid); pSound(pid, "big"); coTown(pid, q[2]);
   ecoSay(pid, "Request done: +" + pfmt(q[2]) + " Coins", "依頼達成: +" + pfmt(q[2]) + "コイン", "#80ff90"); ecoDid(pid, "req");
   return true;
 }
@@ -15371,8 +15572,9 @@ var ECO_DAYS = null;
 function ecoDays() { if (!ECO_DAYS) ECO_DAYS = dbGetJSON(null, "eco_days", null) || [0, 0]; return ECO_DAYS[1]; }      // number of days on which somebody played
 function ecoPaid(p) { return TW_OWN[p.n][2] - ecoDays(); }      // days that are paid; below 0: owed
 function ecoOwnSave() { dbSetP(null, "town_own", JSON.stringify(TW_OWN)); }
-function ecoTaxPay(pid, p, days, wallet) {                   // -> days that were paid. Bank first
-  var d = PD(pid), n = Math.min(days, Math.floor((d.bank + d.coins) / ECO.TAX)), c = n * ECO.TAX, b = Math.min(d.bank, c);
+function ecoTax(p) { return p.wild ? ECO.TAX_WILD : ECO.TAX; }
+function ecoTaxPay(pid, p, days) {                           // -> days that were paid. Bank first
+  var d = PD(pid), one = ecoTax(p), n = one ? Math.min(days, Math.floor((d.bank + d.coins) / one)) : days, c = n * one, b = Math.min(d.bank, c);
   if (n <= 0) return 0;
   d.bank -= b; if (c > b) d.coins = d.coins - (c - b);
   TW_OWN[p.n][2] += n; statAdd(pid, "spent", c); ecoFundAdd(c); savePhoneData(pid); ecoOwnSave();
@@ -15382,13 +15584,13 @@ function ecoTaxAhead(pid, p) {
   var n = Math.min(7, ECO.TAX_AHEAD - ecoPaid(p)), k;
   if (n <= 0) { ecoSay(pid, "Paid for the longest time already.", "これ以上は前払いできません (最大" + ECO.TAX_AHEAD + "日分)。"); return 0; }
   k = ecoTaxPay(pid, p, n);
-  if (k) ecoSay(pid, "Land tax: " + k + " days paid (-" + pfmt(k * ECO.TAX) + " Coins)", "土地税を " + k + " 日分前払いしました (-" + pfmt(k * ECO.TAX) + "コイン)", "#80ff90");
+  if (k) ecoSay(pid, "Land tax: " + k + " days paid (-" + pfmt(k * ecoTax(p)) + " Coins)", "土地税を " + k + " 日分前払いしました (-" + pfmt(k * ecoTax(p)) + "コイン)", "#80ff90");
   else ecoSay(pid, "Not enough Coins.", "コインが足りません。", "#ff8080");
   return k;
 }
 function ecoTaxTick() {
-  if (!TW_OWN || !twDone() || !ECO.TAX) return;
-  TW_PLOTS.forEach(function (p) {
+  if (!TW_OWN || !ECO.TAX) return;
+  twLands().forEach(function (p) {
     var o = TW_OWN[p.n], pid, n, k;
     if (!o) return;
     if (typeof o[2] !== "number") { o[2] = ecoDays() + ECO.TAX_FREE; ecoOwnSave(); }      // bought before there was a tax
@@ -15396,8 +15598,8 @@ function ecoTaxTick() {
     if (n <= 0) return;
     if (pid && PD(pid)) {
       k = ecoTaxPay(pid, p, n); n -= k;
-      if (k) ecoSay(pid, "Land tax for plot " + p.n + ": -" + pfmt(k * ECO.TAX) + " Coins", "土地" + p.n + "番の土地税: -" + pfmt(k * ECO.TAX) + "コイン");
-      if (n > 0 && n <= ECO.TAX_LATE && PD(pid).ecoWarn !== ecoDays() + ":" + p.n) { PD(pid).ecoWarn = ecoDays() + ":" + p.n; ecoSay(pid, "You can not pay the land tax of plot " + p.n + ". It is for sale again in " + (ECO.TAX_LATE + 1 - n) + " day(s).", "土地" + p.n + "番の土地税が払えません。あと " + (ECO.TAX_LATE + 1 - n) + " 日で売り出しに戻ります。", "#ff8080"); }
+      if (k) ecoSay(pid, "Land tax for " + twName(pid, p) + ": -" + pfmt(k * ecoTax(p)) + " Coins", twName(pid, p) + "の土地税: -" + pfmt(k * ecoTax(p)) + "コイン");
+      if (n > 0 && n <= ECO.TAX_LATE && PD(pid).ecoWarn !== ecoDays() + ":" + p.n) { PD(pid).ecoWarn = ecoDays() + ":" + p.n; ecoSay(pid, "You can not pay the land tax of " + twName(pid, p) + ". It is for sale again in " + (ECO.TAX_LATE + 1 - n) + " day(s).", twName(pid, p) + "の土地税が払えません。あと " + (ECO.TAX_LATE + 1 - n) + " 日で売り出しに戻ります。", "#ff8080"); }
     }
     if (n > ECO.TAX_LATE) ecoLandBack(p, pid);
   });
@@ -15405,7 +15607,7 @@ function ecoTaxTick() {
 function ecoLandBack(p, pid) {                               // goods and sales of the machines there go into the box of the owner
   var o = TW_OWN[p.n];
   VMS.slice().forEach(function (m) {
-    if (twPlotAt(m.x, m.z) !== p) return;
+    if ((twPlotAt(m.x, m.z) || {}).n !== p.n) return;
     for (var i = VM_FALL.length; i--;) if (VM_FALL[i].m === m) vmFallEnd(VM_FALL[i], true);
     m.s.forEach(function (s) { if (s && s[1] > 0) ecoBoxAdd(m.o, 0, s[0], s[1]); });
     if (m.e > 0) { if (VM.currencyMode === "gold") ecoBoxAdd(m.o, 0, VM.GOLD_ITEM, m.e); else ecoBoxAdd(m.o, m.e); }
@@ -15413,7 +15615,7 @@ function ecoLandBack(p, pid) {                               // goods and sales 
     VMS.splice(VMS.indexOf(m), 1); vmDirty(m); vmFlush(); vmList();
   });
   delete TW_OWN[p.n]; ecoOwnSave(); twMark(p);
-  if (pid) ecoSay(pid, "Plot " + p.n + " is for sale again, the tax was not paid. Goods of your machines are in your box.", "土地税が払われなかったため、土地" + p.n + "番は売り出しに戻りました。自販機の中身は受取ボックスにあります。", "#ff8080");
+  if (pid) ecoSay(pid, twName(pid, p) + " is for sale again, the tax was not paid. Goods of your machines are in your box.", "土地税が払われなかったため、" + twName(pid, p) + "は売り出しに戻りました。自販機の中身は受取ボックスにあります。", "#ff8080");
 }
 
 // ---- Goals for beginners ----------------------------------------------------------------------------------------------------
@@ -15423,8 +15625,10 @@ var ECO_GOALS = [
   ["sell", "Sell something", "資源を売る", 200, "cash", "Dig ores or cut trees, then right click the gold counter in the Trade House.", "鉱石や原木を集めて、交易所の金色のカウンターを右クリックします。"],
   ["job", "Choose a job", "職業を選ぶ", 100, "job", "Right click the green counter in the Town Hall. The first job is free.", "役場の緑のカウンターを右クリック。最初の1回は無料です。"],
   ["req", "Do a request", "依頼を1つ達成する", 300, "req", "The town wants 3 things every day. It pays 1.5 times the price.", "町は毎日3つの品をほしがっています。換金の1.5倍もらえます。"],
-  ["land", "Buy your land", "自分の土地を買う", 300, "land", "Right click a yellow post (3,000 Coins). You can build there.", "黄色い柱を右クリックで購入 (3,000コイン)。自由に建築できます。"],
-  ["shop", "Open your shop", "お店を開く", 500, "shop", "Buy a vending machine in the Trade House, then type !vending on your land.", "交易所の通販で自販機を買い、自分の土地で !vending と入力します。"]
+  ["land", "Buy your land", "自分の土地を買う", 300, "land", "Right click a yellow post (3,000 Coins). Blocks can only be put on your own land.", "黄色い柱を右クリックで購入 (3,000コイン)。建築できるのは自分の土地だけです。"],
+  ["shop", "Open your shop", "お店を開く", 500, "shop", "Buy a vending machine in the Trade House, then type !vending on your land.", "交易所の通販で自販機を買い、自分の土地で !vending と入力します。"],
+  ["co", "Work for a company", "会社に入る", 500, "office", "Business Center (west): answer a hiring notice, or found your own company.", "西のビジネスセンターで求人に応募するか、自分の会社を作ります。"],
+  ["stock", "Buy a stock", "株を買ってみる", 500, "xch", "Stock Exchange (east): buy 1 stock. It can go up and down.", "東の証券取引所で、株を1つ買ってみましょう。上がることも下がることもあります。"]
 ];
 function ecoG(pid) { var d = PD(pid), g = d.ecoG; if (!g) { g = d.ecoG = dbGetJSON(pid, "eco_guide", null) || {}; g.s = g.s || 0; g.f = g.f || {}; if (g.a === undefined) g.a = 1; } return g; }
 function ecoGSave(pid) { dbSetP(pid, "eco_guide", JSON.stringify(ecoG(pid))); }
@@ -15434,7 +15638,7 @@ function ecoGoalTick(pid) {
   var g = ecoG(pid), q = ecoGoal(pid), p, ph = PHONES[pid], at;
   if (!q) return;
   if (q[0] === "visit" && twDone() && (p = camPos(pid)) && twIn(p[0], p[1], p[2])) g.f.visit = 1;
-  if (q[0] === "land" && TW_OWN && twOwned(pid).length || q[0] === "shop" && vmOf(pid).length) g.f[q[0]] = 1;
+  if (q[0] === "land" && TW_OWN && twOwned(pid).length || q[0] === "shop" && vmOf(pid).length || q[0] === "co" && coOf(pid) || q[0] === "stock" && stockValue(pid) > 0) g.f[q[0]] = 1;
   if (!g.f[q[0]]) return;
   g.s++; ecoGSave(pid); PD(pid).coins += q[3]; statAdd(pid, "earned", q[3]); savePhoneData(pid); pSound(pid, "big");
   ecoSay(pid, "GOAL " + g.s + "/" + ECO_GOALS.length + " DONE: " + q[1] + "  +" + pfmt(q[3]) + " Coins", "目標 " + g.s + "/" + ECO_GOALS.length + " 達成: " + q[2] + "  +" + pfmt(q[3]) + "コイン", "#80ff90");
@@ -15447,6 +15651,7 @@ function ecoNewDay(ids) {                                    // the first look a
   var e = ecoEvent(), k;
   twLoad();
   if (e.tax && TW_OWN) { for (k in TW_OWN) if (typeof TW_OWN[k][2] === "number") TW_OWN[k][2]++; ecoOwnSave(); }
+  coTick();
   ids.forEach(function (pid) { if (PPD[pid]) ecoEventSay(pid); });
 }
 function ecoEventSay(pid) { var e = ecoEvent(); if (e.en) ecoSay(pid, "TODAY: " + e.en, "今日のできごと 【" + e.jp + "】", "#a9d4ff"); }
@@ -15462,16 +15667,324 @@ function ecoTick(now) {
   if (ECO_DAYS[0] !== d) { ECO_DAYS = [d, ECO_DAYS[1] + 1]; dbSetP(null, "eco_days", JSON.stringify(ECO_DAYS)); ECO_SLOW = 0; ecoNewDay(ids); }
   ids.forEach(function (pid) { if (PPD[pid]) { ecoGoalTick(pid); ecoArrow(pid); ecoSalary(pid); } });
   if (now - ECO_SLOW < 20000) return;
-  ECO_SLOW = now; ecoTaxTick();
+  ECO_SLOW = now; ecoTaxTick(); coTick();
   ecoReqs().slice().forEach(function (r) { if (d > r.e) { ecoReqEnd(r); var w = snsOnline(r.o); if (w) ecoSay(w, "A request ran out, the Coins are in your box.", "依頼の期限が切れました。残りのコインは受取ボックスにあります。"); } });
+}
+
+// ---------------------------------------------------------------- 10_econ_corp.js
+// ============================================================================
+// 10_econ_corp.js  -  Companies: people, staff, daily statement, shares on the stock market; what moves the stocks; news
+// ----------------------------------------------------------------------------
+//   People   players: president (founder), managers (may take in people), staff. Hiring notice -> application -> accepted. Wage for each, once a day from the account
+//   Work     coWork: goods for the company. The worker gets c.r % of the price at once, the company the rest and an extra from the town (CO_KINDS x)
+//   Staff    hired workers (no players): cost a wage a day and bring in something; how much depends on the business, the event of the day, the team and the mood of the market
+//   Books    coSettle: once for each day on which somebody of the company played: income - wages - tax = profit
+//   Shares   coIpo: 100 shares = the whole company. 50 founder, 20 town investors, 30 for players. The price goes toward coValue (what it owns + what it earns)
+//            Coins that sellers get come from buyers and from the company, never out of nothing (l.r, half of c.m)
+//   Stocks   stockFact: the event of the day, how much of a thing was sold and how busy shop, casino and land are move the stocks of 04_estock.js
+// Numbers: ECO in 10_econ.js. Saved for the world: "co_l" "1,2", "co:<id>" [name, owner, name of the owner, Coins, base wage, [[who, name, role, wage, work today, work in all] ...], { the rest }],
+//   "eco_flow" [day, { shop, plays, land }], "eco_news" [[day, English, Japanese] ...]
+// ============================================================================
+// x: extra from the town for goods, it: goods of the business (null = all), ev: events that are good for it
+var CO_KINDS = [
+  { id: "mine", en: "Mining", jp: "鉱業", color: "#5a6a82", item: "Iron Pickaxe", x: 0.15, ev: ["iron", "coal", "gem"], it: ["Iron Bar", "Raw Iron", "Coal", "Copper Bar", "Gold Bar", "Raw Gold", "Diamond", "Moonstone"], den: "Buys ores and bars", djp: "鉱石と金属をあつかう" },
+  { id: "farm", en: "Farming", jp: "農業", color: "#4a8a2a", item: "Wheat", x: 0.25, ev: ["crop"], it: ["Wheat", "Carrot", "Corn", "Maple Log"], den: "Buys crops and logs", djp: "作物と原木をあつかう" },
+  { id: "build", en: "Construction", jp: "建設業", color: "#a0622a", item: "Bricks", x: 0.2, ev: ["build", "tax"], it: ["Maple Log", "Copper Bar", "Iron Bar", "Coal"], den: "Buys logs, copper, iron, coal", djp: "原木・銅・鉄・石炭をあつかう" },
+  { id: "shop", en: "Trade", jp: "商社", color: "#2a5ac0", item: "Gold Coin", x: 0.08, ev: ["sale", "fest"], it: null, den: "Buys everything, small extra", djp: "何でもあつかう (上乗せは少なめ)" },
+  { id: "move", en: "Transport", jp: "運送業", color: "#7a3a8a", item: "Arrow", x: 0.05, ev: ["fest"], it: null, den: "+30% for requests of the town", djp: "町の依頼を達成すると会社に +30%" }
+];
+var CO = null, CO_INV = {};                                  // CO_INV: { player: id of the company that invites }
+var CO_ROLE = [["Staff", "社員"], ["Manager", "部長"], ["President", "社長"]];
+
+// ---- News, how busy the town is --------------------------------------------------------------------------------
+var ECO_NEWS = null, ECO_FLOW = null, ECO_FLOW_NEW = false;
+function ecoNewsAll() { return ECO_NEWS || (ECO_NEWS = dbGetJSON(null, "eco_news", null) || []); }
+function ecoShort(c) { return snsEm(c.n) > 6 ? snsCut(c.n, 6) : c.n; }      // long names do not fit into a line of news
+function ecoNews(en, jp) { var L = ecoNewsAll(); L.unshift([ecoDay(), en, jp]); L.length = Math.min(L.length, 5); dbSetP(null, "eco_news", JSON.stringify(L)); }
+function ecoFlowAll() { var d = ecoDay(); ECO_FLOW = ECO_FLOW || dbGetJSON(null, "eco_flow", null) || [d, {}]; if (ECO_FLOW[0] !== d) ECO_FLOW = [d, {}]; return ECO_FLOW[1]; }
+function ecoFlow(k, v) { var F = ecoFlowAll(); F[k] = (F[k] || 0) + v; ECO_FLOW_NEW = true; }
+function ecoMood() {                                         // 0.8 (bad times) .. 1.2 (good times): all stocks of the town together
+  var L = STOCKS.filter(function (s) { return s.ev; }), n = 0; L.forEach(function (s) { n += stockPrice(s.id) / s.base; });
+  return Math.max(0.8, Math.min(1.2, n / L.length));
+}
+function ecoIndex() { var n = 0; STOCKS.forEach(function (s) { n += stockPrice(s.id) / s.base; }); return Math.round(n / STOCKS.length * 1000); }
+// What moves a stock (or a business) today: [factor, reason in English, in Japanese]
+function stockFact(s, e) {
+  var f = 1, best = 0, why = ["as usual", "いつもどおり"], n, add = function (k, en, jp) { f *= k; if (Math.abs(k - 1) > best) { best = Math.abs(k - 1); why = [en, jp]; } };
+  e = e || ecoEvent();
+  if (s.ev && e.id && s.ev.indexOf(e.id) >= 0) add(1.2, e.en.split(":")[0], e.jp.split(":")[0]);
+  if (s.it) { n = 0; s.it.forEach(function (q) { var it = ecoItem(q); n += it ? ecoPct(it) : 100; }); n /= s.it.length; if (n < 99) add(0.75 + n / 400, "too much was sold", "売られすぎで値下がり"); }
+  if (s.flow && (n = ecoFlowAll()[s.flow[0]])) add(1 + Math.min(0.25, n / s.flow[1] * 0.25), s.flow[2], s.flow[3]);
+  return [f, why[0], why[1]];
+}
+
+// ---- The list ---------------------------------------------------------------------------------------------------
+// c.n name, o owner, on name of the owner, m Coins, s base wage, w people [who, name, role, own wage or null, work today, work in all]
+// k: business, e: staff, h: hiring notice, r: part of the worker in %, a: applications, b: [income, wages] of today, g: statements [day, income, costs, tax, profit], t: how many there were
+// d: day of the open books, u: who was there, z: work of the founder [today, in all]
+// l: null, or shares { p: first price, v: price now, r: Coins of the buyers, s: shares sold, d: dividend in %, h: { who: [name, shares, cost] }, w: bad days }
+function coFill(c) {
+  c.k = c.k || 0; c.e = c.e || 0; c.h = c.h || 0; c.r = c.r || ECO.CO_RATE[0]; c.a = c.a || []; c.b = c.b || [0, 0]; c.g = c.g || []; c.t = c.t || 0; c.d = c.d || ecoDay(); c.u = c.u || []; c.z = c.z || [0, 0]; c.l = c.l || null;
+  c.w.forEach(function (q) { q[2] = q[2] || 0; if (q[3] === undefined) q[3] = null; q[4] = q[4] || 0; q[5] = q[5] || 0; });
+  return c;
+}
+function coAll() {
+  if (CO) return CO;
+  CO = [];
+  String(dbGetP(null, "co_l") || "").split(",").forEach(function (id) { var q = id && dbGetJSON(null, "co:" + id, null), c, k; if (!q || !q.length) return; c = { id: Number(id), n: q[0], o: q[1], on: q[2], m: q[3], s: q[4], w: q[5] || [] }; for (k in q[6] || {}) c[k] = q[6][k]; CO.push(coFill(c)); });
+  return CO;
+}
+function coSave(c) { dbSetP(null, "co:" + c.id, CO.indexOf(c) < 0 ? "" : JSON.stringify([c.n, c.o, c.on, c.m, c.s, c.w, { k: c.k, e: c.e, h: c.h, r: c.r, a: c.a, b: c.b, g: c.g, t: c.t, d: c.d, u: c.u, z: c.z, l: c.l }])); }
+function coList() { dbSetP(null, "co_l", CO.map(function (c) { return c.id; }).join(",")); }
+function coFind(id) { return coAll().filter(function (c) { return c.id === id; })[0] || null; }
+function coOfWho(w) { return coAll().filter(function (c) { return c.o === w || c.w.some(function (q) { return q[0] === w; }); })[0] || null; }
+function coOf(pid) { return coOfWho(snsWho(pid)); }
+function coBoss(pid, c) { return !!c && c.o === snsWho(pid); }
+function coMan(who, c) { return c.w.filter(function (q) { return q[0] === who; })[0] || null; }
+function coRole(who, c) { var q; return c.o === who ? 2 : (q = coMan(who, c)) ? q[2] : -1; }
+function coLead(pid, c) { return !!c && coRole(snsWho(pid), c) > 0; }      // may take in people
+function coRoleName(pid, r) { return tl(pid, CO_ROLE[r][0], CO_ROLE[r][1]); }
+function coKind(c) { return CO_KINDS[c.k] || CO_KINDS[0]; }
+function coTell(c, en, jp, not) { c.w.map(function (q) { return q[0]; }).concat([c.o]).forEach(function (w) { var p = snsOnline(w); if (p && p !== not) coSay(p, en, jp); }); }
+function coSay(pid, en, jp, color) { pmsg(pid, "[" + tl(pid, "COMPANY", "会社") + "] " + tl(pid, en, jp), color || "#ffd860"); }
+function coRank() { return coAll().slice().sort(function (a, b) { return coNet(b) - coNet(a); }); }
+function coNet(c) { return c.m + c.e * ECO.HIRE / 2; }        // what the company owns: Coins, and the staff for half of what they cost
+
+// ---- Founding, account, people --------------------------------------------------------------------------------------
+function coNew(pid, name, kind) {
+  var L = coAll(), id = 1, c;
+  name = cleanText(name).slice(0, 12);
+  if (!name || coOf(pid)) return null;
+  if (L.some(function (q) { return q.n === name; })) { coSay(pid, "This name is taken.", "その名前はもう使われています。", "#ff8080"); return null; }
+  if (L.length >= ECO.CO_ALL) { coSay(pid, "There are too many companies.", "会社の数が上限です。", "#ff8080"); return null; }
+  if (!ecoPay(pid, ECO.CO_COST)) return null;
+  ecoFundAdd(ECO.CO_COST); savePhoneData(pid); L.forEach(function (q) { id = Math.max(id, q.id + 1); });
+  c = coFill({ id: id, n: name, o: snsWho(pid), on: pname(pid), m: 0, s: 0, w: [], k: kind || 0 }); L.push(c); coSave(c); coList(); pSound(pid, "big"); ecoDid(pid, "co");
+  coSay(pid, "Founded: " + name + ". Next: put Coins into the account, then hire staff.", "「" + name + "」を設立しました。次は「お金」で入金して、「従業員」を雇いましょう。", "#80ff90");
+  ecoNews(ecoShort(c) + " was founded", "「" + ecoShort(c) + "」が設立された");
+  return c;
+}
+function coMove(pid, c, n) {                                 // n > 0: into the account, n < 0: out of it (only the founder, and not when others own shares)
+  if (!c) return false;
+  if (n > 0) { if (ecoLoanStop(pid) || !ecoPay(pid, n, true)) return false; c.m += n; coTell(c, pname(pid) + " put in " + pfmt(n) + " Coins", pname(pid) + " さんが " + pfmt(n) + "コインを入金しました", pid); }
+  else {
+    if (!coBoss(pid, c)) return false;
+    if (c.l) { coSay(pid, "A listed company belongs to all shareholders: Coins come out as dividends.", "上場した会社のお金は株主みんなのものです。引き出せませんが、配当で受け取れます。", "#ff8080"); return false; }
+    n = -Math.min(-n, c.m); if (!n) return false;
+    c.m += n; PD(pid).coins -= n; coTell(c, pname(pid) + " took out " + pfmt(-n) + " Coins", pname(pid) + " さんが " + pfmt(-n) + "コインを引き出しました", pid);
+  }
+  coSave(c); savePhoneData(pid); pSound(pid);
+  return true;
+}
+function coFull(pid, c) { if (c.w.length + 1 < ECO.CO_MEN) return false; coSay(pid, "At most " + ECO.CO_MEN + " people.", "会社は最大 " + ECO.CO_MEN + " 人までです。", "#ff8080"); return true; }
+function coInvite(pid, c, to) {
+  if (!coLead(pid, c) || onlineIds().indexOf(to) < 0 || coOf(to) || coFull(pid, c)) return false;
+  CO_INV[to] = c.id; coSay(pid, "Invited: " + pname(to), pname(to) + " さんを招待しました。", "#80ff90"); pSound(to);
+  coSay(to, pname(pid) + " invites you to the company " + c.n + ". Join: /company", pname(pid) + " さんから会社「" + c.n + "」に招待されました。参加するには /company", "#80ff90");
+  return true;
+}
+function coAdd(who, name, c) {
+  coAll().forEach(function (q) { var n = q.a.length; q.a = q.a.filter(function (x) { return x[0] !== who; }); if (q.a.length !== n) coSave(q); });
+  c.w.push([who, name, 0, null, 0, 0]); coSave(c); coTell(c, name + " is in the company now", name + " さんが入社しました");
+  var p = snsOnline(who); if (p) { delete CO_INV[p]; ecoDid(p, "co"); pSound(p, "big"); }
+}
+function coJoin(pid) {
+  var c = coFind(CO_INV[pid]);
+  delete CO_INV[pid];
+  if (!c || coOf(pid) || c.w.length + 1 >= ECO.CO_MEN) return false;
+  coAdd(snsWho(pid), pname(pid), c);
+  return true;
+}
+function coApply(pid, c) {                                   // answers a hiring notice
+  var w = snsWho(pid), p;
+  if (!c || !c.h || coOf(pid)) return false;
+  if (c.a.some(function (q) { return q[0] === w; })) { coSay(pid, "You have applied already. Wait for the answer.", "応募済みです。返事を待ちましょう。"); return false; }
+  if (c.a.length >= 5 || c.w.length + 1 >= ECO.CO_MEN) { coSay(pid, "They have no room right now.", "今は空きがありません。", "#ff8080"); return false; }
+  c.a.push([w, pname(pid)]); coSave(c); coSay(pid, "Applied at " + c.n + ".", "「" + c.n + "」に応募しました。採用されるとお知らせが届きます。", "#80ff90");
+  c.w.filter(function (q) { return q[2] > 0; }).map(function (q) { return q[0]; }).concat([c.o]).forEach(function (x) { if ((p = snsOnline(x))) { coSay(p, pname(pid) + " would like to work for you: /company > PEOPLE", pname(pid) + " さんから応募がありました。会社 > 採用 で返事をしましょう。", "#80ff90"); pSound(p); } });
+  return true;
+}
+function coAnswer(pid, c, i, yes) {
+  var q = c && c.a[i], p;
+  if (!q || !coLead(pid, c) || yes && coFull(pid, c)) return false;
+  c.a.splice(i, 1); p = snsOnline(q[0]);
+  if (yes && coOfWho(q[0])) { coSave(c); coSay(pid, q[1] + " works for another company now.", q[1] + " さんはもう別の会社に入っています。"); return false; }
+  if (yes) coAdd(q[0], q[1], c); else coSave(c);
+  if (p) coSay(p, yes ? "You work for " + c.n + " now! See /company" : c.n + " said no this time.", yes ? "「" + c.n + "」に採用されました！ /company で仕事を確認しましょう。" : "「" + c.n + "」は今回は見送りでした。", yes ? "#80ff90" : "#ffd860");
+  return true;
+}
+function coWage(c, q) { return q[3] !== null ? q[3] : Math.round(c.s * (q[2] ? 1.5 : 1)); }      // a manager gets 1.5 times the base wage
+function coWageSet(pid, c, q) { var L = [null].concat(ECO.CO_PAY); if (!coBoss(pid, c) || !q) return false; q[3] = L[(L.indexOf(q[3]) + 1) % L.length]; coSave(c); return true; }
+function coRoleSet(pid, c, q) {
+  if (!coBoss(pid, c) || !q) return false;
+  q[2] = q[2] ? 0 : 1; coSave(c); coTell(c, q[1] + ": " + CO_ROLE[q[2]][0], q[1] + " さんは" + CO_ROLE[q[2]][1] + "になりました");
+  return true;
+}
+function coBonus(pid, c, q, n) {
+  var p;
+  if (!coBoss(pid, c) || !q) return false;
+  if (c.m < n) { coSay(pid, "Not enough Coins in the account.", "共同口座のコインが足りません。", "#ff8080"); return false; }
+  if (ecoLoanStop(pid)) return false;
+  c.m -= n; c.b[1] += n; coSave(c); ecoBoxAdd(q[0], n); p = snsOnline(q[0]); coSay(pid, "Bonus for " + q[1] + ": " + pfmt(n), q[1] + " さんにボーナス " + pfmt(n) + "コインを渡しました。", "#80ff90");
+  if (p) { coSay(p, "A bonus of " + pfmt(n) + " Coins! It is in your box: /box", "ボーナス " + pfmt(n) + "コインが届きました！ 受取ボックスにあります (/box)", "#80ff90"); pSound(p, "big"); }
+  return true;
+}
+function coOut(who, c) {                                     // leaves, or is sent away
+  var q = coMan(who, c);
+  if (!q) return false;
+  coTell(c, q[1] + " left the company", q[1] + " さんが退社しました"); c.w.splice(c.w.indexOf(q), 1); coSave(c);
+  return true;
+}
+function coEnd(pid, c) {                                     // the Coins go to the founder, or to all who own shares
+  if (!coBoss(pid, c)) return false;
+  coTell(c, "The company " + c.n + " is closed", "会社「" + c.n + "」は解散しました"); ecoNews(ecoShort(c) + " was closed", "「" + ecoShort(c) + "」が解散した");
+  if (c.l) coUnlist(c);
+  CO.splice(CO.indexOf(c), 1); coSave(c); coList(); PD(pid).coins += c.m; c.m = 0; savePhoneData(pid);
+  return true;
+}
+function ecoSalary(pid) {                                    // once a day, when somebody of the company plays
+  var L = ecoL(pid), c = coOf(pid), q, n;
+  if (!c) return;
+  if (coHere(c, pid)) coSave(c);
+  if (L.s === ecoDay() || !(q = coMan(snsWho(pid), c)) || !(n = coWage(c, q))) return;
+  if (c.m < n) return;                                       // later, when there are Coins again
+  L.s = ecoDay(); ecoLSave(pid); c.m -= n; c.b[1] += n; coSave(c); PD(pid).bank += n; statAdd(pid, "earned", n); savePhoneData(pid);
+  coSay(pid, "Your salary from " + c.n + ": +" + pfmt(n) + " Coins (bank)", "「" + c.n + "」からの給料: +" + pfmt(n) + "コイン (銀行に入金)", "#80ff90"); pSound(pid);
+}
+
+// ---- Work: goods for the company ---------------------------------------------------------------------------------------
+function coGoods(c) { var k = coKind(c); return PHONE_CONFIG.CASH_ITEMS.filter(function (it) { return !k.it || k.it.indexOf(it[0]) >= 0; }); }
+function coDone(pid, c) { var w = snsWho(pid), q = coMan(w, c); return q ? q[4] : c.z[0]; }      // work of today, in Coins
+function coPoints(pid, c, n) { var q = coMan(snsWho(pid), c); if (q) { q[4] += n; q[5] += n; } else { c.z[0] += n; c.z[1] += n; } }
+function coWorth(pid, c, it, n) {                            // [part of the worker, part of the company]
+  var all = ecoSum(it, n, pid), x = coKind(c).x, more = Math.max(0, Math.min(Math.floor(all * x), ECO.CO_DAY - Math.floor(coDone(pid, c) * x))), me = Math.floor(all * c.r / 100);
+  return [me, all - me + more];
+}
+function coWork(pid, c, it, most) {
+  var n, q;
+  if (!c || !it || coRole(snsWho(pid), c) < 0) return 0;
+  if (!(cashHave(pid, it[0]) > 0)) { coSay(pid, "You have no " + it[0] + ".", it[2] + " を持っていません。", "#ff8080"); return 0; }
+  if (ecoOdd(pid, it[0])) return 0;
+  n = cashTake(pid, it[0], most); if (!n) return 0;
+  q = coWorth(pid, c, it, n); ecoSoldAdd(it, n); coPoints(pid, c, q[0] + q[1]); c.m += q[1]; c.b[0] += q[1]; coHere(c, pid); coSave(c);
+  PD(pid).coins += q[0]; statAdd(pid, "earned", q[0]); ecoCredit(pid, q[0]); savePhoneData(pid); ecoDid(pid, "sell"); pSound(pid, "big");
+  coSay(pid, "Work done: " + it[0] + " x" + n + ". You +" + pfmt(q[0]) + ", company +" + pfmt(q[1]), "納品しました: " + it[2] + " x" + n + "。自分 +" + pfmt(q[0]) + "、会社 +" + pfmt(q[1]), "#80ff90");
+  return n;
+}
+function coTown(pid, pay) {                                  // transport: a request of the town was done by somebody of the company
+  var c = coOf(pid), n = Math.floor(pay * 0.3);
+  if (!c || coKind(c).id !== "move" || !n) return;
+  c.m += n; c.b[0] += n; coPoints(pid, c, pay); coHere(c, pid); coSave(c); coSay(pid, "The company got +" + pfmt(n) + " for this request.", "この依頼で会社に +" + pfmt(n) + "コイン入りました。", "#80ff90");
+}
+
+// ---- Staff --------------------------------------------------------------------------------------------------------------
+function coStaffMost(c) { return ECO.STAFF + ECO.STAFF_MAN * (c.w.length + 1) + (c.l ? ECO.STAFF_LIST : 0); }
+function coTeam(c) { return Math.min(1.2, 0.8 + 0.1 * c.u.length); }      // more people of the company there: the staff works better
+function coMake(c, e, day) { return ECO.MAKE * stockFact(coKind(c), e)[0] * coTeam(c) * ecoMood() * (0.9 + (c.id * 37 + day * 53) % 21 / 100); }      // one worker brings in so much in a day
+function coHire(pid, c, n) {
+  if (!coBoss(pid, c)) return false;
+  if (n < 0) { if (!c.e) return false; c.e--; coSave(c); return true; }
+  if (c.e >= coStaffMost(c)) { coSay(pid, "At most " + coStaffMost(c) + " now. More people in the company or shares on the market: more staff.", "今雇えるのは " + coStaffMost(c) + " 人までです。社員が増えるか上場すると、もっと雇えます。", "#ff8080"); return false; }
+  if (c.m < ECO.HIRE) { coSay(pid, "The account needs " + pfmt(ECO.HIRE) + " Coins.", "共同口座に " + pfmt(ECO.HIRE) + "コイン必要です。先に入金してください。", "#ff8080"); return false; }
+  c.m -= ECO.HIRE; c.b[1] += ECO.HIRE; ecoFundAdd(ECO.HIRE); c.e++; coSave(c); pSound(pid);
+  return true;
+}
+
+// ---- Books: once for each day on which somebody of the company was there ------------------------------------------------------
+function coHere(c, pid) { var w = snsWho(pid); if (c.u.indexOf(w) >= 0) return false; c.u.push(w); return true; }
+function coSettle(c, day) {
+  var wage = c.e * ECO.WAGE, make = Math.round(c.e * coMake(c, ecoEventOn(day), day)), n, inn, out, tax, net, L = c.l, all = 0, k, h, d;
+  if (c.m + make < wage) { n = Math.min(c.e, Math.ceil((wage - c.m - make) / ECO.WAGE)); c.e -= n; wage = Math.max(0, c.m + make); coTell(c, "No Coins for the wages: " + n + " of the staff left", "給料が払えず、従業員が " + n + " 人やめました"); }
+  inn = c.b[0] + make; out = c.b[1] + wage; tax = Math.max(0, Math.round((inn - out) * ECO.CO_TAX)); c.m += make - wage; tax = Math.min(tax, Math.max(0, c.m)); c.m -= tax; ecoFundAdd(tax); net = inn - out - tax;
+  if (L && net > 0) {                                        // a part of the profit supports the price, a part goes to all who own shares
+    n = Math.min(c.m, Math.floor(net * ECO.BACK)); L.r += n; c.m -= n; d = Math.min(c.m, Math.floor(net * L.d / 100));
+    if (d > 0) {
+      n = Math.floor(d * ECO.FOUNDER / ECO.SHARES); if (n) { ecoBoxAdd(c.o, n); all += n; coPaid(c, c.o, n); }
+      for (k in L.h) { h = Math.floor(d * L.h[k][1] / ECO.SHARES); if (h) { ecoBoxAdd(k, h); all += h; coPaid(c, k, h); } }
+      c.m -= all + Math.floor(d * (ECO.SHARES - ECO.FOUNDER - ECO.FLOAT) / ECO.SHARES);
+    }
+  }
+  c.g.push([day, inn, out, tax, net]); if (c.g.length > 7) c.g.shift(); c.t++; c.b = [0, 0]; c.u = []; c.z[0] = 0; c.w.forEach(function (q) { q[4] = 0; });
+  coTell(c, "Statement: income " + pfmt(inn) + " - costs " + pfmt(out) + " - tax " + pfmt(tax) + " = profit " + (net < 0 ? "-" : "") + pfmt(Math.abs(net)), "決算: 収入 " + pfmt(inn) + " - 費用 " + pfmt(out) + " - 税 " + pfmt(tax) + " = 利益 " + (net < 0 ? "-" : "") + pfmt(Math.abs(net)));
+  if (L) {
+    ecoNews(ecoShort(c) + (net < 0 ? ": loss " : ": profit ") + pfmt(Math.abs(net)), "「" + ecoShort(c) + "」の決算: " + (net < 0 ? "赤字 " : "黒字 ") + pfmt(Math.abs(net)));
+    L.w = coNet(c) < ECO.IPO_NET * 0.15 ? (L.w || 0) + 1 : 0;
+    if (L.w >= 3) { coTell(c, "The company has too little left and leaves the stock market", "会社の資産が少なすぎるため、上場廃止になりました"); ecoNews(ecoShort(c) + " left the stock market", "「" + ecoShort(c) + "」が上場廃止になった"); coUnlist(c); }
+  }
+  coSave(c);
+}
+function coPaid(c, who, n) { var p = snsOnline(who); if (p) { coSay(p, "Dividend of " + c.n + ": +" + pfmt(n) + " Coins (/box)", "「" + c.n + "」の配当: +" + pfmt(n) + "コイン (受取ボックス /box)", "#80ff90"); pSound(p); } }
+function coTick() {                                       // every 20 seconds, and when a new day starts
+  var d = ecoDay();
+  coAll().forEach(function (c) {
+    if (c.d !== d) { if (c.u.length) coSettle(c, c.d); c.d = d; coSave(c); }
+  });
+  if (ECO_FLOW_NEW) { ECO_FLOW_NEW = false; dbSetP(null, "eco_flow", JSON.stringify(ECO_FLOW)); }
+}
+
+// ---- Shares --------------------------------------------------------------------------------------------------------------------
+function coAvg(c) { var L = c.g.slice(-5), n = 0; L.forEach(function (q) { n += q[4]; }); return L.length ? n / L.length : 0; }      // profit of a day
+function coValue(c) { return Math.max(1, (coNet(c) + 8 * Math.max(0, coAvg(c))) / ECO.SHARES * (1 + (stockFact(coKind(c))[0] - 1) * 0.6)); }      // what one share is worth: 1/100 of what the company owns, and 8 days of profit
+function coIpoList(c) {                                      // [done, English, Japanese] ... what is needed
+  var p = 0; c.g.slice(-3).forEach(function (q) { p += q[4]; });
+  return [[c.t >= ECO.IPO_DAYS, "Statements: " + c.t + " / " + ECO.IPO_DAYS + " days", "決算: " + c.t + " / " + ECO.IPO_DAYS + " 日分"], [coNet(c) >= ECO.IPO_NET, "Owns " + pfmt(coNet(c)) + " / " + pfmt(ECO.IPO_NET), "会社の資産: " + pfmt(coNet(c)) + " / " + pfmt(ECO.IPO_NET)],
+    [c.t > 0 && p > 0, "Profit in the last 3 days: " + (p < 0 ? "-" : "") + pfmt(Math.abs(p)), "最近3日の利益: " + (p < 0 ? "-" : "") + pfmt(Math.abs(p))], [c.m >= ECO.IPO_FEE, "Fee: " + pfmt(ECO.IPO_FEE) + " Coins", "上場の手数料: " + pfmt(ECO.IPO_FEE) + "コイン"]];
+}
+function coIpo(pid, c) {
+  if (!coBoss(pid, c) || c.l || !coIpoList(c).every(function (q) { return q[0]; })) return false;
+  c.m -= ECO.IPO_FEE; ecoFundAdd(ECO.IPO_FEE); c.b[1] += ECO.IPO_FEE;
+  var p = Math.max(1, Math.round(coValue(c))), n;
+  c.l = { p: p, v: p, r: 0, s: 0, d: ECO.CO_DIV[1], h: {}, w: 0 }; n = p * (ECO.SHARES - ECO.FOUNDER - ECO.FLOAT); c.m += n; c.b[0] += n; coSave(c); coPrice(c, true); STOCK_STATE.version++; pSound(pid, "big");
+  coTell(c, "The investors of the town paid " + pfmt(n) + " Coins for 20 shares", "町の投資家が20株を " + pfmt(n) + "コインで買い、会社のお金が増えました");
+  ecoNews(ecoShort(c) + " is on the market: " + pfmt(p), "「" + ecoShort(c) + "」が上場した: 1株 " + pfmt(p));
+  onlineIds().forEach(function (x) { coSay(x, c.n + " is on the stock market now! First price: " + pfmt(p) + " Coins. " + ECO.FLOAT + " shares are for sale (app Market).", "「" + c.n + "」が上場しました！ 1株 " + pfmt(p) + "コイン、" + ECO.FLOAT + "株が売り出し中です (マーケットのアプリ)。", "#80ff90"); });
+  return true;
+}
+function coUnlist(c) {                                       // every share is paid out: 1/100 of the account
+  var one = Math.floor(c.m / ECO.SHARES), k, p, n;
+  for (k in c.l.h) { n = one * c.l.h[k][1]; c.m -= n; if (n) ecoBoxAdd(k, n); p = snsOnline(k); if (p) coSay(p, "Your shares of " + c.n + " were paid out: " + pfmt(n) + " Coins (/box)", "「" + c.n + "」の株は 1株 " + pfmt(one) + "コインで払い戻されました: " + pfmt(n) + "コイン (/box)"); }
+  n = one * (ECO.SHARES - ECO.FOUNDER - ECO.FLOAT); c.m -= n; ecoFundAdd(n + c.l.r); c.l = null; delete STOCK_STATE.prices["C" + c.id]; STOCK_STATE.version++;
+}
+function coPrice(c, first) {                                 // the price as a whole number, for the list of the market
+  var id = "C" + c.id, p = Math.max(1, Math.round(c.l.v)), h = STOCK_STATE.hist[id];
+  STOCK_STATE.prices[id] = p; if (first || !h) { STOCK_STATE.hist[id] = [p]; STOCK_PAST[id] = [p]; }
+  return p;
+}
+function coStockTick() {                                     // slowly toward what the share is worth, a little up and down
+  coAll().forEach(function (c) {
+    if (!c.l) return;
+    var l = c.l; coPrice(c);
+    l.v = Math.max(1, Math.round((l.v + (coValue(c) - l.v) * 0.05) * (1 + (Math.random() * 2 - 1) * 0.012) * 100) / 100);
+    stockPut("C" + c.id, Math.max(1, Math.round(l.v))); if (STOCK_STATE.version % 10 === 0) coSave(c);
+  });
+}
+function coStocks() {                                        // for the list of stocks (04_estock.js)
+  return coAll().filter(function (c) { return c.l; }).map(function (c) { var id = "C" + c.id; if (!STOCK_STATE.prices[id]) coPrice(c); return { id: id, name: c.n, jp: c.n, word: c.n, color: coKind(c).color, base: c.l.p, vol: 0.02, co: c, ev: coKind(c).ev, it: coKind(c).it }; });
+}
+function coDeal(pid, c, q, v) {                              // q > 0: buys, < 0: sells, v: Coins. -> null, or why not [false, English, Japanese]
+  var l = c.l, who = snsWho(pid), h = l.h[who];
+  if (q > 0) {
+    if (coRole(who, c) >= 0) return [false, "People of the company can not buy its shares (insider trading).", "自分の会社の株は買えません (インサイダー取引の禁止)。"];
+    if ((h ? h[1] : 0) + q > ECO.EACH) return [false, "At most " + ECO.EACH + " shares of a company for each player.", "会社の株は1人 " + ECO.EACH + " 株までです。"];
+    if (l.s + q > ECO.FLOAT) return [false, l.s >= ECO.FLOAT ? "Sold out: wait until somebody sells." : "Only " + (ECO.FLOAT - l.s) + " shares are left.", l.s >= ECO.FLOAT ? "売り切れです。だれかが売るのを待ちましょう。" : "残りは " + (ECO.FLOAT - l.s) + " 株です。"];
+    return null;
+  }
+  return v > l.r + Math.floor(Math.max(0, c.m) / 2) ? [false, "No buyers for so many right now. Try fewer.", "今はその数の買い手がいません。少ない数で試してください。"] : null;
+}
+function coDealDo(pid, c, q, v) {                            // after coDeal: the shares change hands, the price moves a little
+  var l = c.l, who = snsWho(pid), h = l.h[who] || (l.h[who] = [pname(pid), 0, 0]), n = Math.abs(q);
+  l.v = Math.round(l.v * Math.pow(ECO.DEPTH / (ECO.DEPTH - q), 2) * 100) / 100; l.s += q;
+  if (q > 0) { h[1] += n; h[2] += v; c.m += Math.floor(v / 2); l.r += Math.ceil(v / 2); }      // one half is new money for the company
+  else { h[2] = Math.round(h[2] * (1 - n / h[1])); h[1] -= n; n = Math.min(l.r, v); l.r -= n; c.m -= v - n; if (h[1] <= 0) delete l.h[who]; }
+  coPrice(c); STOCK_STATE.version++; coSave(c);
 }
 
 // ---------------------------------------------------------------- 10_econ_life.js
 // ============================================================================
-// 10_econ_life.js  -  Jobs, business license, Coins dropped at death, loans, companies, the town project
+// 10_econ_life.js  -  Jobs, business license, Coins dropped at death, loans, the town project. Companies: 10_econ_corp.js
 // ----------------------------------------------------------------------------
 // Numbers: ECO in 10_econ.js. Saved for a player: "eco_life" { j: job, v: license, l: loan left, r: loans paid back, k: Coins earned by work, c: [day, extra pay of the courier], s: day of the last salary }
-// Saved for the world: "eco_fund" { t: Coins, m: { who: [name, Coins] } }, "co_l" "1,2", "co:<id>" [name, owner, name of the owner, Coins, salary, [[who, name] ...]]
+// Saved for the world: "eco_fund" { t: Coins, m: { who: [name, Coins] } }
 // ============================================================================
 function ecoL(pid) { var d = PD(pid); return d.ecoLife || (d.ecoLife = dbGetJSON(pid, "eco_life", null) || {}); }
 function ecoLSave(pid) { dbSetP(pid, "eco_life", JSON.stringify(ecoL(pid))); }
@@ -15620,178 +16133,299 @@ function ecoGift(pid, n) {
 }
 function ecoGivers() { var m = ecoFund().m; return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b[1] - a[1]; }); }
 
-// ---- Companies --------------------------------------------------------------------------------------------------------------------
-var CO = null, CO_INV = {};                                  // CO_INV: { player: id of the company that invites }
-function coAll() {
-  if (CO) return CO;
-  CO = [];
-  String(dbGetP(null, "co_l") || "").split(",").forEach(function (id) { var q = id && dbGetJSON(null, "co:" + id, null); if (q && q.length) CO.push({ id: Number(id), n: q[0], o: q[1], on: q[2], m: q[3], s: q[4], w: q[5] || [] }); });
-  return CO;
+// ---------------------------------------------------------------- 11_econ_arch.js
+// ============================================================================
+// 11_econ_arch.js  -  Architecture of the town: every building as a list of boxes [x1, y1, z1, x2, y2, z2, block]
+// ----------------------------------------------------------------------------
+//   base    streets, square, Trade House (sandstone hall with a portico), Town Hall (brick, clock tower), 4 houses in 4 styles, gates
+//   east    avenue and Stock Exchange (columns, pediment, dome, price board)     west   avenue and Business Center (glass tower)
+//   park    north of the town: windmill, pond, pavilion, trees                   farm, smith, bank, south: town project
+// x and z from the middle of the first street, y from the ground (0 = the ground itself, 1 = first block above it). When and in which order: 11_econ_build.js
+// Rules: a plan never touches a plot. Floors are at 0, ways are 3 blocks high, the cells of markers (EC_SPOTS at) stay empty.
+// ============================================================================
+var EC_REV = 2;                                              // goes up when the buildings of "base" change: a town that stands is built anew (plots are never touched)
+var AR_PARTS = { east: [37, -6, 58, 32], west: [-58, -6, -37, 32], park: [-36, -28, 36, -15] };      // extra parts and the ground that they need: x1, z1, x2, z2
+var AR_FLOWER = ["Red Tulip", "Daisy", "Orange Tulip", "Bluebell", "Pink Tulip", "Dandelion", "Allium", "White Tulip"];
+function arSlab(b, top) { return b + " Slab|meta|rot1|" + (top ? "top" : "bot"); }
+// All that a plan is drawn with. L: the list
+function arPen(L) {
+  var P = {};
+  P.put = function (a, b, c, d, e, f, n) { L.push([Math.min(a, d), Math.min(b, e), Math.min(c, f), Math.max(a, d), Math.max(b, e), Math.max(c, f), n]); };
+  P.dot = function (a, b, c, n) { L.push([a, b, c, a, b, c, n]); };
+  P.both = function (a, b, c, d, e, f, n) { P.put(a, b, c, d, e, f, n); P.put(-a, b, c, -d, e, f, n); };      // mirrored too
+  P.clear = function (x1, z1, x2, z2, h) { for (var y = 1, d = Math.max(1, Math.floor(1500 / ((x2 - x1 + 1) * (z2 - z1 + 1)))); y <= h; y += d) P.put(x1, y, z1, x2, Math.min(h, y + d - 1), z2, "Air"); };
+  P.tree = function (x, z, kind, h) {                        // round trees, pines
+    var w = { cherry: ["Cherry Log", "Cherry Leaves"], maple: ["Maple Log", "Maple Leaves"], red: ["Maple Log", "Autumn Maple Leaves"], pine: ["Pine Log", "Pine Leaves"], plum: ["Plum Log", "Plum Leaves"] }[kind], y, r;
+    h = h || 4;
+    if (kind === "pine") for (y = 3; y <= h + 4; y++) { r = y > h + 2 ? 0 : (h + 4 - y) % 2 ? 1 : 2; if (r === 2) { P.put(x - 2, y, z - 1, x + 2, y, z + 1, w[1]); P.put(x - 1, y, z - 2, x + 1, y, z + 2, w[1]); } else { P.put(x - r, y, z, x + r, y, z, w[1]); if (r) P.put(x, y, z - r, x, y, z + r, w[1]); } }
+    else { P.put(x - 2, h, z - 1, x + 2, h + 1, z + 1, w[1]); P.put(x - 1, h, z - 2, x + 1, h + 1, z + 2, w[1]); P.put(x - 1, h + 2, z - 1, x + 1, h + 2, z + 1, w[1]); P.dot(x, h + 3, z, w[1]); }
+    P.put(x, 1, z, x, h, z, w[0]);
+  };
+  P.lamp = function (x, z) { P.dot(x, 1, z, "Stone Bricks"); P.put(x, 2, z, x, 3, z, "Pine Fence"); P.dot(x, 4, z, "Glow Lamp"); P.dot(x, 5, z, arSlab("Black Concrete")); };
+  P.beds = function (x1, z1, x2, z2, k) { for (var x = x1, i = k || 0; x <= x2; x++) for (var z = z1; z <= z2; z++) P.dot(x, 1, z, AR_FLOWER[i++ % AR_FLOWER.length]); };
+  P.ball = function (cx, cy, cz, r, n, most) { for (var y = 0; y <= r; y++) for (var z = -r; z <= r; z++) { var w = (r + 0.4) * (r + 0.4) - y * y * (most || 1) - z * z; if (w >= 0) { w = Math.floor(Math.sqrt(w)); P.put(cx - w, cy + y, cz + z, cx + w, cy + y, cz + z, n); } } };      // half a ball
+  // a lot of 9 x 9: u to the side (0 .. 8), v into the depth (0 = at the street)
+  P.lot = function (x, z, side) { return function (u, y, v, u2, y2, v2, n) { P.put(x + u, y, side > 0 ? z + 8 - v : z + v, x + u2, y2, side > 0 ? z + 8 - v2 : z + v2, n); }; };
+  return P;
 }
-function coSave(c) { dbSetP(null, "co:" + c.id, CO.indexOf(c) < 0 ? "" : JSON.stringify([c.n, c.o, c.on, c.m, c.s, c.w])); }
-function coList() { dbSetP(null, "co_l", CO.map(function (c) { return c.id; }).join(",")); }
-function coFind(id) { return coAll().filter(function (c) { return c.id === id; })[0] || null; }
-function coOf(pid) { var w = snsWho(pid); return coAll().filter(function (c) { return c.o === w || c.w.some(function (q) { return q[0] === w; }); })[0] || null; }
-function coBoss(pid, c) { return !!c && c.o === snsWho(pid); }
-function coTell(c, en, jp, not) { c.w.map(function (q) { return q[0]; }).concat([c.o]).forEach(function (w) { var p = snsOnline(w); if (p && p !== not) coSay(p, en, jp); }); }
-function coSay(pid, en, jp, color) { pmsg(pid, "[" + tl(pid, "COMPANY", "会社") + "] " + tl(pid, en, jp), color || "#ffd860"); }
-function coNew(pid, name) {
-  var L = coAll(), id = 1, c;
-  name = cleanText(name).slice(0, 12);
-  if (!name || coOf(pid)) return null;
-  if (L.some(function (q) { return q.n === name; })) { coSay(pid, "This name is taken.", "その名前はもう使われています。", "#ff8080"); return null; }
-  if (L.length >= ECO.CO_ALL) { coSay(pid, "There are too many companies.", "会社の数が上限です。", "#ff8080"); return null; }
-  if (!ecoPay(pid, ECO.CO_COST)) return null;
-  ecoFundAdd(ECO.CO_COST); savePhoneData(pid); L.forEach(function (q) { id = Math.max(id, q.id + 1); });
-  c = { id: id, n: name, o: snsWho(pid), on: pname(pid), m: 0, s: 0, w: [] }; L.push(c); coSave(c); coList(); pSound(pid, "big");
-  coSay(pid, "Founded: " + name + ". Invite others and put Coins into the account.", "「" + name + "」を設立しました。社員を招待して、共同口座に入金しましょう。", "#80ff90");
-  return c;
+// Roof with a ridge into the depth. m: middle, w: half of the width, v1 .. v2: depth, y: height of the eaves. steep: one block up for each, else half a block. fill: what the triangle in front and behind is made of, f1, f2: where
+function arRoof(q, m, w, v1, v2, y, roof, slab, steep, fill, f1, f2) {
+  for (var d = w, k = 0, t; d >= 0; d--, k++) {
+    t = steep ? y + k : y + (k >> 1);
+    if (fill && t > y && d < w) { q(m - d, y, f1, m + d, t - 1, f1, fill); q(m - d, y, f2, m + d, t - 1, f2, fill); }
+    [m - d, m + d].forEach(function (u, i) { if (d || !i) q(u, t, v1, u, t, v2, steep || k % 2 ? roof : arSlab(slab || roof)); });
+  }
+  if (steep) q(m, y + w + 1, v1, m, y + w + 1, v2, arSlab(slab || roof));
 }
-function coMove(pid, c, n) {                                 // n > 0: into the account, n < 0: out of it (only the boss)
-  if (!c) return false;
-  if (n > 0) { if (ecoLoanStop(pid) || !ecoPay(pid, n, true)) return false; c.m += n; coTell(c, pname(pid) + " put in " + pfmt(n) + " Coins", pname(pid) + " さんが " + pfmt(n) + "コインを入金しました", pid); }
-  else { n = -Math.min(-n, c.m); if (!coBoss(pid, c) || !n) return false; c.m += n; PD(pid).coins -= n; coTell(c, pname(pid) + " took out " + pfmt(-n) + " Coins", pname(pid) + " さんが " + pfmt(-n) + "コインを引き出しました", pid); }
-  coSave(c); savePhoneData(pid); pSound(pid);
-  return true;
+
+function arStreet(P, z, ends) {                              // 7 wide, from gate to gate
+  var x;
+  P.put(-TW_X, 0, z - 3, TW_X, 0, z + 3, "Smooth Stone"); P.put(-TW_X, 0, z - 2, TW_X, 0, z + 2, "Gray Concrete");
+  for (x = -34; x < 34; x += 5) if (x < -7 || x > 5) P.put(x, 0, z, x + 1, 0, z, "White Concrete");
+  if (ends) for (x = -4; x <= 4; x += 2) P.put(x, 0, z - 2, x, 0, z + 2, "White Concrete");      // crossing to the square
+  for (x = -35; x <= 35; x += 10) [z - 3, z + 3].forEach(function (s) { P.put(x, 1, s, x, 5, s, "Air"); P.lamp(x, s); });
 }
-function coInvite(pid, c, to) {
-  if (!coBoss(pid, c) || onlineIds().indexOf(to) < 0 || coOf(to)) return false;
-  if (c.w.length + 1 >= ECO.CO_MEN) { coSay(pid, "At most " + ECO.CO_MEN + " people.", "会社は最大 " + ECO.CO_MEN + " 人までです。", "#ff8080"); return false; }
-  CO_INV[to] = c.id; coSay(pid, "Invited: " + pname(to), pname(to) + " さんを招待しました。", "#80ff90"); pSound(to);
-  coSay(to, pname(pid) + " invites you to the company " + c.n + ". Join: /company", pname(pid) + " さんから会社「" + c.n + "」に招待されました。参加するには /company", "#80ff90");
-  return true;
+function arGates(P, z) {
+  P.both(36, 1, z - 3, 36, 9, z + 3, "Air");
+  [z - 3, z + 3].forEach(function (s) { P.both(36, 1, s, 36, 1, s, "Smooth Stone"); P.both(36, 2, s, 36, 6, s, "Stone Bricks"); P.both(36, 7, s, 36, 7, s, "Chiseled Block of Quartz"); P.both(36, 8, s, 36, 8, s, "Glow Lamp"); });
+  P.both(36, 6, z - 2, 36, 6, z - 2, "Stone Bricks"); P.both(36, 6, z + 2, 36, 6, z + 2, "Stone Bricks"); P.both(36, 7, z - 2, 36, 7, z + 2, "Red Sandstone Bricks"); P.both(36, 8, z - 1, 36, 8, z + 1, "Block of Quartz"); P.both(36, 8, z, 36, 8, z, "Block of Gold"); P.both(36, 9, z, 36, 9, z, arSlab("Red Sandstone Bricks"));
 }
-function coJoin(pid) {
-  var c = coFind(CO_INV[pid]);
-  delete CO_INV[pid];
-  if (!c || coOf(pid) || c.w.length + 1 >= ECO.CO_MEN) return false;
-  c.w.push([snsWho(pid), pname(pid)]); coSave(c); coTell(c, pname(pid) + " is in the company now", pname(pid) + " さんが入社しました");
-  return true;
+function arSquare(P) {
+  var i, z, both = P.both, put = P.put;
+  P.clear(-5, 4, 5, 22, 12); put(-5, 0, 4, 5, 0, 22, "Grass Block"); put(-4, 0, 3, 4, 0, 23, "Smooth Sandstone"); both(4, 0, 4, 4, 0, 22, "Sandstone Bricks"); put(-1, 0, 3, 1, 0, 23, "Sandstone Bricks"); put(-3, 0, 10, 3, 0, 16, "Engraved Sandstone"); put(-4, 0, 13, 4, 0, 13, "Sandstone Bricks");
+  // the fountain
+  put(-2, 1, 11, 2, 1, 15, "Block of Quartz"); put(-1, 1, 12, 1, 1, 14, "Water"); [[-2, 11], [2, 11], [-2, 15], [2, 15]].forEach(function (c) { P.dot(c[0], 1, c[1], "Chiseled Block of Quartz"); P.dot(c[0], 2, c[1], "Lantern"); });
+  put(0, 1, 13, 0, 3, 13, "Chiseled Block of Quartz"); put(-1, 4, 13, 1, 4, 13, arSlab("White Concrete")); put(0, 4, 12, 0, 4, 14, arSlab("White Concrete")); P.dot(0, 4, 13, "Block of Quartz"); P.dot(0, 5, 13, "Glow Lamp"); P.dot(0, 6, 13, "Block of Gold");
+  // cherry trees in beds, benches, flowers along the plots
+  [[-3, 6], [3, 6], [-3, 20], [3, 20]].forEach(function (t, k) { put(t[0], 0, t[1] - 1, t[0], 0, t[1] + 1, "Grass Block"); P.tree(t[0], t[1], "cherry", 4); P.dot(t[0], 1, t[1] - 1, AR_FLOWER[k * 2]); P.dot(t[0], 1, t[1] + 1, AR_FLOWER[k * 2 + 1]); });
+  both(4, 1, 12, 4, 1, 14, arSlab("Cedar")); both(4, 1, 11, 4, 1, 11, "Cedar Fence"); both(4, 1, 15, 4, 1, 15, "Cedar Fence");
+  for (z = 4, i = 0; z <= 22; z++, i++) if (z !== 13) both(5, 1, z, 5, 1, z, AR_FLOWER[i % 4]);
+  // guide board (north), request board (south)
+  both(3, 1, 9, 3, 4, 9, "Cedar Log"); put(-2, 1, 9, 2, 1, 9, "Smooth Stone"); put(-2, 2, 9, 2, 4, 9, "Blue Concrete"); put(-1, 2, 9, 1, 3, 9, "White Concrete"); put(0, 2, 9, 0, 3, 9, "Light Blue Neon"); put(0, 4, 9, 0, 4, 9, "Yellow Neon");
+  put(-4, 5, 8, 4, 5, 10, arSlab("Cedar")); put(-3, 5, 9, 3, 5, 9, "Cedar Wood Planks"); put(-2, 6, 9, 2, 6, 9, arSlab("Cedar")); P.dot(0, 6, 9, "Glow Lamp");
+  both(3, 1, 17, 3, 4, 17, "Cedar Log"); put(-2, 1, 17, 2, 1, 17, "Smooth Stone"); put(-2, 2, 17, 2, 4, 17, "Maple Wood Planks");
+  [[-2, 3, "White Concrete"], [0, 4, "Yellow Concrete"], [1, 2, "White Concrete"], [2, 4, "White Concrete"], [-1, 2, "Yellow Concrete"], [0, 3, "White Concrete"]].forEach(function (n) { P.dot(n[0], n[1], 17, n[2]); });
+  put(-4, 5, 16, 4, 5, 18, arSlab("Red Sandstone Bricks")); put(-3, 5, 17, 3, 5, 17, "Red Sandstone Bricks"); put(-2, 6, 17, 2, 6, 17, arSlab("Red Sandstone Bricks")); P.dot(0, 6, 17, "Glow Lamp");
 }
-function coOut(who, c) {                                     // leaves, or is sent away
-  var q = c.w.filter(function (x) { return x[0] === who; })[0], p;
-  if (!q) return false;
-  coTell(c, q[1] + " left the company", q[1] + " さんが退社しました"); c.w.splice(c.w.indexOf(q), 1); coSave(c);
-  return true;
+function arTrade(P) {                                        // hall of sandstone with a portico: x -5 .. 5, z -13 .. -4
+  var put = P.put, both = P.both, q = function (u, y, v, u2, y2, v2, n) { put(u, y, v, u2, y2, v2, n); };
+  P.clear(-5, -13, 5, -4, 24);
+  put(-5, 0, -13, 5, 0, -4, "Smooth Stone"); put(-4, 0, -12, 4, 0, -6, "Smooth Diorite"); both(3, 0, -12, 3, 0, -6, "Smooth Andesite"); put(-1, 0, -11, 1, 0, -4, "Red Wool");
+  put(-5, 1, -13, 5, 7, -5, "Smooth Sandstone"); put(-5, 1, -13, 5, 1, -5, "Stone Bricks"); put(-5, 7, -13, 5, 7, -5, "Engraved Sandstone"); put(-4, 1, -12, 4, 6, -6, "Air");
+  [-13, -9, -5].forEach(function (z) { both(5, 1, z, 5, 7, z, "Block of Quartz"); }); both(5, 3, -12, 5, 5, -10, "Glass"); both(5, 3, -8, 5, 5, -6, "Glass"); both(5, 3, -11, 5, 5, -11, "Sandstone Bricks"); both(5, 3, -7, 5, 5, -7, "Sandstone Bricks"); both(3, 2, -13, 3, 5, -13, "Glass"); both(1, 2, -13, 1, 5, -13, "Glass");
+  both(3, 2, -5, 4, 5, -5, "Glass"); both(2, 1, -5, 2, 5, -5, "Block of Quartz"); put(-1, 1, -5, 1, 4, -5, "Air"); put(-2, 5, -5, 2, 5, -5, "Block of Gold");
+  [2, 5].forEach(function (x) { both(x, 1, -4, x, 1, -4, "Chiseled Block of Quartz"); both(x, 2, -4, x, 5, -4, "Block of Quartz"); both(x, 6, -4, x, 6, -4, "Chiseled Block of Quartz"); });
+  put(-5, 7, -4, 5, 7, -4, "Block of Quartz");
+  arRoof(q, 0, 5, -13, -4, 8, "Red Sandstone Bricks", null, false, "Smooth Sandstone", -13, -4); put(-1, 9, -4, 1, 9, -4, "Block of Quartz"); put(0, 8, -4, 0, 9, -4, "Block of Gold");
+  put(-1, 11, -10, 1, 12, -8, "Glass"); [-1, 1].forEach(function (x) { put(x, 11, -10, x, 12, -10, "Block of Quartz"); put(x, 11, -8, x, 12, -8, "Block of Quartz"); }); put(0, 11, -9, 0, 12, -9, "Glow Lamp"); put(-2, 13, -11, 2, 13, -7, arSlab("Red Sandstone Bricks")); put(-1, 13, -10, 1, 13, -8, "Red Sandstone Bricks"); put(0, 14, -9, 0, 15, -9, "Block of Gold");      // lantern on the roof
+  both(3, 6, -11, 3, 6, -11, "Glow Lamp"); both(3, 6, -7, 3, 6, -7, "Glow Lamp"); put(0, 6, -9, 0, 6, -9, "Glow Lamp"); [-11, -7].forEach(function (z) { put(-4, 7, z, 4, 7, z, "Cedar Wood Planks"); });
+  put(-4, 1, -10, -2, 1, -10, "Block of Gold"); put(2, 1, -10, 4, 1, -10, "Blue Concrete"); P.dot(-1, 1, -10, "Air");
+  put(-4, 1, -12, -4, 2, -12, "Block of Diamond"); put(-3, 1, -12, -3, 2, -12, "Block of Gold"); put(-2, 1, -12, -2, 2, -12, "Block of Iron"); put(2, 1, -12, 4, 2, -12, "Bookshelf"); P.dot(3, 1, -12, "Crate"); P.dot(0, 1, -12, "Chiseled Block of Quartz"); P.dot(0, 2, -12, "Block of Gold");
 }
-function coEnd(pid, c) {                                     // the Coins go to the boss
-  if (!coBoss(pid, c)) return false;
-  coTell(c, "The company " + c.n + " is closed", "会社「" + c.n + "」は解散しました");
-  CO.splice(CO.indexOf(c), 1); coSave(c); coList(); PD(pid).coins += c.m; c.m = 0; savePhoneData(pid);
-  return true;
+function arHall(P) {                                         // brick with white stone, a clock tower over the door: x -5 .. 5, z 30 .. 40
+  var put = P.put, both = P.both, i;
+  P.clear(-5, 30, 5, 40, 24);
+  put(-5, 0, 30, 5, 0, 40, "Smooth Stone"); put(-4, 0, 32, 4, 0, 39, "Cedar Wood Planks"); put(-1, 0, 30, 1, 0, 38, "Blue Wool");
+  put(-5, 1, 31, 5, 7, 40, "Bricks"); put(-5, 1, 31, 5, 1, 40, "Smooth Stone"); put(-4, 1, 32, 4, 6, 39, "Air");
+  [31, 35, 40].forEach(function (z) { both(5, 1, z, 5, 7, z, "Block of Quartz"); });
+  [[32, 34], [36, 39]].forEach(function (w) { both(5, 2, w[0], 5, 6, w[1], "Bricks"); both(5, 3, w[0] + 1, 5, 5, w[1] - (w[1] > 38 ? 1 : 0), "Glass"); both(5, 6, w[0] + 1, 5, 6, w[1] - (w[1] > 38 ? 1 : 0), "Block of Quartz"); });
+  [-3, 0, 3].forEach(function (x) { if (x) { put(x, 3, 40, x, 5, 40, "Glass"); put(x, 6, 40, x, 6, 40, "Block of Quartz"); } }); both(3, 2, 31, 4, 5, 31, "Glass"); both(3, 6, 31, 4, 6, 31, "Block of Quartz");
+  put(-1, 1, 31, 1, 4, 31, "Air"); put(-2, 5, 31, 2, 5, 31, "Block of Quartz"); both(2, 1, 31, 2, 5, 31, "Block of Quartz");
+  [2, 5].forEach(function (x) { both(x, 1, 30, x, 1, 30, "Chiseled Block of Quartz"); both(x, 2, 30, x, 5, 30, "Block of Quartz"); both(x, 6, 30, x, 6, 30, "Chiseled Block of Quartz"); });      // porch with a balcony
+  put(-5, 7, 30, 5, 7, 30, "Block of Quartz"); put(-5, 8, 30, 5, 8, 40, arSlab("White Concrete")); put(-4, 8, 31, 4, 8, 39, "Gray Chalk Bricks"); put(-3, 9, 32, 3, 9, 38, "Gray Chalk Bricks"); both(4, 9, 31, 4, 9, 39, arSlab("Gray Chalk Bricks")); put(-4, 9, 39, 4, 9, 39, arSlab("Gray Chalk Bricks")); put(-3, 10, 36, 3, 10, 38, arSlab("Gray Chalk Bricks"));
+  put(-1, 11, 37, 1, 11, 37, "Air"); both(5, 9, 35, 5, 9, 35, "Air");
+  // the tower
+  put(-2, 8, 31, 2, 14, 35, "Bricks"); [[-2, 31], [2, 31], [-2, 35], [2, 35]].forEach(function (c) { put(c[0], 8, c[1], c[0], 18, c[1], "Block of Quartz"); }); put(-2, 14, 31, 2, 14, 35, "Block of Quartz"); put(-3, 14, 30, 3, 14, 36, arSlab("White Concrete", true)); put(-2, 14, 31, 2, 14, 35, "Block of Quartz");
+  [[-1, 31, 1, 31], [-1, 35, 1, 35]].forEach(function (f) { put(f[0], 10, f[1], f[2], 12, f[3], "White Concrete"); }); both(2, 10, 32, 2, 12, 34, "White Concrete");      // four clocks
+  [31, 35].forEach(function (z) { put(0, 11, z, 0, 12, z, "Black Concrete"); P.dot(1, 11, z, "Black Concrete"); }); both(2, 11, 33, 2, 12, 33, "Black Concrete"); both(2, 11, 34, 2, 11, 34, "Black Concrete");
+  put(-2, 15, 31, 2, 15, 35, "Air"); [[-2, 31], [2, 31], [-2, 35], [2, 35]].forEach(function (c) { put(c[0], 15, c[1], c[0], 17, c[1], "Block of Quartz"); }); [[-1, 31, 1, 31], [-1, 35, 1, 35], [-2, 32, -2, 34], [2, 32, 2, 34]].forEach(function (f) { put(f[0], 15, f[1], f[2], 15, f[3], "Cedar Fence"); }); put(0, 16, 33, 0, 16, 33, "Block of Gold"); put(0, 17, 33, 0, 17, 33, "Cedar Fence");      // the bell
+  put(-3, 18, 30, 3, 18, 36, arSlab("Cyan Concrete")); for (i = 0; i < 3; i++) put(-2 + i, 18 + i * 2, 31 + i, 2 - i, 19 + i * 2, 35 - i, "Cyan Concrete"); put(0, 24, 33, 0, 25, 33, "Block of Gold");
+  // inside
+  both(3, 6, 33, 3, 6, 33, "Glow Lamp"); both(3, 6, 38, 3, 6, 38, "Glow Lamp"); put(0, 6, 35, 0, 6, 35, "Glow Lamp"); both(4, 1, 33, 4, 2, 38, "Bookshelf"); both(4, 1, 35, 4, 2, 36, "Air");
+  put(-3, 1, 33, -3, 1, 34, "Green Concrete"); put(-3, 1, 37, -3, 1, 38, "Orange Concrete"); put(3, 1, 33, 3, 1, 34, "Yellow Concrete"); put(3, 1, 37, 3, 1, 38, "Red Concrete");
+  put(-1, 1, 39, 1, 1, 39, "Chiseled Block of Quartz"); put(-1, 2, 39, 1, 2, 39, "White Concrete"); put(0, 2, 39, 0, 3, 39, "Block of Gold");
 }
-function ecoSalary(pid) {                                    // once a day, when somebody of the company plays
-  var L = ecoL(pid), c;
-  if (L.s === ecoDay() || !(c = coOf(pid)) || !c.s || coBoss(pid, c)) return;
-  if (c.m < c.s) return;                                     // later, when there are Coins again
-  L.s = ecoDay(); ecoLSave(pid); c.m -= c.s; coSave(c); PD(pid).bank += c.s; statAdd(pid, "earned", c.s); savePhoneData(pid);
-  coSay(pid, "Your salary from " + c.n + ": +" + pfmt(c.s) + " Coins (bank)", "「" + c.n + "」からの給料: +" + pfmt(c.s) + "コイン (銀行に入金)", "#80ff90"); pSound(pid);
+
+// ---- Houses on the 4 corners: half-timbered, log house, modern, brick -----------------------------------------------------
+function arYard(q, way) { q(0, 1, 0, 8, 6, 8, "Air"); q(0, 7, 0, 8, 12, 8, "Air"); q(0, 13, 0, 8, 18, 8, "Air"); q(0, 0, 0, 8, 0, 8, "Grass Block"); q(4, 0, 0, 4, 0, 1, way); }
+function arGarden(q, k) { [0, 1, 2, 6, 7, 8].forEach(function (u, i) { q(u, 1, 0, u, 1, 0, i % 5 ? AR_FLOWER[(i + k) % 8] : "Maple Leaves"); }); }
+function arTudor(q) {
+  arYard(q, "Stone Bricks"); arGarden(q, 0); q(1, 0, 1, 7, 0, 7, "Cedar Wood Planks"); q(1, 1, 1, 7, 7, 7, "White Concrete"); q(1, 1, 1, 7, 1, 7, "Stone Bricks"); q(2, 1, 2, 6, 7, 6, "Air");
+  [[1, 1], [7, 1], [1, 7], [7, 7]].forEach(function (c) { q(c[0], 1, c[1], c[0], 7, c[1], "Cedar Log"); }); [1, 7].forEach(function (v) { q(1, 5, v, 7, 5, v, "Cedar Wood Planks"); q(4, 6, v, 4, 7, v, "Cedar Log"); }); [1, 7].forEach(function (u) { q(u, 5, 1, u, 5, 7, "Cedar Wood Planks"); q(u, 6, 4, u, 7, 4, "Cedar Log"); q(u, 2, 3, u, 3, 5, "Glass"); q(u, 6, 3, u, 7, 3, "Glass"); q(u, 6, 5, u, 7, 5, "Glass"); });
+  q(2, 5, 2, 6, 5, 6, "Cedar Wood Planks"); [2, 6].forEach(function (u) { q(u, 2, 1, u, 3, 1, "Glass"); }); [2, 5].forEach(function (u) { q(u, 6, 1, u + 1, 7, 1, "Glass"); }); q(3, 1, 1, 5, 4, 1, "Cedar Wood Planks"); q(4, 1, 1, 4, 3, 1, "Air");
+  arRoof(q, 4, 4, 0, 8, 7, "Dark Red Brick", "Red Sandstone Bricks", true, "White Concrete", 1, 7); q(4, 8, 1, 4, 10, 1, "Cedar Log"); q(3, 8, 1, 3, 8, 1, "Glass"); q(5, 8, 1, 5, 8, 1, "Glass");
+  q(6, 8, 6, 6, 12, 6, "Bricks"); q(6, 13, 6, 6, 13, 6, arSlab("Stone Bricks")); q(4, 4, 4, 4, 4, 4, "Lantern"); q(2, 1, 6, 3, 3, 6, "Bookshelf"); q(6, 1, 6, 6, 1, 6, "Workbench"); q(5, 1, 6, 5, 1, 6, "Crate");
 }
-function coRank() { return coAll().slice().sort(function (a, b) { return b.m - a.m; }); }
+function arCabin(q) {
+  arYard(q, "Stone"); arGarden(q, 3); q(1, 0, 1, 7, 0, 7, "Pine Wood Planks"); q(1, 1, 1, 7, 5, 7, "Barkless Pine Log"); q(1, 1, 1, 7, 1, 7, "Messy Stone"); q(1, 3, 1, 7, 3, 7, "Pine Wood Planks"); q(2, 1, 2, 6, 5, 6, "Air");
+  [[1, 1], [7, 1], [1, 7], [7, 7]].forEach(function (c) { q(c[0], 1, c[1], c[0], 5, c[1], "Pine Log"); }); [1, 7].forEach(function (u) { q(u, 2, 3, u, 3, 5, "Glass"); }); q(2, 2, 1, 2, 3, 1, "Glass"); q(6, 2, 1, 6, 3, 1, "Glass"); q(3, 1, 1, 5, 4, 1, "Pine Wood Planks"); q(4, 1, 1, 4, 3, 1, "Air");
+  arRoof(q, 4, 4, 0, 8, 6, "Pine Wood Planks", "Pine", true, "Barkless Pine Log", 1, 7); [0, 1, 2, 3].forEach(function (d) { q(d, 7 + d, 1, d, 7 + d, 7, "Grass Slab|meta|rot1|bot"); q(8 - d, 7 + d, 1, 8 - d, 7 + d, 7, "Grass Slab|meta|rot1|bot"); });      // grass grows on the roof
+  q(3, 7, 1, 5, 7, 1, "Glass"); q(0, 1, 0, 0, 5, 0, "Pine Fence"); q(8, 1, 0, 8, 5, 0, "Pine Fence"); q(2, 8, 5, 3, 11, 6, "Messy Stone"); q(2, 1, 6, 3, 2, 6, "Messy Stone"); q(4, 5, 4, 4, 5, 4, "Lantern"); q(5, 1, 6, 6, 2, 6, "Bookshelf"); q(6, 1, 5, 6, 1, 5, "Workbench");
+}
+function arModern(q) {
+  arYard(q, "Smooth Stone"); q(1, 0, 1, 7, 0, 7, "Smooth Diorite"); q(1, 1, 1, 7, 4, 7, "White Concrete"); q(2, 1, 2, 6, 4, 6, "Air"); q(1, 1, 1, 2, 4, 1, "Cedar Wood Planks"); q(5, 1, 1, 6, 4, 1, "Glass"); q(3, 1, 1, 4, 3, 1, "Air"); q(3, 1, 1, 3, 3, 1, "Cedar Wood Planks"); q(7, 2, 3, 7, 4, 5, "Glass"); q(1, 2, 3, 1, 4, 5, "Glass");
+  q(0, 5, 0, 8, 5, 8, "Light Gray Concrete"); q(1, 5, 1, 7, 5, 7, "White Concrete"); q(3, 6, 2, 7, 8, 7, "White Concrete"); q(4, 6, 3, 6, 8, 6, "Air"); q(3, 6, 2, 6, 8, 2, "Glass"); q(3, 6, 3, 3, 8, 5, "Glass"); q(2, 9, 1, 8, 9, 8, "Light Gray Concrete"); q(3, 9, 2, 7, 9, 7, "White Concrete"); q(3, 10, 3, 6, 10, 5, "Blue Glass");      // upper room, sun panels
+  q(1, 6, 1, 1, 6, 7, "Maple Leaves"); q(1, 6, 1, 2, 6, 1, "Maple Leaves"); q(0, 1, 0, 1, 1, 0, "Maple Leaves"); q(7, 1, 0, 8, 1, 0, "Maple Leaves"); q(5, 1, 0, 6, 1, 0, "White Tulip"); q(8, 1, 1, 8, 4, 1, "Gray Concrete"); q(0, 1, 1, 0, 1, 4, "Allium");
+  q(4, 4, 4, 4, 4, 4, "Glow Lamp"); q(5, 8, 5, 5, 8, 5, "Glow Lamp"); q(2, 1, 6, 3, 2, 6, "Bookshelf"); q(5, 1, 6, 6, 1, 6, "White Wool"); q(6, 1, 5, 6, 1, 5, "White Wool");
+}
+function arTown(q) {
+  arYard(q, "Stone Bricks"); arGarden(q, 5); q(1, 0, 1, 7, 0, 7, "Maple Wood Planks"); q(1, 1, 1, 7, 9, 7, "Bricks"); q(1, 1, 1, 7, 1, 7, "Smooth Stone"); q(2, 1, 2, 6, 9, 6, "Air"); q(1, 5, 1, 7, 5, 7, "Block of Quartz"); q(2, 5, 2, 6, 5, 6, "Maple Wood Planks");
+  [[1, 1], [7, 1], [1, 7], [7, 7]].forEach(function (c) { q(c[0], 1, c[1], c[0], 9, c[1], "Block of Quartz"); }); [2, 6].forEach(function (u) { q(u, 2, 1, u, 4, 1, "Glass"); }); [2, 4, 6].forEach(function (u) { q(u, 6, 1, u, 8, 1, "Glass"); q(u, 6, 7, u, 8, 7, "Glass"); }); [1, 7].forEach(function (u) { [3, 5].forEach(function (v) { q(u, 2, v, u, 4, v, "Glass"); q(u, 6, v, u, 8, v, "Glass"); }); });
+  q(3, 1, 1, 5, 4, 1, "Block of Quartz"); q(4, 1, 1, 4, 3, 1, "Air"); q(3, 5, 0, 5, 5, 0, arSlab("White Concrete")); q(3, 1, 0, 3, 4, 0, "Maple Fence"); q(5, 1, 0, 5, 4, 0, "Maple Fence");      // porch
+  q(0, 10, 0, 8, 10, 8, arSlab("White Concrete")); q(1, 10, 1, 7, 11, 7, "Gray Chalk Bricks"); q(2, 12, 2, 6, 12, 6, "Gray Chalk Bricks"); [2, 4, 6].forEach(function (u) { q(u, 11, 1, u, 11, 1, "Glass"); }); q(1, 12, 1, 7, 12, 1, arSlab("Gray Chalk Bricks")); q(1, 12, 7, 7, 12, 7, arSlab("Gray Chalk Bricks")); q(1, 12, 2, 1, 12, 6, arSlab("Gray Chalk Bricks")); q(7, 12, 2, 7, 12, 6, arSlab("Gray Chalk Bricks"));
+  q(6, 12, 5, 6, 14, 5, "Bricks"); q(6, 15, 5, 6, 15, 5, arSlab("Stone Bricks")); q(4, 4, 4, 4, 4, 4, "Lantern"); q(4, 9, 4, 4, 9, 4, "Glow Lamp"); q(2, 1, 6, 3, 3, 6, "Bookshelf"); q(6, 1, 6, 6, 1, 6, "Workbench");
+}
+
+// ---- Town project: farm shop, smithy, bank. The counter is at v 5, u 3 .. 5, the store room at v 6 ----------------------------
+function arShell(q, wall, base, h) { q(1, 0, 1, 7, 0, 7, base); q(1, 1, 1, 7, h, 7, wall); q(1, 1, 1, 7, 1, 7, base); q(2, 1, 2, 6, h, 6, "Air"); q(3, 1, 1, 5, 3, 1, "Air"); [1, 7].forEach(function (u) { q(u, 2, 3, u, 3, 5, "Glass"); }); }
+function arFarm(q) {                                         // barn with a double roof
+  arYard(q, "Stone Bricks"); arShell(q, "Red Concrete", "Stone Bricks", 5); q(2, 0, 2, 6, 0, 6, "Maple Wood Planks"); q(3, 0, 0, 5, 0, 1, "Maple Wood Planks");
+  [[1, 1], [7, 1], [1, 7], [7, 7]].forEach(function (c) { q(c[0], 1, c[1], c[0], 5, c[1], "White Concrete"); }); [2, 6].forEach(function (u) { q(u, 1, 1, u, 4, 1, "White Concrete"); }); q(2, 4, 1, 6, 4, 1, "White Concrete");
+  [1, 7].forEach(function (v) { q(1, 6, v, 7, 7, v, "Red Concrete"); q(2, 8, v, 6, 8, v, "Red Concrete"); q(3, 9, v, 5, 9, v, "Red Concrete"); }); [0, 8].forEach(function (u) { q(u, 5, 0, u, 5, 8, "Brown Concrete"); }); [1, 7].forEach(function (u) { q(u, 6, 0, u, 7, 8, "Brown Concrete"); }); [2, 6].forEach(function (u) { q(u, 8, 0, u, 8, 8, "Brown Concrete"); }); [3, 5].forEach(function (u) { q(u, 9, 0, u, 9, 8, "Brown Concrete"); }); q(4, 10, 0, 4, 10, 8, arSlab("Brown Concrete"));
+  q(3, 6, 1, 5, 8, 1, "White Concrete"); q(4, 6, 1, 4, 7, 1, "Hay Bale"); q(4, 9, 1, 4, 9, 1, "Cedar Wood Planks"); q(4, 9, 0, 4, 9, 0, "Cedar Wood Planks"); q(4, 8, 0, 4, 8, 0, "Cedar Fence");      // hatch with a beam
+  q(4, 5, 4, 4, 5, 4, "Lantern"); q(2, 5, 6, 2, 5, 6, "Glow Lamp"); q(6, 5, 2, 6, 5, 2, "Glow Lamp"); q(3, 1, 5, 5, 1, 5, "Hay Bale"); q(2, 1, 6, 2, 2, 6, "Hay Bale"); q(6, 1, 6, 6, 1, 6, "Melon"); q(4, 1, 6, 4, 2, 6, "Crate"); q(3, 1, 6, 3, 1, 6, "Pumpkin");
+  q(0, 1, 0, 1, 1, 0, "Hay Bale"); q(0, 2, 0, 0, 2, 0, "Pumpkin"); q(7, 1, 0, 7, 1, 0, "Melon"); q(8, 1, 0, 8, 1, 0, "Crate");
+}
+function arSmith(q) {                                        // dark stone, a big chimney, an open porch
+  arYard(q, "Stone Bricks"); arShell(q, "Darkstone Bricks", "Stone Bricks", 5); q(3, 0, 0, 5, 0, 1, "Stone Bricks"); q(2, 0, 2, 6, 0, 6, "Smooth Andesite");
+  [[1, 1], [7, 1], [1, 7], [7, 7]].forEach(function (c) { q(c[0], 1, c[1], c[0], 5, c[1], "Pine Log"); }); q(2, 4, 1, 6, 4, 1, "Orange Neon"); q(1, 5, 1, 7, 5, 1, "Pine Wood Planks"); q(2, 2, 1, 2, 3, 1, "Darkstone Bricks");
+  arRoof(q, 4, 4, 0, 8, 6, "Gray Chalk Bricks", null, true, "Darkstone Bricks", 1, 7); q(4, 7, 1, 4, 8, 1, "Orange Glass"); [0, 8].forEach(function (u) { q(u, 1, 0, u, 5, 0, "Pine Log"); });
+  q(6, 1, 6, 7, 12, 7, "Bricks"); q(6, 13, 6, 7, 13, 7, "Smooth Stone"); q(6, 14, 6, 7, 14, 7, "Block of Coal"); q(5, 1, 6, 6, 1, 6, "Molten Darkstone Bricks"); q(6, 2, 6, 6, 2, 6, "Orange Neon"); q(2, 1, 6, 2, 2, 6, "Block of Coal"); q(3, 1, 6, 3, 1, 6, "Block of Gold");
+  q(3, 1, 5, 5, 1, 5, "Block of Iron"); q(4, 5, 4, 4, 5, 4, "Lantern"); q(2, 5, 2, 2, 5, 2, "Glow Lamp"); q(1, 1, 0, 1, 1, 0, "Block of Iron"); q(7, 1, 0, 7, 2, 0, "Pine Log");
+}
+function arBank(q) {                                         // small temple with a safe
+  arYard(q, "Smooth Stone"); arShell(q, "Smooth Diorite", "Smooth Stone", 6); q(0, 0, 0, 8, 0, 1, "Smooth Stone"); q(2, 0, 2, 6, 0, 6, "Black Concrete"); q(4, 0, 1, 4, 0, 4, "Green Wool");
+  [0, 2, 6, 8].forEach(function (u) { q(u, 1, 0, u, 1, 0, "Chiseled Block of Quartz"); q(u, 2, 0, u, 5, 0, "Block of Quartz"); q(u, 6, 0, u, 6, 0, "Chiseled Block of Quartz"); }); [[1, 1], [7, 1], [1, 7], [7, 7]].forEach(function (c) { q(c[0], 1, c[1], c[0], 6, c[1], "Block of Quartz"); }); q(2, 4, 1, 6, 4, 1, "Block of Gold");
+  q(0, 7, 0, 8, 7, 8, "Block of Quartz"); arRoof(q, 4, 4, 0, 8, 8, "Green Bricks", "Green Concrete", false, "Block of Quartz", 0, 8); q(4, 8, 0, 4, 9, 0, "Block of Gold");
+  q(3, 1, 5, 5, 1, 5, "Block of Gold"); q(2, 1, 6, 6, 3, 6, "Dark Green Bricks"); q(3, 1, 6, 5, 3, 6, "Block of Iron"); q(4, 2, 6, 4, 2, 6, "Block of Diamond"); q(4, 6, 4, 4, 6, 4, "Glow Lamp"); q(2, 6, 2, 2, 6, 2, "Glow Lamp"); q(6, 6, 2, 6, 6, 2, "Glow Lamp");
+}
+
+// ---- East: avenue and Stock Exchange. d: into the depth (0 = first row of columns, x 45), w: to the side of the middle (z 13) ------
+function arAvenue(P, s) {                                    // joins the ends of both streets. s: 1 = east, -1 = west
+  var z, put = function (a, b, c, d, e, f, n) { P.put(a * s, b, c, d * s, e, f, n); };
+  put(37, 1, -3, 41, 5, 29, "Air"); put(37, 0, -3, 41, 0, 29, "Smooth Stone"); put(37, 0, -2, 40, 0, 28, "Gray Concrete"); put(37, 0, 4, 37, 0, 22, "Smooth Stone"); for (z = 5; z < 22; z += 5) put(39, 0, z, 39, 0, z + 1, "White Concrete"); for (z = 11; z <= 15; z += 2) put(38, 0, z, 40, 0, z, "White Concrete");
+  [-3, 5, 21, 29].forEach(function (k) { P.lamp(41 * s, k); }); [-1, 2, 24, 27].forEach(function (k, i) { P.tree(45 * s, k - (i < 2 ? 2 : -2), i % 3 ? "red" : "maple", 4); });
+  put(37, 1, 5, 37, 1, 21, "Maple Leaves"); put(37, 1, 12, 37, 1, 14, "Air");
+}
+function arExchange(P) {
+  var q = function (d, y, w, d2, y2, w2, n) { P.put(45 + d, y, 13 + w, 45 + d2, y2, 13 + w2, n); }, m = function (d, y, w, d2, y2, w2, n) { q(d, y, w, d2, y2, w2, n); q(d, y, -w, d2, y2, -w2, n); }, i, H;
+  P.clear(42, 3, 58, 23, 24); q(-3, 0, -10, 13, 0, 10, "Smooth Stone"); q(-3, 0, -9, -1, 0, 9, "Smooth Diorite"); q(-3, 0, -1, 1, 0, 1, "Red Wool");
+  m(-3, 1, 5, -2, 1, 8, "Smooth Stone"); m(-3, 1, 6, -2, 1, 7, "Grass Block"); m(-3, 2, 6, -2, 2, 7, "Red Tulip"); m(-3, 1, 3, -3, 5, 3, "Maple Fence"); m(-3, 6, 3, -3, 7, 3, "Red Wool"); m(-3, 8, 3, -3, 8, 3, "Block of Gold");      // beds and banners
+  // hall
+  q(2, 1, -8, 13, 4, 8, "Smooth Diorite"); q(2, 5, -8, 13, 9, 8, "Smooth Diorite"); q(2, 1, -8, 13, 1, 8, "Smooth Stone"); q(2, 9, -8, 13, 9, 8, "Engraved Diorite"); q(3, 1, -7, 12, 9, 7, "Air"); q(3, 0, -7, 12, 0, 7, "Smooth Andesite"); for (i = -6; i <= 6; i += 4) q(3, 0, i, 12, 0, i + 1, "Smooth Diorite"); q(2, 0, -1, 9, 0, 1, "Red Wool");
+  [3, 6, 9, 12].forEach(function (d) { m(d, 1, 8, d, 9, 8, "Block of Quartz"); }); [4, 7, 10].forEach(function (d) { m(d, 2, 8, d + 1, 7, 8, "Glass"); }); m(2, 2, 4, 2, 7, 6, "Glass"); m(2, 1, 2, 2, 8, 2, "Block of Quartz"); q(2, 1, -1, 2, 5, 1, "Air"); q(2, 6, -2, 2, 6, 2, "Block of Gold");
+  // portico with 6 columns and the triangle above
+  [2, 5, 8].forEach(function (w) { m(0, 1, w, 0, 1, w, "Chiseled Block of Quartz"); m(0, 2, w, 0, 7, w, "Block of Quartz"); m(0, 8, w, 0, 8, w, "Chiseled Block of Quartz"); });
+  q(0, 9, -9, 1, 9, 9, "Block of Quartz"); q(0, 10, -9, 13, 10, 9, "Smooth Stone"); q(0, 10, -9, 0, 10, 9, "Block of Quartz");
+  for (i = 0; i <= 9; i++) { H = 11 + (9 - i >> 1); if (H > 11) m(0, 11, i, 0, H - 1, i, "Smooth Diorite"); m(0, H, i, 2, H, i, (9 - i) % 2 ? "Block of Quartz" : arSlab("White Concrete")); }
+  q(0, 12, 0, 0, 13, 0, "Block of Gold"); m(0, 12, 1, 0, 12, 1, "Block of Gold"); m(0, 11, 2, 0, 11, 3, "Lime Neon"); m(0, 11, 4, 0, 11, 4, "Block of Gold");
+  // roof, dome
+  q(3, 11, -8, 13, 11, 8, "Light Gray Concrete"); m(3, 11, 9, 13, 11, 9, arSlab("White Concrete")); q(13, 11, -9, 13, 11, 9, "Block of Quartz"); P.ball(52, 12, 13, 5, "Smooth Diorite", 99); P.ball(52, 13, 13, 5, "Glass", 99); [[-5, 0], [5, 0], [0, -5], [0, 5], [-4, -3], [4, -3], [-4, 3], [4, 3]].forEach(function (c) { P.put(52 + c[0], 13, 13 + c[1], 52 + c[0], 14, 13 + c[1], "Block of Quartz"); }); P.put(49, 13, 10, 55, 14, 16, "Glow Lamp"); P.ball(52, 14, 13, 5, "Cyan Concrete"); P.put(52, 20, 13, 52, 21, 13, "Block of Quartz"); P.put(52, 22, 13, 52, 23, 13, "Block of Gold");
+  // inside: lamps, price board, three counters
+  [4, 7, 10].forEach(function (d) { m(d, 9, 5, d, 9, 5, "Glow Lamp"); q(d, 9, 0, d, 9, 0, "Glow Lamp"); }); [5, 9].forEach(function (d) { m(d, 1, 7, d, 8, 7, "Block of Quartz"); });
+  q(12, 2, -6, 12, 8, 6, "Black Concrete"); m(12, 1, 0, 12, 1, 6, "Block of Quartz"); m(12, 2, 7, 12, 8, 7, "Block of Gold"); q(12, 9, -6, 12, 9, 6, "Block of Gold");
+  [3, 4, 3, 5, 4, 6, 5, 6, 7].forEach(function (h, k) { var w = 5 - k; q(12, h - 1, w, 12, h, w, k === 2 || k === 4 || k === 6 ? "Red Neon" : "Lime Neon"); }); m(12, 2, 6, 12, 2, 6, "White Neon");
+  q(9, 1, -1, 9, 1, 1, "Block of Gold"); m(9, 1, 2, 9, 1, 2, "Chiseled Block of Quartz"); q(7, 1, -6, 7, 1, -4, "Blue Concrete"); q(8, 1, -6, 8, 2, -6, "Bookshelf"); q(7, 1, 4, 7, 1, 6, "Orange Concrete"); q(8, 1, 6, 8, 2, 6, "Bookshelf");
+}
+function arBusiness(P) {                                     // glass tower with a lobby: x -57 .. -45, z 4 .. 22
+  var q = function (d, y, w, d2, y2, w2, n) { P.put(-45 - d, y, 13 + w, -45 - d2, y2, 13 + w2, n); }, m = function (d, y, w, d2, y2, w2, n) { q(d, y, w, d2, y2, w2, n); q(d, y, -w, d2, y2, -w2, n); }, f, y;
+  P.clear(-58, 3, -42, 23, 34); q(-3, 0, -10, 13, 0, 10, "Smooth Stone"); q(-3, 0, -9, -1, 0, 9, "Light Gray Concrete"); q(-3, 0, -1, 1, 0, 1, "Smooth Andesite");
+  m(-3, 1, 5, -2, 1, 8, "White Concrete"); m(-3, 1, 6, -2, 1, 7, "Grass Block"); m(-3, 2, 6, -2, 2, 7, "Allium"); m(-3, 1, 3, -3, 1, 3, "White Concrete"); m(-3, 2, 3, -3, 2, 3, "Glow Lamp");
+  // lobby: low and wide
+  q(1, 1, -8, 13, 5, 8, "White Concrete"); q(2, 1, -7, 12, 5, 7, "Air"); q(2, 0, -7, 12, 0, 7, "Smooth Diorite"); q(1, 0, -1, 8, 0, 1, "Cyan Wool"); q(1, 1, -7, 1, 4, 7, "Light Blue Glass"); m(1, 1, 4, 1, 4, 4, "White Concrete"); m(1, 1, 2, 1, 4, 2, "Gray Concrete"); q(1, 1, -1, 1, 3, 1, "Air"); q(1, 4, -1, 1, 4, 1, "Cyan Neon"); [3, 6, 9].forEach(function (d) { m(d, 2, 8, d + 1, 4, 8, "Light Blue Glass"); });
+  q(-1, 6, -9, 13, 6, 9, "Light Gray Concrete"); q(0, 6, -8, 12, 6, 8, "White Concrete"); m(-1, 1, 8, -1, 5, 8, "Gray Concrete"); m(-1, 1, 3, -1, 5, 3, "Gray Concrete");      // big canopy
+  m(1, 7, 7, 12, 7, 8, "Maple Leaves"); m(0, 7, 6, 0, 7, 8, "Maple Leaves");
+  // tower: floors of glass with white bands, a darker core at the side
+  for (f = 0; f < 5; f++) {
+    y = 7 + f * 4; q(2, y, -5, 12, y + 2, 5, f % 2 ? "Light Blue Glass" : "Cyan Glass"); q(3, y, -4, 11, y + 2, 4, "Air"); q(2, y + 3, -5, 12, y + 3, 5, "White Concrete"); q(4, y + 2, -2, 4, y + 2, 2, "Glow Lamp"); q(9, y + 2, -2, 9, y + 2, 2, "Glow Lamp");
+    m(2, y, 5, 2, y + 2, 5, "White Concrete"); m(12, y, 5, 12, y + 2, 5, "White Concrete"); m(7, y, 5, 7, y + 2, 5, "White Concrete"); q(2, y, 0, 2, y + 2, 0, "White Concrete");
+  }
+  q(6, 7, -5, 8, 27, -5, "Gray Concrete"); q(7, 7, -5, 7, 27, -5, "Cyan Neon"); q(6, 7, 5, 8, 27, 5, "Gray Concrete"); q(7, 7, 5, 7, 27, 5, "Cyan Neon");
+  q(2, 27, -5, 12, 27, 5, "Light Gray Concrete"); q(3, 27, -4, 11, 27, 4, "Grass Block"); q(2, 28, -5, 12, 28, -5, "Maple Leaves"); q(2, 28, 5, 12, 28, 5, "Maple Leaves"); q(6, 28, -2, 9, 30, 2, "Gray Concrete"); q(5, 31, -3, 10, 31, 3, "White Concrete"); q(7, 32, 0, 7, 34, 0, "Maple Fence"); q(7, 35, 0, 7, 35, 0, "Red Neon");
+  // inside: three desks, waiting room
+  [3, 7, 11].forEach(function (d) { m(d, 5, 5, d, 5, 5, "Glow Lamp"); q(d, 5, 0, d, 5, 0, "Glow Lamp"); }); q(9, 1, -1, 9, 1, 1, "Red Concrete"); m(9, 1, 2, 9, 1, 2, "White Concrete"); q(12, 1, -4, 12, 4, 4, "Cedar Wood Planks"); q(12, 2, -2, 12, 4, 2, "Gray Concrete"); q(12, 3, -1, 12, 3, 1, "Cyan Neon");
+  q(7, 1, -6, 7, 1, -4, "Lime Concrete"); q(8, 1, -7, 9, 3, -7, "Maple Wood Planks"); q(8, 2, -7, 8, 2, -7, "White Concrete"); q(9, 3, -7, 9, 3, -7, "Yellow Concrete"); q(7, 1, 4, 7, 1, 6, "Purple Concrete"); q(8, 1, 7, 9, 2, 7, "Bookshelf"); m(3, 1, 6, 4, 1, 6, arSlab("Cedar"));
+}
+function arPark(P) {                                         // north: x -36 .. 36, z -28 .. -15
+  var put = P.put, i, a, x, z;
+  put(-15, 0, -17, 15, 0, -16, "Smooth Sandstone"); P.both(15, 0, -17, 15, 0, -13, "Smooth Sandstone"); put(-29, 0, -17, -15, 0, -16, "Smooth Sandstone"); put(15, 0, -17, 27, 0, -16, "Smooth Sandstone");
+  // pond with a bridge
+  [[-25, 5], [-24, 7], [-23, 8], [-22, 8], [-21, 7], [-20, 5]].forEach(function (r) { put(-r[1], 0, r[0], r[1], 0, r[0], "Water"); put(-r[1], -1, r[0], r[1], -1, r[0], "Sand"); }); [[-25, 6], [-20, 6], [-23, 9], [-22, 9]].forEach(function (r) { P.both(r[1], 0, r[0], r[1], 0, r[0], "Sand"); });
+  put(-1, 0, -19, 1, 0, -18, "Smooth Sandstone"); put(-1, 0, -27, 1, 0, -26, "Smooth Sandstone"); put(-1, 1, -26, 1, 1, -19, arSlab("Cedar")); P.both(2, 1, -26, 2, 1, -19, "Cedar Fence"); [-26, -19].forEach(function (k) { P.both(2, 2, k, 2, 2, k, "Lantern"); });
+  // windmill
+  x = -23; z = -23; put(x - 3, 0, z - 3, x + 3, 0, z + 3, "Stone Bricks"); put(x - 2, 1, z - 2, x + 2, 3, z + 2, "Messy Stone"); put(x - 2, 4, z - 2, x + 2, 9, z + 2, "White Concrete"); put(x - 1, 1, z - 1, x + 1, 9, z + 1, "Air"); [-2, 2].forEach(function (d) { [-2, 2].forEach(function (e) { put(x + d, 4, z + e, x + d, 9, z + e, "Cedar Log"); }); }); put(x, 1, z + 2, x, 2, z + 2, "Air"); put(x - 2, 6, z - 1, x + 2, 7, z - 1, "Glass"); put(x - 1, 6, z - 1, x + 1, 7, z - 1, "Air"); P.dot(x, 5, z + 2, "Glass");
+  put(x - 3, 10, z - 3, x + 3, 10, z + 3, arSlab("Cedar")); for (i = 0; i < 3; i++) put(x - 2 + i, 10 + i, z - 2 + i, x + 2 - i, 10 + i, z + 2 - i, "Dark Red Brick"); P.dot(x, 13, z, arSlab("Red Sandstone Bricks")); put(x, 8, z + 3, x, 8, z + 4, "Cedar Log"); P.dot(x, 9, z, "Lantern");
+  for (i = 1; i <= 5; i++) [[i, 0], [-i, 0], [0, i], [0, -i]].forEach(function (d) { P.dot(x + d[0], 8 + d[1], z + 4, "Cedar Wood Planks"); if (i > 1) P.dot(x + d[0] + (d[1] ? (d[1] > 0 ? 1 : -1) : 0), 8 + d[1] + (d[0] ? (d[0] > 0 ? -1 : 1) : 0), z + 4, "White Wool"); });      // sails
+  // pavilion
+  x = 23; z = -22; put(x - 3, 0, z - 3, x + 3, 0, z + 3, "Smooth Sandstone"); put(x - 2, 0, z - 2, x + 2, 0, z + 2, "White Planks"); [[-3, -3], [3, -3], [-3, 3], [3, 3], [-3, 0], [3, 0], [0, -3]].forEach(function (c) { put(x + c[0], 1, z + c[1], x + c[0], 4, z + c[1], "Block of Quartz"); }); [[-2, -3, -1, -3], [1, -3, 2, -3], [-3, -2, -3, -1], [3, -2, 3, -1], [-3, 1, -3, 2], [3, 1, 3, 2]].forEach(function (c) { put(x + c[0], 1, z + c[1], x + c[2], 1, z + c[3], "Cherry Fence"); });
+  put(x - 4, 5, z - 4, x + 4, 5, z + 4, arSlab("Cyan Concrete")); for (i = 0; i < 3; i++) put(x - 3 + i, 5 + i, z - 3 + i, x + 3 - i, 5 + i, z + 3 - i, "Cyan Concrete"); P.dot(x, 8, z, "Block of Gold"); P.dot(x, 5, z, "Glow Lamp"); put(x, 0, z + 4, x, 0, -17, "Smooth Sandstone"); put(-23, 0, -20, -23, 0, -17, "Smooth Sandstone");
+  // trees, beds, benches, lamps
+  [[-33, -26, "pine", 6], [-33, -20, "maple", 5], [-13, -26, "red", 4], [-15, -21, "cherry", 4], [14, -26, "cherry", 4], [13, -20, "red", 5], [32, -26, "pine", 5], [33, -19, "maple", 4], [-10, -28, "pine", 4], [9, -28, "pine", 6], [-28, -27, "plum", 4], [29, -27, "plum", 4]].forEach(function (t) { P.tree(t[0], t[1], t[2], t[3]); });
+  P.beds(-12, -18, -6, -18, 0); P.beds(6, -18, 12, -18, 4); P.beds(-20, -18, -17, -18, 2); P.beds(17, -18, 20, -18, 6); P.both(4, 1, -18, 5, 1, -18, arSlab("Cedar")); [-29, -10, 10, 28].forEach(function (k) { P.lamp(k, -15); });
+  for (i = 0; i < 40; i++) { a = i * 7919 % 73 - 36; x = i * 104729 % 11 - 28; if (Math.abs(a) > 10 && Math.abs(Math.abs(a) - 23) > 6 && [-33, -13, -15, 14, 13, 32, 33, -28, 29].indexOf(a) < 0) P.dot(a, 1, x, i % 3 ? "Tall Grass" : AR_FLOWER[i % 8]); }
+}
+
+// ---- The plans ------------------------------------------------------------------------------------------------------------
+var AR_LOTS = [[-34, -12, 1, arTudor, "farm", arFarm], [26, -12, 1, arCabin, "smith", arSmith], [-34, 30, -1, arModern, "bank", arBank], [26, 30, -1, arTown, "", null]];
+function arPlan(name) {
+  var L = [], P = arPen(L), x, z;
+  if (name === "base") {
+    [0, 26].forEach(function (s) { arStreet(P, s, true); }); arSquare(P); arTrade(P); arHall(P);
+    AR_LOTS.forEach(function (l) { (l[4] && ecDone(l[4]) ? l[5] : l[3])(P.lot(l[0], l[1], l[2])); });
+    // hedges and flowers between the plots
+    [15, 25].forEach(function (h) { [[-11, -5], [4, 11], [15, 22], [31, 37]].forEach(function (r) { P.both(h, 1, r[0], h, 1, r[1], "Maple Leaves"); }); }); P.both(6, 1, 13, 34, 1, 13, "Maple Leaves"); for (x = 10; x < 34; x += 5) P.both(x, 1, 13, x, 1, 13, AR_FLOWER[x / 5 % 8]);
+    P.both(6, 1, -13, 14, 1, -13, "Maple Leaves"); P.both(16, 1, -13, 36, 1, -13, "Maple Leaves"); if (TW.d === 2) { arStreet(P, 44, false); arGates(P, 44); }
+    [0, 26].forEach(function (s) { arGates(P, s); });
+  }
+  if (name === "farm" || name === "smith" || name === "bank") AR_LOTS.forEach(function (l) { if (l[4] === name) l[5](P.lot(l[0], l[1], l[2])); });
+  if (name === "south") { arStreet(P, 44, false); P.both(35, 0, 30, 36, 0, 40, "Smooth Stone"); P.both(6, 0, 39, 34, 0, 40, "Smooth Stone"); arGates(P, 44); }      // with ways from the second street
+  if (name === "east") { arAvenue(P, 1); arExchange(P); }
+  if (name === "west") { arAvenue(P, -1); arBusiness(P); }
+  if (name === "park") arPark(P);
+  return L;
+}
 
 // ---------------------------------------------------------------- 11_econ_build.js
 // ============================================================================
-// 11_econ_build.js  -  Buildings of the economy in the town, what is right clicked there, signs, arrows
+// 11_econ_build.js  -  When the buildings of the town are built (11_econ_arch.js), what is right clicked there, signs, arrows
 // ----------------------------------------------------------------------------
-//   Trade House (north of the square): gold counter = CASH, blue counter = BLOZON      Town Hall (south): jobs, land tax, box, companies, town project
-//   Square: blue guide board, request board      Gates at the ends of the streets
-//   Town project (10_econ_life.js): farm shop, smithy and bank take the place of three empty houses, then the south district with a street and 7 plots
-// Built in small steps like the town, also in worlds whose town stands already. Only blocks of the town are replaced; the south district is only built
-// on natural ground where nobody has built. TW.e: stages done, TW.i: step in the stage, TW.d: 1 = south district is being built, 2 = done, 3 = no room for it
-// x and z from the middle of the first street, y from the ground
+//   Order: the ground (07_town.js) -> "base": streets, square, Trade House, Town Hall, 4 houses -> east (Stock Exchange), west (Business Center), park
+//   -> town project (10_econ_life.js): farm shop, smithy and bank take the place of three houses, then the south district with a street and 7 plots
+// Built in small steps, also in worlds whose town stands already: there the ground is made flat and all buildings are renewed, plots are never touched.
+// Saved in TW: e: how many of EC_STAGE are done, r: revision of the buildings (EC_REV), m { east, west, park }: 1 = done, 2 = no room,
+//              j: what is being built, i: step in it, d: 1 = south district is being built, 2 = done, 3 = no room for it
 // ============================================================================
-var EC_STAGE = ["base", "farm", "smith", "bank", "south"], EC_OPS = null, EC_LOOK = null, EC_T = 0;
+var EC_STAGE = ["base", "farm", "smith", "bank", "south"], EC_OPS = null, EC_LOOK = null, EC_T = 0, EC_WAIT = false;
 var EC_SOUTH = [41, 58];                                     // z of the south district
-function ecShell(put, x, z, side, c, h) {                     // house of 9 x 9 with a wide door. c: { w: wall, p: corners, f: floor, r: roof, t: trim, k: counter }
-  var f = side > 0 ? z + 7 : z + 1, i, e, k = side > 0 ? z + 3 : z + 5, b = side > 0 ? z + 2 : z + 6;
-  put(x, 1, z, x + 8, 12, z + 8, "Air"); put(x, 0, z, x + 8, 0, z + 8, "Stone Bricks"); put(x + 2, 0, z + 2, x + 6, 0, z + 6, c.f); put(x + 3, 0, f, x + 5, 0, f, c.f);
-  put(x + 1, 1, z + 1, x + 7, h, z + 7, c.w); put(x + 1, 1, z + 1, x + 7, 1, z + 7, "Stone Bricks"); put(x + 2, 1, z + 2, x + 6, h, z + 6, "Air");
-  for (i = 0; i < 4; i++) { e = [x + (i % 2 ? 7 : 1), i > 1 ? z + 7 : z + 1]; put(e[0], 1, e[1], e[0], h, e[1], c.p); }
-  put(x + 3, 1, f, x + 5, 3, f, "Air"); put(x + 2, 4, f, x + 6, 4, f, c.t);
-  [x + 1, x + 7].forEach(function (w) { put(w, 2, z + 3, w, 3, z + 5, "Glass"); });
-  put(x + 4, h, z + 4, x + 4, h, z + 4, "Glow Lamp"); put(x + 2, h, z + 2, x + 2, h, z + 2, "Glow Lamp"); put(x + 6, h, z + 6, x + 6, h, z + 6, "Glow Lamp");
-  put(x + 3, 1, k, x + 5, 1, k, c.k);
-  return { f: f, k: k, b: b };
-}
 function ecPlan(stage, T) {
-  var L = [], x, z, q, k, i, put = function (a, b, c, d, e, f, n) { L.push([a, b, c, d, e, f, n]); }, both = function (a, b, c, d, e, f, n) { put(a, b, c, d, e, f, n); put(-d, b, c, -a, e, f, n); };      // both: mirrored too
-  if (stage === "base") {
-    // Trade House
-    for (i = 1; i < 24; i += 8) put(-5, i, -13, 5, i + 7, -4, "Air");
-    put(-5, 0, -13, 5, 0, -4, "Stone Bricks"); put(-4, 0, -12, 4, 0, -6, "Sandstone Bricks"); put(-1, 0, -11, 1, 0, -4, "Red Concrete");
-    put(-5, 1, -13, 5, 6, -5, "White Concrete"); put(-5, 1, -13, 5, 1, -5, "Stone Bricks"); put(-4, 1, -12, 4, 6, -6, "Air");
-    both(5, 1, -13, 5, 6, -13, "Block of Quartz"); both(5, 1, -5, 5, 6, -5, "Block of Quartz"); both(5, 3, -11, 5, 4, -10, "Glass"); both(5, 3, -8, 5, 4, -7, "Glass"); both(3, 2, -5, 4, 4, -5, "Glass");
-    put(-1, 1, -5, 1, 3, -5, "Air"); put(-2, 4, -5, 2, 4, -5, "Block of Gold");
-    both(5, 1, -4, 5, 5, -4, "Block of Quartz"); both(2, 1, -4, 2, 5, -4, "Block of Quartz"); put(-5, 6, -4, 5, 6, -4, "Block of Quartz");
-    put(-5, 7, -13, 5, 7, -4, "White Concrete"); put(-3, 8, -5, 3, 8, -4, "White Concrete"); put(-1, 9, -5, 1, 9, -4, "Block of Gold");
-    put(-3, 8, -12, 3, 8, -7, "Block of Quartz"); put(-2, 7, -11, 2, 8, -8, "Air"); put(-2, 9, -11, 2, 9, -8, "Glass"); put(-1, 10, -10, 1, 10, -9, "Block of Gold");
-    both(3, 6, -11, 3, 6, -11, "Glow Lamp"); both(3, 6, -7, 3, 6, -7, "Glow Lamp"); put(0, 8, -9, 0, 8, -9, "Glow Lamp");
-    put(-4, 1, -10, -2, 1, -10, "Block of Gold"); put(2, 1, -10, 4, 1, -10, "Blue Concrete");
-    put(-4, 1, -12, -4, 2, -12, "Block of Diamond"); put(-3, 1, -12, -3, 2, -12, "Block of Gold"); put(-2, 1, -12, -2, 2, -12, "Block of Iron");
-    put(2, 1, -12, 4, 2, -12, "Bookshelf"); put(3, 1, -12, 3, 1, -12, "Crate"); put(0, 1, -12, 0, 1, -12, "Block of Quartz"); put(0, 2, -12, 0, 2, -12, "Block of Gold");
-    // Town Hall
-    for (i = 1; i < 24; i += 8) put(-5, i, 30, 5, i + 7, 40, "Air");
-    put(-5, 0, 30, 5, 0, 40, "Stone Bricks"); put(-4, 0, 32, 4, 0, 39, "White Planks"); put(-1, 0, 30, 1, 0, 38, "Blue Concrete");
-    put(-5, 1, 31, 5, 6, 40, "Bricks"); put(-5, 1, 31, 5, 1, 40, "Stone Bricks"); put(-4, 1, 32, 4, 6, 39, "Air");
-    both(5, 1, 31, 5, 6, 31, "Block of Quartz"); both(5, 1, 40, 5, 6, 40, "Block of Quartz"); both(5, 3, 33, 5, 4, 34, "Glass"); both(5, 3, 37, 5, 4, 38, "Glass"); both(3, 2, 31, 4, 4, 31, "Glass");
-    put(-1, 1, 31, 1, 3, 31, "Air"); put(-2, 4, 31, 2, 4, 31, "Block of Quartz"); both(5, 1, 30, 5, 6, 30, "Block of Quartz"); both(2, 1, 30, 2, 6, 30, "Block of Quartz");
-    put(-5, 7, 30, 5, 7, 40, "Block of Quartz"); put(-4, 8, 31, 4, 8, 39, "Blue Concrete"); put(-3, 9, 32, 3, 9, 38, "Blue Concrete"); put(-2, 10, 34, 2, 10, 37, "Blue Concrete");
-    put(-2, 8, 31, 2, 13, 35, "Bricks"); both(2, 8, 31, 2, 13, 31, "Block of Quartz"); both(2, 8, 35, 2, 13, 35, "Block of Quartz");
-    put(-1, 10, 31, 1, 12, 31, "White Concrete"); put(0, 11, 31, 0, 12, 31, "Black Concrete"); put(1, 11, 31, 1, 11, 31, "Black Concrete");      // the clock
-    put(-3, 14, 30, 3, 14, 36, "Block of Quartz"); put(-2, 15, 31, 2, 15, 35, "Blue Concrete"); put(-1, 16, 32, 1, 16, 34, "Blue Concrete"); put(0, 17, 33, 0, 19, 33, "Block of Gold");
-    both(3, 6, 33, 3, 6, 33, "Glow Lamp"); both(3, 6, 38, 3, 6, 38, "Glow Lamp"); put(0, 6, 35, 0, 6, 35, "Glow Lamp");
-    both(4, 1, 33, 4, 2, 38, "Bookshelf"); both(4, 1, 35, 4, 2, 36, "Air");
-    put(-3, 1, 33, -3, 1, 34, "Green Concrete"); put(-3, 1, 37, -3, 1, 38, "Orange Concrete"); put(3, 1, 33, 3, 1, 34, "Yellow Concrete"); put(3, 1, 37, 3, 1, 38, "Red Concrete");
-    put(-1, 1, 39, 1, 1, 39, "Block of Quartz"); put(-1, 2, 39, 1, 2, 39, "White Concrete"); put(0, 2, 39, 0, 3, 39, "Block of Gold");
-    // boards in the square
-    both(2, 1, 9, 2, 4, 9, "Maple Log"); put(-1, 1, 9, 1, 1, 9, "Stone Bricks"); put(-1, 2, 9, 1, 4, 9, "Blue Concrete"); put(0, 2, 9, 0, 3, 9, "White Concrete"); put(0, 4, 9, 0, 4, 9, "Yellow Concrete");
-    put(-3, 5, 8, 3, 5, 10, "Maple Wood Planks"); put(-2, 6, 9, 2, 6, 9, "Maple Wood Planks"); put(0, 6, 9, 0, 6, 9, "Glow Lamp");
-    both(3, 1, 17, 3, 4, 17, "Maple Log"); put(-2, 1, 17, 2, 1, 17, "Stone Bricks"); put(-2, 2, 17, 2, 4, 17, "Maple Wood Planks");
-    [[-2, 3, "White Concrete"], [0, 4, "Yellow Concrete"], [1, 2, "White Concrete"], [2, 4, "White Concrete"], [-1, 2, "Yellow Concrete"], [0, 3, "White Concrete"]].forEach(function (n) { put(n[0], n[1], 17, n[0], n[1], 17, n[2]); });
-    put(-4, 5, 16, 4, 5, 18, "Red Concrete"); put(-3, 6, 17, 3, 6, 17, "Red Concrete"); put(0, 6, 17, 0, 6, 17, "Glow Lamp");
-    ecGates(both, [0, 26]);
+  var L = [], x, z, q, k, i, put = function (a, b, c, d, e, f, n) { L.push([a, b, c, d, e, f, n]); };
+  if (stage === "south") for (z = EC_SOUTH[0]; z <= EC_SOUTH[1]; z += TW_TILE) for (x = -TW_X; x <= TW_X; x += TW_TILE) {      // the ground first
+    q = T[(x + TW_X) / TW_TILE + "," + (z - EC_SOUTH[0]) / TW_TILE] || [0, 0]; k = Math.min(TW_X, x + TW_TILE - 1); i = Math.min(EC_SOUTH[1], z + TW_TILE - 1);
+    q = twHeights(q[0], q[1]); put(x, 1, z, k, q[1], i, "Air"); put(x, q[0], z, k, -1, i, "Dirt"); put(x, 0, z, k, 0, i, "Grass Block");
   }
-  if (stage === "farm") {
-    x = -34; z = -12; q = ecShell(put, x, z, 1, { w: "Red Concrete", p: "White Concrete", f: "Maple Wood Planks", t: "White Concrete", k: "Hay Bale" }, 5);
-    put(x, 6, z, x + 8, 6, z + 8, "White Concrete"); put(x + 1, 7, z, x + 7, 8, z + 8, "Brown Concrete"); put(x + 2, 9, z, x + 6, 9, z + 8, "Brown Concrete"); put(x + 3, 10, z, x + 5, 10, z + 8, "Brown Concrete");      // roof of a barn
-    put(x + 3, 7, z + 8, x + 5, 8, z + 8, "Red Concrete"); put(x + 4, 7, z + 8, x + 4, 8, z + 8, "White Concrete");
-    put(x + 2, 1, q.b, x + 2, 2, q.b, "Hay Bale"); put(x + 6, 1, q.b, x + 6, 1, q.b, "Melon"); put(x + 4, 1, q.b, x + 4, 2, q.b, "Crate"); put(x + 1, 1, z + 8, x + 2, 1, z + 8, "Hay Bale"); put(x + 7, 1, z + 8, x + 7, 1, z + 8, "Melon");
-  }
-  if (stage === "smith") {
-    x = 26; z = -12; q = ecShell(put, x, z, 1, { w: "Darkstone Bricks", p: "Maple Log", f: "Stone Bricks", t: "Orange Neon", k: "Block of Iron" }, 5);
-    put(x, 6, z, x + 8, 6, z + 8, "Gray Concrete"); put(x + 1, 7, z + 1, x + 7, 7, z + 7, "Gray Concrete"); put(x + 2, 8, z + 2, x + 6, 8, z + 6, "Gray Concrete");
-    put(x + 6, 7, z + 2, x + 7, 11, z + 3, "Bricks"); put(x + 6, 11, z + 2, x + 7, 11, z + 3, "Block of Coal");      // chimney
-    put(x + 5, 1, q.b, x + 6, 1, q.b, "Molten Darkstone Bricks"); put(x + 2, 1, q.b, x + 2, 2, q.b, "Block of Coal"); put(x + 3, 1, q.b, x + 3, 1, q.b, "Block of Gold");
-  }
-  if (stage === "bank") {
-    x = -34; z = 30; q = ecShell(put, x, z, -1, { w: "White Concrete", p: "Block of Quartz", f: "Black Concrete", t: "Block of Gold", k: "Block of Gold" }, 6);
-    [x + 1, x + 7].forEach(function (c) { put(c, 1, z, c, 6, z, "Block of Quartz"); }); put(x, 7, z, x + 8, 7, z + 8, "Block of Quartz"); put(x + 1, 8, z + 1, x + 7, 8, z + 7, "Green Concrete"); put(x + 2, 9, z + 2, x + 6, 9, z + 6, "Green Concrete"); put(x + 4, 10, z + 4, x + 4, 11, z + 4, "Block of Gold");
-    put(x + 3, 1, q.b, x + 5, 3, q.b, "Block of Iron"); put(x + 4, 2, q.b, x + 4, 2, q.b, "Block of Diamond");      // the safe
-  }
-  if (stage === "south") {
-    for (z = EC_SOUTH[0]; z <= EC_SOUTH[1]; z += TW_TILE) for (x = -TW_X; x <= TW_X; x += TW_TILE) {
-      q = T[(x + TW_X) / TW_TILE + "," + (z - EC_SOUTH[0]) / TW_TILE] || [0, 0]; k = Math.min(TW_X, x + TW_TILE - 1); i = Math.min(EC_SOUTH[1], z + TW_TILE - 1);
-      q = twHeights(q[0], q[1]); put(x, 1, z, k, q[1], i, "Air"); put(x, q[0], z, k, -1, i, "Dirt"); put(x, 0, z, k, 0, i, "Grass Block");
-    }
-    put(-TW_X, 0, 41, TW_X, 0, 47, "Stone Bricks"); put(-TW_X, 0, 42, TW_X, 0, 46, "Gray Concrete");
-    for (x = -34; x < 34; x += 5) put(x, 0, 44, x + 1, 0, 44, "White Concrete");
-    for (x = -35; x <= 35; x += 10) [41, 47].forEach(function (s) { put(x, 1, s, x, 3, s, "Black Concrete"); put(x, 4, s, x, 4, s, "Lantern"); });
-    both(35, 0, 30, 36, 0, 40, "Stone Bricks"); both(6, 0, 39, 36, 0, 40, "Stone Bricks");      // ways from the second street
-    ecGates(both, [44]);
-  }
-  return L;
+  return L.concat(arPlan(stage));
 }
-function ecGates(both, streets) { streets.forEach(function (z) { both(36, 1, z - 3, 36, 7, z - 3, "Stone Bricks"); both(36, 1, z + 3, 36, 7, z + 3, "Stone Bricks"); both(36, 7, z - 2, 36, 7, z + 2, "Red Concrete"); both(36, 8, z - 1, 36, 8, z + 1, "Block of Gold"); }); }
 function ecoSouth() {                                        // the south district belongs to the town: protected, and its plots
   if (!TW || !(TW.d === 1 || TW.d === 2)) return;
   TW_Z1 = EC_SOUTH[1];
   if (TW.d === 2 && TW_PLOTS.length === 20) for (var k = 0; k < 7; k++) TW_PLOTS.push({ n: 21 + k, x: -34 + k * 10, z: 48, side: -1, best: false });
 }
-function ecDone(name) { return twDone() && (TW.e || 0) > EC_STAGE.indexOf(name); }
+function ecDone(name) { return twDone() && (AR_PARTS[name] ? !!TW.m && TW.m[name] === 1 : (TW.e || 0) > EC_STAGE.indexOf(name)); }
+function ecNext() {                                          // what is built now
+  var k, a, s;
+  if (TW.j) return TW.j;
+  if (!TW.e || (TW.r || 0) < EC_REV) return "base";
+  if (TOWN.FLAT) for (k in AR_PARTS) {
+    a = AR_PARTS[k]; TW.m = TW.m || {}; if (TW.m[k]) continue;
+    s = tgFree(a[0], a[1], a[2], a[3]); if (s === "1") return k; if (s === "2") { TW.m[k] = 2; twSave(); }
+  }
+  return TW.e <= ecoLevel() ? EC_STAGE[TW.e] : null;
+}
 function ecBuildTick(now) {
   if (!TOWN.ON || !twDone() || typeof api.setBlockRect !== "function") return;
-  var s = TW.e || 0, name = EC_STAGE[s], n = 0, o, v, k, T = null;
-  if (!name || s > ecoLevel()) return;
+  if (!TW.j && !EC_LOOK && tgTick(now)) return;              // the ground first
+  var name = ecNext(), n = 0, o, v, k, T = null, s, again;
+  if (!name) return;
   if (name === "south" && TW.d !== 1) {                      // is there room? Only natural ground, about as high as the town
     if (now < EC_T) return;
     if (!EC_LOOK) {
@@ -15802,10 +16436,11 @@ function ecBuildTick(now) {
     if (!EC_LOOK.L && twLookStep(EC_LOOK) || !EC_LOOK.bad && twSureStep(EC_LOOK)) return;
     o = EC_LOOK; EC_LOOK = null; EC_T = now + 5000;
     if (o.bad === 4) return;                                 // not loaded: again later
-    if (o.bad) { TW.d = 3; TW.e = s + 1; twSave(); onlineIds().forEach(function (p) { ecoSay(p, "There is no room for the south district (buildings, water or steep ground), but everybody may own 3 plots now.", "南側に建物・水・高低差があるため南地区は作れませんでした。土地は1人3つまで買えるようになりました。"); }); return; }
+    if (o.bad) { TW.d = 3; TW.e++; twSave(); onlineIds().forEach(function (p) { ecoSay(p, "There is no room for the south district (buildings, water or steep ground), but everybody may own 3 plots now.", "南側に建物・水・高低差があるため南地区は作れませんでした。土地は1人3つまで買えるようになりました。"); }); return; }
     T = {}; for (k in o.T) T[k] = [o.T[k][0] - TW.y, o.T[k][1] - TW.y];
-    TW.d = 1; TW.t = T; TW.i = 0; ecoSouth(); twSave();
+    TW.d = 1; TW.t = T; TW.j = name; TW.i = 0; ecoSouth(); twSave();
   }
+  if (TW.j !== name) { TW.j = name; TW.i = 0; EC_OPS = null; twSave(); }
   if (!EC_OPS) EC_OPS = ecPlan(name, TW.t || {});
   TW.i = TW.i || 0;
   while (TW.i < EC_OPS.length && !camNearLimit()) {
@@ -15815,14 +16450,18 @@ function ecBuildTick(now) {
     if (!twSet(TW.x + o[0], TW.y + o[1], TW.z + o[2], TW.x + o[3], TW.y + o[4], TW.z + o[5], o[6])) PHONE_ERRORS.push("town: " + o[6]);
     n += v; TW.i++;
   }
-  if (TW.i < EC_OPS.length) { if (TW.i % 20 === 0) twSave(); return; }
-  EC_OPS = null; TW.i = 0; TW.t = null; TW.e = s + 1; if (name === "south") { TW.d = 2; ecoSouth(); TW_PLOTS.slice(20).forEach(twMark); }
-  twSave();
+  if (TW.i < EC_OPS.length) { if (TW.i % 40 === 0) twSave(); return; }
+  s = EC_STAGE.indexOf(name); again = name === "base" && TW.e > 0; EC_OPS = null; TW.i = 0; TW.j = null; TW.t = null;
+  if (AR_PARTS[name]) TW.m[name] = 1; else { TW.e = Math.max(TW.e || 0, s + 1); if (!s) TW.r = EC_REV; }
+  if (name === "south") { TW.d = 2; ecoSouth(); TW_PLOTS.slice(20).forEach(twMark); }
+  EC_SPOTS.forEach(ecHide); twSave();
   onlineIds().forEach(function (p) {
-    if (!s) ecoSay(p, "The Trade House, the Town Hall and the boards in the square are open. /guide shows you around.", "町に交易所・役場・案内板・依頼ボードができました。/guide で案内します。", "#80ff90");
+    if (name === "base") ecoSay(p, (again ? "The town has new buildings." : "The town is ready.") + " Yellow posts: land for sale. /guide shows you around.", (again ? "町の建物が新しくなりました。" : "町が完成しました。") + "黄色い柱の土地が売り出し中です。/guide で案内します。", "#80ff90");
+    else if (AR_PARTS[name]) ecoSay(p, EC_OPEN[name][0], EC_OPEN[name][1], "#80ff90");
     else ecoSay(p, ECO_STAGES[s - 1][0] + " is open!", "「" + ECO_STAGES[s - 1][1] + "」が完成しました！", "#80ff90");
   });
 }
+var EC_OPEN = { east: ["The Stock Exchange in the east is open: stocks, listing, news.", "東に証券取引所ができました。株の売買・上場・経済ニュースはこちらです。"], west: ["The Business Center in the west is open: companies, jobs, staff.", "西にビジネスセンターができました。会社の設立・求人・従業員はこちらです。"], park: ["The park in the north is ready.", "北に公園ができました。"] };
 
 // ---- What can be right clicked ------------------------------------------------------------------------------------
 // box: blocks that count, at: its marker, app / st: what opens, far: from how far the marker is seen (big: the sign of a building)
@@ -15839,22 +16478,38 @@ var EC_SPOTS = [
   { id: "farm", need: "farm", box: [-32, 1, -10, -28, 2, -9], at: [-29.5, 2.3, -8.5], en: "FARM SHOP", jp: "農園の店", color: "#70c040", app: "blozon", cat: 0, far: 20, stand: [-29.5, 1, -7] },
   { id: "smith", need: "smith", box: [28, 1, -10, 32, 2, -9], at: [30.5, 2.3, -8.5], en: "SMITHY", jp: "鍛冶屋", color: "#ff8030", app: "blozon", cat: 1, far: 20, stand: [30.5, 1, -7] },
   { id: "bank", need: "bank", box: [-32, 1, 35, -28, 3, 36], at: [-29.5, 2.3, 35.5], en: "BANK", jp: "銀行・借金", color: "#f0c020", app: "eco", st: { view: "loan" }, far: 20, stand: [-29.5, 1, 33.5] },
-  { id: "house", big: 1, at: [0.5, 10.3, -3.5], en: "TRADE HOUSE", jp: "交易所", color: "#f0c020", far: 60 },
-  { id: "hall", big: 1, at: [0.5, 7.6, 29.2], en: "TOWN HALL", jp: "役場", color: "#4080ff", far: 60 }
+  { id: "xch", need: "east", box: [54, 1, 11, 54, 2, 15], at: [53.4, 2.3, 13.5], en: "STOCKS", jp: "株の売買", color: "#30e070", app: "stock", far: 22, stand: [52.5, 1, 13.5] },
+  { id: "ipo", need: "east", box: [52, 1, 7, 53, 2, 9], at: [51.4, 2.3, 8.5], en: "LISTING", jp: "上場の窓口", color: "#4080ff", app: "eco", st: { view: "ipo" }, far: 14, stand: [50.5, 1, 8.5] },
+  { id: "news", need: "east", box: [52, 1, 17, 53, 2, 19], at: [51.4, 2.3, 18.5], en: "NEWS", jp: "経済ニュース", color: "#f08030", app: "eco", st: { view: "news" }, far: 14, stand: [50.5, 1, 18.5] },
+  { id: "office", need: "west", box: [-54, 1, 11, -54, 2, 15], at: [-52.4, 2.3, 13.5], en: "COMPANY", jp: "会社", color: "#e04848", app: "eco", st: { view: "co" }, far: 22, stand: [-51.5, 1, 13.5] },
+  { id: "hire", need: "west", box: [-54, 1, 6, -52, 3, 9], at: [-50.4, 2.3, 8.5], en: "HIRING", jp: "求人ボード", color: "#80d040", app: "eco", st: { view: "board" }, far: 14, stand: [-49.5, 1, 8.5] },
+  { id: "staff", need: "west", box: [-54, 1, 17, -52, 2, 20], at: [-50.4, 2.3, 18.5], en: "STAFF", jp: "従業員の紹介所", color: "#b060e0", app: "eco", st: { view: "staff" }, far: 14, stand: [-49.5, 1, 18.5] },
+  { id: "exch", need: "east", big: 1, at: [43.5, 9.3, 13.5], en: "STOCK EXCHANGE", jp: "証券取引所", color: "#30e070", far: 60 },
+  { id: "tower", need: "west", big: 1, at: [-42.5, 8.3, 13.5], en: "BUSINESS CENTER", jp: "ビジネスセンター", color: "#40d0e0", far: 60 },
+  { id: "b1", need: "east", big: 1, board: 1, at: [56.6, 7.4, 9.5], en: "", jp: "", color: "#203040", far: 18 }, { id: "b2", need: "east", big: 1, board: 2, at: [56.6, 5.4, 9.5], en: "", jp: "", color: "#203040", far: 18 },
+  { id: "b3", need: "east", big: 1, board: 3, at: [56.6, 7.4, 17.5], en: "", jp: "", color: "#203040", far: 18 }, { id: "b4", need: "east", big: 1, board: 4, at: [56.6, 5.4, 17.5], en: "", jp: "", color: "#203040", far: 18 },
+  { id: "house", big: 1, at: [0.5, 8.6, -2.4], en: "TRADE HOUSE", jp: "交易所", color: "#f0c020", far: 60 },
+  { id: "hall", big: 1, at: [0.5, 8.6, 28.6], en: "TOWN HALL", jp: "役場", color: "#4080ff", far: 60 }
 ];
 var EC_IDS = {}, EC_AT = 0, EC_KEPT = "", EC_LOADED = false;      // EC_IDS: { mesh: spot, null = a bag of Coins }
 function ecSpot(id) { return EC_SPOTS.filter(function (s) { return s.id === id; })[0]; }
 function ecOpenNow(s) { return ecDone(s.need || "base"); }
 function ecTag(id, text, color, px) { vmAll(id, "nameTagInfo", { backgroundColor: "rgba(10,14,20,0.75)", content: [{ str: text, style: { color: color, fontSize: px + "px", fontWeight: "700" } }] }); }
+function ecBoard(s) {                                        // the price board of the Stock Exchange: 4 stocks, others after every change
+  var L = stockAll(), q = L[(s.board - 1 + STOCK_STATE.version * 4) % L.length], c = stockChange(q.id); s.ver = STOCK_STATE.version;
+  ecTag(s.mesh, q.jp + "  " + pfmt(stockPrice(q.id)) + "  " + (c < 0 ? "" : "+") + c + "%", c < 0 ? "#ff8a8a" : "#7dffa8", 24);
+}
 function ecHide(s) { if (s.mesh === undefined || s.mesh === null) return; delete EC_IDS[s.mesh]; vmDrop(s.mesh); s.mesh = null; }
 function ecStream() {                                        // markers only where somebody is near
   var P = twDone() ? onlineIds().map(camPos).filter(function (p) { return !!p; }) : [], n = 0;
   EC_SPOTS.forEach(function (s) {
     var at = twDone() && [TW.x + s.at[0], TW.y + s.at[1], TW.z + s.at[2]], near = ecOpenNow(s) && P.some(function (p) { return camFar(p, at) < s.far; }) && (!PHONE_CROWD || ++n <= 4), w = s.big ? 0.12 : 0.24;
     if (!near) { ecHide(s); return; }
+    if (s.board && s.mesh !== undefined && s.mesh !== null && s.ver !== STOCK_STATE.version) ecBoard(s);
     if (s.mesh !== undefined && s.mesh !== null) return;
     s.mesh = vmMesh("Box", { width: w, height: w, depth: w, diffuseColor: pColor(s.color), emissiveColor: pColor(s.color), hideDist: s.far + 6 }, at, at[1]);
     if (s.mesh === null) return;
+    if (s.board) { EC_IDS[s.mesh] = s; ecBoard(s); vmAll(s.mesh, "canAttack", false); return; }
     EC_IDS[s.mesh] = s; ecTag(s.mesh, s.jp + " / " + s.en, "#ffffff", s.big ? 30 : 18); vmAll(s.mesh, "canAttack", false);
     if (!s.big) vmTap(s.mesh, "[開く / OPEN] " + s.jp);
   });
@@ -15889,9 +16544,11 @@ function ecClick(pid, x, y, z, eid) {
 
 // ---- Arrow to a place ------------------------------------------------------------------------------------------------
 var ECO_GO = {}, ECO_ARROW = {};                             // chosen by the player: { player: place }, what is shown now
+var EC_ELSE = { office: "co", hire: "co", staff: "co", ipo: "co", news: "guide", xch: "guide" };      // the building is not there (yet): this place instead
 function ecoPlace(pid, id) {                                 // -> [x, y, z] or null
   var s = ecSpot(id), p, q;
   if (!twDone()) return TW ? [TW.x, TW.y + 1, TW.z] : null;
+  if (s && !ecOpenNow(s) && EC_ELSE[id]) return ecoPlace(pid, EC_ELSE[id]);
   if (s && s.stand && ecOpenNow(s)) return [TW.x + s.stand[0], TW.y + s.stand[1] + 1, TW.z + s.stand[2]];
   if (id === "land") { p = twOwned(pid)[0] || null; if (!p) { TW_PLOTS.forEach(function (w) { if (!p && !TW_OWN[w.n]) p = w; }); q = twNear(pid); if (q && !TW_OWN[q[0].n]) p = q[0]; } if (!p) return null; q = twPost(p); return [q[0] + 0.5, q[1] + 1, q[2] + 0.5]; }
   if (id === "shop") return vmHas(pid) ? ecoPlace(pid, "land") : ecoPlace(pid, "blozon");
@@ -15913,13 +16570,13 @@ function ecoArrow(pid) {
 // ---- Into the callbacks of the phone ----------------------------------------------------------------------------------------
 (function () {
   var C = PHONE_CB, cmd0 = C.playerCommand, chat0 = C.onPlayerChat, try0 = C.onPlayerAttemptAltAction, alt0 = C.onPlayerAltAction, tick0 = C.tick, leave0 = C.onPlayerLeave, close0 = C.onClose, join0 = C.onPlayerJoin;
-  var VIEWS = { guide: "main", goal: "main", help: "how", req: "req", request: "req", job: "job", tax: "tax", box: "box", company: "co", loan: "loan", project: "fund" };
+  var VIEWS = { guide: "main", goal: "main", help: "how", req: "req", request: "req", job: "job", tax: "tax", box: "box", company: "co", loan: "loan", project: "fund", news: "news", staff: "staff", hiring: "board", board: "board", work: "work", listing: "ipo", ipo: "ipo", stock: "app:stock", stocks: "app:stock" };
   var cmd = function (pid, s) {
     var q = String(s).trim().replace(/^[\/!]/, "").toLowerCase().split(/\s+/)[0];
     if (!VIEWS.hasOwnProperty(q)) return false;
-    twLoad(); vmLoad(); ecoOpen(pid, "eco", { view: VIEWS[q] }); return true;
+    twLoad(); vmLoad(); if (/^app:/.test(VIEWS[q])) ecoOpen(pid, VIEWS[q].slice(4)); else ecoOpen(pid, "eco", { view: VIEWS[q] }); return true;
   };
-  var hello = function (pid) { psafe(function () { twLoad(); vmLoad(); ecoEventSay(pid); ecoGoalSay(pid); if (ecoBoxCount(snsWho(pid))) ecoSay(pid, "Something waits in your box: /box", "受取ボックスに品物が届いています (/box)", "#80ff90"); }, null); };
+  var hello = function (pid) { psafe(function () { var g = ecoG(pid); twLoad(); vmLoad(); ecoEventSay(pid); ecoGoalSay(pid); if (!g.r && TOWN.ON && TOWN.LAND_ONLY) { g.r = 1; ecoGSave(pid); ecoSay(pid, "RULE: you can only build on land that you have bought. In the town: yellow posts. Outside: /land. Digging outside is free.", "ルール: 建築できるのは、買った自分の土地だけです。町の中は黄色い柱、町の外は /land で買えます。町の外で掘るのは自由です。", "#ffd860"); } if (ecoBoxCount(snsWho(pid))) ecoSay(pid, "Something waits in your box: /box", "受取ボックスに品物が届いています (/box)", "#80ff90"); }, null); };
   C.playerCommand = function (pid, c) { return cmd(pid, c) || cmd0(pid, c); };
   C.onPlayerChat = function (pid, msg, ch) {
     var w = PENDING_CHAT[pid];
@@ -15944,43 +16601,52 @@ function ecoArrow(pid) {
     return r;
   };
   C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; return leave0(pid); };
-  C.onClose = function () { psafe(function () { ecoBagsBack(); EC_SPOTS.forEach(ecHide); dbSetP(null, "eco_mesh", "[]"); if (TW && twDone() && (TW.i || TW.d === 1)) twSave(); }, null); return close0(); };
+  C.onClose = function () { psafe(function () { ecoBagsBack(); EC_SPOTS.forEach(ecHide); dbSetP(null, "eco_mesh", "[]"); if (TW && twDone() && (TW.i || TG_JOB || TW.d === 1)) twSave(); }, null); return close0(); };
 })();
 
 // ---------------------------------------------------------------- 12_econ_app.js
 // ============================================================================
 // 12_econ_app.js  -  App "Town Life": the next goal and everything of the economy (10_econ.js, 10_econ_life.js) as pages
-//   views: main, how, req, new, mine, job, tax, box, co, men, inv, rank, fund, loan
+//   views: main, how, spots, req, new, job, tax, box, fund, loan, news
+//          company: co, kind (founding), board (hiring notices), work, books, men, man, apply, inv, staff, money, ipo, rank
 //   Every page says in one line what it is for. The counters in the town open the same pages (11_econ_build.js)
 // ============================================================================
-var ECO_HOW = [      // title, lines, button: [page or app, words]
-  ["1. EARN", "1. 稼ぐ", ["Dig ores, cut trees, grow crops", "Sell them at the gold counter", "The more is sold, the lower the price", "It goes up again with time"], ["鉱石・原木・作物を集める", "交易所の金色のカウンターで換金", "たくさん売れた物は値下がりする", "時間がたつと値段は戻る"], "Diamond", "cash", "SELL NOW", "換金する"],
-  ["2. REQUESTS", "2. 依頼と職業", ["The town asks for 3 things a day", "It pays 1.5 times the price", "Players can ask for things too", "A job gives you a bonus"], ["町の依頼は毎日3つ、換金の1.5倍", "プレイヤーも依頼を出せる", "品物は受取ボックスに届く", "職業を選ぶと報酬が増える"], "Iron Bar", "req", "SEE REQUESTS", "依頼を見る"],
-  ["3. LAND, SHOP", "3. 土地とお店", ["A yellow post: land for sale", "Build there, only you can", "Vending machines sell for you", "Land tax: 100 Coins a day"], ["黄色い柱の土地を買って建築", "自分の土地は自分だけが触れる", "自販機は留守でも売ってくれる", "土地税は1区画1日100コイン"], "Maple Log", "tax", "SEE LAND", "土地を見る"],
-  ["4. TAKE CARE", "4. 気をつけること", ["If you die, 10% of the wallet falls", "Coins in the bank are safe", "No tax for 7 days: land is lost", "Loans: 30% of income pays back"], ["倒れると財布の10%を落とす", "銀行に預けたお金は安全", "土地税を7日払わないと土地を失う", "借金は収入の30%で自動返済"], "Coal", "bank", "TO THE BANK", "銀行に預ける"],
-  ["5. TOGETHER", "5. みんなで", ["Found a company with friends", "Gifts and taxes build the town", "New shops and a new district", "Every day has its event"], ["友だちと会社を作る", "寄付と税金で町が大きくなる", "新しい店や南地区が開く", "毎日ちがうイベントがある"], "Gold Bar", "fund", "TOWN PROJECT", "町の事業を見る"]
+var ECO_HOW = [      // title, lines, picture, button: [page or app, words]
+  ["EARN COINS", "お金を稼ぐ", ["Dig ores, cut trees, grow crops", "Sell them at the gold counter", "The more is sold, the lower the price", "It goes up again with time"], ["鉱石・原木・作物を集める", "交易所の金色のカウンターで換金", "たくさん売れた物は値下がりする", "時間がたつと値段は戻る"], "Diamond", "cash", "SELL NOW", "換金する"],
+  ["REQUESTS, JOBS", "依頼と職業", ["The town asks for 3 things a day", "It pays 1.5 times the price", "Players can ask for things too", "A job gives you a bonus"], ["町の依頼は毎日3つ、換金の1.5倍", "プレイヤーも依頼を出せる", "品物は受取ボックスに届く", "職業を選ぶと報酬が増える"], "Iron Bar", "req", "SEE REQUESTS", "依頼を見る"],
+  ["LAND TO BUILD", "土地と建築", ["Blocks can only be put on YOUR land", "In the town: yellow posts, 9 x 9", "Outside: /land, 16 x 16 anywhere", "Digging outside is free for all"], ["建築できるのは自分の土地だけ", "町の中: 黄色い柱の区画 (9 x 9)", "町の外: /land で好きな場所を購入", "町の外で掘るのは自由"], "Maple Log", "tax", "MY LAND", "土地を見る"],
+  ["YOUR SHOP", "お店を開く", ["Buy a vending machine (SHOP)", "Type !vending on your land", "It sells also while you are away", "Land tax: 100 a day (outside 50)"], ["通販で自販機を買う", "自分の土地で !vending と入力", "留守の間も売ってくれる", "土地税: 町100・町の外50コイン/日"], "Gold Coin", "shop", "MY MACHINES", "自販機の管理"],
+  ["COMPANY", "会社で働く", ["Apply at the hiring board, or found one", "WORK: bring goods for the company", "You are paid, the company earns too", "A wage comes to your bank each day"], ["求人に応募するか、自分で設立", "「納品」で品物を会社に渡す", "自分にも会社にもお金が入る", "給料は毎日、銀行に届く"], "Iron Pickaxe", "co", "TO THE COMPANY", "会社を見る"],
+  ["STAFF, BOOKS", "従業員と決算", ["Staff works by itself every day", "One costs 1,000, wage 100 a day", "Income - costs - 10% tax = profit", "No Coins for wages: they leave"], ["従業員は毎日自動で働く", "雇う費用1000、給料は1日100", "収入 - 費用 - 税10% = 利益", "給料が払えないとやめてしまう"], "Bricks", "staff", "HIRE STAFF", "従業員を雇う"],
+  ["STOCKS", "株の買い方", ["A stock is a small part of a company", "Buy low, sell high: that is profit", "Events move prices: read the NEWS", "It can fall too. Start with 1"], ["株 = 会社の小さな持ち分", "安く買って高く売ると利益になる", "イベントで動く。ニュースを読もう", "下がることもある。まずは1株から"], "Diamond", "stock", "TO THE MARKET", "株を見る"],
+  ["GO PUBLIC", "上場のしかた", ["LISTING: all players can buy your shares", "Needs 3 statements, 20,000 and a profit", "Buyers bring Coins into the company", "Owners of shares get dividends"], ["上場 = 株をみんなに売り出すこと", "条件: 決算3回・資産2万・黒字", "株が売れると会社にお金が入る", "株主には利益の一部を配当"], "Gold Bar", "ipo", "THE CONDITIONS", "上場の条件を見る"],
+  ["TAKE CARE", "気をつけること", ["If you die, 10% of the wallet falls", "Coins in the bank are safe", "No tax for 7 days: land is lost", "Loans: 30% of income pays back"], ["倒れると財布の10%を落とす", "銀行に預けたお金は安全", "土地税を7日払わないと土地を失う", "借金は収入の30%で自動返済"], "Coal", "bank", "TO THE BANK", "銀行に預ける"],
+  ["ALL TOGETHER", "町を育てる", ["Taxes, fees and gifts build the town", "Farm shop, smithy, bank, a district", "Every day has its event", "Together you reach more"], ["税金・手数料・寄付で町が発展", "農園の店・鍛冶屋・銀行・南地区", "毎日ちがうイベントがある", "みんなで協力すると早く進む"], "Wheat", "fund", "TOWN PROJECT", "町の事業を見る"]
 ];
 var ECO_ASK = [["Coal", 5], ["Iron Bar", 30], ["Gold Bar", 60], ["Diamond", 250], ["Maple Log", 5], ["Wheat", 5], ["Stone", 2], ["Dirt", 1]];      // things to ask for, and a price to start with
 var ECO_ASK_JP = { Stone: "石", Dirt: "土" }, ECO_QTY = [10, 32, 64, 128], ECO_PRC = [1, 5, 25, 100];
 function ecoAskName(pid, n) { return ECO_ASK_JP[n] ? tl(pid, n, ECO_ASK_JP[n]) : ecoName(pid, n); }
 function ecoTyped(pid, w, msg) {
   var ph = PHONES[pid], n = parseInt(String(msg).replace(/[^0-9]/g, ""), 10);
-  if (w.eco === "co") coNew(pid, msg);
+  if (w.eco === "co") { if (coNew(pid, msg, w.kind) && ph && ph.appState.eco) ph.appState.eco.view = "co"; }
   else if (n >= 1 && ph && ph.appState.eco) ph.appState.eco[w.eco] = Math.min(n, w.eco === "q" ? ECO.REQ_MOST : VM.PRICE_MOST);
   if (ph && ph.app === "eco") phoneRenderApp(ph);
 }
-function ecoAsk(pid, what, en, jp) { PENDING_CHAT[pid] = { eco: what }; ecoSay(pid, en, jp); }
+function ecoAsk(pid, what, en, jp, kind) { PENDING_CHAT[pid] = { eco: what, kind: kind || 0 }; ecoSay(pid, en, jp); }
 function ecoFit(s, size, w) { return Math.min(size, w / snsEm(String(s))); }
 
 registerApp({
   id: "eco", name: "Town Life", jp: "くらし", iconColor: "#2a7a4a", icon: [0, 0.05, 0.5, 0.4, "#ffe070"],
   defaultInstalled: true, since: 3, core: true, price: 0,
-  description: "Your next goal, requests, jobs, land, companies.", descJp: "次の目標、依頼、職業、土地、会社。",
+  description: "Your next goal, requests, jobs, land, companies, news.", descJp: "次の目標、依頼、職業、土地、会社、経済ニュース。",
   key: function (pid, st) {                                  // drawn again when this changes
     var v = st.view, k = [v, PD(pid).coins, ecoDay()];
     if (v === "req") k.push(ecoTownDone(pid).join(), ecoReqs().map(function (r) { return r.id + "." + r.d; }).join(), ecoTown(pid).map(function (q) { return cashHave(pid, q[0]); }).join());
     if (v === "main") k.push(ecoG(pid).s, ecoBoxCount(snsWho(pid)));
-    if (v === "co" || v === "rank" || v === "men") k.push(JSON.stringify(coOf(pid)), CO_INV[pid]);
+    if (/^(co|rank|men|man|apply|staff|money|ipo|books)$/.test(v)) k.push(JSON.stringify(coOf(pid)), CO_INV[pid]);
+    if (v === "work") k.push(this.goods(pid).map(function (it) { return cashHave(pid, it[0]); }).join());
+    if (v === "board") k.push(coAll().map(function (c) { return c.id + "." + c.h + "." + c.a.length; }).join());
+    if (v === "news" || v === "ipo") k.push(STOCK_STATE.version);
     if (v === "inv") k.push(onlineIds().join());
     if (v === "fund") k.push(ecoFund().t);
     if (v === "loan") k.push(ecoL(pid).l);
@@ -16014,27 +16680,33 @@ registerApp({
     if (e.en && PHONES[pid].max >= 60) { s = t("TODAY: ", "今日: ") + t(e.en, e.jp); this.text(ui, 0, 0.222, 0.036, s, "#a9d4ff"); }
     B = [["req", "REQUESTS", "依頼", "#b04028"], ["app:cash", "SELL", "換金", "#a07a10"], ["box", "BOX", "受取", n ? "#c07a10" : "#5a5a3a"],
       ["job", "JOB", "職業", "#2a7a3a"], ["tax", "LAND", "土地・税", "#a0562a"], ["app:blozon", "SHOP", "通販", "#2a5ac0"],
-      ["co", "COMPANY", "会社", "#8a3040"], ["fund", "PROJECT", "町の事業", "#4a4a8a"], ["loan", "LOAN", "借金", "#3a6a7a"]];
-    for (i = 0; i < 9; i++) ui.button((i % 3 - 1) * 0.195, 0.125 - Math.floor(i / 3) * 0.135, 0.186, 0.12, B[i][3], "", (B[i][0].indexOf("app:") ? "go:" : "") + B[i][0], t(B[i][1], B[i][2]) + (i === 2 && n ? " " + n : ""));
-    ui.button(0, -0.29, 0.58, 0.1, "#3a7aff", "", "go:how", t("HOW TO PLAY", "遊び方を見る"));
-    ui.button(0, -0.41, 0.58, 0.1, "#50545e", "", "go:spots", t("PLACES", "町の場所を案内"));
+      ["co", "COMPANY", "会社", "#8a3040"], ["app:stock", "STOCKS", "株", "#12507a"], ["news", "NEWS", "ニュース", "#7a4a10"],
+      ["fund", "PROJECT", "町の事業", "#4a4a8a"], ["loan", "LOAN", "借金", "#3a6a7a"], ["spots", "PLACES", "場所案内", "#50545e"]];
+    if (PHONES[pid].max < 60 && !PHONES[pid].lite || lettersOn(pid)) { B = st.more ? B.slice(8) : B.slice(0, 8); B.push(["more", "MORE", st.more ? "もどる" : "その他", "#50545e"]); }      // few meshes: on two pages
+    for (i = 0; i < B.length; i++) ui.button((i % 3 - 1) * 0.195, 0.135 - Math.floor(i / 3) * 0.118, 0.186, 0.106, B[i][3], "", (/^app:|^more$/.test(B[i][0]) ? "" : "go:") + B[i][0], t(B[i][1], B[i][2]) + (i === 2 && n ? " " + n : ""));
+    ui.button(0, -0.36, 0.58, 0.13, "#3a7aff", "", "go:how", t("HOW TO PLAY", "遊び方を見る"));
     ui.hud([t("Town Life", "くらし")]);
   },
   v_spots: function (pid, ui, st, t) {
     var L = EC_SPOTS.filter(function (s) { return !s.big && ecOpenNow(s); }), i;
     this.head(ui, "PLACES", "町の場所", "#50545e", "Press a name: an arrow shows the way", "名前を押すと矢印で案内します");
     if (!L.length) this.text(ui, 0, 0.1, 0.04, t("The town is not ready yet", "町はまだ準備中です"), "#ffffff");
-    for (i = 0; i < L.length; i++) ui.button(i % 2 ? 0.148 : -0.148, 0.275 - Math.floor(i / 2) * 0.112, 0.284, 0.1, pShade(L[i].color, 0.55), "", "to:" + L[i].id, t(L[i].en, L[i].jp));
+    for (i = 0; i < L.length; i++) ui.button((i % 3 - 1) * 0.195, 0.28 - Math.floor(i / 3) * 0.106, 0.186, 0.095, pShade(L[i].color, 0.55), "", "to:" + L[i].id, t(L[i].en, L[i].jp));
     this.back(ui);
   },
-  v_how: function (pid, ui, st, t) {
-    st.p = (st.p || 0) % ECO_HOW.length;
-    var h = ECO_HOW[st.p], L = t(h[2], h[3]), i;
-    ui.block(0, 0.42, 0.58, 0.1, "#3a7aff", t(h[0], h[1]), 0.012); ui.item(0, 0.29, 0.13, h[4]);
+  v_how: function (pid, ui, st, t) {                         // list of topics, then one topic: 4 short lines and a button to the place where it is done
+    var h = ECO_HOW[st.how - 1], L, i;
+    if (!h) {
+      this.head(ui, "HOW TO PLAY", "遊び方", "#3a7aff", "Choose what you want to know", "知りたいことを選んでください");
+      for (i = 0; i < ECO_HOW.length; i++) ui.button(i % 2 ? 0.148 : -0.148, 0.27 - Math.floor(i / 2) * 0.125, 0.284, 0.11, ["#25704a", "#8a3040", "#12507a", "#a0562a", "#4a4a8a"][Math.floor(i / 2)], "", "how:" + (i + 1), (i + 1) + ". " + t(ECO_HOW[i][0], ECO_HOW[i][1]));
+      this.text(ui, 0, -0.37, 0.036, t("Read 1 to 3 first", "まず 1 から 3 を読めば遊べます"), "#ffe070"); this.back(ui); return;
+    }
+    L = t(h[2], h[3]);
+    ui.block(0, 0.42, 0.58, 0.1, "#3a7aff", t(h[0], h[1]), 0.012, st.how + ". " + t(h[0], h[1])); ui.item(0, 0.29, 0.13, h[4]);
     for (i = 0; i < 4; i++) this.text(ui, 0, 0.165 - i * 0.072, 0.04, L[i], i ? "#ffffff" : "#ffe070");
-    ui.button(0, -0.18, 0.58, 0.11, "#25a04a", "", (h[5] === "cash" || h[5] === "bank" ? "app:" : "go:") + h[5], t(h[6], h[7]));
-    ui.button(0, -0.32, 0.58, 0.11, "#3a4a6a", "", "page", t("NEXT ", "次のページ ") + (st.p + 1) + "/" + ECO_HOW.length);
-    this.back(ui);
+    ui.button(0, -0.18, 0.58, 0.11, "#25a04a", "", (/^(cash|bank|stock)$/.test(h[5]) ? "app:" : h[5] === "shop" ? "" : "go:") + h[5], t(h[6], h[7]));
+    ui.button(0, -0.32, 0.58, 0.11, "#3a4a6a", "", "how:" + (st.how % ECO_HOW.length + 1), t("NEXT ", "次のページ ") + st.how + "/" + ECO_HOW.length);
+    ui.button(0, -0.46, 0.5, 0.085, PCOL.GREY, "", "how:0", t("ALL TOPICS", "一覧に戻る"));
   },
   // Requests: 0 = of the town, 1 = of players
   v_req: function (pid, ui, st, t) {
@@ -16094,17 +16766,18 @@ registerApp({
     this.back(ui);
   },
   v_tax: function (pid, ui, st, t) {
-    var L = twDone() ? twOwned(pid) : [], i, y, d;
-    this.head(ui, "LAND AND TAX", "土地と税", "#a0562a", "Tax: " + ECO.TAX + " Coins a day for each plot, by itself", "土地税は1区画1日 " + ECO.TAX + "コイン。自動で払われます");
-    if (!L.length) { this.text(ui, 0, 0.2, 0.042, t("You have no land yet", "まだ土地を持っていません"), "#ffffff"); this.text(ui, 0, 0.13, 0.036, t("Yellow posts in the town: for sale", "町の黄色い柱が売り出し中の土地です"), "#ffd860"); }
+    var L = twOwned(pid), i, y, d, N = Math.ceil(L.length / 3); st.p = N ? (st.p || 0) % N : 0; L = L.slice(st.p * 3);
+    this.head(ui, "LAND AND TAX", "土地と税", "#a0562a", "You can only build on your own land", "建築できるのは自分の土地だけです");
+    if (!L.length) { this.text(ui, 0, 0.2, 0.042, t("You have no land yet", "まだ土地を持っていません"), "#ffffff"); this.text(ui, 0, 0.13, 0.036, t("Yellow posts in the town: for sale", "町の黄色い柱が売り出し中の土地です"), "#ffd860"); this.text(ui, 0, 0.06, 0.036, t("Outside: buy where you stand", "町の外は、立っている場所を買えます"), "#ffd860"); }
     for (i = 0; i < L.length && i < 3; i++) {
       y = 0.255 - i * 0.135; d = typeof TW_OWN[L[i].n][2] === "number" ? ecoPaid(L[i]) : ECO.TAX_FREE;
-      ui.block(0, y, 0.58, 0.122, "#26262c", t("Plot ", "土地") + L[i].n, 0.012, null);
-      this.text(ui, -0.27, y + 0.026, 0.044, t("Plot No. ", "土地 ") + L[i].n + t("", "番"), "#ffffff", "left", 0.28); this.text(ui, -0.27, y - 0.027, 0.034, d > 0 ? t("Paid for " + d + " day(s)", "あと " + d + "日分 支払い済み") : d < 0 ? t("Not paid: " + -d + " day(s)", -d + "日分 未払い") : t("Tax today", "今日の分から支払い"), d < 0 ? "#ff8080" : "#80ff90", "left", 0.3);
+      ui.block(0, y, 0.58, 0.122, "#26262c", twName(pid, L[i]), 0.012, null);
+      this.text(ui, -0.27, y + 0.026, 0.044, twName(pid, L[i]) + (L[i].wild ? t(" (outside)", " (町の外)") : ""), "#ffffff", "left", 0.29); this.text(ui, -0.27, y - 0.027, 0.034, d > 0 ? t("Paid for " + d + " day(s)", "あと " + d + "日分 支払い済み") : d < 0 ? t("Not paid: " + -d + " day(s)", -d + "日分 未払い") : t("Tax today", "今日の分から支払い"), d < 0 ? "#ff8080" : "#80ff90", "left", 0.3);
       ui.button(0.165, y, 0.24, 0.095, "#25704a", "", "ahead:" + L[i].n, t("PAY 7 DAYS", "7日分前払い"));
     }
-    this.text(ui, 0, -0.165, 0.034, t("Not paid for 7 days: for sale again", "7日分たまると売り出しに戻ります"), "#ffb0a0");
-    ui.button(0, -0.245, 0.58, 0.095, "#3a6a2a", "", "land", t("BUY OR SELL LAND", "土地を買う・売る")); ui.button(0, -0.35, 0.58, 0.095, "#c8502a", "", "shop", t("MY VENDING MACHINES", "自販機の管理"));
+    this.text(ui, 0, -0.115, 0.034, t("Tax a day: town ", "土地税 1日: 町 ") + ECO.TAX + t(", outside ", " / 町の外 ") + ECO.TAX_WILD + t(". By itself", "。自動で支払い"), "#ffffff"); this.text(ui, 0, -0.165, 0.034, t("Not paid for 7 days: for sale again", "7日分たまると売り出しに戻ります"), "#ffb0a0");
+    ui.button(-0.148, -0.245, 0.284, 0.095, "#3a6a2a", "", "land", t("TOWN PLOTS", "町の区画")); ui.button(0.148, -0.245, 0.284, 0.095, "#8a6a20", "", "wild", t("LAND OUTSIDE", "町の外の土地"));
+    ui.button(N > 1 ? -0.148 : 0, -0.35, N > 1 ? 0.284 : 0.58, 0.095, "#c8502a", "", "shop", t("MY MACHINES", "自販機の管理")); if (N > 1) ui.button(0.148, -0.35, 0.284, 0.095, "#3a4a6a", "", "page", t("NEXT ", "次の土地 ") + (st.p + 1) + "/" + N);
     this.back(ui);
   },
   v_box: function (pid, ui, st, t) {
@@ -16117,49 +16790,183 @@ registerApp({
     ui.button(0, -0.33, 0.58, 0.125, b.c || K.length ? "#25a04a" : "#4a4c54", "", "take", t("TAKE ALL", "全部受け取る"));
     this.back(ui);
   },
+  // ---- Company ----
+  num: function (n) { return (n < 0 ? "-" : "") + pfmt(Math.abs(Math.round(n))); },
+  goods: function (pid) { var c = coOf(pid); return c ? coGoods(c).filter(function (it) { return cashHave(pid, it[0]) > 0; }) : []; },
+  need: function (pid, ui, t) {                              // pages of a company, but the player has none
+    this.text(ui, 0, 0.16, 0.044, t("You have no company yet", "まだ会社に入っていません"), "#ffffff"); this.text(ui, 0, 0.09, 0.036, t("Apply for a job, or found your own", "求人に応募するか、自分で設立しよう"), "#ffd860");
+    ui.button(0, -0.03, 0.58, 0.11, "#4a8a2a", "", "go:board", t("HIRING BOARD", "求人を見る")); ui.button(0, -0.16, 0.58, 0.11, "#8a3040", "", "go:kind", t("FOUND ONE", "会社を作る"));
+  },
   v_co: function (pid, ui, st, t) {
-    var c = coOf(pid), boss = coBoss(pid, c), v = coFind(CO_INV[pid]), i;
-    this.head(ui, "COMPANY", "会社", "#8a3040", "Friends share one account", "仲間と共同口座を持てます");
+    var c = coOf(pid), v = coFind(CO_INV[pid]), role, K, i, B, y;
     if (!c) {
-      if (v) { this.text(ui, 0, 0.27, 0.042, t("Invited by ", "招待が届いています: ") + v.n, "#ffe070"); ui.button(0, 0.165, 0.58, 0.115, "#25a04a", "", "join", t("JOIN ", "参加する: ") + v.n); }
-      else this.text(ui, 0, 0.22, 0.038, t("Join when invited, or found one", "招待されて入るか、自分で作れます"), "#ffffff");
-      ui.button(0, 0.01, 0.58, 0.115, PD(pid).coins >= ECO.CO_COST ? "#8a3040" : "#5a3a40", "", "found", t("FOUND ONE ", "会社を作る ") + pfmt(ECO.CO_COST));
-      ui.button(0, -0.14, 0.58, 0.1, "#3a4a6a", "", "go:rank", t("RANKING", "会社ランキング")); this.back(ui); return;
+      this.head(ui, "COMPANY", "会社", "#8a3040", "Work together, earn together", "仲間と働いて、会社を大きくしよう");
+      if (v) { this.text(ui, 0, 0.29, 0.042, t("Invited by ", "招待: ") + v.n, "#ffe070"); ui.button(0, 0.2, 0.58, 0.1, "#25a04a", "", "join", t("JOIN ", "参加する: ") + v.n); }
+      else { this.text(ui, 0, 0.28, 0.038, t("Easy start: apply for a job", "はじめは求人への応募がおすすめ"), "#ffe070"); this.text(ui, 0, 0.22, 0.036, t("Open jobs: ", "募集中の会社: ") + coAll().filter(function (x) { return x.h; }).length, "#ffffff"); }
+      ui.button(0, 0.075, 0.58, 0.115, "#4a8a2a", "", "go:board", t("HIRING BOARD", "求人を見て応募する")); ui.button(0, -0.065, 0.58, 0.115, PD(pid).coins >= ECO.CO_COST ? "#8a3040" : "#5a3a40", "", "go:kind", t("FOUND ONE ", "会社を作る ") + pfmt(ECO.CO_COST));
+      ui.button(-0.148, -0.2, 0.284, 0.1, "#3a4a6a", "", "go:rank", t("RANKING", "ランキング")); ui.button(0.148, -0.2, 0.284, 0.1, "#3a7aff", "", "how:5", t("HOW IT WORKS", "会社のしくみ")); this.back(ui); return;
     }
-    this.text(ui, 0, 0.29, 0.05, c.n, "#ffffff"); this.text(ui, 0, 0.225, 0.042, t("Account ", "共同口座 ") + pfmt(c.m) + coinWord(pid), "#ffe070");
-    this.text(ui, 0, 0.17, 0.034, t("Salary a day: ", "社員の給料 (1日): ") + pfmt(c.s) + "   " + t("people ", "人数 ") + (c.w.length + 1) + "/" + ECO.CO_MEN, "#cfd6e4");
-    for (i = 0; i < 3; i++) ui.button((i - 1) * 0.195, 0.09, 0.186, 0.09, "#25704a", "", "in:" + [100, 1000, 10000][i], t("+", "入金 ") + pfmt([100, 1000, 10000][i]));
-    if (boss) {
-      for (i = 0; i < 3; i++) ui.button((i - 1) * 0.195, -0.01, 0.186, 0.09, "#a0562a", "", "out:" + [100, 1000, 10000][i], t("-", "出金 ") + pfmt([100, 1000, 10000][i]));
-      ui.button(-0.148, -0.115, 0.284, 0.095, "#3a4a6a", "", "pay", t("SALARY: ", "給料を変える: ") + c.s); ui.button(0.148, -0.115, 0.284, 0.095, "#2a5ac0", "", "go:inv", t("INVITE", "社員を招待"));
-    }
-    ui.button(-0.148, -0.22, 0.284, 0.095, "#3a4a6a", "", "go:men", t("PEOPLE", "社員一覧")); ui.button(0.148, -0.22, 0.284, 0.095, "#3a4a6a", "", "go:rank", t("RANKING", "ランキング"));
-    ui.button(0, -0.335, 0.58, 0.085, "#5a2028", "", "leave", st.sure === "leave" ? t("SURE? PRESS AGAIN", "もう一度押すと実行") : boss ? t("CLOSE THE COMPANY", "会社を解散する") : t("LEAVE", "退社する"));
+    role = coRole(snsWho(pid), c); K = coKind(c);
+    this.head(ui, "COMPANY", "会社", "#8a3040", K.en + ": " + K.den, K.jp + ": " + K.djp);
+    ui.item(-0.235, 0.27, 0.085, K.item); this.text(ui, -0.17, 0.29, 0.05, c.n + (c.l ? t(" (listed)", " (上場)") : ""), "#ffffff", "left", 0.45); this.text(ui, -0.17, 0.235, 0.036, t("You: ", "あなた: ") + coRoleName(pid, role) + t("  wage ", "  給料 ") + (role > 1 ? "-" : pfmt(coWage(c, coMan(snsWho(pid), c)))), "#a9d4ff", "left", 0.45);
+    this.text(ui, 0, 0.175, 0.042, t("Account ", "会社のお金 ") + pfmt(c.m) + coinWord(pid), "#ffe070"); this.text(ui, 0, 0.125, 0.034, t("Today: +", "今日の収入 ") + pfmt(c.b[0]) + t("  -", "  費用 ") + pfmt(c.b[1]) + t("  staff ", "  従業員 ") + c.e, "#cfd6e4");
+    ui.button(0, 0.045, 0.58, 0.105, "#25a04a", "", "go:work", t("WORK: BRING GOODS", "仕事をする (納品)"));
+    B = [["go:men", "PEOPLE", "社員", "#2a5ac0"], ["go:staff", "STAFF", "従業員", "#6a3a90"], ["go:books", "BOOKS", "決算", "#3a4a6a"], ["go:money", "MONEY", "お金・給料", "#a07a10"], ["go:ipo", "LISTING", "上場・株", "#12507a"], ["go:rank", "RANKING", "ランキング", "#3a4a6a"]];
+    for (i = 0; i < 6; i++) { y = -0.075 - Math.floor(i / 3) * 0.115; ui.button((i % 3 - 1) * 0.195, y, 0.186, 0.102, B[i][3], "", B[i][0], t(B[i][1], B[i][2]) + (!i && role > 0 && c.a.length ? " +" + c.a.length : "")); }
+    ui.button(-0.148, -0.315, 0.284, 0.085, "#3a7aff", "", "how:5", t("HOW IT WORKS", "会社のしくみ")); ui.button(0.148, -0.315, 0.284, 0.085, "#5a2028", "", "leave", st.sure === "leave" ? t("SURE? AGAIN", "もう一度押す") : role > 1 ? t("CLOSE IT", "解散する") : t("LEAVE", "退社する"));
     this.back(ui);
   },
+  v_kind: function (pid, ui, st, t) {
+    var i, k, y;
+    this.head(ui, "FOUND A COMPANY", "会社を作る", "#8a3040", "Choose the business (" + pfmt(ECO.CO_COST) + " Coins)", "業種を選んでください (" + pfmt(ECO.CO_COST) + "コイン)");
+    for (i = 0; i < CO_KINDS.length; i++) {
+      k = CO_KINDS[i]; y = 0.27 - i * 0.125; ui.button(0, y, 0.58, 0.113, k.color, t(k.en, k.jp), "kind:" + i, null); ui.item(-0.235, y, 0.075, k.item);
+      ui.label(0.045, y + 0.024, 0.46, 0.055, t(k.en, k.jp) + (k.x > 0.1 ? t("  extra ", "  上乗せ ") + Math.round(k.x * 100) + "%" : ""), k.color, "#ffffff", false, [0, y]); this.text(ui, 0.045, y - 0.028, 0.033, t(k.den, k.djp), "#ffe8a0", null, 0.46);
+    }
+    this.text(ui, 0, -0.345, 0.034, t("The town pays the extra to the company", "上乗せ分は町から会社に支払われます"), "#cfd6e4"); this.back(ui, "co");
+  },
+  v_board: function (pid, ui, st, t) {                       // hiring notices
+    var L = coRank().filter(function (c) { return c.h; }), N = Math.max(1, Math.ceil(L.length / 4)), mine = coOf(pid), w = snsWho(pid), i, c, y, k;
+    st.p = (st.p || 0) % N; this.head(ui, "HIRING BOARD", "求人ボード", "#4a8a2a", "Apply. The company says yes or no", "応募すると、会社から返事が届きます");
+    if (!L.length) { this.text(ui, 0, 0.17, 0.042, t("No company is hiring right now", "今は募集がありません"), "#ffffff"); this.text(ui, 0, 0.1, 0.036, t("Found your own, or come back later", "自分で設立するか、また見に来よう"), "#ffd860"); if (!mine) ui.button(0, -0.02, 0.58, 0.11, "#8a3040", "", "go:kind", t("FOUND ONE", "会社を作る")); }
+    for (i = 0; i < 4 && (c = L[st.p * 4 + i]); i++) {
+      y = 0.255 - i * 0.14; k = coKind(c); ui.block(0, y, 0.58, 0.127, "#26262c", c.n, 0.012, null); ui.item(-0.25, y, 0.065, k.item);
+      this.text(ui, -0.21, y + 0.036, 0.038, c.n, "#ffffff", "left", 0.33); this.text(ui, -0.21, y - 0.003, 0.03, t(k.en, k.jp) + "  " + (c.w.length + 1) + "/" + ECO.CO_MEN + t(" people", "人"), "#a9d4ff", "left", 0.33); this.text(ui, -0.21, y - 0.04, 0.03, t("wage ", "給料 1日 ") + pfmt(c.s) + coinWord(pid), "#ffd860", "left", 0.33);
+      if (!mine) ui.button(0.2, y, 0.15, 0.095, c.a.some(function (q) { return q[0] === w; }) ? "#4a4c54" : "#25a04a", "", "applyco:" + c.id, c.a.some(function (q) { return q[0] === w; }) ? t("SENT", "応募済") : t("APPLY", "応募"));
+    }
+    if (N > 1) ui.button(0, -0.35, 0.58, 0.085, "#3a4a6a", "", "page", t("NEXT ", "次へ ") + (st.p + 1) + "/" + N);
+    this.back(ui, "co");
+  },
+  v_work: function (pid, ui, st, t) {
+    var c = coOf(pid), L = this.goods(pid), N = Math.max(1, Math.ceil(L.length / 4)), i, y, it, n, q;
+    this.head(ui, "WORK", "仕事 (納品)", "#25a04a", "Goods in, Coins for you and the company", "品物を渡すと、自分と会社にお金が入ります");
+    if (!c) { this.need(pid, ui, t); this.back(ui, "co"); return; }
+    st.p = (st.p || 0) % N; this.text(ui, 0, 0.3, 0.034, t("Your part: ", "自分の取り分: ") + c.r + "%" + t("   work today: ", "   今日の実績: ") + pfmt(coDone(pid, c)), "#a9d4ff");
+    if (!L.length) { this.text(ui, 0, 0.18, 0.042, t("You carry nothing that they need", "納品できる物を持っていません"), "#ffffff"); this.text(ui, 0, 0.115, 0.034, t("They take: ", "受付中: ") + coGoods(c).slice(0, 4).map(function (g) { return ecoName(pid, g[0]); }).join(t(", ", "・")), "#ffd860"); }
+    for (i = 0; i < 4 && (it = L[st.p * 4 + i]); i++) {
+      y = 0.205 - i * 0.135; n = cashHave(pid, it[0]); q = coWorth(pid, c, it, n); ui.block(0, y, 0.58, 0.122, "#26262c", ecoName(pid, it[0]), 0.012, null); ui.item(-0.25, y, 0.07, it[0]);
+      this.text(ui, -0.208, y + 0.027, 0.04, ecoName(pid, it[0]) + " x" + n, "#ffffff", "left", 0.32); this.text(ui, -0.208, y - 0.027, 0.032, t("you ", "自分 ") + pfmt(q[0]) + t(" / firm ", " / 会社 ") + pfmt(q[1]), "#80ff90", "left", 0.328); ui.button(0.2, y, 0.15, 0.095, "#25a04a", "", "work:" + it[0], t("GIVE", "納品"));
+    }
+    if (N > 1) ui.button(0, -0.35, 0.58, 0.085, "#3a4a6a", "", "page", t("NEXT ", "次へ ") + (st.p + 1) + "/" + N); else ui.button(0, -0.35, 0.58, 0.085, "#8a3040", "", "go:req", t("REQUESTS OF THE TOWN", "町の依頼を見る"));
+    this.back(ui, "co");
+  },
+  v_books: function (pid, ui, st, t) {                       // 7 days as bars, the last one in numbers
+    var c = coOf(pid), i, mx = 1, q, h, G, self = this;
+    this.head(ui, "BOOKS", "決算", "#3a4a6a", "Income - costs - tax = profit of a day", "収入 - 費用 - 税 = その日の利益です");
+    if (!c) { this.need(pid, ui, t); this.back(ui, "co"); return; }
+    G = c.g; G.forEach(function (g) { mx = Math.max(mx, Math.abs(g[4])); });
+    if (!G.length) { this.text(ui, 0, 0.2, 0.042, t("No statement yet", "まだ決算がありません"), "#ffffff"); this.text(ui, 0, 0.14, 0.036, t("The first one comes tomorrow", "最初の決算は、日付が変わったあとです"), "#ffd860"); }
+    for (i = 0; i < G.length; i++) { h = Math.max(0.012, Math.abs(G[i][4]) / mx * 0.17); ui.part(-0.24 + i * 0.08, 0.13 + h / 2, 0.06, h, G[i][4] < 0 ? "#ff5050" : "#40c060", 0.004, 0.012, G[i][4] < 0 ? "#ff5050" : "#40c060", t("Profit ", "利益 ") + self.num(G[i][4])); }
+    if ((q = G[G.length - 1])) {
+      this.text(ui, 0, 0.09, 0.034, t("Profit of the last ", "直近") + G.length + t(" days", "日分の利益"), "#a9d4ff");
+      [[t("Income", "収入"), q[1], "#80ff90"], [t("Costs (wages, hiring)", "費用 (給料・採用)"), -q[2], "#ffb0a0"], [t("Tax 10%", "税 10%"), -q[3], "#ffb0a0"], [t("PROFIT", "利益"), q[4], q[4] < 0 ? "#ff8080" : "#ffe070"]].forEach(function (r, k) { var y = 0.02 - k * 0.062 - (k > 2 ? 0.01 : 0); self.text(ui, -0.26, y, 0.04, r[0], "#ffffff", "left", 0.34); self.text(ui, 0.26, y, 0.044, self.num(r[1]), r[2], "right", 0.2); });
+    }
+    this.text(ui, 0, -0.255, 0.038, t("The company owns ", "会社の資産 ") + pfmt(coNet(c)) + coinWord(pid), "#ffe070"); this.text(ui, 0, -0.305, 0.034, t("Statements so far: ", "これまでの決算: ") + c.t + t("", "回"), "#cfd6e4");
+    ui.button(0, -0.375, 0.58, 0.075, "#3a7aff", "", "how:6", t("WHAT IS THIS?", "決算とは?")); this.back(ui, "co");
+  },
   v_men: function (pid, ui, st, t) {
-    var c = coOf(pid), i, y;
-    this.head(ui, "PEOPLE", "社員一覧", "#8a3040", "The boss decides about people", "社長だけが社員を外せます");
-    if (c) {
-      this.text(ui, 0, 0.285, 0.042, t("Boss: ", "社長: ") + c.on, "#ffe070");
-      for (i = 0; i < c.w.length && i < 7; i++) { y = 0.215 - i * 0.087; this.text(ui, -0.27, y, 0.042, c.w[i][1], "#ffffff", "left", 0.34); if (coBoss(pid, c)) ui.button(0.2, y, 0.16, 0.075, "#5a2028", "", "kick:" + i, st.sure === "kick:" + i ? t("SURE?", "本当に?") : t("REMOVE", "外す")); }
-      if (!c.w.length) this.text(ui, 0, 0.12, 0.04, t("Nobody yet", "まだ社員がいません"), "#ffffff");
+    var c = coOf(pid), lead = coLead(pid, c), i, y, q;
+    this.head(ui, "PEOPLE", "社員", "#2a5ac0", lead ? "Role and wage. Press a name to change" : "All who work here: role and wage", lead ? "役職と給料です。名前を押すと変更できます" : "この会社で働く人の、役職と給料です");
+    if (!c) { this.need(pid, ui, t); this.back(ui, "co"); return; }
+    this.text(ui, 0, 0.3, 0.038, t("President: ", "社長: ") + c.on, "#ffe070");
+    for (i = 0; i < c.w.length && i < 7; i++) {
+      q = c.w[i]; y = 0.24 - i * 0.07; ui.button(0, y, 0.58, 0.064, i % 2 ? "#26304a" : "#2a3654", q[1], coBoss(pid, c) ? "man:" + i : "none", null);
+      this.text(ui, -0.27, y, 0.036, q[1], q[2] ? "#ffe070" : "#ffffff", "left", 0.29); this.text(ui, 0.27, y, 0.03, coRoleName(pid, q[2]) + "  " + pfmt(coWage(c, q)), "#cfd6e4", "right", 0.24);
+    }
+    if (!c.w.length) this.text(ui, 0, 0.14, 0.04, t("Nobody yet: invite, or hire", "まだ社員がいません。募集しよう"), "#ffffff");
+    if (lead) {
+      ui.button(-0.148, -0.265, 0.284, 0.085, "#2a5ac0", "", "go:inv", t("INVITE", "招待する")); ui.button(0.148, -0.265, 0.284, 0.085, c.h ? "#25a04a" : "#4a4c54", "", "notice", c.h ? t("HIRING: ON", "求人: 募集中") : t("HIRING: OFF", "求人: 停止中"));
+      ui.button(0, -0.36, 0.58, 0.085, c.a.length ? "#c07a10" : "#4a4c54", "", "go:apply", t("APPLICATIONS ", "届いた応募 ") + c.a.length);
     }
     this.back(ui, "co");
+  },
+  v_man: function (pid, ui, st, t) {
+    var c = coOf(pid), q = c && c.w[st.man];
+    this.head(ui, "ONE PERSON", "社員の管理", "#2a5ac0", "Only the president decides", "社長だけが変更できます");
+    if (q && coBoss(pid, c)) {
+      this.text(ui, 0, 0.28, 0.054, q[1], "#ffffff"); this.text(ui, 0, 0.215, 0.036, t("Work today ", "今日の実績 ") + pfmt(q[4]) + t("   in all ", "   合計 ") + pfmt(q[5]), "#a9d4ff");
+      ui.button(0, 0.12, 0.58, 0.1, q[2] ? "#a07a10" : "#3a4a6a", "", "role", t("ROLE: ", "役職: ") + coRoleName(pid, q[2])); this.text(ui, 0, 0.05, 0.032, t("Managers may invite and take in people", "部長は社員の招待・採用ができます"), "#cfd6e4");
+      ui.button(0, -0.02, 0.58, 0.1, "#3a4a6a", "", "wage", t("WAGE A DAY: ", "給料 (1日): ") + pfmt(coWage(c, q)) + (q[3] === null ? t(" (base)", " (基本給)") : ""));
+      this.text(ui, 0, -0.09, 0.034, t("Bonus from the account ", "会社のお金でボーナス 残り ") + pfmt(c.m), "#ffe070"); [100, 500, 1000].forEach(function (n, i) { ui.button((i - 1) * 0.195, -0.17, 0.186, 0.09, "#25704a", "", "bonus:" + n, "+" + pfmt(n)); });
+      ui.button(0, -0.33, 0.58, 0.085, "#5a2028", "", "kick:" + st.man, st.sure === "kick:" + st.man ? t("SURE? PRESS AGAIN", "もう一度押すと退社になります") : t("SEND AWAY", "退社させる"));
+    } else this.text(ui, 0, 0.12, 0.04, t("Nobody here", "社員が見つかりません"), "#ffffff");
+    this.back(ui, "men");
+  },
+  v_apply: function (pid, ui, st, t) {
+    var c = coOf(pid), i, y;
+    this.head(ui, "APPLICATIONS", "届いた応募", "#c07a10", "Who may join the company?", "採用する人を選んでください");
+    if (!c || !coLead(pid, c) || !c.a.length) { this.text(ui, 0, 0.17, 0.042, t("No applications", "応募はまだありません"), "#ffffff"); this.text(ui, 0, 0.1, 0.034, t("Put HIRING on to get some", "「求人」を募集中にすると届きます"), "#ffd860"); }
+    else for (i = 0; i < c.a.length && i < 5; i++) { y = 0.27 - i * 0.12; this.text(ui, -0.27, y, 0.042, c.a[i][1], "#ffffff", "left", 0.27); ui.button(0.075, y, 0.13, 0.09, "#25a04a", "", "yes:" + i, t("YES", "採用")); ui.button(0.215, y, 0.13, 0.09, "#5a2028", "", "no:" + i, t("NO", "見送り")); }
+    this.back(ui, "men");
   },
   v_inv: function (pid, ui, st, t) {
     var L = onlineIds().filter(function (p) { return p !== pid && !coOf(p); }), i;
     this.head(ui, "INVITE", "社員を招待", "#2a5ac0", "Players here without a company", "会社に入っていない人の一覧です");
     if (!L.length) this.text(ui, 0, 0.15, 0.04, t("Nobody to invite right now", "今は招待できる人がいません"), "#ffffff");
     for (i = 0; i < L.length && i < 7; i++) ui.button(0, 0.28 - i * 0.095, 0.58, 0.085, "#2a5ac0", "", "inv:" + L[i], pname(L[i]));
+    this.back(ui, "men");
+  },
+  v_staff: function (pid, ui, st, t) {
+    var c = coOf(pid), boss = coBoss(pid, c), one, s;
+    this.head(ui, "STAFF", "従業員", "#6a3a90", "They work by themselves, every day", "雇うと毎日自動で働いてくれます");
+    if (!c) { this.need(pid, ui, t); this.back(ui, "co"); return; }
+    one = Math.round(coMake(c, ecoEvent(), ecoDay())); s = stockFact(coKind(c));
+    this.text(ui, 0, 0.28, 0.056, c.e + " / " + coStaffMost(c) + t(" people", " 人"), "#ffffff");
+    this.text(ui, 0, 0.205, 0.038, t("Today each brings about ", "今日の稼ぎ 1人 約 ") + pfmt(one), "#80ff90"); this.text(ui, 0, 0.15, 0.038, t("Wage for each ", "給料 1人 ") + pfmt(ECO.WAGE), "#ffb0a0"); this.text(ui, 0, 0.092, 0.042, t("All together: ", "全員で差し引き ") + (one < ECO.WAGE ? "" : "+") + this.num(c.e * (one - ECO.WAGE)), "#ffe070");
+    this.text(ui, 0, 0.035, 0.034, t("Why: ", "理由: ") + t(s[1], s[2]) + t(", people here ", "、今日来た社員 ") + c.u.length + t("", "人"), "#a9d4ff");
+    if (boss) { ui.button(0, -0.06, 0.58, 0.11, c.e < coStaffMost(c) && c.m >= ECO.HIRE ? "#25a04a" : "#4a4c54", "", "staff:1", t("HIRE ONE  ", "1人雇う  ") + pfmt(ECO.HIRE)); ui.button(0, -0.175, 0.58, 0.085, "#5a2028", "", "staff:-1", st.sure === "fire" ? t("SURE? PRESS AGAIN", "もう一度押すと1人減ります") : t("LET ONE GO", "1人減らす")); }
+    else this.text(ui, 0, -0.08, 0.036, t("The president hires staff", "雇うのは社長の仕事です"), "#ffffff");
+    this.text(ui, 0, -0.255, 0.034, t("More people or a listing: more staff", "社員が増えるか上場で、もっと雇える"), "#cfd6e4"); this.text(ui, 0, -0.3, 0.034, t("They only work on days you play", "社員がだれか遊んだ日だけ働きます"), "#cfd6e4");
+    ui.button(0, -0.375, 0.58, 0.075, "#3a7aff", "", "how:6", t("HOW IT WORKS", "くわしい説明")); this.back(ui, "co");
+  },
+  v_money: function (pid, ui, st, t) {
+    var c = coOf(pid), boss = coBoss(pid, c), i, N = [100, 1000, 10000];
+    this.head(ui, "MONEY", "お金・給料", "#a07a10", "The account of the company", "会社の共同口座です");
+    if (!c) { this.need(pid, ui, t); this.back(ui, "co"); return; }
+    this.text(ui, 0, 0.29, 0.05, pfmt(c.m) + coinWord(pid), "#ffe070");
+    for (i = 0; i < 3; i++) ui.button((i - 1) * 0.195, 0.205, 0.186, 0.09, "#25704a", "", "in:" + N[i], t("+", "入金 ") + pfmt(N[i]));
+    if (c.l) this.text(ui, 0, 0.105, 0.034, t("Listed: Coins come out as dividends", "上場中は引き出せません (配当で受け取る)"), "#ffd860"); else if (boss) for (i = 0; i < 3; i++) ui.button((i - 1) * 0.195, 0.105, 0.186, 0.09, "#a0562a", "", "out:" + N[i], t("-", "出金 ") + pfmt(N[i]));
+    if (boss) {
+      ui.button(0, -0.005, 0.58, 0.095, "#3a4a6a", "", "pay", t("BASE WAGE: ", "基本給を変える: ") + pfmt(c.s) + t(" a day", " / 日")); this.text(ui, 0, -0.07, 0.032, t("Managers get 1.5 times", "部長は1.5倍。人ごとの変更は「社員」で"), "#cfd6e4");
+      ui.button(0, -0.14, 0.58, 0.095, "#3a4a6a", "", "rate", t("PART OF THE WORKER: ", "納品した人の取り分: ") + c.r + "%"); this.text(ui, 0, -0.205, 0.032, t("The rest goes to the company", "残りは会社の収入になります"), "#cfd6e4");
+      if (c.l) { ui.button(0, -0.275, 0.58, 0.095, "#12507a", "", "div", t("DIVIDEND: ", "配当: 利益の ") + c.l.d + "%"); this.text(ui, 0, -0.34, 0.032, t("Part of the profit for all shareholders", "利益の一部を株主みんなに配ります"), "#cfd6e4"); }
+    } else this.text(ui, 0, 0.0, 0.036, t("The president decides about wages", "給料を決めるのは社長です"), "#ffffff");
     this.back(ui, "co");
   },
+  v_ipo: function (pid, ui, st, t) {
+    var c = coOf(pid), boss = coBoss(pid, c), l = c && c.l, L, i, ok, self = this;
+    this.head(ui, "LISTING", "上場", "#12507a", "Everybody can buy shares of the company", "会社の株をみんなが買えるようにします");
+    if (l) {
+      this.text(ui, 0, 0.28, 0.046, c.n + t(" is listed", " は上場中です"), "#ffe070");
+      [[t("Price of a share", "株価"), pfmt(stockPrice("C" + c.id))], [t("First price", "上場したときの株価"), pfmt(l.p)], [t("Company value", "会社の値段"), pfmt(stockPrice("C" + c.id) * ECO.SHARES)], [t("Shares sold", "売れた株"), l.s + " / " + ECO.FLOAT], [t("Shareholders", "株主"), Object.keys(l.h).length + t("", "人")], [t("Dividend", "配当"), l.d + "%"]].forEach(function (r, k) { self.text(ui, -0.26, 0.205 - k * 0.062, 0.038, r[0], "#ffffff", "left", 0.34); self.text(ui, 0.26, 0.205 - k * 0.062, 0.042, r[1], "#ffe070", "right", 0.2); });
+      ui.button(0, -0.21, 0.58, 0.1, "#1f8a48", "", "app:stock", t("SEE THE MARKET", "株の画面を開く"));
+    } else {
+      L = c ? coIpoList(c) : [[0, "3 statements (days)", "決算: 3日分"], [0, "The company owns " + pfmt(ECO.IPO_NET), "会社の資産: " + pfmt(ECO.IPO_NET)], [0, "Profit in the last 3 days", "最近3日の利益が黒字"], [0, "Fee: " + pfmt(ECO.IPO_FEE) + " Coins", "上場の手数料: " + pfmt(ECO.IPO_FEE) + "コイン"]];
+      this.text(ui, 0, 0.29, 0.04, t("What is needed", "上場の条件"), "#ffe070");
+      for (i = 0; i < 4; i++) { ok = L[i][0]; ui.block(-0.255, 0.215 - i * 0.075, 0.045, 0.045, ok ? "#25a04a" : "#5a3a40", ok ? "OK" : "-", 0.012, ok ? "OK" : "-"); this.text(ui, -0.215, 0.215 - i * 0.075, 0.038, t(L[i][1], L[i][2]), ok ? "#80ff90" : "#ffffff", "left", 0.48); }
+      ok = c && L.every(function (q) { return q[0]; });
+      this.text(ui, 0, -0.085, 0.034, t("You keep 50 of 100, players get 30", "100株のうち50株は社長、30株を売り出し"), "#cfd6e4"); this.text(ui, 0, -0.13, 0.034, t("Investors of the town buy 20 at once", "20株は町の投資家がすぐに買います"), "#cfd6e4");
+      if (boss) ui.button(0, -0.215, 0.58, 0.11, ok ? "#25a04a" : "#4a4c54", "", "ipo", st.sure === "ipo" ? t("SURE? PRESS AGAIN", "もう一度押すと上場します") : ok ? t("GO PUBLIC", "上場する") : t("NOT READY YET", "条件がまだそろっていません")); else ui.button(0, -0.215, 0.58, 0.1, "#1f8a48", "", "app:stock", t("SEE THE MARKET", "株の画面を開く"));
+    }
+    ui.button(0, -0.335, 0.58, 0.085, "#3a7aff", "", "how:8", t("WHAT IS THIS?", "上場とは? (説明)")); this.back(ui, "co");
+  },
   v_rank: function (pid, ui, st, t) {
-    var L = coRank(), mine = coOf(pid), i;
-    this.head(ui, "RANKING", "会社ランキング", "#8a3040", "By the Coins in the account", "共同口座の金額で決まります");
+    var L = coRank(), mine = coOf(pid), i, y;
+    this.head(ui, "RANKING", "会社ランキング", "#3a4a6a", "By what they own.  * = on the stock market", "会社の資産で決まります  * = 上場中");
     if (!L.length) this.text(ui, 0, 0.15, 0.04, t("No company yet", "まだ会社がありません"), "#ffffff");
-    for (i = 0; i < L.length && i < 7; i++) this.text(ui, 0, 0.27 - i * 0.085, 0.044, (i + 1) + t(". ", "位 ") + L[i].n + "   " + pfmt(L[i].m), L[i] === mine ? "#80ff90" : i ? "#ffffff" : "#ffe070");
+    for (i = 0; i < L.length && i < 7; i++) { y = 0.27 - i * 0.085; this.text(ui, -0.27, y, 0.042, (i + 1) + t(". ", "位 ") + L[i].n + (L[i].l ? " *" : ""), L[i] === mine ? "#80ff90" : i ? "#ffffff" : "#ffe070", "left", 0.4); this.text(ui, 0.27, y, 0.042, pfmt(coNet(L[i])), "#ffe070", "right", 0.14); }
     this.back(ui, "co");
+  },
+  v_news: function (pid, ui, st, t) {
+    var e = ecoEvent(), f = ecoForecast(), m = ecoMood(), N = ecoNewsAll(), i, d = ecoDay();
+    this.head(ui, "ECONOMY NEWS", "経済ニュース", "#7a4a10", "Read this before you buy stocks", "株を買う前にチェックしよう");
+    ui.block(0, 0.265, 0.58, 0.115, "#1f3a5a", t("TODAY", "今日"), 0.012, null); this.text(ui, 0, 0.292, 0.033, t("TODAY", "今日のイベント"), "#a9d4ff"); this.text(ui, 0, 0.245, 0.042, e.en ? t(e.en, e.jp) : "-", "#ffffff");
+    ui.block(0, 0.14, 0.58, 0.115, "#4a3a1a", t("TOMORROW", "明日"), 0.012, null); this.text(ui, 0, 0.167, 0.033, t("TOMORROW, THEY SAY (right 7 of 10)", "明日のうわさ (当たるのは10回に7回)"), "#ffd860"); this.text(ui, 0, 0.12, 0.042, f.en ? t(f.en, f.jp) : "-", "#ffffff");
+    this.text(ui, 0, 0.045, 0.038, t("Economy: ", "町の景気: ") + (m > 1.06 ? t("good", "良い") : m < 0.94 ? t("bad", "悪い") : t("normal", "ふつう")) + t("   stock index ", "   株価指数 ") + pfmt(ecoIndex()), m < 0.94 ? "#ff9a9a" : "#80ff90");
+    this.text(ui, 0, -0.015, 0.034, t("COMPANIES", "会社のニュース"), "#a9d4ff");
+    for (i = 0; i < 4 && N[i]; i++) this.text(ui, -0.28, -0.07 - i * 0.055, 0.036, (d - N[i][0] < 1 ? t("NEW ", "新 ") : t("", "")) + t(N[i][1], N[i][2]), "#ffffff", "left");
+    if (!N.length) this.text(ui, 0, -0.08, 0.036, t("Nothing yet", "まだありません"), "#ffffff");
+    ui.button(-0.148, -0.35, 0.284, 0.095, "#1f8a48", "", "app:stock", t("STOCKS", "株の画面へ")); ui.button(0.148, -0.35, 0.284, 0.095, "#3a7aff", "", "how:7", t("HOW TO", "株の買い方")); this.back(ui);
   },
   v_fund: function (pid, ui, st, t) {
     var F = ecoFund(), l = ecoLevel(), last = l >= ECO.FUND.length, a = l ? ECO.FUND[l - 1] : 0, b = last ? F.t : ECO.FUND[l], part = last ? 1 : Math.max(0.02, (F.t - a) / (b - a)), s = ECO_STAGES[l], i, L = ecoGivers();
@@ -16193,7 +17000,9 @@ registerApp({
     var st = ui.state, i = btn.indexOf(":"), k = i < 0 ? btn : btn.slice(0, i), a = i < 0 ? "" : btn.slice(i + 1), n = Number(a), sure = st.sure, c = coOf(pid), h, g;
     var twice = function (w) { if (sure === w) return true; st.sure = w; return false; };      // the second press does it
     st.sure = null;
-    if (k === "go") { st.view = a; st.p = 0; return true; }
+    if (k === "go") { st.view = a; st.p = 0; st.how = 0; return true; }
+    if (k === "more") { st.more = !st.more; return true; }
+    if (k === "how") { st.view = "how"; st.how = n; return true; }
     if (k === "app") { ecoOpen(pid, a); return false; }
     if (k === "arrow") { g = ecoG(pid); if (ecoGoal(pid)) { g.a = g.a ? 0 : 1; ecoGSave(pid); ecoArrow(pid); if (g.a) ecoGoalSay(pid); } return true; }
     if (k === "to") { ecoGo(pid, a); ecoSay(pid, "Follow the arrow: " + ecoPlaceName(pid, a), "矢印の方向へ進んでください: " + ecoPlaceName(pid, a)); closePhone(pid); return false; }
@@ -16210,21 +17019,35 @@ registerApp({
     if (k === "put") { if (ecoReqNew(pid, st.item, st.q, st.price)) { st.view = "req"; st.tab = 1; st.p = 0; } return true; }
     if (k === "job") { if (ecoJob(pid) !== a && (!ecoJob(pid) || twice(a))) ecoJobSet(pid, a); return true; }
     if (k === "lic") { if (!ecoLic(pid) && twice("lic")) ecoLicBuy(pid); return true; }
-    if (k === "ahead") { h = TW_PLOTS[n - 1]; if (twMine(pid, h) && typeof TW_OWN[n][2] === "number") ecoTaxAhead(pid, h); return true; }
-    if (k === "land" || k === "shop") { ecoOpen(pid, "shop", { view: k === "land" ? "land" : "main" }); return false; }
+    if (k === "ahead") { h = twLand(a); if (twMine(pid, h) && typeof TW_OWN[h.n][2] === "number") ecoTaxAhead(pid, h); return true; }
+    if (k === "land" || k === "shop" || k === "wild") { ecoOpen(pid, "shop", { view: k === "shop" ? "main" : k }); return false; }
     if (k === "take") { ecoBoxTake(pid); return true; }
     if (k === "gift") { ecoGift(pid, n); return true; }
     if (k === "borrow") { if (twice("borrow")) ecoLoanTake(pid); return true; }
     if (k === "less") { ecoLoanLess(pid, a === "all" ? Infinity : n); savePhoneData(pid); return true; }
-    if (k === "found") { if (PD(pid).coins < ECO.CO_COST) coSay(pid, "You need " + pfmt(ECO.CO_COST) + " Coins in the wallet.", "財布に " + pfmt(ECO.CO_COST) + "コイン必要です。", "#ff8080"); else ecoAsk(pid, "co", "Type the name of the company into the chat (12 letters).", "会社の名前をチャットに入力してください (12文字まで)。"); return true; }
+    if (k === "kind") { if (PD(pid).coins < ECO.CO_COST) coSay(pid, "You need " + pfmt(ECO.CO_COST) + " Coins in the wallet.", "財布に " + pfmt(ECO.CO_COST) + "コイン必要です。", "#ff8080"); else if (!c) ecoAsk(pid, "co", "Type the name of the company into the chat (12 letters).", "会社の名前をチャットに入力してください (12文字まで)。", n); return true; }
     if (k === "join") { coJoin(pid); return true; }
+    if (k === "applyco") { coApply(pid, coFind(n)); return true; }
     if (!c) return true;
+    h = c.w[st.man];
     if (k === "in") coMove(pid, c, n);
     else if (k === "out") coMove(pid, c, -n);
     else if (k === "inv") coInvite(pid, c, a);
+    else if (k === "work") coWork(pid, c, ecoItem(a), 9999);
     else if (k === "leave" && twice("leave")) { if (coBoss(pid, c)) coEnd(pid, c); else coOut(snsWho(pid), c); }
-    else if (k === "pay" && coBoss(pid, c)) { c.s = ECO.CO_PAY[(ECO.CO_PAY.indexOf(c.s) + 1) % ECO.CO_PAY.length]; coSave(c); }
-    else if (k === "kick" && coBoss(pid, c) && c.w[n] && twice("kick:" + n)) coOut(c.w[n][0], c);
+    else if (k === "notice" && coLead(pid, c)) { c.h = c.h ? 0 : 1; coSave(c); }
+    else if (k === "yes" || k === "no") coAnswer(pid, c, n, k === "yes");
+    if (!coBoss(pid, c)) return true;                        // the rest is for the president
+    if (k === "man") { st.man = n; st.view = "man"; }
+    else if (k === "role") coRoleSet(pid, c, h);
+    else if (k === "wage") coWageSet(pid, c, h);
+    else if (k === "bonus") coBonus(pid, c, h, n);
+    else if (k === "kick" && c.w[n] && twice("kick:" + n)) { coOut(c.w[n][0], c); st.view = "men"; }
+    else if (k === "staff") { if (n > 0 || twice("fire")) coHire(pid, c, n); }
+    else if (k === "pay") { c.s = ECO.CO_PAY[(ECO.CO_PAY.indexOf(c.s) + 1) % ECO.CO_PAY.length]; coSave(c); }
+    else if (k === "rate") { c.r = ECO.CO_RATE[(ECO.CO_RATE.indexOf(c.r) + 1) % ECO.CO_RATE.length]; coSave(c); }
+    else if (k === "div" && c.l) { c.l.d = ECO.CO_DIV[(ECO.CO_DIV.indexOf(c.l.d) + 1) % ECO.CO_DIV.length]; coSave(c); }
+    else if (k === "ipo" && !c.l && coIpoList(c).every(function (q) { return q[0]; }) && twice("ipo")) coIpo(pid, c);
     return true;
   }
 });
@@ -16244,6 +17067,7 @@ onClose = PHONE_CB.onClose;
 onPlayerBoughtShopItem = PHONE_CB.onPlayerBoughtShopItem;
 onPlayerAttemptBreakBlock = PHONE_CB.onPlayerAttemptBreakBlock;
 onPlayerAttemptChangeBlock = PHONE_CB.onPlayerAttemptChangeBlock;
+onWorldAttemptChangeBlock = PHONE_CB.onWorldAttemptChangeBlock;
 onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingOtherPlayer;
 onPlayerDamagingMob = PHONE_CB.onPlayerDamagingMob;
 onTouchscreenActionButton = PHONE_CB.onTouchscreenActionButton;

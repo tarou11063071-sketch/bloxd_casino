@@ -12,6 +12,7 @@ onClose = PHONE_CB.onClose;
 onPlayerBoughtShopItem = PHONE_CB.onPlayerBoughtShopItem;
 onPlayerAttemptBreakBlock = PHONE_CB.onPlayerAttemptBreakBlock;
 onPlayerAttemptChangeBlock = PHONE_CB.onPlayerAttemptChangeBlock;
+onWorldAttemptChangeBlock = PHONE_CB.onWorldAttemptChangeBlock;
 onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingOtherPlayer;
 onPlayerDamagingMob = PHONE_CB.onPlayerDamagingMob;
 onTouchscreenActionButton = PHONE_CB.onTouchscreenActionButton;

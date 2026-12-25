@@ -175,8 +175,9 @@ for (const lang of ["jp", "en"]) for (const kind of ["d", "l"]) {
 D().lang = "jp"; C().ud = [0, 0, 0, 0]; C().ul = [0, 0, 0, 0];
 // ---- 5) Trade Pro: the stocks of the phone -----------------------------------------------------------------------
 {
-  D().coins = 10000; ctx.pcOpen("p1", "d"); go("trade"); S("trade").qty = 0; S("trade").line = false; go("trade"); press("sel:0"); const p = ctx.stockPrice(ctx.STOCKS[0].id); press("buy:0"); check(D().coins === 10000 - p && ctx.stockHold("p1", ctx.STOCKS[0].id).q === 1, "bought one"); press("buy:0");
-  press("all"); check(D().coins === 10000 && ctx.stockHold("p1", ctx.STOCKS[0].id).q === 0, "sold all " + D().coins); press("line"); const v = ctx.STOCK_STATE.version; tick(ctx.STOCK_TICK_MS + 1500); check(ctx.STOCK_STATE.version > v && S("trade").ver === ctx.STOCK_STATE.version, "the chart follows the prices"); healthy("p1", "new prices");
+  D().coins = 10000; ctx.pcOpen("p1", "d"); go("trade"); S("trade").qty = 0; S("trade").line = false; go("trade"); press("sel:0"); const p = ctx.stockPrice(ctx.STOCKS[0].id), fee = Math.max(1, Math.ceil(p * 0.01)); press("buy:0"); check(D().coins === 10000 - p - fee && ctx.stockHold("p1", ctx.STOCKS[0].id).q === 1, "bought one"); press("buy:0");
+  press("all"); check(D().coins === 10000 - 2 * fee - Math.max(1, Math.ceil(2 * p * 0.01)) && ctx.stockHold("p1", ctx.STOCKS[0].id).q === 0, "sold all " + D().coins); press("line"); const v = ctx.STOCK_STATE.version; tick(ctx.STOCK_TICK_MS + 1500); check(ctx.STOCK_STATE.version > v && S("trade").ver === ctx.STOCK_STATE.version, "the chart follows the prices"); healthy("p1", "new prices");
+  press("page"); check(S("trade").sel >= 4 && has("buy:4") && !has("buy:0"), "the next page has other stocks"); healthy("p1", "page 2");
 }
 // ---- 6) Work Terminal: all three jobs, pay with the bonus, the pause -------------------------------------------------
 {

@@ -104,7 +104,7 @@ function vmPlace(pid) {
     if (!/^(Air|)$|tall grass|flower/i.test(blockAt(c[0], c[1], c[2]).split("|")[0])) bad = bad || 1;
     if (VM.needLand && !twMine(pid, twPlotAt(c[0], c[2]))) bad = 2;
   });
-  if (bad === 2) { vmSay(pid, "A machine can only stand on your own land in the town. /land to buy some.", "自販機は町にある自分の土地にだけ置けます。土地は /land で購入できます。", "#ff8080"); return null; }
+  if (bad === 2) { vmSay(pid, "A machine can only stand on your own land. /land to buy some.", "自販機は自分の土地にだけ置けます。土地は /land で購入できます。", "#ff8080"); return null; }
   if (bad) { vmSay(pid, "There are blocks in the way (2 wide, 3 high, 2 deep must be free).", "ブロックがあって置けません (幅2・高さ3・奥行2の空きが必要です)。", "#ff8080"); return null; }
   for (i = 0; i < VMS.length; i++) id = Math.max(id, VMS[i].id + 1);
   m.id = id; VMS.push(m); vmMark(m, true); vmBuild(m); vmDirty(m); vmFlush(); vmList(); VM_AT = 0;
@@ -303,7 +303,7 @@ function vmClick(pid, x, y, z, eid) {
   var ph = PHONES[pid], h, now = Date.now(), p, i, q;
   if (ph && phoneGazeOn(ph)) return false;
   h = vmHit(pid, x, y, z, eid);
-  if (!h && twDone() && y > TW.y && y <= TW.y + 2 && (p = twPlotAt(Math.floor(x), Math.floor(z)))) { q = twPost(p); if (!TW_OWN[p.n] && q[0] === Math.floor(x) && q[2] === Math.floor(z)) h = ["post", p.n]; }
+  if (!h && twDone() && y > TW.y && y <= TW.y + 2 && (p = twPlotAt(Math.floor(x), Math.floor(z))) && !p.wild) { q = twPost(p); if (!TW_OWN[p.n] && q[0] === Math.floor(x) && q[2] === Math.floor(z)) h = ["post", p.n]; }
   if (!h) return false;
   if (now - (VM_CLICK[pid] || 0) < 400) return true;
   VM_CLICK[pid] = now;
@@ -332,7 +332,7 @@ function vmPicture(ui, x, y, s) {                            // small picture fo
   var cmd = function (pid, s) {
     var q = String(s).trim().replace(/^[\/!]/, "").toLowerCase().split(/\s+/);
     if (q[0] === "vending" || q[0] === "vm") { vmLoad(); twLoad(); psafe(function () { vmPlace(pid); }, null); return true; }
-    if (q[0] === "land" || q[0] === "shop") { twLoad(); shopOpen(pid, { view: q[0] === "land" ? "land" : "main" }); return true; }
+    if (q[0] === "land" || q[0] === "shop") { twLoad(); shopOpen(pid, { view: q[0] === "land" ? twView(pid) : "main" }); return true; }
     if (q[0] === "town") { twCommand(pid, q[1]); return true; }
     return false;
   };
@@ -345,8 +345,22 @@ function vmPicture(ui, x, y, s) {                            // small picture fo
   };
   C.onPlayerAttemptAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return vmClick(pid, x, y, z, eid); }, false)) return "preventAction"; return try0(pid, x, y, z, b, eid); };
   C.onPlayerAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return vmClick(pid, x, y, z, eid); }, false)) return; return alt0(pid, x, y, z, b, eid); };
-  C.onPlayerAttemptBreakBlock = C.onPlayerAttemptChangeBlock = function (pid, x, y, z, a, b) { if (vmAtBlock(x, y, z) || !psafe(function () { return twMay(pid, Math.floor(x), Math.floor(y), Math.floor(z)); }, true)) return "preventChange"; return brk0(pid, x, y, z, a, b); };
+  var stop = function (pid, x, y, z, put) {
+    var why = vmAtBlock(x, y, z) ? "vm" : psafe(function () { return twStop(pid, Math.floor(x), Math.floor(y), Math.floor(z), put); }, null);
+    if (why && why !== "vm") psafe(function () { twWhy(pid, Math.floor(x), Math.floor(z), why); }, null);
+    return !!why;
+  };
+  C.onPlayerAttemptBreakBlock = function (pid, x, y, z, a) { return stop(pid, x, y, z, "") ? "preventChange" : brk0(pid, x, y, z, a); };
+  C.onPlayerAttemptChangeBlock = function (pid, x, y, z, a, b) { return stop(pid, x, y, z, /^(Air|)$/.test(String(b || "")) ? "" : String(b)) ? "preventChange" : brk0(pid, x, y, z, a, b); };
+  C.onWorldAttemptChangeBlock = function (x, y, z, a, b, who) {      // explosions, water: also only on the own land
+    if (!who) return;
+    return psafe(function () {
+      var pid = snsOnline(who), why; x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+      why = vmAtBlock(x, y, z) ? "vm" : pid ? twStop(pid, x, y, z, "") : twIn(x, y, z) || tgIn(x, y, z) || TW_OWN && twPlotAt(x, z) ? "other" : null;
+      return why ? "preventChange" : undefined;
+    }, undefined);
+  };
   C.tick = function (ms) { var r = tick0(ms), now = Date.now(); psafe(function () { vmTick(now); }, null); psafe(function () { twTick(now); }, null); return r; };
-  C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; return leave0(pid); };
-  C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); vmFlush(); vmKeep(); if (TW && !twDone()) twSave(); }, null); return close0(); };
+  C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; delete TW_WARN[pid]; return leave0(pid); };
+  C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); while (TW_LINES.length) twBorderEnd(0); vmFlush(); vmKeep(); if (TW && !twDone()) twSave(); }, null); return close0(); };
 })();

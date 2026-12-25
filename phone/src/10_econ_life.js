@@ -1,8 +1,8 @@
 // ============================================================================
-// 10_econ_life.js  -  Jobs, business license, Coins dropped at death, loans, companies, the town project
+// 10_econ_life.js  -  Jobs, business license, Coins dropped at death, loans, the town project. Companies: 10_econ_corp.js
 // ----------------------------------------------------------------------------
 // Numbers: ECO in 10_econ.js. Saved for a player: "eco_life" { j: job, v: license, l: loan left, r: loans paid back, k: Coins earned by work, c: [day, extra pay of the courier], s: day of the last salary }
-// Saved for the world: "eco_fund" { t: Coins, m: { who: [name, Coins] } }, "co_l" "1,2", "co:<id>" [name, owner, name of the owner, Coins, salary, [[who, name] ...]]
+// Saved for the world: "eco_fund" { t: Coins, m: { who: [name, Coins] } }
 // ============================================================================
 function ecoL(pid) { var d = PD(pid); return d.ecoLife || (d.ecoLife = dbGetJSON(pid, "eco_life", null) || {}); }
 function ecoLSave(pid) { dbSetP(pid, "eco_life", JSON.stringify(ecoL(pid))); }
@@ -150,72 +150,3 @@ function ecoGift(pid, n) {
   return true;
 }
 function ecoGivers() { var m = ecoFund().m; return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b[1] - a[1]; }); }
-
-// ---- Companies --------------------------------------------------------------------------------------------------------------------
-var CO = null, CO_INV = {};                                  // CO_INV: { player: id of the company that invites }
-function coAll() {
-  if (CO) return CO;
-  CO = [];
-  String(dbGetP(null, "co_l") || "").split(",").forEach(function (id) { var q = id && dbGetJSON(null, "co:" + id, null); if (q && q.length) CO.push({ id: Number(id), n: q[0], o: q[1], on: q[2], m: q[3], s: q[4], w: q[5] || [] }); });
-  return CO;
-}
-function coSave(c) { dbSetP(null, "co:" + c.id, CO.indexOf(c) < 0 ? "" : JSON.stringify([c.n, c.o, c.on, c.m, c.s, c.w])); }
-function coList() { dbSetP(null, "co_l", CO.map(function (c) { return c.id; }).join(",")); }
-function coFind(id) { return coAll().filter(function (c) { return c.id === id; })[0] || null; }
-function coOf(pid) { var w = snsWho(pid); return coAll().filter(function (c) { return c.o === w || c.w.some(function (q) { return q[0] === w; }); })[0] || null; }
-function coBoss(pid, c) { return !!c && c.o === snsWho(pid); }
-function coTell(c, en, jp, not) { c.w.map(function (q) { return q[0]; }).concat([c.o]).forEach(function (w) { var p = snsOnline(w); if (p && p !== not) coSay(p, en, jp); }); }
-function coSay(pid, en, jp, color) { pmsg(pid, "[" + tl(pid, "COMPANY", "会社") + "] " + tl(pid, en, jp), color || "#ffd860"); }
-function coNew(pid, name) {
-  var L = coAll(), id = 1, c;
-  name = cleanText(name).slice(0, 12);
-  if (!name || coOf(pid)) return null;
-  if (L.some(function (q) { return q.n === name; })) { coSay(pid, "This name is taken.", "その名前はもう使われています。", "#ff8080"); return null; }
-  if (L.length >= ECO.CO_ALL) { coSay(pid, "There are too many companies.", "会社の数が上限です。", "#ff8080"); return null; }
-  if (!ecoPay(pid, ECO.CO_COST)) return null;
-  ecoFundAdd(ECO.CO_COST); savePhoneData(pid); L.forEach(function (q) { id = Math.max(id, q.id + 1); });
-  c = { id: id, n: name, o: snsWho(pid), on: pname(pid), m: 0, s: 0, w: [] }; L.push(c); coSave(c); coList(); pSound(pid, "big");
-  coSay(pid, "Founded: " + name + ". Invite others and put Coins into the account.", "「" + name + "」を設立しました。社員を招待して、共同口座に入金しましょう。", "#80ff90");
-  return c;
-}
-function coMove(pid, c, n) {                                 // n > 0: into the account, n < 0: out of it (only the boss)
-  if (!c) return false;
-  if (n > 0) { if (ecoLoanStop(pid) || !ecoPay(pid, n, true)) return false; c.m += n; coTell(c, pname(pid) + " put in " + pfmt(n) + " Coins", pname(pid) + " さんが " + pfmt(n) + "コインを入金しました", pid); }
-  else { n = -Math.min(-n, c.m); if (!coBoss(pid, c) || !n) return false; c.m += n; PD(pid).coins -= n; coTell(c, pname(pid) + " took out " + pfmt(-n) + " Coins", pname(pid) + " さんが " + pfmt(-n) + "コインを引き出しました", pid); }
-  coSave(c); savePhoneData(pid); pSound(pid);
-  return true;
-}
-function coInvite(pid, c, to) {
-  if (!coBoss(pid, c) || onlineIds().indexOf(to) < 0 || coOf(to)) return false;
-  if (c.w.length + 1 >= ECO.CO_MEN) { coSay(pid, "At most " + ECO.CO_MEN + " people.", "会社は最大 " + ECO.CO_MEN + " 人までです。", "#ff8080"); return false; }
-  CO_INV[to] = c.id; coSay(pid, "Invited: " + pname(to), pname(to) + " さんを招待しました。", "#80ff90"); pSound(to);
-  coSay(to, pname(pid) + " invites you to the company " + c.n + ". Join: /company", pname(pid) + " さんから会社「" + c.n + "」に招待されました。参加するには /company", "#80ff90");
-  return true;
-}
-function coJoin(pid) {
-  var c = coFind(CO_INV[pid]);
-  delete CO_INV[pid];
-  if (!c || coOf(pid) || c.w.length + 1 >= ECO.CO_MEN) return false;
-  c.w.push([snsWho(pid), pname(pid)]); coSave(c); coTell(c, pname(pid) + " is in the company now", pname(pid) + " さんが入社しました");
-  return true;
-}
-function coOut(who, c) {                                     // leaves, or is sent away
-  var q = c.w.filter(function (x) { return x[0] === who; })[0], p;
-  if (!q) return false;
-  coTell(c, q[1] + " left the company", q[1] + " さんが退社しました"); c.w.splice(c.w.indexOf(q), 1); coSave(c);
-  return true;
-}
-function coEnd(pid, c) {                                     // the Coins go to the boss
-  if (!coBoss(pid, c)) return false;
-  coTell(c, "The company " + c.n + " is closed", "会社「" + c.n + "」は解散しました");
-  CO.splice(CO.indexOf(c), 1); coSave(c); coList(); PD(pid).coins += c.m; c.m = 0; savePhoneData(pid);
-  return true;
-}
-function ecoSalary(pid) {                                    // once a day, when somebody of the company plays
-  var L = ecoL(pid), c;
-  if (L.s === ecoDay() || !(c = coOf(pid)) || !c.s || coBoss(pid, c)) return;
-  if (c.m < c.s) return;                                     // later, when there are Coins again
-  L.s = ecoDay(); ecoLSave(pid); c.m -= c.s; coSave(c); PD(pid).bank += c.s; statAdd(pid, "earned", c.s); savePhoneData(pid);
-  coSay(pid, "Your salary from " + c.n + ": +" + pfmt(c.s) + " Coins (bank)", "「" + c.n + "」からの給料: +" + pfmt(c.s) + "コイン (銀行に入金)", "#80ff90"); pSound(pid);
-}
-function coRank() { return coAll().slice().sort(function (a, b) { return b.m - a.m; }); }

@@ -25,8 +25,10 @@ var NET_WIKI = [
   ["Computer", "パソコン", "Desktop: look at a desk, type /pc place, right click it.|Laptop: look at a desk, right click: it stays there. Battery: 30 minutes.|[_] minimize   [口] bigger screen   [X] close the window|CPU = work pay, GPU = Sweeper pay, SSD = pictures.|Some pages have no bookmark. Players keep s _ c _ _ t s.", "デスクトップ: 机を見て /pc place で設置し、右クリックで起動。|ノートPC: 机を見て右クリックで置く。バッテリーは30分です。|[_] 最小化   [口] 画面を大きく   [X] 閉じる|強化: CPU=仕事の報酬、GPU=マインの報酬、SSD=絵の保存枠。|ブックマークに出ないページもあります。合言葉は「ひ?つ」。"],
   ["Blokemon", "ブロモン", "Meet them in high grass. Weaken them, throw a ball.|Water beats fire, fire beats grass, grass beats water.|Nature: one value +10%, another -10%. Free to change.|PC BOX: swap the team, choose 4 moves, compare two.|3 or more in the team: battles against other players.", "草むらを歩くと野生のブロモンが出ます。弱らせてボールを投げよう。|水は炎に、炎は草に、草は水に強いです。|性格で1つの能力が+10%、別の1つが-10%。無料で変更できます。|PCのブロモンボックスで入れ替え・技の編成・比較ができます。|手持ち3体以上で、ほかの人と対戦やランク戦ができます。"],
   ["BloxSweeper", "マイン", "Open all cells without a mine. The first click is safe.|A number = how many mines are in the 8 cells around it.|[FLAG] marks a mine. Then [OPEN] on a number that has|all of its flags opens the other cells around it.|Pay: 20 / 50 / 120 Coins (all games: 300 a day at most).", "地雷のないマスを全部開けばクリア。最初の1マスは必ず安全。|数字は、まわり8マスにある地雷の数です。|[旗] で地雷に目印。旗がそろった数字を [開く] で押すと、|まわりのマスをまとめて開けます。|報酬: 初級20・中級50・上級120コイン (ゲーム全体で1日300まで)。"],
-  ["BloxPaint", "ペイント", "Choose a color, look at a dot, click. FILL paints an area.|LINE: click once, draw with your eyes, click again.|UNDO takes back up to 20 steps.|SAVE: 3 pictures, every level of the SSD gives one more (up to 8).|Then: wallpaper of PC and phone, or a post on BLOXGRAM.", "色を選び、マスを見てクリック。「塗る」は範囲をまとめて塗ります。|「なぞり描き」: クリックで開始、視線で描いて、もう一度で終了。|「戻す」で20手まで戻せます。|保存は3枚、SSDを強化するごとに+1枚 (最大8枚)。|作品はPCとスマホの壁紙や、BLOXGRAMの投稿に使えます。"]];
-var NET_TIPS = ["Stock prices tend to come back to: BLOXD 100, Diamond 500, Casino 200, Moon 50.|Buy far below these numbers, sell above them.|A desktop PC pays 10% more for work than a laptop, before any upgrade.|CASH: 9 Raw Gold are worth more than 5 Gold Bars.|BloxSweeper: 1-2-1 in a line: mines beside both 1, none beside the 2.|Blokemon: a resting move and a good defense beat most trainers.", "株価はこの値に戻りやすい: BLOXD 100・ダイヤ 500・カジノ 200・ムーン 50。|この数字よりずっと安いときに買い、高いときに売ろう。|デスクトップPCは強化前でも、ノートPCより仕事の報酬が10%多い。|換金: 金の原石9個は、金インゴット5個より高く売れます。|マイン: 一列に並んだ 1-2-1 は、1の前が地雷、2の前は安全。|ブロモン: 回復技と高い防御で、たいていのトレーナーに勝てます。"];
+  ["BloxPaint", "ペイント", "Choose a color, look at a dot, click. FILL paints an area.|LINE: click once, draw with your eyes, click again.|UNDO takes back up to 20 steps.|SAVE: 3 pictures, every level of the SSD gives one more (up to 8).|Then: wallpaper of PC and phone, or a post on BLOXGRAM.", "色を選び、マスを見てクリック。「塗る」は範囲をまとめて塗ります。|「なぞり描き」: クリックで開始、視線で描いて、もう一度で終了。|「戻す」で20手まで戻せます。|保存は3枚、SSDを強化するごとに+1枚 (最大8枚)。|作品はPCとスマホの壁紙や、BLOXGRAMの投稿に使えます。"],
+  ["Stocks", "株と上場", "A stock is a small part of a company. Buy low, sell high.|The news move the price at once: read what is up tomorrow.|A company of players can get on the market: 100 shares.|If you own some, you get dividends: a part of the profit.|Never put in Coins that you need. Prices also fall.", "株は会社の持ち分です。安く買い、高く売ると利益になります。|イベントは株価にすぐ反映。「明日のうわさ」を見て先に動こう。|プレイヤーの会社も上場できます。1社100株です。|株を持っていると、利益の一部が配当として届きます。|値下がりもします。生活に必要なお金は入れないこと。"],
+  ["Company", "会社", "Found one for 10,000 Coins in the Business Center, or apply.|People bring goods (WORK), hired staff works by itself.|Each day: income - wages - 10% tax = profit.|3 statements, 20,000 Coins and a profit: ready for the market.|Blocks can only be put on land that you have bought (/land).", "ビジネスセンターで1万コインで設立、または求人に応募します。|社員は品物を納品、雇った従業員は毎日自動で働きます。|1日ごとの決算: 収入 - 費用 - 税10% = 利益。|決算3回・資産2万・黒字がそろうと、上場できます。|建築できるのは、買った土地だけです (/land)。"]];
+var NET_TIPS = ["Prices tend to come back to: BLOXD 100, Diamond 500, Casino 200, Mining 120, Foods 80, Estate 300.|The rumour about tomorrow is right 7 times out of 10.|A desktop PC pays 10% more for work than a laptop, before any upgrade.|CASH: 9 Raw Gold are worth more than 5 Gold Bars.|BloxSweeper: 1-2-1 in a line: mines beside both 1, none beside the 2.|Blokemon: a resting move and a good defense beat most trainers.", "戻りやすい株価: BLOXD 100・ダイヤ 500・カジノ 200・鉱業 120・食品 80・不動産 300。|「明日のうわさ」が当たるのは10回に7回。先に買うなら少しだけ。|デスクトップPCは強化前でも、ノートPCより仕事の報酬が10%多い。|換金: 金の原石9個は、金インゴット5個より高く売れます。|マイン: 一列に並んだ 1-2-1 は、1の前が地雷、2の前は安全。|ブロモン: 回復技と高い防御で、たいていのトレーナーに勝てます。"];
 
 function netFind(s) {                                        // what was typed -> page, or "wiki:n", or null
   var i, q = String(s).toLowerCase().replace(/^\s+|\s+$/g, "").replace(/^\w+:\/\//, "").replace(/\/+$/, "");
@@ -47,7 +49,7 @@ function pcTyped(pid, w, text) {                             // PENDING_CHAT { p
   if (!ph || ph.app !== "pc:net" || word === "cancel" || word === "キャンセル") return;
   netGo(pid, ph.appState["pc:net"], netFind(text), text); phoneRenderApp(ph);
 }
-function netMood(s) { var k = stockPrice(s.id) / s.base; return k < 0.75 ? ["cheap: buy", "割安・買い時", "#6df0a0"] : k > 1.3 ? ["high: sell", "割高・売り時", "#ff9a9a"] : ["normal", "ふつう", "#ffffff"]; }
+function netMood(s) { var k = stockPrice(s.id) / (s.co ? coValue(s.co) : s.base); return k < 0.75 ? ["cheap: buy", "割安・買い時", "#6df0a0"] : k > 1.3 ? ["high: sell", "割高・売り時", "#ff9a9a"] : ["normal", "ふつう", "#ffffff"]; }
 pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
   word: "BROWSER", wordJp: "ブラウザ",
   tab: function (st, t) { var k = st.h ? st.h[st.i].split(":")[0] : "home", q = NET_PAGES.filter(function (p) { return p[0] === k; })[0]; return (k === "home" || !q ? t("New tab", "新しいタブ") : t(q[1], q[2])) + " - BloxNet"; },
@@ -77,15 +79,17 @@ pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
     pcT(ui, 0, -0.35, 0.04, t("Not everything is in the bookmarks. Try a word in the address bar...", "ブックマークにないページもあるらしい... アドレスバーに言葉を入れてみよう"), "#ffd860", "center", 1.7);
   },
   p_news: function (pid, ui, t) {
-    var i, N = PHONE_CONFIG.NET_NEWS, L = [], S = STOCKS.slice().sort(function (a, b) { return Math.abs(stockChange(b.id)) - Math.abs(stockChange(a.id)); })[0], c = stockChange(S.id), p = snsStore().posts[0], T = netTops("coins")[0], W = netTops("sw2")[0] || netTops("sw1")[0] || netTops("sw0")[0];
+    var i, N = PHONE_CONFIG.NET_NEWS, L = [], S = stockAll().sort(function (a, b) { return Math.abs(stockChange(b.id)) - Math.abs(stockChange(a.id)); })[0], c = stockChange(S.id), E = ecoNewsAll()[0], F = ecoForecast(), p = snsStore().posts[0], T = netTops("coins")[0], W = netTops("sw2")[0] || netTops("sw1")[0] || netTops("sw0")[0];
     L.push(["#5ab0ff", t("Players online now: ", "いまオンライン: ") + onlineIds().length + t("", "人")]);
     L.push([c < 0 ? "#ff9a9a" : "#6df0a0", stockName(pid, S) + (c < 0 ? t(" falls ", " が下落 ") : c ? t(" rises ", " が上昇 ") : t(" steady ", " は横ばい ")) + c + "%  (" + pfmt(stockPrice(S.id)) + ")"]);
+    L.push(["#6df0a0", t("Tomorrow, they say: ", "明日のうわさ: ") + (F.en ? t(F.en.split(":")[0], F.jp.split(":")[0]) : "-")]);
+    if (E) L.push(["#ffd860", t("Economy: ", "経済: ") + snsCut(t(E[1], E[2]), 24)]);
     L.push(["#ffd860", t("Games of the day: ", "今日のお題: ") + gMissions(pid).slice(0, 2).map(function (q) { return gName(pid, q.g); }).join(", ")]);
     if (p) L.push(["#ff9ab8", t("New post by ", "新しい投稿 ") + snsCut(p.name, 9) + ": " + snsCut(snsTextOf(p, t), 12)]);
     if (T) L.push(["#ffe25a", t("Richest player: ", "いちばんのお金持ち: ") + snsCut(T[1], 10) + "  " + pfmt(T[2]) + coinWord(pid)]);
     if (W) L.push(["#8fe0ff", t("BloxSweeper champion: ", "マイン最速: ") + snsCut(W[1], 10) + "  " + W[2] + t(" s", "秒")]);
     pcT(ui, -0.86, 0.205, 0.054, glyphInk(pid, "bolt") + t("LIVE", "速報"), "#ffffff");
-    for (i = 0; i < L.length; i++) pcT(ui, -0.86, 0.125 - i * 0.082, 0.044, tagInk(L[i][0]) + "● " + tagInk("#ffffff") + L[i][1], "#ffffff", "left", 0.9);
+    for (i = 0; i < L.length && i < 7; i++) pcT(ui, -0.86, 0.125 - i * 0.075, 0.044, tagInk(L[i][0]) + "● " + tagInk("#ffffff") + L[i][1], "#ffffff", "left", 0.9);
     pcPart(ui, 0.485, -0.078, 0.8, 0.635, "#222b3d", 0); pcT(ui, 0.115, 0.205, 0.054, glyphInk(pid, "file-lines") + t("UPDATES", "お知らせ"), "#ffffff");
     for (i = 0; i < N.length && i < 7; i++) pcT(ui, 0.115, 0.125 - i * 0.076, 0.042, t(N[i][0], N[i][1]), "#dbe5ec", "left", 0.75);
   },
@@ -101,20 +105,20 @@ pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
   },
   p_wiki: function (pid, ui, t, st, at) {
     var n = Number(at.slice(5)) || 0, i, L = t(NET_WIKI[n][2], NET_WIKI[n][3]).split("|");
-    for (i = 0; i < NET_WIKI.length; i++) pcBtn(ui, -0.68, 0.185 - i * 0.115, 0.4, 0.1, i === n ? "#1f5fd0" : "#28303f", t(NET_WIKI[i][0], NET_WIKI[i][1]), "to:wiki:" + i);
+    for (i = 0; i < NET_WIKI.length; i++) pcBtn(ui, -0.68, 0.19 - i * 0.088, 0.4, 0.078, i === n ? "#1f5fd0" : "#28303f", t(NET_WIKI[i][0], NET_WIKI[i][1]), "to:wiki:" + i);
     pcT(ui, -0.44, 0.195, 0.064, t(NET_WIKI[n][0], NET_WIKI[n][1]), "#ffe25a", "left", 1.2);
     for (i = 0; i < L.length; i++) pcT(ui, -0.44, 0.1 - i * 0.092, 0.048, L[i], "#ffffff", "left", 1.3);
   },
-  p_market: function (pid, ui, t) {
-    var i, s, c, h, m, C = PHONE_CONFIG.CASH_ITEMS, y;
-    pcT(ui, -0.86, 0.205, 0.05, glyphInk(pid, "gauge-high") + t("STOCKS", "株式市場"), "#ffe25a"); pcPart(ui, 0.555, -0.078, 0.65, 0.635, "#222b3d", 0); pcT(ui, 0.26, 0.205, 0.05, glyphInk(pid, "gem") + t("RESOURCES (app CASH)", "資源の買取 (換金アプリ)"), "#ffe25a", "left", 0.6);
-    for (i = 0; i < STOCKS.length; i++) {
-      s = STOCKS[i]; c = stockChange(s.id); h = stockLong(s); m = netMood(s); y = 0.12 - i * 0.12;
+  p_market: function (pid, ui, t, st) {
+    var i, s, c, h, m, C = PHONE_CONFIG.CASH_ITEMS, y, S = stockAll(), N = Math.ceil(S.length / STOCK_PAGE), P = (st.mp || 0) % N;
+    pcT(ui, -0.86, 0.205, 0.05, glyphInk(pid, "gauge-high") + t("STOCKS  index ", "株式市場  町の指数 ") + pfmt(ecoIndex()), "#ffe25a"); pcPart(ui, 0.555, -0.078, 0.65, 0.635, "#222b3d", 0); pcT(ui, 0.26, 0.205, 0.05, glyphInk(pid, "gem") + t("RESOURCES (app CASH)", "資源の買取 (換金アプリ)"), "#ffe25a", "left", 0.6);
+    for (i = 0; i < STOCK_PAGE && (s = S[P * STOCK_PAGE + i]); i++) {
+      c = stockChange(s.id); h = stockLong(s); m = netMood(s); y = 0.12 - i * 0.12;
       pcT(ui, -0.86, y, 0.048, stockName(pid, s) + "  " + tagInk("#ffd860") + pfmt(stockPrice(s.id)) + "  " + tagInk(c < 0 ? "#ff8a8a" : "#6df0a0") + (c < 0 ? "" : "+") + c + "%", "#ffffff", "left", 1.03);
-      pcT(ui, -0.86, y - 0.05, 0.038, t("low ", "安値 ") + pfmt(Math.min.apply(null, h)) + t("  high ", "  高値 ") + pfmt(Math.max.apply(null, h)) + "   " + tagInk(m[2]) + t(m[0], m[1]), "#c3ccd8", "left", 1.03);
+      pcT(ui, -0.86, y - 0.05, 0.038, t("low ", "安値 ") + pfmt(Math.min.apply(null, h)) + t("  high ", "  高値 ") + pfmt(Math.max.apply(null, h)) + "   " + tagInk(m[2]) + t(m[0], m[1]) + tagInk("#a9d4ff") + "   " + stockWhy(pid, s), "#c3ccd8", "left", 1.03);
     }
-    pcBtn(ui, -0.33, -0.36, 1.06, 0.08, "#123a6a", t("OPEN TRADE PRO", "トレードProを開く"), "go:pc:trade");
-    for (i = 0; i < C.length && i < 8; i++) pcT(ui, 0.26, 0.12 - i * 0.065, 0.042, t(C[i][0], C[i][2]) + "  " + tagInk("#ffd860") + pfmt(C[i][1]) + coinWord(pid), "#ffffff", "left", 0.6);
+    pcBtn(ui, -0.7, -0.36, 0.32, 0.08, "#2b303c", t("NEXT ", "次へ ") + (P + 1) + "/" + N, "mp"); pcBtn(ui, -0.16, -0.36, 0.72, 0.08, "#123a6a", t("OPEN TRADE PRO", "トレードProを開く"), "go:pc:trade");
+    for (i = 0; i < C.length && i < 8; i++) pcT(ui, 0.26, 0.12 - i * 0.065, 0.042, t(C[i][0], C[i][2]) + "  " + tagInk("#ffd860") + pfmt(ecoPrice(C[i])) + coinWord(pid), "#ffffff", "left", 0.6);
   },
   p_secret: function (pid, ui, t) {
     var L = t(NET_TIPS[0], NET_TIPS[1]).split("|"), i;
@@ -129,6 +133,7 @@ pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
     var st = ui.state;
     if (b === "back") { if (!st.i) return false; st.i--; }
     else if (b === "next") { if (st.i >= st.h.length - 1) return false; st.i++; }
+    else if (b === "mp") st.mp = (st.mp || 0) + 1;
     else if (b === "lv") st.k = ((st.k || 0) + 1) % 3;
     else if (b === "url") { PENDING_CHAT[pid] = { pc: "url" }; pcSay(pid, "Type an address (bloxnet://news) or a word in the chat. \"cancel\" = stop", "アドレス (bloxnet://news) や調べたい言葉をチャットに入力してください。cancel で中止", "#ffd860"); }
     else if (b.indexOf("to:") === 0) netGo(pid, st, b.slice(3));
