@@ -50,7 +50,7 @@ async function packTexts(list) {                                    // -> [packe
   const read = (S, W) => Array.from(vm.runInNewContext("(" + UNPACK + ")(S, W)", { S, W }, { timeout: 1000 }));      // some ways to pack use blocks that UNPACK does not know: it would never end
   const tries = [];
   for (let memLevel = 7; memLevel < 10; memLevel++) for (const strategy of [0, 1]) tries.push(zlib.deflateRawSync(Buffer.from(bytes), { level: 9, memLevel, strategy, windowBits: 15 }));
-  try { const Z = require("@gfx/zopfli"); for (const blocksplittingmax of [15, 40]) tries.push(await Z.deflateAsync(Buffer.from(bytes), { numiterations: 30, blocksplittingmax })); } catch (e) { console.log("[build] without @gfx/zopfli (npm install): a bit longer"); }      // the same format, packed better
+  try { const Z = require("@gfx/zopfli"); for (const numiterations of [15, 40]) for (const blocksplittingmax of [3, 6, 8, 10, 12, 15]) tries.push(await Z.deflateAsync(Buffer.from(bytes), { numiterations, blocksplittingmax })); } catch (e) { console.log("[build] without @gfx/zopfli (npm install): a bit longer"); }      // the same format, packed better
   for (const z of tries) {
     let b = 0, n = 0, out = "";
     const put = () => { const v = b & 32767; out += String.fromCharCode(v < 6592 ? v + 13312 : v < 27584 ? v + 13376 : v + 16448); b >>= 15; n -= 15; };
@@ -137,6 +137,48 @@ function arrows(code) {
   return "var " + list.join(",\n") + ";\n" + code;
 }
 
+// a=(b,c)=>{var d,e=b+1;...} becomes a=(b,c,d,e=b+1)=>{...}: only for functions of the top level that are never handed on, only called, and never with more than their own parameters
+function toParams(code) {
+  const tree = require("acorn").parse(code, { ecmaVersion: 2020 }), fns = {}, at = [], idents = (n, f, up, key) => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) { for (const q of n) idents(q, f, up, key); return; }
+    if (n.type === "Identifier") { if (!(up.type === "MemberExpression" && key === "property" && !up.computed) && !(up.type === "Property" && key === "key" && !up.computed && !up.shorthand)) f(n, up, key); return; }
+    for (const k in n) if (k !== "type") idents(n[k], f, n, k);
+  };
+  for (const n of tree.body) if (n.type === "VariableDeclaration") for (const d of n.declarations) {
+    const q = d.init; if (d.id.type !== "Identifier" || !q || q.type !== "ArrowFunctionExpression" || q.async || !q.params.every((w) => w.type === "Identifier")) continue;
+    fns[d.id.name] = fns[d.id.name] ? { no: true } : { q, id: d.id };
+  }
+  idents(tree, (n, up, key) => {
+    const f = Object.prototype.hasOwnProperty.call(fns, n.name) && fns[n.name]; if (!f || n === f.id) return;
+    if (up.type !== "CallExpression" || key !== "callee" || up.arguments.length > f.q.params.length || up.arguments.some((w) => w.type === "SpreadElement")) f.no = true;
+  });
+  for (const k in fns) {
+    const { q, no } = fns[k], v = !no && q.body.type === "BlockStatement" && q.body.body[0];
+    if (!v || v.type !== "VariableDeclaration" || v.kind !== "var") continue;
+    const mine = new Set(), own = new Set(q.params.map((w) => w.name)); let ok = true;
+    for (const d of v.declarations) { if (d.id.type !== "Identifier" || own.has(d.id.name) || mine.has(d.id.name)) ok = false; else mine.add(d.id.name); }
+    const body = new Set(), decl = (n) => {                   // what the rest of the body declares (not inside its functions)
+      if (!n || typeof n !== "object") return;
+      if (Array.isArray(n)) { n.forEach(decl); return; }
+      if (/^(ArrowFunction|Function)Expression$/.test(n.type)) return;
+      if (n.type === "FunctionDeclaration") { body.add(n.id.name); return; }
+      if (n.type === "VariableDeclaration") for (const d of n.declarations) idents(d.id, (w) => body.add(w.name), d, "id");
+      for (const j in n) if (j !== "type") decl(n[j]);
+    };
+    const rest = q.body.body.slice(1); decl(rest);
+    if (!ok || [...mine].some((w) => body.has(w))) continue;
+    v.declarations.forEach((d) => { if (d.init) idents(d.init, (w) => { if (body.has(w.name)) ok = false; }, d, "init"); });
+    if (!ok || !rest.length) continue;
+    const head = "(" + q.params.map((w) => w.name).concat(v.declarations.map((d) => code.slice(d.start, d.end))).join(",") + ")=>";
+    const one = rest.length === 1 && rest[0].type === "ReturnStatement" && rest[0].argument;
+    at.push([q.start, v.end, head + (one ? "(" : "{"), one, q.end, rest[0].start]);
+  }
+  at.sort((a, b) => b[0] - a[0]);
+  for (const [a, b, head, one, end] of at) code = code.slice(0, a) + (one ? head + code.slice(one.start, one.end) + ")" : head + code.slice(b, end)) + code.slice(end);
+  return code;
+}
+
 // null and "void 0" are there more than a thousand times: two short names (NULLS: letters that LETTERS does not give out)
 const NULLS = ["\u1401", "\u1402"];
 function nulls(code) {
@@ -212,7 +254,7 @@ async function buildOne(title, files, outFile, opt) {
       const keep = new Set(["PHONE_CONFIG"].concat(opt.keep || [], opt.top.map((k) => names.vars.props["$" + k] || k)));
       r.code = (await terser.minify(arrows(r.code), { ecma: 2020, compress: { passes: 3, toplevel: true, top_retain: (d) => keep.has(d.name), unsafe_arrows: true, unsafe_methods: true, pure_getters: true, keep_fargs: false }, mangle: false, format: { comments: false, max_line_len: opt.pack ? 900 : 300, ecma: 2015 } })).code;
     }
-    if (opt.top) r.code = nulls(r.code);
+    if (opt.top) r.code = nulls(opt.pack ? toParams(r.code) : r.code);
     min = (opt.pack ? splitVars(r.code) : r.code) + "\n";
     if (texts) ["TEXTS", "LETTERS"].forEach((k, i) => { const was = min; min = min.replace('"@' + k + '@"', () => texts[i].match(/[^]{1,900}/g).map((q) => JSON.stringify(q)).join(",\n")); if (min === was) throw new Error("pack: no place for " + k); });
     if (opt.short && process.env.NAMES) fs.writeFileSync(process.env.NAMES, JSON.stringify(names.vars.props));

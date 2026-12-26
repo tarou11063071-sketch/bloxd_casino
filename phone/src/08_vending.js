@@ -104,7 +104,7 @@ function vmMay(pid, k) {                                     // is there one lef
 }
 function vmAim(pid, k, at) {                                 // at: free block over the ground, front left. -> { m, bad: 0 | 1 blocks in the way | 2 not the own land }
   var K = VM_KINDS[k], f = phoneFacing(pid).f, me = onlineIds().map(camPos), bad = 0, i, m;
-  m = { f: 0, c: K.c === undefined ? 3 : K.c, o: snsWho(pid), n: pname(pid), s: K.slots === 6 ? [0, 0, 0, 0, 0, 0] : [0], e: 0, t: 0, k: k, w: k === 4 ? VM_WORDS[0] : "", x: at[0], y: at[1], z: at[2] };
+  m = { f: 0, c: K.c === undefined ? 3 : K.c, o: snsWho(pid), n: pname(pid), s: new Array(K.slots).fill(0), e: 0, t: 0, k: k, w: k === 4 ? VM_WORDS[0] : "", x: at[0], y: at[1], z: at[2] };
   for (i = 0; i < 4; i++) if (VM_FRONT[i][0] === -f[0] && VM_FRONT[i][1] === -f[1]) m.f = i;      // it looks at the player
   vmCells(m).forEach(function (c) {
     if (!VM_FREE.test(blockAt(c[0], c[1], c[2]).split("|")[0]) || me.some(function (p) { return p && Math.abs(p[0] - c[0] - 0.5) < 0.8 && Math.abs(p[2] - c[2] - 0.5) < 0.8 && p[1] > c[1] - 1.8 && p[1] < c[1] + 1; })) bad = bad || 1;
@@ -121,7 +121,7 @@ function vmPlace(pid, kind, at) {
   if (A.bad) { vmSay(pid, "Something is in the way (" + K.size.join(" x ") + " must be free: wide, high, deep).", "ブロックや人がじゃまで置けません (幅" + K.size[0] + "・高さ" + K.size[1] + "・奥行" + K.size[2] + "の空きが必要です)。", "#ff8080"); return null; }
   for (i = 0; i < VMS.length; i++) id = Math.max(id, VMS[i].id + 1);
   m.id = id; VMS.push(m); vmMark(m, true); vmBuild(m); vmDirty(m); vmFlush(); vmList(); VM_AT = 0;
-  if (kind > 5) vmSay(pid, K.en + " is up. " + (VM_HELP[K.use] || VM_NICE)[0] + ".", K.jp + "を設置しました。" + (VM_HELP[K.use] || VM_NICE)[1] + "。", "#80ff90");
+  if (kind > 5) vmSay(pid, K.en + " is up. " + vmHelp(kind)[0] + ".", K.jp + "を設置しました。" + vmHelp(kind)[1] + "。", "#80ff90");
   else if (kind) vmSay(pid, K.en + " " + id + " is up. Right click it to set it up.", K.jp + id + "号を設置しました。右クリックすると設定できます。", "#80ff90");
   else vmSay(pid, "Machine " + id + " is up. Right click MANAGE at the bottom right to fill it.", "自販機" + id + "号を設置しました。右下の[管理]ボタンを右クリックして商品を入れてください。", "#80ff90");
   return m;
@@ -155,7 +155,7 @@ function vmStock(pid, m, i, n) {                             // n items out of t
   if (h.odd) { vmSay(pid, "Items with a name or an enchantment can not be sold here.", "名前や効果の付いた特別なアイテムは入れられません。", "#ff8080"); return false; }
   if (ecoNeedLic(h.name) && !ecoLic(pid)) { vmSay(pid, h.name + " needs a business license: Town Hall, green counter (" + pfmt(ECO.LIC) + " Coins)", h.name + " の販売には営業許可証が必要です。役場の緑のカウンターで購入できます (" + pfmt(ECO.LIC) + "コイン)", "#ff8080"); return false; }
   if (s && s[1] > 0 && s[0] !== h.name) { vmSay(pid, "This slot still has " + s[0] + ". Take it out first.", "この枠には " + s[0] + " が残っています。先に回収してください。", "#ff8080"); return false; }
-  if (!s || s[0] !== h.name) s = [h.name, 0, m.k === 3 ? vmGachaPrice(m) : s ? s[2] : 10];
+  if (!s || s[0] !== h.name) s = [h.name, 0, m.k === 3 ? vmGachaPrice(m) : s ? s[2] : m.k ? npcGuide(h.name) : 10];
   n = Math.min(n || h.n, h.n, VM.STOCK - s[1]);
   if (n <= 0) { vmSay(pid, "The slot is full.", "この枠はいっぱいです。", "#ff8080"); return false; }
   n = vmGrab(pid, h.name, n); if (n <= 0) return false;
@@ -305,7 +305,11 @@ function vmHit(pid, x, y, z, eid) {
   var q = eid !== undefined && eid !== null ? VM_IDS[eid] : null, m = q ? vmFind(q[0]) : vmAtBlock(x, y, z), g, A, o, den, t, p, u, v, i, best = null, far = 0.36;
   if (q && m) return [m, q[1]];
   if (!m) return null;
-  if (m.k) return [m, 0];
+  if (m.k) {                                                 // the place that is looked at
+    p = VM_KINDS[m.k].sell; g = p && phoneGaze(pid); best = 0; far = 1e9;
+    if (g) p.forEach(function (w, i) { o = vmPoint(m, w[0], w[1], w[2]); o = [0, 1, 2].map(function (k) { return o[k] - g.o[k]; }); t = o[0] * g.dir[0] + o[1] * g.dir[1] + o[2] * g.dir[2]; den = o[0] * o[0] + o[1] * o[1] + o[2] * o[2] - t * t; if (den < far) { far = den; best = i; } });
+    return [m, best];
+  }
   g = phoneGaze(pid); if (!g) return [m, null];
   A = vmAxes(m); o = vmPoint(m, 0, 0, 0.03); den = g.dir[0] * A.F[0] + g.dir[2] * A.F[1];
   if (den > -0.05) return [m, null];                         // from the side or from behind
@@ -343,7 +347,7 @@ function vmClick(pid, x, y, z, eid) {
   if (!h) return false;
   if (now - (VM_CLICK[pid] || 0) < 400) return altEaten(pid, true);
   VM_CLICK[pid] = now;
-  if (h[0].k) vmUse(pid, h[0]);
+  if (h[0].k) vmUse(pid, h[0], h[1]);
   else if (h[1] === null) vmOpen(pid, h[0]);
   else if (h[1] < 0) vmOpen(pid, h[0]);
   else vmBuy(pid, h[0], h[1]);
@@ -363,6 +367,7 @@ function vmPicture(ui, x, y, s, k) {                         // small picture fo
     var K = VM_KINDS[k], a = s * 0.94 / Math.max(K.size[0], K.size[1], 2), g = K.tag;
     K.at.forEach(function (q) { ui.part(x + (q[0] + 0.5 - K.size[0] / 2) * a, y + (q[1] + 0.5 - K.size[1] / 2 + (q[2] - K.size[2] / 2) * 0.3) * a, a * (/Fence/.test(q[3]) ? 0.3 : 0.94), a * (/Slab/.test(q[3]) ? 0.5 : 0.94), q[3] === 1 ? "#ffe070" : q[3] ? camHex(camBlock(q[3]).side) : VM_COLORS[K.c][3], 0.022 - q[2] * 0.002, 0.006); });
     if (g) ui.part(x + (g[0] - K.size[0] / 2) * a, y + (g[1] - g[3] / 2 - K.size[1] / 2) * a, g[2] * a, g[3] * a, K.use === "stock" ? "#30e070" : "#ffe070", 0.028, 0.006);
+    (K.sell || []).forEach(function (q, i) { ui.part(x + (q[0] - K.size[0] / 2) * a, y + (q[1] - K.size[1] / 2 - (k === 20 || k === 22 ? 0.2 : 0)) * a, q[3] * a, q[3] * a, ["#f0c830", "#e05030", "#40c060", "#3a6ad0"][i % 4], 0.028, 0.006); });
     return;
   }
   if (k) { VM_KINDS[k].pic.forEach(function (q, i) { ui.part(x + s * q[0], y + s * q[1], s * q[2], s * q[3], q[4], 0.016 + i * 0.006, 0.006, q[4]); }); return; }

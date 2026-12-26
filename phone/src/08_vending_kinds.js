@@ -2,12 +2,15 @@
 // 08_vending_kinds.js  -  More things for the own shop, next to the vending machine (08_vending.js, same list VMS, m.k = number here)
 //   1 showcase: one good behind glass   2 buying box: the owner buys an item from the others   3 gacha: one price, a random good out of 6 slots
 //   4 sign: words above a post           5 register: right click = the sales of the whole shop at once
+//   20 to 25: shelves with goods in the open (sell: their places [from the left, up, out, size]): hold an item, right click a place = it stands there. NPCs carry the goods to the register
 //   6 to 11: more for the shop           12 to 19: for the building of a company (use: what a right click does, vmDo; the words on them: vmRows)
 // The owner right clicks -> page in the app "shop". Others right click -> buy, sell, draw.
 // ============================================================================
 // size: wide high deep, body: blocks from the bottom, or at: [to the right, up, to the back, block] (0 = the color, 1 = the lamp of the shop), c: first color, none = it has no color. most: for one player, mesh: at most, pic: picture for BLOZON (without: made from the blocks)
 // tag: the plates with words: [from the left, up, wide, high, size of the words]. col: color in BLOZON
 function vmFill(w, h, j, b) { for (var L = [], i = 0; i < w * h; i++) L.push([i % w, Math.floor(i / w), j, b]); return L; }
+function vmPlaces(w, v, h, out, z) { for (var L = [], i = 0; i < w * h; i++) L.push([i % w + 0.5, v + h - 1 - Math.floor(i / w), out, z]); return L; }      // from the top left
+function vmSells(k) { return k < 2 || k === 3 || !!VM_KINDS[k].sell; }
 var VM_CHAIR = "Black Concrete Slab|meta|rot1|bot";
 var VM_KINDS = [
   { en: "Vending Machine", jp: "自販機", price: VM.PRICE, slots: 6, size: [2, 3, 2], c: 0, mesh: VM.MESHES },
@@ -29,11 +32,17 @@ var VM_KINDS = [
   { en: "Meeting Table", jp: "会議テーブル", price: 3500, size: [3, 1, 4], at: vmFill(3, 1, 0, VM_CHAIR).concat(vmFill(3, 1, 1, "Block of Quartz"), vmFill(3, 1, 2, "Block of Quartz"), vmFill(3, 1, 3, VM_CHAIR)), most: 3, mesh: 0, col: "#c8ccd4" },
   { en: "Company Trophy", jp: "会社のトロフィー", price: 8000, size: [1, 2, 1], body: ["Block of Quartz", "Gold Trophy"], most: 1, mesh: 2, use: "rank", tag: [0.5, 0.85, 0.9, 0.3, 24], col: "#f0c830" },
   { en: "Company Safe", jp: "会社の金庫", price: 6000, size: [2, 2, 1], at: vmFill(2, 2, 0, "Block of Iron"), most: 1, mesh: 1, use: "money", txt: "金庫 / SAFE", tag: [1, 1.25, 0.8, 0.5, 28], col: "#a0a4ac" },
-  { en: "File Shelf", jp: "資料の棚", price: 1200, size: [2, 3, 1], at: vmFill(2, 3, 0, "Bookshelf"), most: 4, mesh: 1, use: "books", txt: "決算書 / BOOKS", tag: [1, 1.7, 1.2, 0.3, 24], col: "#a07a48" }
+  { en: "File Shelf", jp: "資料の棚", price: 1200, size: [2, 3, 1], at: vmFill(2, 3, 0, "Bookshelf"), most: 4, mesh: 1, use: "books", txt: "決算書 / BOOKS", tag: [1, 1.7, 1.2, 0.3, 24], col: "#a07a48" },
+  { en: "Goods Shelf", jp: "商品棚", price: 1800, size: [2, 2, 1], at: vmFill(2, 2, 0, "Maple Slab|meta|rot1|bot"), most: 6, sell: vmPlaces(2, 0.72, 2, -0.45, 0.42), col: "#b08a50" },
+  { en: "Produce Stand", jp: "野菜・果物の台", price: 1500, size: [3, 1, 1], at: vmFill(3, 1, 0, "Crate"), most: 4, sell: vmPlaces(3, 1.24, 1, -0.45, 0.46), col: "#4f8f35" },
+  { en: "Cold Case", jp: "冷蔵ケース", price: 3500, size: [2, 3, 1], at: vmFill(2, 1, 0, "White Concrete").concat([1, 2].reduce(function (L, h) { return L.concat([[0, h, 0, "Glass"], [1, h, 0, "Glass"]]); }, [])), most: 4, sell: vmPlaces(2, 1.45, 2, -0.45, 0.42), col: "#a8dcf0" },
+  { en: "Weapon Wall", jp: "武器の壁掛け", price: 2500, size: [3, 2, 1], at: vmFill(3, 2, 0, "Cedar Wood Planks"), most: 3, sell: vmPlaces(3, 1.3, 1, 0.22, 0.46), col: "#8a5a3a" },
+  { en: "Sale Wagon", jp: "特売ワゴン", price: 1000, size: [2, 1, 1], at: vmFill(2, 1, 0, 0), c: 0, most: 4, sell: vmPlaces(2, 1.24, 1, -0.45, 0.46), col: "#c83030" },
+  { en: "Display Stand", jp: "展示台", price: 900, size: [1, 1, 1], body: ["Block of Quartz"], most: 8, sell: vmPlaces(1, 1.3, 1, -0.5, 0.56), col: "#e8e4dc" }
 ];
-VM_KINDS.forEach(function (K) { K.slots = K.slots || 1; K.at = K.at || (K.body || []).map(function (b, h) { return [0, h, 0, b]; }); });
+VM_KINDS.forEach(function (K) { K.slots = K.slots || (K.sell || [1]).length; K.mesh = K.mesh || (K.sell || []).length; K.at = K.at || (K.body || []).map(function (b, h) { return [0, h, 0, b]; }); });
 // The shelves of BLOZON for them: [English, Japanese, color, numbers]
-[["SHOP FRONT", "", "", [6, 7]], ["SHOP DECOR", "店の飾り", "#4a8a3a", [8, 9, 10, 11]], ["OFFICE", "本社用品", "#2a5ac0", [12, 13, 14, 15]], ["OFFICE 2", "本社用品 2", "#5a4aa0", [16, 17, 18, 19]]].forEach(function (q) {
+[["SHOP FRONT", "", "", [6, 7, 25]], ["SHELVES", "売り場の棚", "#a0562a", [20, 21, 22, 23, 24]], ["SHOP DECOR", "店の飾り", "#4a8a3a", [8, 9, 10, 11]], ["OFFICE", "本社用品", "#2a5ac0", [12, 13, 14, 15]], ["OFFICE 2", "本社用品 2", "#5a4aa0", [16, 17, 18, 19]]].forEach(function (q) {
   var L = q[3].map(function (k) { var K = VM_KINDS[k]; return [K.en, 1, K.price, K.jp, K.col, "v" + k]; }), c = BLOZON_CATS.filter(function (w) { return w.id === q[0]; })[0];
   if (c) c.items = c.items.concat(L); else BLOZON_CATS.push({ id: q[0], jp: q[1], color: q[2], items: L });
 });
@@ -44,9 +53,10 @@ var VM_HELP = {
   info: ["Right click: about your company, apply", "右クリックで会社の紹介と応募の画面"], stock: ["Right click: the stock market", "株価を表示。右クリックで株の売買"],
   co: ["Right click: the page of the company", "会社の人が右クリックで会社の画面"], rank: ["It shows the rank of your company", "会社ランキングの順位を表示します"],
   money: ["Right click: Coins of the company", "会社の人が右クリックで会社のお金"], books: ["Right click: statements of the company", "会社の人が右クリックで決算書"]
-}, VM_NICE = ["More customers come to nice shops", "飾るほどNPCのお客さんが増えます"];
+}, VM_PUTS = ["Hold goods, right click a place on it", "商品を手に持って右クリックで並べます"], VM_NICE = ["More customers come to nice shops", "飾るほどNPCのお客さんが増えます"];
 var VM_WORDS = ["いらっしゃいませ / WELCOME", "営業中 / OPEN", "セール中 / SALE", "買取中 / WE BUY", "準備中 / CLOSED"], VM_FUND = [100, 1000, 5000];
 
+function vmHelp(k) { var K = VM_KINDS[k]; return K.sell ? VM_PUTS : VM_HELP[K.use] || VM_NICE; }
 function vmTag(id, text, bg, ink, icon, size) {
   if (id === null) return;
   var st = { color: ink || "#ffffff", fontSize: size + "px", fontWeight: "700" };
@@ -58,7 +68,7 @@ function vmBoxRoom(m) { var s = m.s[0]; return s ? Math.min(VM.STOCK - s[1], Mat
 
 function vmShowKind(m) {                                     // the meshes of kinds 1 to 5
   var L = m.ids = [], s = m.s[0], k = m.k, a = null, b, t, n, on;
-  var tap = function (id, text) { if (id === null) return; L.push(id); VM_IDS[id] = [m.id, 0]; vmTap(id, text); };
+  var tap = function (id, text, i) { if (id === null) return; L.push(id); VM_IDS[id] = [m.id, i || 0]; vmTap(id, text); };
   if (k === 1) {
     on = s && s[1] > 0; t = !s ? "[EMPTY / 未設定]" : on ? "[購入 / BUY] " + s[0] + " - " + pfmt(s[2]) + " Coins (残: " + s[1] + ")" : "[SOLD OUT] " + s[0];
     if (s) { a = vmGoods(m, 0, s[0], [0.5, 1.45, -0.5, 0.5]); tap(a, t); vmTag(a, on ? pfmt(s[2]) : "SOLD OUT", on ? "rgba(10,14,20,0.75)" : "rgba(110,10,16,0.85)", on ? "#ffe070" : null, s[0], 24); }
@@ -74,18 +84,25 @@ function vmShowKind(m) {                                     // the meshes of ki
     tap(vmBox(m, 0.5, 0.6, 0.03, 0.6, 0.24, 0.06, n ? "#ff60b0" : "#4a4c54"), t);
   } else if (k === 4) {
     a = vmBox(m, 0.5, 1.5, 0.03, 0.9, 0.7, 0.06, "#ffe070"); tap(a, "[看板 / SIGN] " + m.n); vmTag(a, m.w, "rgba(10,14,20,0.85)", "#ffe070", null, Math.max(16, Math.min(34, Math.floor(420 / snsEm(m.w || " ")))));
+  } else if (VM_KINDS[k].sell) {
+    VM_KINDS[k].sell.forEach(function (w, i) {
+      s = m.s[i]; on = s && s[1] > 0;
+      if (!s) { tap(vmBox(m, w[0], w[1] - w[3] / 2 + 0.04, w[2], 0.36, 0.05, 0.36, "#8a8f98"), "[商品を並べる / PUT GOODS]", i); return; }
+      a = vmGoods(m, i, s[0], w); tap(a, on ? "[購入 / BUY] " + s[0] + " - " + pfmt(s[2]) + " Coins (残: " + s[1] + ")" : "[SOLD OUT] " + s[0], i); vmTag(a, on ? pfmt(s[2]) : "SOLD OUT", on ? "rgba(10,14,20,0.75)" : "rgba(110,10,16,0.85)", on ? "#ffe070" : null, s[0], 18);
+    });
   } else if (k > 5) {
     b = VM_KINDS[k]; t = vmRows(m); m.key = JSON.stringify(t); n = b.tag;
     t.forEach(function (r, i) { a = vmBox(m, n[0], n[1] - i * (n[3] + 0.04), 0.03, n[2], n[3], 0.06, "#20242c"); tap(a, "[" + b.jp + " / " + b.en.toUpperCase() + "] " + m.n); vmTag(a, r[0], "rgba(10,14,20,0.85)", r[2] || "#ffe070", r[1], Math.max(14, Math.min(n[4], Math.floor(n[2] * 330 / (snsEm(r[0]) + (r[1] ? 1.3 : 0)))))); });
   } else {
-    tap(vmBox(m, 0.5, 1.13, -0.5, 0.7, 0.26, 0.6, "#8a90a0"), "[レジ / REGISTER] " + m.n); a = vmBox(m, 0.5, 1.42, -0.6, 0.5, 0.32, 0.08, "#30c060"); tap(a, "[レジ / REGISTER] " + m.n); vmTag(a, "レジ / REGISTER", "rgba(10,14,20,0.75)", null, null, 20);
+    n = npcLine(m); t = n ? "[会計する / CHECK OUT] " + n : "[レジ / REGISTER] " + m.n;
+    tap(vmBox(m, 0.5, 1.13, -0.5, 0.7, 0.26, 0.6, "#8a90a0"), t); a = vmBox(m, 0.5, 1.42, -0.6, 0.5, 0.32, 0.08, n ? "#ffb020" : "#30c060"); tap(a, t); vmTag(a, n ? "会計待ち / WAITING: " + n : "レジ / REGISTER", "rgba(10,14,20,0.75)", n ? "#ffe070" : null, null, 20);
   }
 }
 
 function vmRows(m) {                                         // the words on kinds 6 and up: [text, item in front of it, color]
   var K = VM_KINDS[m.k], u = K.use, c = u && coOfWho(m.o), n = c ? c.n : m.n, L = [], S, i, x;
   if (u === "goods") {
-    VMS.forEach(function (q) { if (q.o === m.o && q.k < 2) q.s.forEach(function (s) { if (s && s[1] > 0 && !L.some(function (w) { return w[1] === s[0]; })) L.push([pfmt(s[2]), s[0]]); }); });
+    VMS.forEach(function (q) { if (q.o === m.o && q.k !== 3 && vmSells(q.k)) q.s.forEach(function (s) { if (s && s[1] > 0 && !L.some(function (w) { return w[1] === s[0]; })) L.push([pfmt(s[2]), s[0]]); }); });
     return L.length ? L.slice(0, 4) : [["商品なし / NO GOODS"]];
   }
   if (u === "open") return [m.w ? ["準備中 / CLOSED", null, "#ff9090"] : ["営業中 / OPEN", null, "#80ff90"]];
@@ -152,7 +169,14 @@ function vmPutClick(pid) {                                   // true = the click
 }
 
 // ---- Right click ------------------------------------------------------------------------------------------------
-function vmUse(pid, m) {
+function vmUse(pid, m, i) {
+  var h, s = m.s[i], c;
+  if (m.k === 5 && npcScan(pid, m)) return;                  // a customer waits: whoever stands at the register does it
+  if (VM_KINDS[m.k].sell) {
+    h = vmHand(pid); c = coOfWho(m.o);
+    if (h && !h.odd && (!s || s[1] <= 0 || s[0] === h.name) && (vmMine(pid, m) || c && coOf(pid) && coOf(pid).id === c.id)) vmStock(pid, m, i, 0); else vmBuy(pid, m, i);      // the people of the company help
+    return;
+  }
   if (m.k > 5) { vmDo(pid, m); return; }
   if (m.k === 5 && vmMine(pid, m)) { if (!vmCollectAll(pid)) vmOpen(pid, m); return; }
   if (vmMine(pid, m) || m.k > 3) { vmOpen(pid, m); return; }
