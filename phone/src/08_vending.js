@@ -319,17 +319,30 @@ function vmOpen(pid, m, slot) {
   if (!vmMine(pid, m)) { if (m.k) vmSay(pid, "This belongs to " + m.n + ".", "これは " + m.n + " さんの" + VM_KINDS[m.k].jp + "です。", "#ffd860"); else vmSay(pid, "This machine belongs to " + m.n + ". Right click a green button to buy.", "これは " + m.n + " さんの自販機です。緑のボタンを右クリックすると購入できます。", "#ffd860"); return; }
   shopOpen(pid, slot === undefined || slot === null || slot < 0 ? { view: "m", m: m.id } : { view: "s", m: m.id, i: slot });
 }
+// The yellow post of a plot that is for sale. Any button counts. Pressed again (not held) within 10 s: bought at once
+var TW_PRESS = {};
+function twPostAt(x, y, z) { var p = y > TW.y && y < TW.y + 3 && twPlotAt(Math.floor(x), Math.floor(z)), q = p && !p.wild && !TW_OWN[p.n] && twPost(p); return q && q[0] === Math.floor(x) && q[2] === Math.floor(z) ? p : null; }
+function twPress(pid, x, y, z, eid) {
+  if (!twDone() || PHONES[pid] && phoneGazeOn(PHONES[pid])) return false;
+  var p = typeof x === "number" ? twPostAt(x, y, z) : null, g, i, b = TW_PRESS[pid] || [0, 0, 0], now = Date.now(), c;
+  if (!p && (typeof x !== "number" || eid !== undefined && eid !== null) && (g = phoneGaze(pid))) for (i = 0; i < 7 && !p; i += 0.1) p = twPostAt(g.o[0] + g.dir[0] * i, g.o[1] + g.dir[1] * i, g.o[2] + g.dir[2] * i);      // a dot or the arrow of the tutorial is in front of it
+  if (!p) return false;
+  TW_PRESS[pid] = [p.n, now, b[0] === p.n && now - b[1] < 300 ? b[2] : now];      // plot, last event, begin of this press
+  if (TW_PRESS[pid][2] !== now) return true;                 // still the same press
+  c = twPrice(p) - PD(pid).coins;
+  if (b[0] === p.n && now - b[1] < 10000 && c <= 0) twBuy(pid, p);
+  else twSay(pid, twName(pid, p) + ": " + pfmt(twPrice(p)) + " Coins. " + (c > 0 ? pfmt(c) + " Coins are missing." : "Press BUY on the phone, or press the post again."), twName(pid, p) + ": " + pfmt(twPrice(p)) + "コイン。" + (c > 0 ? "あと " + pfmt(c) + "コイン足りません。" : "スマホの「購入する」か、もう一度柱を押すと買えます。"), c > 0 ? "#ff8080" : "#ffd860");
+  shopOpen(pid, { view: "land", plot: p.n }); return true;
+}
 function vmClick(pid, x, y, z, eid) {
-  var ph = PHONES[pid], h, now = Date.now(), p, i, q;
+  var ph = PHONES[pid], h, now = Date.now();
   if (ph && phoneGazeOn(ph)) return false;
   if (vmPutClick(pid)) return true;
-  h = vmHit(pid, x, y, z, eid);
-  if (!h && twDone() && y > TW.y && y <= TW.y + 2 && (p = twPlotAt(Math.floor(x), Math.floor(z))) && !p.wild) { q = twPost(p); if (!TW_OWN[p.n] && q[0] === Math.floor(x) && q[2] === Math.floor(z)) h = ["post", p.n]; }
+  h = vmHit(pid, x, y, z, eid); if (!h && twPress(pid, x, y, z, eid)) return true;
   if (!h) return false;
   if (now - (VM_CLICK[pid] || 0) < 400) return true;
   VM_CLICK[pid] = now;
-  if (h[0] === "post") shopOpen(pid, { view: "land", plot: h[1] });
-  else if (h[0].k) vmUse(pid, h[0]);
+  if (h[0].k) vmUse(pid, h[0]);
   else if (h[1] === null) vmOpen(pid, h[0]);
   else if (h[1] < 0) vmOpen(pid, h[0]);
   else vmBuy(pid, h[0], h[1]);
@@ -368,7 +381,7 @@ function vmPicture(ui, x, y, s, k) {                         // small picture fo
   };
   C.onPlayerAttemptAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return vmClick(pid, x, y, z, eid); }, false)) return "preventAction"; return try0(pid, x, y, z, b, eid); };
   C.onPlayerAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return vmClick(pid, x, y, z, eid); }, false)) return; return alt0(pid, x, y, z, b, eid); };
-  C.onPlayerClick = function (pid, alt, x, y, z, b, eid) { if (alt && VM_PUT[pid] && psafe(function () { return vmPutClick(pid); }, false)) return; return click0(pid, alt, x, y, z, b, eid); };      // also when the click hits no block
+  C.onPlayerClick = function (pid, alt, x, y, z, b, eid) { if (alt && VM_PUT[pid] && psafe(function () { return vmPutClick(pid); }, false) || !alt && psafe(function () { return twPress(pid, x, y, z, eid); }, false)) return; return click0(pid, alt, x, y, z, b, eid); };      // also when the click hits no block
   var stop = function (pid, x, y, z, put) {
     var why = VM_PUT[pid] && VM_PUT[pid].bad !== 2 && put || vmAtBlock(x, y, z) ? "vm" : psafe(function () { return twStop(pid, Math.floor(x), Math.floor(y), Math.floor(z), put); }, null);
     if (why && why !== "vm") psafe(function () { twWhy(pid, Math.floor(x), Math.floor(z), why); }, null);

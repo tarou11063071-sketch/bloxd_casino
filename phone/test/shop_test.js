@@ -40,7 +40,7 @@ const vmMeshes = () => Object.keys(ctx.VM_IDS).length;
 
 const PARTS = {
   town() {
-    fresh(); const base = ground; ground = (x, y, z) => { const h = 64 + Math.round(3 * Math.sin(x / 9) + 2 * Math.cos(z / 7)); return y < h ? "Dirt" : y === h ? "Grass Block" : x % 17 === 0 && z % 13 === 0 && y <= h + 5 ? (y < h + 4 ? "Elm Log" : "Elm Leaves") : "Air"; }; ctx.TOWN.FLAT = false; ctx.ECO_GOALS.length = 0;
+    fresh(); ctx.ECO.FUN = false; const base = ground; ground = (x, y, z) => { const h = 64 + Math.round(3 * Math.sin(x / 9) + 2 * Math.cos(z / 7)); return y < h ? "Dirt" : y === h ? "Grass Block" : x % 17 === 0 && z % 13 === 0 && y <= h + 5 ? (y < h + 4 ? "Elm Log" : "Elm Leaves") : "Air"; }; ctx.TOWN.FLAT = false; ctx.ECO_GOALS.length = 0;
     join("p1", [0.5, 70, 0.5]); town(); const T = ctx.TW; check(T && T.n < 0, "the town is built by itself"); if (!T || T.n >= 0) return;
     check(T.x === 0 && T.z === -13 && Math.abs(T.y - 64) <= 3, "around the lobby, at the height of the ground " + JSON.stringify(T));
     for (let x = -36; x <= 36; x += 4) check(blk(x, T.y, T.z) !== "Air" && blk(x, T.y + 1, T.z) === "Air" && blk(x, T.y + 2, T.z) === "Air", "the street is free at " + x);
@@ -53,6 +53,9 @@ const PARTS = {
     const p = ctx.TW_PLOTS[0], x = T.x + p.x + 4, z = T.z + p.z + 4, no = (q, a, b, c) => ctx.onPlayerAttemptChangeBlock(q, a, b, c, "Air", "Stone") === "preventChange" && ctx.onPlayerAttemptBreakBlock(q, a, b, c) === "preventChange";
     join("p2", [x + 0.5, T.y + 1, z + 0.5]); check(no("p1", 0, T.y, T.z) && no("p2", x, T.y + 1, z), "protected"); check(ctx.onPlayerAttemptBreakBlock("p1", 0, T.y, T.z + 60) !== "preventChange", "digging outside is free");
     // land: post -> page of the shop app -> buy
+    { const w = ctx.TW_PLOTS[5], q = ctx.twPost(w), c = ctx.PPD.p1.coins, at = pos.p1; ctx.PPD.p1.coins = 50000; pos.p1 = [q[0] + 0.5, q[1], q[2] + 3.5]; look("p1", [q[0] + 0.5, q[1] + 0.5, q[2] + 0.5]); const L = () => ctx.onPlayerClick("p1", false, ...q, "Yellow Concrete", null);
+      L(); check(ctx.PHONES.p1 && ctx.PHONES.p1.appState.shop.plot === w.n && !ctx.TW_OWN[w.n], "the left button opens the page too"); for (let i = 0; i < 10; i++) { tick(100); ctx.closePhone("p1", true); L(); } check(!ctx.TW_OWN[w.n], "held: not bought"); tick(1000); L(); check(ctx.twMine("p1", w) && ctx.PPD.p1.coins === 50000 - ctx.twPrice(w), "pressed again: bought");
+      ctx.closePhone("p1", true); check(ctx.twSell("p1", w), "sold back"); tick(12000); look("p1", [q[0] + 0.5, q[1] + 0.5, q[2] + 0.5]); ctx.onPlayerAttemptAltAction("p1", undefined, undefined, undefined, "Air", "somebox"); check(ctx.PHONES.p1 && ctx.PHONES.p1.appState.shop.plot === w.n, "a dot of the tutorial in front of the post"); ctx.closePhone("p1", true); ctx.PPD.p1.coins = c; pos.p1 = at; }
     const q = ctx.twPost(p); look("p2", [q[0] + 0.5, q[1] + 0.5, q[2] + 0.5]); right("p2", ...q); const ph = () => ctx.PHONES.p2; check(ph() && ph().app === "shop" && ph().appState.shop.view === "land" && ph().appState.shop.plot === 1, "the post opens the page of the land");
     press("p2", "buy:1"); check(ctx.TW_OWN[1] && ctx.PPD.p2.coins === 47000, "bought for Coins " + ctx.PPD.p2.coins); check(blk(...q) === "Air" && blk(T.x + p.x, T.y, T.z + p.z) === "Lime Concrete", "green edge, no post"); check(!no("p2", x, T.y + 1, z) && no("p1", x, T.y + 1, z), "only the owner builds there");
     ctx.PPD.p1.coins = 10; check(!ctx.twBuy("p1", ctx.TW_PLOTS[1]) && ctx.PPD.p1.coins === 10 && said("p1", /コインが足りません|Not enough/), "no Coins, no land"); check(!ctx.twBuy("p1", p), "sold is sold");

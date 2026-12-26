@@ -248,7 +248,7 @@ var ECO_GOALS = [
   ["sell", "Sell something", "資源を売る", 200, "cash", "Dig ores or cut trees, then right click the gold counter in the Trade House.", "鉱石や原木を集めて、交易所の金色のカウンターを右クリックします。"],
   ["job", "Choose a job", "職業を選ぶ", 100, "job", "Right click the green counter in the Town Hall. The first job is free.", "役場の緑のカウンターを右クリック。最初の1回は無料です。"],
   ["req", "Do a request", "依頼を1つ達成する", 2000, "req", "The town wants 3 things every day. It pays 1.5 times the price.", "町は毎日3つの品をほしがっています。換金の1.5倍もらえます。"],
-  ["land", "Buy your land", "自分の土地を買う", 300, "land", "Right click a yellow post (from 2,000 Coins). Blocks can only be put on your own land.", "黄色い柱を右クリックで購入 (2,000コインから)。建築できるのは自分の土地だけです。"],
+  ["land", "Buy your land", "自分の土地を買う", 300, "land", "Press a yellow post (from 2,000 Coins). Blocks can only be put on your own land.", "黄色い柱を押して購入 (2,000コインから)。建築できるのは自分の土地だけです。"],
   ["shop", "Open your shop", "お店を開く", 500, "shop", "You get a vending machine for free. Phone > My Shop > MACHINE, then right click your land.", "自販機を1台無料でもらえます。スマホの「お店」アプリで「自販機を設置」を押して、自分の土地の地面を右クリックします。"],
   ["stock", "Buy a stock", "株を買ってみる", 500, "xch", "Stock Exchange (east): buy 1 stock. It can go up and down.", "東の証券取引所で、株を1つ買ってみましょう。上がることも下がることもあります。"],
   ["co", "There are companies", "会社のしくみを知る", 0, "", "Players can found a company, hire people and list it on the stock exchange. Whenever you like: Business Center in the west.", "会社を作ったり、求人に応募して働いたり、株を上場したりできます。やりたくなったら西のビジネスセンターへ。"],

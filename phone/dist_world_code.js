@@ -12063,7 +12063,7 @@ function twWhy(pid, x, z, why) {                          // says it, not for ev
   if (TW_WARN[pid] && TW_WARN[pid][0] === k && now - TW_WARN[pid][1] < 6000) return;
   TW_WARN[pid] = [k, now];
   if (why === "other") twSay(pid, "This land belongs to " + TW_OWN[p.n][1] + ".", "ここは " + TW_OWN[p.n][1] + " さんの土地です。", "#ff8080");
-  else if (why === "town") twSay(pid, p ? "This plot is for sale. Buy it to build here: right click the yellow post." : "This belongs to the town. Buy a plot (yellow post) to build.", p ? "この区画は売り出し中です。黄色い柱を右クリックで買うと建築できます。" : "ここは町のものなので変えられません。黄色い柱の区画を買うと建築できます。", "#ff8080");
+  else if (why === "town") twSay(pid, p ? "This plot is for sale. Buy it to build here: press the yellow post." : "This belongs to the town. Buy a plot (yellow post) to build.", p ? "この区画は売り出し中です。黄色い柱を押して買うと建築できます。" : "ここは町のものなので変えられません。黄色い柱の区画を買うと建築できます。", "#ff8080");
   else if (twWildFree(q)) { twSay(pid, "Nobody has bought this land. Buy it to build here: /land (16 x 16 blocks, " + pfmt(twPrice(q)) + " Coins). Digging is free.", "まだ買っていない土地には建てられません。/land で買えます (16 x 16 ブロック、" + pfmt(twPrice(q)) + "コイン)。掘るのは自由です。", "#ff8080"); twBorder(pid, q); }
   else twSay(pid, "You can only build on land that you have bought.", "自分で買った土地にだけ建築できます。", "#ff8080");
 }
@@ -12595,17 +12595,30 @@ function vmOpen(pid, m, slot) {
   if (!vmMine(pid, m)) { if (m.k) vmSay(pid, "This belongs to " + m.n + ".", "これは " + m.n + " さんの" + VM_KINDS[m.k].jp + "です。", "#ffd860"); else vmSay(pid, "This machine belongs to " + m.n + ". Right click a green button to buy.", "これは " + m.n + " さんの自販機です。緑のボタンを右クリックすると購入できます。", "#ffd860"); return; }
   shopOpen(pid, slot === undefined || slot === null || slot < 0 ? { view: "m", m: m.id } : { view: "s", m: m.id, i: slot });
 }
+// The yellow post of a plot that is for sale. Any button counts. Pressed again (not held) within 10 s: bought at once
+var TW_PRESS = {};
+function twPostAt(x, y, z) { var p = y > TW.y && y < TW.y + 3 && twPlotAt(Math.floor(x), Math.floor(z)), q = p && !p.wild && !TW_OWN[p.n] && twPost(p); return q && q[0] === Math.floor(x) && q[2] === Math.floor(z) ? p : null; }
+function twPress(pid, x, y, z, eid) {
+  if (!twDone() || PHONES[pid] && phoneGazeOn(PHONES[pid])) return false;
+  var p = typeof x === "number" ? twPostAt(x, y, z) : null, g, i, b = TW_PRESS[pid] || [0, 0, 0], now = Date.now(), c;
+  if (!p && (typeof x !== "number" || eid !== undefined && eid !== null) && (g = phoneGaze(pid))) for (i = 0; i < 7 && !p; i += 0.1) p = twPostAt(g.o[0] + g.dir[0] * i, g.o[1] + g.dir[1] * i, g.o[2] + g.dir[2] * i);      // a dot or the arrow of the tutorial is in front of it
+  if (!p) return false;
+  TW_PRESS[pid] = [p.n, now, b[0] === p.n && now - b[1] < 300 ? b[2] : now];      // plot, last event, begin of this press
+  if (TW_PRESS[pid][2] !== now) return true;                 // still the same press
+  c = twPrice(p) - PD(pid).coins;
+  if (b[0] === p.n && now - b[1] < 10000 && c <= 0) twBuy(pid, p);
+  else twSay(pid, twName(pid, p) + ": " + pfmt(twPrice(p)) + " Coins. " + (c > 0 ? pfmt(c) + " Coins are missing." : "Press BUY on the phone, or press the post again."), twName(pid, p) + ": " + pfmt(twPrice(p)) + "コイン。" + (c > 0 ? "あと " + pfmt(c) + "コイン足りません。" : "スマホの「購入する」か、もう一度柱を押すと買えます。"), c > 0 ? "#ff8080" : "#ffd860");
+  shopOpen(pid, { view: "land", plot: p.n }); return true;
+}
 function vmClick(pid, x, y, z, eid) {
-  var ph = PHONES[pid], h, now = Date.now(), p, i, q;
+  var ph = PHONES[pid], h, now = Date.now();
   if (ph && phoneGazeOn(ph)) return false;
   if (vmPutClick(pid)) return true;
-  h = vmHit(pid, x, y, z, eid);
-  if (!h && twDone() && y > TW.y && y <= TW.y + 2 && (p = twPlotAt(Math.floor(x), Math.floor(z))) && !p.wild) { q = twPost(p); if (!TW_OWN[p.n] && q[0] === Math.floor(x) && q[2] === Math.floor(z)) h = ["post", p.n]; }
+  h = vmHit(pid, x, y, z, eid); if (!h && twPress(pid, x, y, z, eid)) return true;
   if (!h) return false;
   if (now - (VM_CLICK[pid] || 0) < 400) return true;
   VM_CLICK[pid] = now;
-  if (h[0] === "post") shopOpen(pid, { view: "land", plot: h[1] });
-  else if (h[0].k) vmUse(pid, h[0]);
+  if (h[0].k) vmUse(pid, h[0]);
   else if (h[1] === null) vmOpen(pid, h[0]);
   else if (h[1] < 0) vmOpen(pid, h[0]);
   else vmBuy(pid, h[0], h[1]);
@@ -12644,7 +12657,7 @@ function vmPicture(ui, x, y, s, k) {                         // small picture fo
   };
   C.onPlayerAttemptAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return vmClick(pid, x, y, z, eid); }, false)) return "preventAction"; return try0(pid, x, y, z, b, eid); };
   C.onPlayerAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return vmClick(pid, x, y, z, eid); }, false)) return; return alt0(pid, x, y, z, b, eid); };
-  C.onPlayerClick = function (pid, alt, x, y, z, b, eid) { if (alt && VM_PUT[pid] && psafe(function () { return vmPutClick(pid); }, false)) return; return click0(pid, alt, x, y, z, b, eid); };      // also when the click hits no block
+  C.onPlayerClick = function (pid, alt, x, y, z, b, eid) { if (alt && VM_PUT[pid] && psafe(function () { return vmPutClick(pid); }, false) || !alt && psafe(function () { return twPress(pid, x, y, z, eid); }, false)) return; return click0(pid, alt, x, y, z, b, eid); };      // also when the click hits no block
   var stop = function (pid, x, y, z, put) {
     var why = VM_PUT[pid] && VM_PUT[pid].bad !== 2 && put || vmAtBlock(x, y, z) ? "vm" : psafe(function () { return twStop(pid, Math.floor(x), Math.floor(y), Math.floor(z), put); }, null);
     if (why && why !== "vm") psafe(function () { twWhy(pid, Math.floor(x), Math.floor(z), why); }, null);
@@ -13241,7 +13254,7 @@ var ECO_GOALS = [
   ["sell", "Sell something", "資源を売る", 200, "cash", "Dig ores or cut trees, then right click the gold counter in the Trade House.", "鉱石や原木を集めて、交易所の金色のカウンターを右クリックします。"],
   ["job", "Choose a job", "職業を選ぶ", 100, "job", "Right click the green counter in the Town Hall. The first job is free.", "役場の緑のカウンターを右クリック。最初の1回は無料です。"],
   ["req", "Do a request", "依頼を1つ達成する", 2000, "req", "The town wants 3 things every day. It pays 1.5 times the price.", "町は毎日3つの品をほしがっています。換金の1.5倍もらえます。"],
-  ["land", "Buy your land", "自分の土地を買う", 300, "land", "Right click a yellow post (from 2,000 Coins). Blocks can only be put on your own land.", "黄色い柱を右クリックで購入 (2,000コインから)。建築できるのは自分の土地だけです。"],
+  ["land", "Buy your land", "自分の土地を買う", 300, "land", "Press a yellow post (from 2,000 Coins). Blocks can only be put on your own land.", "黄色い柱を押して購入 (2,000コインから)。建築できるのは自分の土地だけです。"],
   ["shop", "Open your shop", "お店を開く", 500, "shop", "You get a vending machine for free. Phone > My Shop > MACHINE, then right click your land.", "自販機を1台無料でもらえます。スマホの「お店」アプリで「自販機を設置」を押して、自分の土地の地面を右クリックします。"],
   ["stock", "Buy a stock", "株を買ってみる", 500, "xch", "Stock Exchange (east): buy 1 stock. It can go up and down.", "東の証券取引所で、株を1つ買ってみましょう。上がることも下がることもあります。"],
   ["co", "There are companies", "会社のしくみを知る", 0, "", "Players can found a company, hire people and list it on the stock exchange. Whenever you like: Business Center in the west.", "会社を作ったり、求人に応募して働いたり、株を上場したりできます。やりたくなったら西のビジネスセンターへ。"],
