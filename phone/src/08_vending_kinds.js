@@ -88,11 +88,11 @@ function vmPutTick(now) {
     if (now - q.look >= 150) { q.look = now; vmPutLook(pid); }
   }
 }
-function vmPutClick(pid) {                                   // true = the click was for this. Away from the own land everything works as always
+function vmPutClick(pid) {                                   // true = the click was for this. Where it can not stand everything works as always
   var q = VM_PUT[pid], now = Date.now();
   if (!q) return false;
   vmPutLook(pid);
-  if (!q.at || q.bad === 2) return false;
+  if (!q.at || q.bad) return false;
   if (now - (VM_CLICK[pid] || 0) < 400) return true;
   VM_CLICK[pid] = now;
   if (vmPlace(pid, q.k, q.at)) { vmPutEnd(pid); pSound(pid, "big"); }

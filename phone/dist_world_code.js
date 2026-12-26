@@ -381,6 +381,7 @@ var PPD = {};
 // ---- Saving. The game breaks off the whole tick when a value is too large ("InternalError: Argument too large"; try / catch does not see it).
 // Long texts are cut into parts of DB_PART bytes, written at the end of the ticks. When a tick was broken off all the same, the parts get smaller.
 // First part: "~~<number of parts>|<stamp>|text", the others under key~1, key~2 ...: "<stamp>|text". pid null = saved for the world
+// The next version goes under key~~1, key~~2 ... (stamp with _ in front), the one after that under key~1 again: the old one can be read until the new one is complete, also when the code is replaced in between
 var DB_LIM = 0, DB_NOW = null, DB_QUEUE = [], DB_PARTS = {}, DB_STAMP = 0;
 var BIG_NOW = null, BIG_BAD = {};                             // other long things (text at the side, camera path, text field): name -> size that broke a tick
 function dbRaw(pid, k) { return psafe(function () { return pid === null ? api.getLobbyDbValue(k) : api.getPlayerDbValue(pid, k); }, null); }
@@ -392,20 +393,22 @@ function dbCall(pid, k, v, J) {                               // DB_NOW is still
   catch (e) { DB_NOW = null; throw e; }
   DB_NOW = null;
 }
+function dbPart(k, two, i) { return k + (two ? "~~" : "~") + i; }
+function dbHead(pid, k) { var v = dbRaw(pid, k), m = typeof v === "string" && v.slice(0, 2) === "~~" ? v.split("|", 2) : null; return m ? [+m[0].slice(2), m[1].charAt(0) === "_"] : null; }      // [parts, second place?] of what is saved now
 function dbFind(pid, k) { for (var i = 0; i < DB_QUEUE.length; i++) if (DB_QUEUE[i].k === k && DB_QUEUE[i].pid === pid) return i; return -1; }
 function dbPut(pid, k, v) {                                   // throws like the game when a short value is refused
-  var i = dbFind(pid, k), long = typeof v === "string" && dbBytes(v) > dbLim(), n = DB_PARTS[pid + "|" + k];
+  var i = dbFind(pid, k), long = typeof v === "string" && dbBytes(v) > dbLim(), n = DB_PARTS[pid + "|" + k] && dbHead(pid, k);
   if (i >= 0) DB_QUEUE.splice(i, 1);
   if (long) { DB_QUEUE.push({ pid: pid, k: k, v: v }); return; }
   dbCall(pid, k, v);
-  if (n) { delete DB_PARTS[pid + "|" + k]; for (i = 1; i < n; i++) dbCall(pid, k + "~" + i, ""); }
+  if (n) { delete DB_PARTS[pid + "|" + k]; for (i = 1; i < n[0]; i++) dbCall(pid, dbPart(k, n[1], i), ""); }
 }
 function dbGet(pid, k) {
   var i = dbFind(pid, k), v = i >= 0 ? DB_QUEUE[i].v : dbRaw(pid, k), m, out, q;
   if (i >= 0 || typeof v !== "string" || v.slice(0, 2) !== "~~") return v;
   m = v.split("|", 2); out = v.slice(m[0].length + m[1].length + 2);
   for (i = 1; i < +m[0].slice(2); i++) {
-    q = dbRaw(pid, k + "~" + i);
+    q = dbRaw(pid, dbPart(k, m[1].charAt(0) === "_", i));
     if (typeof q !== "string" || q.indexOf(m[1] + "|") !== 0) return null;      // not written to the end
     out += q.slice(m[1].length + 1);
   }
@@ -419,18 +422,18 @@ function dbStep() {                                          // writes one part;
   if (!J.parts) {
     lim = Math.min(J.lim || 1e9, dbLim()) - 24; L = [];
     for (i = a = n = 0; i < J.v.length; i++) { n += J.v.charCodeAt(i) > 127 ? 3 : 1; if (n > lim) { L.push(J.v.slice(a, i)); a = i; n = 3; } }
-    L.push(J.v.slice(a)); J.parts = L; J.i = L.length; J.stamp = (Date.now() % 1e8 * 100 + DB_STAMP++ % 100).toString(36);
+    L.push(J.v.slice(a)); J.parts = L; J.i = L.length; J.old = dbHead(J.pid, J.k); J.two = !!J.old && !J.old[1]; J.stamp = (J.two ? "_" : "") + (Date.now() % 1e8 * 100 + DB_STAMP++ % 100).toString(36);
   }
   i = --J.i;
-  try { dbCall(J.pid, i ? J.k + "~" + i : J.k, (i ? "" : "~~" + J.parts.length + "|") + J.stamp + "|" + J.parts[i], J); }
+  try { dbCall(J.pid, i ? dbPart(J.k, J.two, i) : J.k, (i ? "" : "~~" + J.parts.length + "|") + J.stamp + "|" + J.parts[i], J); }
   catch (e) {                                                // refused, but the code goes on: smaller parts for this one
     J.lim = Math.min(J.lim || 1e9, dbLim()) * 0.6; J.parts = null;
     if (J.lim < 120) { DB_QUEUE.shift(); PHONE_ERRORS.push("save " + J.k + ": " + String(e && e.message || e)); }
     return true;
   }
   if (i) return true;
-  DB_QUEUE.shift(); L = J.parts.length; n = DB_PARTS[key] || 0; DB_PARTS[key] = L;
-  for (i = L; i < n; i++) dbSetP(J.pid, J.k + "~" + i, "");
+  DB_QUEUE.shift(); DB_PARTS[key] = J.parts.length;
+  if (J.old) for (i = 1; i < J.old[0]; i++) dbSetP(J.pid, dbPart(J.k, J.old[1], i), "");
   return true;
 }
 function dbFlush() { for (var n = 0; n < PHONE_CONFIG.DB_PARTS_PER_TICK && !(n && camNearLimit()) && dbStep(); n++); }
@@ -7116,8 +7119,8 @@ function snsPhotoCopy(p) {                                   // the post keeps i
 var SNS = null, SNS_LAST = {}, SNS_FAILS = 0, SNS_FLUSH_AT = 0;
 function snsWho(pid) {
   var d = PD(pid);
-  if (!d.snsId) d.snsId = String((typeof api.getPlayerDbId === "function" ? apiTry("getPlayerDbId", pid) : null) || pid);
-  return d.snsId;
+  if (!d.snsId && typeof api.getPlayerDbId === "function") d.snsId = apiTry("getPlayerDbId", pid);      // no answer yet: asked again next time
+  return String(d.snsId || pid);
 }
 function snsOnline(who) { var L = onlineIds(); for (var i = 0; i < L.length; i++) if (snsWho(L[i]) === who) return L[i]; return null; }
 function snsRead(key) {
@@ -10679,7 +10682,7 @@ var NET_WIKI = [
   ["BloxSweeper", "マイン", "Open all cells without a mine. The first click is safe.|A number = how many mines are in the 8 cells around it.|[FLAG] marks a mine. Then [OPEN] on a number that has|all of its flags opens the other cells around it.|Pay: 20 / 50 / 120 Coins (all games: 300 a day at most).", "地雷のないマスを全部開けばクリア。最初の1マスは必ず安全。|数字は、まわり8マスにある地雷の数です。|[旗] で地雷に目印。旗がそろった数字を [開く] で押すと、|まわりのマスをまとめて開けます。|報酬: 初級20・中級50・上級120コイン (ゲーム全体で1日300まで)。"],
   ["BloxPaint", "ペイント", "Choose a color, look at a dot, click. FILL paints an area.|LINE: click once, draw with your eyes, click again.|UNDO takes back up to 20 steps.|SAVE: 3 pictures, every level of the SSD gives one more (up to 8).|Then: wallpaper of PC and phone, or a post on BLOXGRAM.", "色を選び、マスを見てクリック。「塗る」は範囲をまとめて塗ります。|「なぞり描き」: クリックで開始、視線で描いて、もう一度で終了。|「戻す」で20手まで戻せます。|保存は3枚、SSDを強化するごとに+1枚 (最大8枚)。|作品はPCとスマホの壁紙や、BLOXGRAMの投稿に使えます。"],
   ["Stocks", "株と上場", "A stock is a small part of a company. Buy low, sell high.|The news move the price at once: read what is up tomorrow.|A company of players can get on the market: 100 shares.|If you own some, you get dividends: a part of the profit.|Never put in Coins that you need. Prices also fall.", "株は会社の持ち分です。安く買い、高く売ると利益になります。|イベントは株価にすぐ反映。「明日のうわさ」を見て先に動こう。|プレイヤーの会社も上場できます。1社100株です。|株を持っていると、利益の一部が配当として届きます。|値下がりもします。生活に必要なお金は入れないこと。"],
-  ["Company", "会社", "Found one for 10,000 Coins in the Business Center, or apply.|People bring goods (WORK), hired staff works by itself.|Each day: income - wages - 10% tax = profit.|3 statements, 20,000 Coins and a profit: ready for the market.|Blocks can only be put on land that you have bought (/land).", "ビジネスセンターで1万コインで設立、または求人に応募します。|社員は品物を納品、雇った従業員は毎日自動で働きます。|1日ごとの決算: 収入 - 費用 - 税10% = 利益。|決算3回・資産2万・黒字がそろうと、上場できます。|建築できるのは、買った土地だけです (/land)。"]];
+  ["Company", "会社", "Found one for 10,000 Coins in the Business Center, or apply.|People bring goods (WORK), hired staff works by itself.|Each day: income - wages - 10% tax = profit.|3 statements, 20,000 Coins and a profit: ready for the market.|Vending machines need land that you have bought (/land).", "ビジネスセンターで1万コインで設立、または求人に応募します。|社員は品物を納品、雇った従業員は毎日自動で働きます。|1日ごとの決算: 収入 - 費用 - 税10% = 利益。|決算3回・資産2万・黒字がそろうと、上場できます。|自販機を置けるのは、買った土地だけです (/land)。"]];
 var NET_TIPS = ["Prices tend to come back to: BLOXD 100, Diamond 500, Casino 200, Mining 120, Foods 80, Estate 300.|The rumour about tomorrow is right 7 times out of 10.|A desktop PC pays 10% more for work than a laptop, before any upgrade.|CASH: 9 Raw Gold are worth more than 5 Gold Bars.|BloxSweeper: 1-2-1 in a line: mines beside both 1, none beside the 2.|Blokemon: a resting move and a good defense beat most trainers.", "戻りやすい株価: BLOXD 100・ダイヤ 500・カジノ 200・鉱業 120・食品 80・不動産 300。|「明日のうわさ」が当たるのは10回に7回。先に買うなら少しだけ。|デスクトップPCは強化前でも、ノートPCより仕事の報酬が10%多い。|換金: 金の原石9個は、金インゴット5個より高く売れます。|マイン: 一列に並んだ 1-2-1 は、1の前が地雷、2の前は安全。|ブロモン: 回復技と高い防御で、たいていのトレーナーに勝てます。"];
 if (!monOn()) { NET_WIKI = NET_WIKI.filter(function (q) { return q[0] !== "Blokemon"; }); NET_WIKI.push(["Economy", "景気と商売", "ECONOMY: good times: sell. Bad times: buy cheap stocks.|AUCTION: press BID. If you lose, your Coins come back.|RENT: lend your land, or open a shop on rented land.|FACTORY: materials in, better goods out. Then WHOLESALE.|CONTRACT: deliver the same thing again and again.|Where: phone > Town Life > ECONOMY. HELP on every page.", "景気: 良い時は売る、悪い時は安い株を買う。|オークション: 「入札」を押すだけ。負けたらコインは戻ります。|賃貸: 土地を貸して家賃をもらう、または借りてお店を開く。|工場: 材料から高い品を作り、「卸売」でみんなに売ります。|BtoB契約: 決めた値段で、同じ品を何度も納品します。|場所: スマホの「くらし」>「経済メニュー」。各画面に「説明」あり。"]); NET_TIPS = NET_TIPS.map(function (q) { return q.slice(0, q.lastIndexOf("|")); }); }      // the tip about Blokemon is the last one
 
@@ -11518,7 +11521,9 @@ PHONE_CB.onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingMob = function (
   if (phoneCameraInHand(playerId)) { phoneHandleClick(playerId, null, false); return "preventDamage"; }
 };
 PHONE_CB.onPlayerAttemptBreakBlock = PHONE_CB.onPlayerAttemptChangeBlock = function (playerId) {
-  if (phoneCameraInHand(playerId)) return "preventChange";
+  if (!phoneCameraInHand(playerId)) return;
+  var d = PD(playerId), now = Date.now(); if (now - (d.wayAt || 0) > 8000) { d.wayAt = now; pmsg(playerId, tl(playerId, "[PHONE] Close the phone first (/phone_close), then you can build.", "[スマホ] スマホが目の前にある間は建築できません。「閉じる」を押してください。"), "#ffd060"); }
+  return "preventChange";
 };
 
 PHONE_CB.onPlayerBoughtShopItem = function (playerId, categoryKey, itemKey) {
@@ -11911,7 +11916,7 @@ function bsCommand(pid, command) {
 // something, over water or on steep ground nothing is touched, and the next place around the lobby is tried. Then it is built in small steps:
 //   1. the ground of the town is made flat   2. the ground around it too: flat, then gentle slopes up or down to the land (tg...)   3. the buildings (11_econ_arch.js)
 // Two streets, a square with a fountain between them, 8 big plots (14 x 19 and 19 x 9, yellow post = for sale), 36 of 9 x 9 in the south (home1, home2).
-// Nobody can change blocks in the town, only the owner on the own plot. OUTSIDE nobody can put blocks on land that is not bought either (digging is free):
+// Nobody can change blocks in the town, only the owner on the own plot. OUTSIDE everybody can put blocks and dig, except on land of others (LAND_ONLY):
 // squares of 16 x 16 blocks are for sale everywhere (/land, twWild...). What may be changed where: twStop.
 // Saved for the world: "town" { x, y, z, n: steps done, t: heights of the tiles, g: ground around it, e, r, m: buildings (11_econ_build.js) },
 //                      "town_own" { plot or "x,z" of a square: [owner id, name, first day without land tax paid, 1 = the company may build too, height] }
@@ -11928,7 +11933,7 @@ var TOWN = {
   LOOK: 260,                    // blocks looked at in one tick, first every 3rd column
   LOOK_ALL: 700,                // then every single block that would be replaced
   FLAT: true,                   // the ground around the town is made flat too
-  LAND_ONLY: true,              // blocks can only be put on land that was bought. false: everywhere outside the town
+  LAND_ONLY: false,             // true: blocks can only be put on land that was bought. false: everywhere outside the town, only machines and shop things need own land (VM.needLand)
   WILD_OK: [],                  // blocks that may be put everywhere all the same, for example ["Torch", "Maple Sapling"]
   BUILDERS: [],                 // names of players who may build and break everywhere (the owner of the world)
   WILD: 16, WILD_MOST: 3, WILD_ALL: 300,              // land outside: size of a square, squares for each player, for the whole world
@@ -11955,8 +11960,10 @@ function twOld() {                                           // a town with the 
 var TW_MADE = /plank|brick|glass|concrete|wool|chalk|chest|door|workbench|furnace|\bbed\b|bookshelf|slab|neon|lamp|lantern|torch|fence|ladder|carpet|ceramic|board|sign|protector|smooth|barrier|iron block|block of|code/i;
 var TW_SOFT = /^(air|grass|)$|leaves|log|flower|tall|mushroom|cactus|bush|sapling|vine|dandelion|poppy|rose|tulip|fern|melon|pumpkin|wheat|daisy|bluebell|forget-me|allium|bluet|lily|berries|root/i;
 
+var TW_READ = 0, TW_SINCE = 0;
 function twLoad() {
-  if (TW_OWN) return;
+  if (TW_OWN && (TW || Date.now() - TW_READ < 1000)) return;
+  TW_READ = Date.now();                                      // no town: read again every second, the saved data may come late after the code was replaced
   TW = dbGetJSON(null, "town", null); TW_OWN = dbGetJSON(null, "town_own", null) || {};
   if (TW && twDone()) { twSpot(); ecoSouth(); ecoHomes(); }
 }
@@ -12051,8 +12058,9 @@ function twStop(pid, x, y, z, put) {                         // put: name of the
   if (!TOWN.ON || TOWN.BUILDERS.indexOf(pname(pid)) >= 0) return null;
   twLoad();
   p = twPlotAt(x, z);
-  if (twIn(x, y, z) || p && !p.wild && y >= TW.y - 6 && y <= TW.y + 40) { if (!twDone()) return "town"; return y >= TW.y - 2 && twBuilder(pid, p) ? null : p && TW_OWN[p.n] ? "other" : "town"; }
-  if (p && p.wild) return twBuilder(pid, p) ? null : "other";
+  if ((twDone() || p && p.wild) && twBuilder(pid, p)) return null;           // own land: at every height
+  if (twIn(x, y, z) || p && !p.wild && y >= TW.y - 6 && y <= TW.y + 40) { if (!twDone()) return "town"; return p && TW_OWN[p.n] ? "other" : "town"; }
+  if (p && p.wild) return "other";
   if (tgIn(x, y, z)) return "town";
   return put && TOWN.LAND_ONLY && TOWN.WILD_OK.indexOf(put.split("|")[0]) < 0 ? "free" : null;
 }
@@ -12062,7 +12070,8 @@ function twWhy(pid, x, z, why) {                          // says it, not for ev
   var now = Date.now(), p = twPlotAt(x, z), q = p || twLand(twCell(x, z)), k = why + (p ? p.n : "");
   if (TW_WARN[pid] && TW_WARN[pid][0] === k && now - TW_WARN[pid][1] < 6000) return;
   TW_WARN[pid] = [k, now];
-  if (why === "other") twSay(pid, "This land belongs to " + TW_OWN[p.n][1] + ".", "ここは " + TW_OWN[p.n][1] + " さんの土地です。", "#ff8080");
+  if (why === "other" && twMine(pid, p)) twSay(pid, "You have let this land: only the tenant builds here.", "この土地は貸し出し中です。建築できるのは借りている人だけです。", "#ff8080");
+  else if (why === "other") twSay(pid, "This land belongs to " + TW_OWN[p.n][1] + ".", "ここは " + TW_OWN[p.n][1] + " さんの土地です。", "#ff8080");
   else if (why === "town") twSay(pid, p ? "This plot is for sale. Buy it to build here: press the yellow post." : "This belongs to the town. Buy a plot (yellow post) to build.", p ? "この区画は売り出し中です。黄色い柱を押して買うと建築できます。" : "ここは町のものなので変えられません。黄色い柱の区画を買うと建築できます。", "#ff8080");
   else if (twWildFree(q)) { twSay(pid, "Nobody has bought this land. Buy it to build here: /land (16 x 16 blocks, " + pfmt(twPrice(q)) + " Coins). Digging is free.", "まだ買っていない土地には建てられません。/land で買えます (16 x 16 ブロック、" + pfmt(twPrice(q)) + "コイン)。掘るのは自由です。", "#ff8080"); twBorder(pid, q); }
   else twSay(pid, "You can only build on land that you have bought.", "自分で買った土地にだけ建築できます。", "#ff8080");
@@ -12255,7 +12264,7 @@ function twTick(now) {
     if (J.bad !== 4) TW_BAD[J.k] = J.bad;
     return;
   }
-  if (now < TW_AT) return;
+  TW_SINCE = TW_SINCE || now; if (now < TW_AT || now - TW_SINCE < 4000) return;      // not at once: is there really none?
   TW_AT = now + 3000; ids = onlineIds(); L = twPlaces();
   if (!ids.length || !(p = camPos(ids[0]))) return;
   for (i = 0; i < L.length; i++) if (!TW_BAD[i]) {            // in this order: the nearest to the lobby
@@ -12659,7 +12668,7 @@ function vmPicture(ui, x, y, s, k) {                         // small picture fo
   C.onPlayerAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return vmClick(pid, x, y, z, eid); }, false)) return; return alt0(pid, x, y, z, b, eid); };
   C.onPlayerClick = function (pid, alt, x, y, z, b, eid) { if (alt && VM_PUT[pid] && psafe(function () { return vmPutClick(pid); }, false) || !alt && psafe(function () { return twPress(pid, x, y, z, eid); }, false)) return; return click0(pid, alt, x, y, z, b, eid); };      // also when the click hits no block
   var stop = function (pid, x, y, z, put) {
-    var why = VM_PUT[pid] && VM_PUT[pid].bad !== 2 && put || vmAtBlock(x, y, z) ? "vm" : psafe(function () { return twStop(pid, Math.floor(x), Math.floor(y), Math.floor(z), put); }, null);
+    var why = VM_PUT[pid] && VM_PUT[pid].at && !VM_PUT[pid].bad && put || vmAtBlock(x, y, z) ? "vm" : psafe(function () { return twStop(pid, Math.floor(x), Math.floor(y), Math.floor(z), put); }, null);
     if (why && why !== "vm") psafe(function () { twWhy(pid, Math.floor(x), Math.floor(z), why); }, null);
     return !!why;
   };
@@ -12769,11 +12778,11 @@ function vmPutTick(now) {
     if (now - q.look >= 150) { q.look = now; vmPutLook(pid); }
   }
 }
-function vmPutClick(pid) {                                   // true = the click was for this. Away from the own land everything works as always
+function vmPutClick(pid) {                                   // true = the click was for this. Where it can not stand everything works as always
   var q = VM_PUT[pid], now = Date.now();
   if (!q) return false;
   vmPutLook(pid);
-  if (!q.at || q.bad === 2) return false;
+  if (!q.at || q.bad) return false;
   if (now - (VM_CLICK[pid] || 0) < 400) return true;
   VM_CLICK[pid] = now;
   if (vmPlace(pid, q.k, q.at)) { vmPutEnd(pid); pSound(pid, "big"); }
@@ -12883,7 +12892,7 @@ registerApp({
       twLoad(); at = camPos(pid) || [0, 0, 0]; if (!st.at) st.at = twCell(Math.floor(at[0]), Math.floor(at[2]));
       q = twLand(st.at); p = twLand(st.cell || st.at); o = TW_OWN[p.n];
       ui.block(0, 0.42, 0.56, 0.08, "#8a6a20", t("LAND OUTSIDE", "町の外の土地"), 0.012, t("LAND OUTSIDE THE TOWN", "町の外の土地"));
-      ui.line(0, 0.352, 0.033, t("Digging is free. To build, buy the land", "掘るのは自由。建てるには土地を買います"), "#cfd6e4");
+      ui.line(0, 0.352, 0.033, t("Blocks: free. Shops, protection: buy", "ブロックは自由。お店と保護には購入が必要"), "#cfd6e4");
       for (i = 0; i < 9; i++) {
         s = twLand((q.x / TOWN.WILD + i % 3 - 1) + "," + (q.z / TOWN.WILD + 1 - Math.floor(i / 3))); y = TW_OWN[s.n];
         ui.button((i % 3 - 1) * 0.128, 0.27 - Math.floor(i / 3) * 0.106, 0.12, 0.098, s.n === p.n ? "#d0a020" : y ? (twMine(pid, s) ? "#25a04a" : "#a03028") : twWildFree(s) ? "#4a5a48" : "#2a4a8a", "", "cell:" + s.n, y ? (twMine(pid, s) ? t("MINE", "自分") : t("SOLD", "他の人")) : twWildFree(s) ? (i === 4 ? t("HERE", "ここ") : t("FREE", "空き")) : t("TOWN", "町"));
@@ -12976,7 +12985,7 @@ registerApp({
     if (k[0] === "line") { twBorder(pid, twLand(st.cell || st.at)); vmSay(pid, "Look at the lines around the land (12 seconds).", "土地の周りの線を見てください (12秒間)。", "#ffd860"); return false; }
     if (k[0] === "torent") { ecoOpen(pid, "eco", ecoFirst(pid, {}, "rent")); return false; }
     if (k[0] === "team") { p = twLand(k[1]); if (twMine(pid, p)) { TW_OWN[p.n][3] = TW_OWN[p.n][3] ? 0 : 1; ecoOwnSave(); } return true; }
-    if (k[0] === "buy") { p = twLand(k[1]); if (p) twBuy(pid, p); return true; }
+    if (k[0] === "buy") { p = twLand(k[1]); if (p && twBuy(pid, p)) { closePhone(pid, true); return false; } return true; }      // closed: a phone in front of the eyes takes the clicks, nothing could be built
     if (k[0] === "rset") { ecoOpen(pid, "eco", { view: (rentOf(twLand(k[1])) || {}).w ? "rent" : "rset", land: k[1] }); return false; }
     if (k[0] === "sell") { if (!sure) st.sure = 1; else twSell(pid, twLand(k[1])); return true; }
     if (k[0] === "place") return !vmPutStart(pid, 0);
@@ -13254,7 +13263,7 @@ var ECO_GOALS = [
   ["sell", "Sell something", "資源を売る", 200, "cash", "Dig ores or cut trees, then right click the gold counter in the Trade House.", "鉱石や原木を集めて、交易所の金色のカウンターを右クリックします。"],
   ["job", "Choose a job", "職業を選ぶ", 100, "job", "Right click the green counter in the Town Hall. The first job is free.", "役場の緑のカウンターを右クリック。最初の1回は無料です。"],
   ["req", "Do a request", "依頼を1つ達成する", 2000, "req", "The town wants 3 things every day. It pays 1.5 times the price.", "町は毎日3つの品をほしがっています。換金の1.5倍もらえます。"],
-  ["land", "Buy your land", "自分の土地を買う", 300, "land", "Press a yellow post (from 2,000 Coins). Blocks can only be put on your own land.", "黄色い柱を押して購入 (2,000コインから)。建築できるのは自分の土地だけです。"],
+  ["land", "Buy your land", "自分の土地を買う", 300, "land", "Press a yellow post (from 2,000 Coins). Shops need your own land.", "黄色い柱を押して購入 (2,000コインから)。お店を開くには自分の土地が必要です。"],
   ["shop", "Open your shop", "お店を開く", 500, "shop", "You get a vending machine for free. Phone > My Shop > MACHINE, then right click your land.", "自販機を1台無料でもらえます。スマホの「お店」アプリで「自販機を設置」を押して、自分の土地の地面を右クリックします。"],
   ["stock", "Buy a stock", "株を買ってみる", 500, "xch", "Stock Exchange (east): buy 1 stock. It can go up and down.", "東の証券取引所で、株を1つ買ってみましょう。上がることも下がることもあります。"],
   ["co", "There are companies", "会社のしくみを知る", 0, "", "Players can found a company, hire people and list it on the stock exchange. Whenever you like: Business Center in the west.", "会社を作ったり、求人に応募して働いたり、株を上場したりできます。やりたくなったら西のビジネスセンターへ。"],
@@ -14773,7 +14782,7 @@ function ecoArrow(pid) {
     if (!VIEWS.hasOwnProperty(q)) return false;
     twLoad(); vmLoad(); if (/^app:/.test(VIEWS[q])) ecoOpen(pid, VIEWS[q].slice(4)); else ecoOpen(pid, "eco", ecoFirst(pid, {}, VIEWS[q])); return true;
   };
-  var hello = function (pid) { psafe(function () { var g = ecoG(pid); twLoad(); vmLoad(); ecoEventSay(pid); ecoGoalSay(pid); if (!g.r && TOWN.ON && TOWN.LAND_ONLY) { g.r = 1; ecoGSave(pid); ecoSay(pid, "RULE: you can only build on land that you have bought. In the town: yellow posts. Outside: /land. Digging outside is free.", "ルール: 建築できるのは、買った自分の土地だけです。町の中は黄色い柱、町の外は /land で買えます。町の外で掘るのは自由です。", "#ffd860"); } if (ecoBoxCount(snsWho(pid))) ecoSay(pid, "Something waits in your box: /box", "受取ボックスに品物が届いています (/box)", "#80ff90"); }, null); };
+  var hello = function (pid) { psafe(function () { var g = ecoG(pid); twLoad(); vmLoad(); ecoEventSay(pid); ecoGoalSay(pid); if (g.r !== 2 && TOWN.ON && !TOWN.LAND_ONLY) { g.r = 2; ecoGSave(pid); ecoSay(pid, "RULE: outside the town you can build and dig everywhere. Vending machines need your own land (/land), and only there your blocks are safe. In the town: buy a plot (yellow posts).", "ルール: 町の外では自由に建てたり掘ったりできます。自販機などを置くには自分の土地が必要です (/land)。買った土地のブロックは他の人に壊されません。町の中は黄色い柱の区画を買うと建築できます。", "#ffd860"); } if (ecoBoxCount(snsWho(pid))) ecoSay(pid, "Something waits in your box: /box", "受取ボックスに品物が届いています (/box)", "#80ff90"); }, null); };
   C.playerCommand = function (pid, c) { return cmd(pid, c) || cmd0(pid, c); };
   C.onPlayerChat = function (pid, msg, ch) {
     var w = PENDING_CHAT[pid];
@@ -14910,7 +14919,7 @@ function ecAdopt(x, z, y0) {
 var ECO_HOW = [      // title, lines, picture, button: [page or app, words]
   ["EARN COINS", "お金を稼ぐ", ["Dig ores, cut trees, grow crops", "Sell them at the gold counter", "The more is sold, the lower the price", "It goes up again with time"], ["鉱石・原木・作物を集める", "交易所の金色のカウンターで換金", "たくさん売れた物は値下がりする", "時間がたつと値段は戻る"], "Diamond", "cash", "SELL NOW", "換金する"],
   ["REQUESTS, JOBS", "依頼と職業", ["The town asks for 3 things a day", "It pays 1.5 times the price", "Players can ask for things too", "A job gives you a bonus"], ["町の依頼は毎日3つ、換金の1.5倍", "プレイヤーも依頼を出せる", "品物は受取ボックスに届く", "職業を選ぶと報酬が増える"], "Iron Bar", "req", "SEE REQUESTS", "依頼を見る"],
-  ["LAND TO BUILD", "土地と建築", ["Blocks can only be put on YOUR land", "In the town: yellow posts", "Outside: /land, 16 x 16 anywhere", "Digging outside is free for all"], ["建築できるのは自分の土地だけ", "町の中: 黄色い柱の区画", "町の外: /land で好きな場所を購入", "町の外で掘るのは自由"], "Maple Log", "tax", "MY LAND", "土地を見る"],
+  ["LAND TO BUILD", "土地と建築", ["Shops need YOUR own land", "In the town: yellow posts", "Outside: /land, 16 x 16 anywhere", "Blocks outside: free for all"], ["自販機などは自分の土地だけに置ける", "町の中: 黄色い柱の区画", "町の外: /land で好きな場所を購入", "町の外はブロックを自由に置ける"], "Maple Log", "tax", "MY LAND", "土地を見る"],
   ["YOUR SHOP", "お店を開く", ["Buy a machine or showcase (SHOP)", "PUT IT UP, right click your land", "It sells also while you are away", "Land tax: 100 a day (outside 50)"], ["通販で自販機やショーケースを買う", "自分の土地の地面を右クリックで設置", "留守の間も売ってくれる", "土地税: 町100・町の外50コイン/日"], "Gold Coin", "shop", "MY MACHINES", "自販機の管理"],
   ["COMPANY", "会社で働く", ["Apply at the hiring board, or found one", "WORK: bring goods for the company", "You are paid, the company earns too", "A wage comes to your bank each day"], ["求人に応募するか、自分で設立", "「納品」で品物を会社に渡す", "自分にも会社にもお金が入る", "給料は毎日、銀行に届く"], "Iron Pickaxe", "co", "TO THE COMPANY", "会社を見る"],
   ["STAFF, BOOKS", "従業員と決算", ["Staff works by itself every day", "One costs 1,000, wage 100 a day", "Income - costs - 10% tax = profit", "No Coins for wages: they leave"], ["従業員は毎日自動で働く", "雇う費用1000、給料は1日100", "収入 - 費用 - 税10% = 利益", "給料が払えないとやめてしまう"], "Bricks", "staff", "HIRE STAFF", "従業員を雇う"],
@@ -15713,7 +15722,7 @@ var TU_SRC = {                                               // item: [kind, blo
 };
 function tuName(x, y, z) { return blockAt(x, y, z).split("|")[0]; }
 // The whole town with its slope and 2 blocks more, at every height: also under it, and where something was left alone
-function tuTown(x, z) { return Math.abs(x - TW.x) <= TG.X + TG.S + 2 && z - TW.z >= TG.Z0 - TG.S - 2 && z - TW.z <= TG.Z1 + TG.S + 2; }
+function tuTown(x, z) { return !!TW && Math.abs(x - TW.x) <= TG.X + TG.S + 2 && z - TW.z >= TG.Z0 - TG.S - 2 && z - TW.z <= TG.Z1 + TG.S + 2; }
 function tuOff(x, z) { var p; return tuTown(x, z) || !!(p = twPlotAt(x, z)) && !!TW_OWN[p.n]; }      // not there
 function tuInTown(p) { return tuTown(p[0], p[2]); }
 function tuExit(me) {                                        // the nearest way out of the town
@@ -15901,14 +15910,14 @@ function tuTag(pid, id, tag) {
   pEnt(pid, id, "nameTagInfo", { backgroundColor: "rgba(10,14,20,0.8)", content: [{ str: tag, style: { color: TU_INK, fontSize: "34px", fontWeight: "700" } }] });
 }
 function tuShow(pid, S, to, own) {
-  var T = TU[pid] || (TU[pid] = {}), ph = PHONES[pid], k = S && S.press.length ? S.key : "", name = own || S && S.name || "", key = to ? to.map(Math.round).join() + name : "";
+  var T = TU[pid] || (TU[pid] = {}), ph = PHONES[pid], p, k = S && S.press.length ? S.key : "", name = own || S && S.name || "", key = to ? to.map(Math.round).join() + name : "";
   tuHud(pid, S);
   if (S && !LANG_WAIT[pid] && ecoGoal(pid)[0] === "sell" && !ecoG(pid).k && twDone()) {      // something to sell for the first time
     ecoG(pid).k = 1; ecoGSave(pid); var n = apiTry("giveItem", pid, "Coal", 10); if (n !== 0) ecoSay(pid, "A gift: 10 Coal. Sell it at the gold counter!", "プレゼント: 石炭10個。金色のカウンターで売ってみよう！", "#80ff90");
   }
   if (ph && !ph.pc && T.k !== k && /^(eco|cash|shop|blozon|stock)$/.test(ph.app)) { T.k = k; phoneRenderApp(ph); }      // another button is the next one
   T.k = k;
-  if (!to || ph || PMESH_COUNT > PHONE_CONFIG.TOTAL_MESH_LIMIT - 120) { tuHide(pid); return; }
+  if (!to || ph || twDone() && (p = camPos(pid)) && twUse(pid, twPlotAt(Math.floor(p[0]), Math.floor(p[2]))) || PMESH_COUNT > PHONE_CONFIG.TOTAL_MESH_LIMIT - 120) { tuHide(pid); return; }
   if (T.ids && T.to === key) return;
   T.to = key; T.at = to; T.up = S && S.at === to && S.up || 0;      // over a tree, not in its leaves
   if (T.ids && T.ids[3] !== null && T.name && name) { if (T.name !== name) tuTag(pid, T.ids[3], T.name = name); tuPlace(pid, Date.now()); return; }      // the same boxes go to the next place

@@ -12,7 +12,7 @@ var TU_SRC = {                                               // item: [kind, blo
 };
 function tuName(x, y, z) { return blockAt(x, y, z).split("|")[0]; }
 // The whole town with its slope and 2 blocks more, at every height: also under it, and where something was left alone
-function tuTown(x, z) { return Math.abs(x - TW.x) <= TG.X + TG.S + 2 && z - TW.z >= TG.Z0 - TG.S - 2 && z - TW.z <= TG.Z1 + TG.S + 2; }
+function tuTown(x, z) { return !!TW && Math.abs(x - TW.x) <= TG.X + TG.S + 2 && z - TW.z >= TG.Z0 - TG.S - 2 && z - TW.z <= TG.Z1 + TG.S + 2; }
 function tuOff(x, z) { var p; return tuTown(x, z) || !!(p = twPlotAt(x, z)) && !!TW_OWN[p.n]; }      // not there
 function tuInTown(p) { return tuTown(p[0], p[2]); }
 function tuExit(me) {                                        // the nearest way out of the town

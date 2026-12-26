@@ -274,7 +274,7 @@ function ecoArrow(pid) {
     if (!VIEWS.hasOwnProperty(q)) return false;
     twLoad(); vmLoad(); if (/^app:/.test(VIEWS[q])) ecoOpen(pid, VIEWS[q].slice(4)); else ecoOpen(pid, "eco", ecoFirst(pid, {}, VIEWS[q])); return true;
   };
-  var hello = function (pid) { psafe(function () { var g = ecoG(pid); twLoad(); vmLoad(); ecoEventSay(pid); ecoGoalSay(pid); if (!g.r && TOWN.ON && TOWN.LAND_ONLY) { g.r = 1; ecoGSave(pid); ecoSay(pid, "RULE: you can only build on land that you have bought. In the town: yellow posts. Outside: /land. Digging outside is free.", "ルール: 建築できるのは、買った自分の土地だけです。町の中は黄色い柱、町の外は /land で買えます。町の外で掘るのは自由です。", "#ffd860"); } if (ecoBoxCount(snsWho(pid))) ecoSay(pid, "Something waits in your box: /box", "受取ボックスに品物が届いています (/box)", "#80ff90"); }, null); };
+  var hello = function (pid) { psafe(function () { var g = ecoG(pid); twLoad(); vmLoad(); ecoEventSay(pid); ecoGoalSay(pid); if (g.r !== 2 && TOWN.ON && !TOWN.LAND_ONLY) { g.r = 2; ecoGSave(pid); ecoSay(pid, "RULE: outside the town you can build and dig everywhere. Vending machines need your own land (/land), and only there your blocks are safe. In the town: buy a plot (yellow posts).", "ルール: 町の外では自由に建てたり掘ったりできます。自販機などを置くには自分の土地が必要です (/land)。買った土地のブロックは他の人に壊されません。町の中は黄色い柱の区画を買うと建築できます。", "#ffd860"); } if (ecoBoxCount(snsWho(pid))) ecoSay(pid, "Something waits in your box: /box", "受取ボックスに品物が届いています (/box)", "#80ff90"); }, null); };
   C.playerCommand = function (pid, c) { return cmd(pid, c) || cmd0(pid, c); };
   C.onPlayerChat = function (pid, msg, ch) {
     var w = PENDING_CHAT[pid];

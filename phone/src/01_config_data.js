@@ -378,6 +378,7 @@ var PPD = {};
 // ---- Saving. The game breaks off the whole tick when a value is too large ("InternalError: Argument too large"; try / catch does not see it).
 // Long texts are cut into parts of DB_PART bytes, written at the end of the ticks. When a tick was broken off all the same, the parts get smaller.
 // First part: "~~<number of parts>|<stamp>|text", the others under key~1, key~2 ...: "<stamp>|text". pid null = saved for the world
+// The next version goes under key~~1, key~~2 ... (stamp with _ in front), the one after that under key~1 again: the old one can be read until the new one is complete, also when the code is replaced in between
 var DB_LIM = 0, DB_NOW = null, DB_QUEUE = [], DB_PARTS = {}, DB_STAMP = 0;
 var BIG_NOW = null, BIG_BAD = {};                             // other long things (text at the side, camera path, text field): name -> size that broke a tick
 function dbRaw(pid, k) { return psafe(function () { return pid === null ? api.getLobbyDbValue(k) : api.getPlayerDbValue(pid, k); }, null); }
@@ -389,20 +390,22 @@ function dbCall(pid, k, v, J) {                               // DB_NOW is still
   catch (e) { DB_NOW = null; throw e; }
   DB_NOW = null;
 }
+function dbPart(k, two, i) { return k + (two ? "~~" : "~") + i; }
+function dbHead(pid, k) { var v = dbRaw(pid, k), m = typeof v === "string" && v.slice(0, 2) === "~~" ? v.split("|", 2) : null; return m ? [+m[0].slice(2), m[1].charAt(0) === "_"] : null; }      // [parts, second place?] of what is saved now
 function dbFind(pid, k) { for (var i = 0; i < DB_QUEUE.length; i++) if (DB_QUEUE[i].k === k && DB_QUEUE[i].pid === pid) return i; return -1; }
 function dbPut(pid, k, v) {                                   // throws like the game when a short value is refused
-  var i = dbFind(pid, k), long = typeof v === "string" && dbBytes(v) > dbLim(), n = DB_PARTS[pid + "|" + k];
+  var i = dbFind(pid, k), long = typeof v === "string" && dbBytes(v) > dbLim(), n = DB_PARTS[pid + "|" + k] && dbHead(pid, k);
   if (i >= 0) DB_QUEUE.splice(i, 1);
   if (long) { DB_QUEUE.push({ pid: pid, k: k, v: v }); return; }
   dbCall(pid, k, v);
-  if (n) { delete DB_PARTS[pid + "|" + k]; for (i = 1; i < n; i++) dbCall(pid, k + "~" + i, ""); }
+  if (n) { delete DB_PARTS[pid + "|" + k]; for (i = 1; i < n[0]; i++) dbCall(pid, dbPart(k, n[1], i), ""); }
 }
 function dbGet(pid, k) {
   var i = dbFind(pid, k), v = i >= 0 ? DB_QUEUE[i].v : dbRaw(pid, k), m, out, q;
   if (i >= 0 || typeof v !== "string" || v.slice(0, 2) !== "~~") return v;
   m = v.split("|", 2); out = v.slice(m[0].length + m[1].length + 2);
   for (i = 1; i < +m[0].slice(2); i++) {
-    q = dbRaw(pid, k + "~" + i);
+    q = dbRaw(pid, dbPart(k, m[1].charAt(0) === "_", i));
     if (typeof q !== "string" || q.indexOf(m[1] + "|") !== 0) return null;      // not written to the end
     out += q.slice(m[1].length + 1);
   }
@@ -416,18 +419,18 @@ function dbStep() {                                          // writes one part;
   if (!J.parts) {
     lim = Math.min(J.lim || 1e9, dbLim()) - 24; L = [];
     for (i = a = n = 0; i < J.v.length; i++) { n += J.v.charCodeAt(i) > 127 ? 3 : 1; if (n > lim) { L.push(J.v.slice(a, i)); a = i; n = 3; } }
-    L.push(J.v.slice(a)); J.parts = L; J.i = L.length; J.stamp = (Date.now() % 1e8 * 100 + DB_STAMP++ % 100).toString(36);
+    L.push(J.v.slice(a)); J.parts = L; J.i = L.length; J.old = dbHead(J.pid, J.k); J.two = !!J.old && !J.old[1]; J.stamp = (J.two ? "_" : "") + (Date.now() % 1e8 * 100 + DB_STAMP++ % 100).toString(36);
   }
   i = --J.i;
-  try { dbCall(J.pid, i ? J.k + "~" + i : J.k, (i ? "" : "~~" + J.parts.length + "|") + J.stamp + "|" + J.parts[i], J); }
+  try { dbCall(J.pid, i ? dbPart(J.k, J.two, i) : J.k, (i ? "" : "~~" + J.parts.length + "|") + J.stamp + "|" + J.parts[i], J); }
   catch (e) {                                                // refused, but the code goes on: smaller parts for this one
     J.lim = Math.min(J.lim || 1e9, dbLim()) * 0.6; J.parts = null;
     if (J.lim < 120) { DB_QUEUE.shift(); PHONE_ERRORS.push("save " + J.k + ": " + String(e && e.message || e)); }
     return true;
   }
   if (i) return true;
-  DB_QUEUE.shift(); L = J.parts.length; n = DB_PARTS[key] || 0; DB_PARTS[key] = L;
-  for (i = L; i < n; i++) dbSetP(J.pid, J.k + "~" + i, "");
+  DB_QUEUE.shift(); DB_PARTS[key] = J.parts.length;
+  if (J.old) for (i = 1; i < J.old[0]; i++) dbSetP(J.pid, dbPart(J.k, J.old[1], i), "");
   return true;
 }
 function dbFlush() { for (var n = 0; n < PHONE_CONFIG.DB_PARTS_PER_TICK && !(n && camNearLimit()) && dbStep(); n++); }

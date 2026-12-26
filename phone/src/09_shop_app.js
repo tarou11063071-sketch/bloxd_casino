@@ -48,7 +48,7 @@ registerApp({
       twLoad(); at = camPos(pid) || [0, 0, 0]; if (!st.at) st.at = twCell(Math.floor(at[0]), Math.floor(at[2]));
       q = twLand(st.at); p = twLand(st.cell || st.at); o = TW_OWN[p.n];
       ui.block(0, 0.42, 0.56, 0.08, "#8a6a20", t("LAND OUTSIDE", "町の外の土地"), 0.012, t("LAND OUTSIDE THE TOWN", "町の外の土地"));
-      ui.line(0, 0.352, 0.033, t("Digging is free. To build, buy the land", "掘るのは自由。建てるには土地を買います"), "#cfd6e4");
+      ui.line(0, 0.352, 0.033, t("Blocks: free. Shops, protection: buy", "ブロックは自由。お店と保護には購入が必要"), "#cfd6e4");
       for (i = 0; i < 9; i++) {
         s = twLand((q.x / TOWN.WILD + i % 3 - 1) + "," + (q.z / TOWN.WILD + 1 - Math.floor(i / 3))); y = TW_OWN[s.n];
         ui.button((i % 3 - 1) * 0.128, 0.27 - Math.floor(i / 3) * 0.106, 0.12, 0.098, s.n === p.n ? "#d0a020" : y ? (twMine(pid, s) ? "#25a04a" : "#a03028") : twWildFree(s) ? "#4a5a48" : "#2a4a8a", "", "cell:" + s.n, y ? (twMine(pid, s) ? t("MINE", "自分") : t("SOLD", "他の人")) : twWildFree(s) ? (i === 4 ? t("HERE", "ここ") : t("FREE", "空き")) : t("TOWN", "町"));
@@ -141,7 +141,7 @@ registerApp({
     if (k[0] === "line") { twBorder(pid, twLand(st.cell || st.at)); vmSay(pid, "Look at the lines around the land (12 seconds).", "土地の周りの線を見てください (12秒間)。", "#ffd860"); return false; }
     if (k[0] === "torent") { ecoOpen(pid, "eco", ecoFirst(pid, {}, "rent")); return false; }
     if (k[0] === "team") { p = twLand(k[1]); if (twMine(pid, p)) { TW_OWN[p.n][3] = TW_OWN[p.n][3] ? 0 : 1; ecoOwnSave(); } return true; }
-    if (k[0] === "buy") { p = twLand(k[1]); if (p) twBuy(pid, p); return true; }
+    if (k[0] === "buy") { p = twLand(k[1]); if (p && twBuy(pid, p)) { closePhone(pid, true); return false; } return true; }      // closed: a phone in front of the eyes takes the clicks, nothing could be built
     if (k[0] === "rset") { ecoOpen(pid, "eco", { view: (rentOf(twLand(k[1])) || {}).w ? "rent" : "rset", land: k[1] }); return false; }
     if (k[0] === "sell") { if (!sure) st.sure = 1; else twSell(pid, twLand(k[1])); return true; }
     if (k[0] === "place") return !vmPutStart(pid, 0);

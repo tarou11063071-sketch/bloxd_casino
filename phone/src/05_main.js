@@ -404,7 +404,9 @@ PHONE_CB.onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingMob = function (
   if (phoneCameraInHand(playerId)) { phoneHandleClick(playerId, null, false); return "preventDamage"; }
 };
 PHONE_CB.onPlayerAttemptBreakBlock = PHONE_CB.onPlayerAttemptChangeBlock = function (playerId) {
-  if (phoneCameraInHand(playerId)) return "preventChange";
+  if (!phoneCameraInHand(playerId)) return;
+  var d = PD(playerId), now = Date.now(); if (now - (d.wayAt || 0) > 8000) { d.wayAt = now; pmsg(playerId, tl(playerId, "[PHONE] Close the phone first (/phone_close), then you can build.", "[スマホ] スマホが目の前にある間は建築できません。「閉じる」を押してください。"), "#ffd060"); }
+  return "preventChange";
 };
 
 PHONE_CB.onPlayerBoughtShopItem = function (playerId, categoryKey, itemKey) {

@@ -5,7 +5,7 @@
 // something, over water or on steep ground nothing is touched, and the next place around the lobby is tried. Then it is built in small steps:
 //   1. the ground of the town is made flat   2. the ground around it too: flat, then gentle slopes up or down to the land (tg...)   3. the buildings (11_econ_arch.js)
 // Two streets, a square with a fountain between them, 8 big plots (14 x 19 and 19 x 9, yellow post = for sale), 36 of 9 x 9 in the south (home1, home2).
-// Nobody can change blocks in the town, only the owner on the own plot. OUTSIDE nobody can put blocks on land that is not bought either (digging is free):
+// Nobody can change blocks in the town, only the owner on the own plot. OUTSIDE everybody can put blocks and dig, except on land of others (LAND_ONLY):
 // squares of 16 x 16 blocks are for sale everywhere (/land, twWild...). What may be changed where: twStop.
 // Saved for the world: "town" { x, y, z, n: steps done, t: heights of the tiles, g: ground around it, e, r, m: buildings (11_econ_build.js) },
 //                      "town_own" { plot or "x,z" of a square: [owner id, name, first day without land tax paid, 1 = the company may build too, height] }
@@ -22,7 +22,7 @@ var TOWN = {
   LOOK: 260,                    // blocks looked at in one tick, first every 3rd column
   LOOK_ALL: 700,                // then every single block that would be replaced
   FLAT: true,                   // the ground around the town is made flat too
-  LAND_ONLY: true,              // blocks can only be put on land that was bought. false: everywhere outside the town
+  LAND_ONLY: false,             // true: blocks can only be put on land that was bought. false: everywhere outside the town, only machines and shop things need own land (VM.needLand)
   WILD_OK: [],                  // blocks that may be put everywhere all the same, for example ["Torch", "Maple Sapling"]
   BUILDERS: [],                 // names of players who may build and break everywhere (the owner of the world)
   WILD: 16, WILD_MOST: 3, WILD_ALL: 300,              // land outside: size of a square, squares for each player, for the whole world
@@ -49,8 +49,10 @@ function twOld() {                                           // a town with the 
 var TW_MADE = /plank|brick|glass|concrete|wool|chalk|chest|door|workbench|furnace|\bbed\b|bookshelf|slab|neon|lamp|lantern|torch|fence|ladder|carpet|ceramic|board|sign|protector|smooth|barrier|iron block|block of|code/i;
 var TW_SOFT = /^(air|grass|)$|leaves|log|flower|tall|mushroom|cactus|bush|sapling|vine|dandelion|poppy|rose|tulip|fern|melon|pumpkin|wheat|daisy|bluebell|forget-me|allium|bluet|lily|berries|root/i;
 
+var TW_READ = 0, TW_SINCE = 0;
 function twLoad() {
-  if (TW_OWN) return;
+  if (TW_OWN && (TW || Date.now() - TW_READ < 1000)) return;
+  TW_READ = Date.now();                                      // no town: read again every second, the saved data may come late after the code was replaced
   TW = dbGetJSON(null, "town", null); TW_OWN = dbGetJSON(null, "town_own", null) || {};
   if (TW && twDone()) { twSpot(); ecoSouth(); ecoHomes(); }
 }
@@ -145,8 +147,9 @@ function twStop(pid, x, y, z, put) {                         // put: name of the
   if (!TOWN.ON || TOWN.BUILDERS.indexOf(pname(pid)) >= 0) return null;
   twLoad();
   p = twPlotAt(x, z);
-  if (twIn(x, y, z) || p && !p.wild && y >= TW.y - 6 && y <= TW.y + 40) { if (!twDone()) return "town"; return y >= TW.y - 2 && twBuilder(pid, p) ? null : p && TW_OWN[p.n] ? "other" : "town"; }
-  if (p && p.wild) return twBuilder(pid, p) ? null : "other";
+  if ((twDone() || p && p.wild) && twBuilder(pid, p)) return null;           // own land: at every height
+  if (twIn(x, y, z) || p && !p.wild && y >= TW.y - 6 && y <= TW.y + 40) { if (!twDone()) return "town"; return p && TW_OWN[p.n] ? "other" : "town"; }
+  if (p && p.wild) return "other";
   if (tgIn(x, y, z)) return "town";
   return put && TOWN.LAND_ONLY && TOWN.WILD_OK.indexOf(put.split("|")[0]) < 0 ? "free" : null;
 }
@@ -156,7 +159,8 @@ function twWhy(pid, x, z, why) {                          // says it, not for ev
   var now = Date.now(), p = twPlotAt(x, z), q = p || twLand(twCell(x, z)), k = why + (p ? p.n : "");
   if (TW_WARN[pid] && TW_WARN[pid][0] === k && now - TW_WARN[pid][1] < 6000) return;
   TW_WARN[pid] = [k, now];
-  if (why === "other") twSay(pid, "This land belongs to " + TW_OWN[p.n][1] + ".", "ここは " + TW_OWN[p.n][1] + " さんの土地です。", "#ff8080");
+  if (why === "other" && twMine(pid, p)) twSay(pid, "You have let this land: only the tenant builds here.", "この土地は貸し出し中です。建築できるのは借りている人だけです。", "#ff8080");
+  else if (why === "other") twSay(pid, "This land belongs to " + TW_OWN[p.n][1] + ".", "ここは " + TW_OWN[p.n][1] + " さんの土地です。", "#ff8080");
   else if (why === "town") twSay(pid, p ? "This plot is for sale. Buy it to build here: press the yellow post." : "This belongs to the town. Buy a plot (yellow post) to build.", p ? "この区画は売り出し中です。黄色い柱を押して買うと建築できます。" : "ここは町のものなので変えられません。黄色い柱の区画を買うと建築できます。", "#ff8080");
   else if (twWildFree(q)) { twSay(pid, "Nobody has bought this land. Buy it to build here: /land (16 x 16 blocks, " + pfmt(twPrice(q)) + " Coins). Digging is free.", "まだ買っていない土地には建てられません。/land で買えます (16 x 16 ブロック、" + pfmt(twPrice(q)) + "コイン)。掘るのは自由です。", "#ff8080"); twBorder(pid, q); }
   else twSay(pid, "You can only build on land that you have bought.", "自分で買った土地にだけ建築できます。", "#ff8080");
@@ -349,7 +353,7 @@ function twTick(now) {
     if (J.bad !== 4) TW_BAD[J.k] = J.bad;
     return;
   }
-  if (now < TW_AT) return;
+  TW_SINCE = TW_SINCE || now; if (now < TW_AT || now - TW_SINCE < 4000) return;      // not at once: is there really none?
   TW_AT = now + 3000; ids = onlineIds(); L = twPlaces();
   if (!ids.length || !(p = camPos(ids[0]))) return;
   for (i = 0; i < L.length; i++) if (!TW_BAD[i]) {            // in this order: the nearest to the lobby

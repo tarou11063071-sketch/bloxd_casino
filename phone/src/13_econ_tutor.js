@@ -102,14 +102,14 @@ function tuTag(pid, id, tag) {
   pEnt(pid, id, "nameTagInfo", { backgroundColor: "rgba(10,14,20,0.8)", content: [{ str: tag, style: { color: TU_INK, fontSize: "34px", fontWeight: "700" } }] });
 }
 function tuShow(pid, S, to, own) {
-  var T = TU[pid] || (TU[pid] = {}), ph = PHONES[pid], k = S && S.press.length ? S.key : "", name = own || S && S.name || "", key = to ? to.map(Math.round).join() + name : "";
+  var T = TU[pid] || (TU[pid] = {}), ph = PHONES[pid], p, k = S && S.press.length ? S.key : "", name = own || S && S.name || "", key = to ? to.map(Math.round).join() + name : "";
   tuHud(pid, S);
   if (S && !LANG_WAIT[pid] && ecoGoal(pid)[0] === "sell" && !ecoG(pid).k && twDone()) {      // something to sell for the first time
     ecoG(pid).k = 1; ecoGSave(pid); var n = apiTry("giveItem", pid, "Coal", 10); if (n !== 0) ecoSay(pid, "A gift: 10 Coal. Sell it at the gold counter!", "プレゼント: 石炭10個。金色のカウンターで売ってみよう！", "#80ff90");
   }
   if (ph && !ph.pc && T.k !== k && /^(eco|cash|shop|blozon|stock)$/.test(ph.app)) { T.k = k; phoneRenderApp(ph); }      // another button is the next one
   T.k = k;
-  if (!to || ph || PMESH_COUNT > PHONE_CONFIG.TOTAL_MESH_LIMIT - 120) { tuHide(pid); return; }
+  if (!to || ph || twDone() && (p = camPos(pid)) && twUse(pid, twPlotAt(Math.floor(p[0]), Math.floor(p[2]))) || PMESH_COUNT > PHONE_CONFIG.TOTAL_MESH_LIMIT - 120) { tuHide(pid); return; }
   if (T.ids && T.to === key) return;
   T.to = key; T.at = to; T.up = S && S.at === to && S.up || 0;      // over a tree, not in its leaves
   if (T.ids && T.ids[3] !== null && T.name && name) { if (T.name !== name) tuTag(pid, T.ids[3], T.name = name); tuPlace(pid, Date.now()); return; }      // the same boxes go to the next place

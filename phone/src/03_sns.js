@@ -89,8 +89,8 @@ function snsPhotoCopy(p) {                                   // the post keeps i
 var SNS = null, SNS_LAST = {}, SNS_FAILS = 0, SNS_FLUSH_AT = 0;
 function snsWho(pid) {
   var d = PD(pid);
-  if (!d.snsId) d.snsId = String((typeof api.getPlayerDbId === "function" ? apiTry("getPlayerDbId", pid) : null) || pid);
-  return d.snsId;
+  if (!d.snsId && typeof api.getPlayerDbId === "function") d.snsId = apiTry("getPlayerDbId", pid);      // no answer yet: asked again next time
+  return String(d.snsId || pid);
 }
 function snsOnline(who) { var L = onlineIds(); for (var i = 0; i < L.length; i++) if (snsWho(L[i]) === who) return L[i]; return null; }
 function snsRead(key) {
