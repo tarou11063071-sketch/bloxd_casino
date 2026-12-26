@@ -267,7 +267,7 @@ function ecoArrow(pid) {
 // ---- Into the callbacks of the phone ----------------------------------------------------------------------------------------
 (function () {
   var C = PHONE_CB, cmd0 = C.playerCommand, chat0 = C.onPlayerChat, try0 = C.onPlayerAttemptAltAction, alt0 = C.onPlayerAltAction, click0 = C.onPlayerClick, tick0 = C.tick, leave0 = C.onPlayerLeave, close0 = C.onClose, join0 = C.onPlayerJoin;
-  var VIEWS = { guide: "main", goal: "main", help: "how", req: "req", request: "req", job: "job", tax: "tax", box: "box", company: "co", loan: "loan", project: "fund", news: "news", staff: "staff", hiring: "board", board: "board", work: "work", listing: "ipo", ipo: "ipo", economy: "biz", auction: "auc", rent: "rent", contract: "ct", factory: "fact", wholesale: "whole", credit: "loan", stock: "app:stock", stocks: "app:stock" };
+  var VIEWS = { guide: "main", goal: "main", help: "how", req: "req", request: "req", job: "job", tax: "tax", box: "box", company: "co", loan: "loan", project: "fund", news: "news", staff: "staff", hiring: "board", board: "board", work: "work", listing: "ipo", ipo: "ipo", economy: "biz", treasure: "fun", level: "fun", auction: "auc", rent: "rent", contract: "ct", factory: "fact", wholesale: "whole", credit: "loan", stock: "app:stock", stocks: "app:stock" };
   var cmd = function (pid, s) {
     var q = String(s).trim().replace(/^[\/!]/, "").toLowerCase().split(/\s+/)[0];
     if (q === "tutorial" || q === "tuto") { twLoad(); tuCommand(pid, String(s).trim().toLowerCase().split(/\s+/)[1]); return true; }
@@ -303,6 +303,6 @@ function ecoArrow(pid) {
     psafe(function () { ecoTick(now); }, null);
     return r;
   };
-  C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; lbLeave(pid); tuEnd(pid); delete LANG_WAIT[pid]; psafe(function () { rtpLeave(pid); }, null); psafe(function () { xmBag(pid); }, null); return leave0(pid); };
-  C.onClose = function () { psafe(xmSave, null); psafe(function () { ecoBagsBack(); EC_SPOTS.forEach(ecHide); Object.keys(TU).forEach(tuHide); dbSetP(null, "eco_mesh", "[]"); if (TW && twDone() && (TW.i || TG_JOB || TW.d === 1)) twSave(); }, null); return close0(); };
+  C.onPlayerLeave = function (pid) { delete ECO_GO[pid]; delete ECO_ARROW[pid]; delete FUN_SHOWN[pid]; delete ECO_DYING[pid]; delete CO_INV[pid]; lbLeave(pid); tuEnd(pid); delete LANG_WAIT[pid]; psafe(function () { rtpLeave(pid); }, null); psafe(function () { xmBag(pid); }, null); return leave0(pid); };
+  C.onClose = function () { psafe(xmSave, null); psafe(function () { ecoBagsBack(); funEnd(); EC_SPOTS.forEach(ecHide); Object.keys(TU).forEach(tuHide); dbSetP(null, "eco_mesh", "[]"); if (TW && twDone() && (TW.i || TG_JOB || TW.d === 1)) twSave(); }, null); return close0(); };
 })();

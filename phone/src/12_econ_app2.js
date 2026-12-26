@@ -2,7 +2,7 @@
 // 12_econ_app2.js  -  More pages of the app Town Life: biz (the phase, menu), auc, aucnew, rent, rset, ct, ct1, ctnew, fact, whole
 //   The rules: 10_econ_macro.js, 10_econ_auction.js, 10_econ_b2b.js. ECO_BIZ: what the buttons do (asked first by onClick of 12_econ_app.js)
 // ============================================================================
-var ECO_BIZ = null, ECO_BIZ_VIEW = /^(biz|news|loan|tax|auc|aucnew|rent|rset|ct|ct1|ctnew|fact|whole)$/;
+var ECO_BIZ = null, ECO_BIZ_VIEW = /^(biz|fun|news|loan|tax|auc|aucnew|rent|rset|ct|ct1|ctnew|fact|whole)$/;
 // The page EXPLAIN: what it is, 3 steps, an example with numbers, good to know. It comes by itself the first time that a page is opened (ecoG(pid).h: seen)
 var ECO_TIP = {
   biz: ["ECONOMY", "景気とは？", ["Good and bad times take turns", "1. Good times: sell your things", "2. Bad times: buy cheap stocks", "3. Demand over 100%: sell it now", "Diamond 200, in a bubble 270", "It changes every 12 minutes"], ["良い時と悪い時が順番に来ます", "1. 好景気とバブル: 品物を売る", "2. 不況と恐慌: 安い株を買う", "3. 需給が100%より上の品は売り時", "ダイヤ200 → バブルなら270コイン", "12分ごとに変わり、金利も動きます"]],
@@ -18,7 +18,7 @@ function ecoFirst(pid, st, v) {                              // open the page v,
   if (ECO_TIP.hasOwnProperty(v) && !(g.h || {})[v]) { g.h = g.h || {}; g.h[v] = 1; ecoGSave(pid); st.tip = v; st.view = "tip"; }
   return st;
 }
-function bizKey(pid, st) { var c = coOf(pid); return [ECO_VER, ECO.MACRO ? macSlot() + "." + macLeft() : 0, aucAll().map(function (l) { return Math.ceil(l.e / 10000); }).join(), c && c.x ? c.m + "." + faWait(c, 0) : "", (vmHand(pid) || {}).name, ecoPen(pid)].join(";"); }
+function bizKey(pid, st) { var c = coOf(pid); return [ECO_VER, FUN_BOX ? 1 : Math.ceil((FUN_AT - Date.now()) / 60000), ecoL(pid).rk, ECO.MACRO ? macSlot() + "." + macLeft() : 0, aucAll().map(function (l) { return Math.ceil(l.e / 10000); }).join(), c && c.x ? c.m + "." + faWait(c, 0) : "", (vmHand(pid) || {}).name, ecoPen(pid)].join(";"); }
 function ecoShortIt(pid, it) { return snsCut(ecoName(pid, it[0]), 6); }
 function faWait(c, i) { return c.x.j[i] ? Math.max(0, Math.ceil((c.x.j[i][1] - Date.now()) / 60000)) : 0; }
 function rentList(pid) { var w = snsWho(pid), f = function (p) { var o = TW_OWN[p.n], r = rentOf(p); return !o ? 0 : r && r.w === w ? 3 : o[0] === w ? 2 : r && !r.w ? 1 : 0; }; return twLands().map(function (p) { return [f(p), p]; }).filter(function (q) { return q[0]; }).sort(function (a, b) { return b[0] - a[0]; }); }

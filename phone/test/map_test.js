@@ -22,7 +22,7 @@ const api = {
   isBlockInLoadedChunk: (x, y, z) => block(x, y, z) !== "Unloaded", configureShopCategory() {}, createShopItem() {}, getItemSlot: () => ({ name: "Smartphone", amount: 1 }), giveItem() {}, getMobIds: () => [], getHealth: () => 100, isPlayerCrouching: () => false, getClientOption: () => null,
   setCameraZoom() {}, setCameraDirection() {}, setClientOption() {}, playSound() {}, getEntityType: () => "Player"
 };
-let ctx; const boot = () => { meshes.clear(); ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); ctx.ECO.MACRO = false; };
+let ctx; const boot = () => { meshes.clear(); ctx = { api, Math, Date: { now: () => clock }, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) }; vm.createContext(ctx); vm.runInContext(code, ctx); ctx.ECO.MACRO = ctx.ECO.FUN = false; };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 let most = 0; const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; const r = reads; ctx.tick(50); most = Math.max(most, reads - r); } };
 const st = () => ctx.PHONES.p1.appState.map, ph = () => ctx.PHONES.p1, all = () => ph().content.concat(ph().chrome).map((id) => ctx.PMESH[id]);

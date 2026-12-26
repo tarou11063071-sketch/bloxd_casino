@@ -28,7 +28,7 @@ const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(
 const ph = () => ctx.PHONES.p1, press = (b) => { tick(350); check(ph() && ph().content.concat(ph().chrome).some((id) => ctx.PMESH[id].btnId === b), "button " + b + " in " + (ph() && ph().app)); ctx.phonePressBtn("p1", b); };
 const D = () => ctx.PPD.p1, tags = () => ph().content.filter((id) => ctx.PMESH[id].isLabel).map((id) => ({ id, m: ctx.PMESH[id], at: meshes.get(id).pos, c: (meshes.get(id).set.nameTagInfo || {}).content[0] }));
 const say = (r) => chat.some((c) => r.test(c)), words = () => tags().map((t) => t.c.str).join("|"), save = () => ctx.savePhoneData("p1"), again = () => { save(); ctx.onClose(); db = Object.assign({}, db); boot(); ctx.onPlayerJoin("p1"); ctx.phoneTextCfg("p1").on = true; tick(200); };
-const start = (more) => { if (ctx) ctx.closePhone("p1", true); db = Object.assign({ p1sns_rule: true, p1phone_lang_ok: true, p1phone_letters: "off", p1casino_lang: "jp" }, more); inv = {}; chat.length = 0; boot(); ctx.ECO.EVENTS = ctx.ECO.MACRO = false; ctx.onPlayerJoin("p1"); ctx.phoneTextCfg("p1").on = true; tick(300); };
+const start = (more) => { if (ctx) ctx.closePhone("p1", true); db = Object.assign({ p1sns_rule: true, p1phone_lang_ok: true, p1phone_letters: "off", p1casino_lang: "jp" }, more); inv = {}; chat.length = 0; boot(); ctx.ECO.EVENTS = ctx.ECO.MACRO = ctx.ECO.FUN = false; ctx.onPlayerJoin("p1"); ctx.phoneTextCfg("p1").on = true; tick(300); };
 let grounds = 0; { const g = api.getBlock; api.getBlock = (x, y, z) => { grounds++; return g(x, y, z); }; }
 
 // ---- 1) a new phone: DM and CASH are there, the map is not

@@ -70,7 +70,7 @@ const api = {
 };
 const FakeDate = { now() { return clock; } };          // like the game: Date.now() works, "new Date" does not
 const ctx = { PHONE_DEBUG_TEXT: (t, c, l) => { if (ctx.__dbg) console.log("[skip]", t, c, l); }, api, Math, Date: FakeDate, console, JSON, PHONE_DEBUG: (e) => errors.push(e.stack || String(e)) };
-vm.createContext(ctx); vm.runInContext(code, ctx); ctx.ECO.MACRO = false; ctx.PHONE_CONFIG.LABELS = false; ctx.PHONE_CONFIG.LOCK = false; ctx.PHONE_CONFIG.HUD_TEXT = true; ctx.PHONE_CONFIG.PRIVATE = true; ctx.PHONE_CONFIG.CAM_STYLE = "phone";    // test the private mode too
+vm.createContext(ctx); vm.runInContext(code, ctx); ctx.ECO.MACRO = ctx.ECO.FUN = false; ctx.PHONE_CONFIG.LABELS = false; ctx.PHONE_CONFIG.LOCK = false; ctx.PHONE_CONFIG.HUD_TEXT = true; ctx.PHONE_CONFIG.PRIVATE = true; ctx.PHONE_CONFIG.CAM_STYLE = "phone";    // test the private mode too
 const tick = (ms) => { for (let t = 0; t < ms; t += 50) { clock += 50; ctx.tick(50); } };
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 function press(pid, prompt) {

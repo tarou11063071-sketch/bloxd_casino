@@ -79,8 +79,9 @@ registerApp({
       this.text(ui, 0, 0.39, 0.052, t(q[1], q[2]), "#ffffff");
       ui.button(-0.1, 0.311, 0.34, 0.072, g.a ? "#25a04a" : "#4a4c54", "", "arrow", g.a ? t("GUIDE: ON", "矢印で案内: オン") : t("GUIDE: OFF", "矢印で案内: オフ")); ui.button(0.18, 0.311, 0.2, 0.072, "#50545e", "", "skip", st.sure === "skip" ? t("SURE?", "本当に?") : t("SKIP", "とばす"));
     } else {
-      this.text(ui, 0, 0.41, 0.044, t("All goals are done!", "目標をすべて達成！"), "#ffe070");
-      this.text(ui, 0, 0.335, 0.036, t("Wallet ", "財布 ") + pfmt(PD(pid).coins) + t("  Bank ", "  銀行 ") + pfmt(PD(pid).bank), "#ffffff");
+      i = funNext(pid); this.text(ui, 0, 0.435, 0.044, ECO.FUN ? t("Rank: ", "ランク: ") + t(funRank(pid)[1], funRank(pid)[2]) + (i ? t("   next ", "   昇格まで ") + pfmt(Math.max(0, i[0] - (ecoL(pid).k || 0))) : "") : t("All goals are done!", "目標をすべて達成！"), "#ffe070");
+      if (ECO.FUN) ui.button(0, 0.311, 0.5, 0.072, "#a07a10", "", "go:fun", t("RANK & TREASURE", "ランクとお宝"));
+      this.text(ui, 0, 0.383, 0.036, t("Wallet ", "財布 ") + pfmt(PD(pid).coins) + t("  Bank ", "  銀行 ") + pfmt(PD(pid).bank), "#ffffff");
     }
     if (e.en && PHONES[pid].max >= 60) { s = t("TODAY: ", "今日: ") + t(e.en, e.jp); this.text(ui, 0, 0.222, 0.036, s, "#a9d4ff"); }
     B = [["req", "REQUESTS", "依頼", "#b04028"], ["app:cash", "SELL", "換金", "#a07a10"], ["box", "BOX", "受取", n ? "#c07a10" : "#5a5a3a"],

@@ -53,7 +53,8 @@ function coNewsAll(en, jp) { ecoNews(en, jp); onlineIds().forEach(function (p) {
 // ---- The list of players (key G): work and company of everybody -------------------------------------------------------------
 var LB = {};                                                 // { who looks: { l: language, t: { player: what is shown } } }
 function lbWork(t) {                                         // [English, Japanese, company]
-  var c = coOf(t), j = ecoJobOf(ecoJob(t)), r = !c ? ["Self-employed", "個人事業主"] : c.o === snsWho(t) ? ["President", "社長"] : ["Employee", "会社員"];
+  var c = coOf(t), j = ecoJobOf(ecoJob(t)), r = !c ? ["Self-employed", "個人事業主"] : c.o === snsWho(t) ? ["President", "社長"] : ["Employee", "会社員"], f = ECO.FUN && PPD[t] ? funRank(t) : null;
+  if (f) r = [f[1] + " / " + r[0], f[2] + "・" + r[1]];
   return [r[0] + (j ? " / " + j.en : ""), r[1] + (j ? "・" + j.jp : ""), c ? c.n : "-"];
 }
 function lbTick(ids) {
