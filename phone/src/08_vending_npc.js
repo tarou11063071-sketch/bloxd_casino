@@ -16,6 +16,7 @@ var NPC = {
   NEAR: 40, FAR: 14,            // a player so near; blocks they come from
   GROUP: 0.35, PASS: 0.25,       // part that brings friends, part that only looks
   TIP: 0.1, SELF: 6000, LINE: 25000,      // tip for who works at the register; they pay by themselves after so long, with a player near later
+  WALK: 4.2,                    // how fast they walk, blocks a second (up to 35% more). A player: about 4.5
   SHOP: 20                      // blocks: what belongs to the same shop
 };
 var NPC_MOODS = [[0.35, "quiet", "少ない"], [1, "normal", "ふつう"], [2.2, "busy", "多い"], [4, "RUSH", "大混雑"]];
@@ -76,9 +77,15 @@ function npcScan(pid, m) {                                   // one click = one 
 }
 
 // ---- Ways over free ground --------------------------------------------------------------------------------------
-function npcFree(x, y, z) { return /^(Air|)$|tall grass|flower|carpet/i.test(blockAt(x, y, z).split("|")[0]); }
+var NPC_GRID = {}, NPC_GRID_AT = 0;                          // what was found there, for 15 seconds: many take the same ways, asking the game for blocks is slow
+function npcAt(x, y, z) {                                    // 0 free, 1 ground, 2 not to stand on
+  var k = x + "," + y + "," + z, b = NPC_GRID[k];
+  if (b === undefined) { b = blockAt(x, y, z).split("|")[0]; b = NPC_GRID[k] = /^(Air|)$|tall grass|flower|carpet/i.test(b) ? 0 : /Water|Lava|Unloaded/.test(b) ? 2 : 1; }
+  return b;
+}
+function npcFree(x, y, z) { return !npcAt(x, y, z); }
 function npcStand(x, y, z) {                                 // height to stand on at x, z: one up, the same or one down
-  for (var h = y + 1; h >= y - 1; h--) if (!npcFree(x, h - 1, z) && npcFree(x, h, z) && npcFree(x, h + 1, z)) return /Water|Lava|Unloaded/.test(blockAt(x, h - 1, z)) ? null : h;
+  for (var h = y + 1; h >= y - 1; h--) if (!npcFree(x, h - 1, z) && npcFree(x, h, z) && npcFree(x, h + 1, z)) return npcAt(x, h - 1, z) > 1 ? null : h;
   return null;
 }
 function npcWay(a, gx, gz) {                                 // [[x, y, z] ...] from a to that place, or as near as it gets. hit: it is there
@@ -127,7 +134,7 @@ function npcPlan(pid, m, i, look) {                                // what they 
 function npcGoods(L) { var S = []; L.forEach(function (q) { if (vmSells(q.k)) q.s.forEach(function (s, i) { if (s && s[1] > 0) S.push([q, i]); }); }); return S; }
 function npcCount(k, v) { return NPCS.filter(function (q) { return q[k] === v; }).length; }
 function npcSend(pid, m, i, now, look) {                           // true = is on the way
-  var S = npcPlan(pid, m, i, look), q = { o: pid, S: S[0], R: S[1], B: [], j: 0, s: 0, f: 0, id: null, v: 2.1 + Math.random() * 1.3, x: Math.random() * 0.3 - 0.15, h: 0, at: 0, end: now + 180000, last: now }, a = Math.random() * 6.3, F, L, p, k = Math.floor(Math.random() * NPC_LOOKS.length);
+  var S = npcPlan(pid, m, i, look), q = { o: pid, S: S[0], R: S[1], B: [], j: 0, s: 0, f: 0, id: null, v: NPC.WALK + Math.random() * NPC.WALK * 0.35, x: Math.random() * 0.3 - 0.15, h: 0, at: 0, end: now + 180000, last: now }, a = Math.random() * 6.3, F, L, p, k = Math.floor(Math.random() * NPC_LOOKS.length);
   m = S[0][0]; q.to = npcSpot(q, m[1], m[2]); if (!q.to) return false;
   F = VM_FRONT[m[1].f]; L = npcWay(q.to, q.to[0] + F[0] * 4 + Math.round(Math.sin(a) * NPC.FAR), q.to[2] + F[1] * 4 + Math.round(Math.cos(a) * NPC.FAR)).reverse();
   if (camFar(L[0], q.to) < 2.5) return false;
@@ -186,13 +193,15 @@ function npcNext(q, now) {                                   // the next stop, o
   return false;
 }
 function npcMove(q, now) {                                   // true = gone
+  if (now < q.u) return false;
+  q.u = q.mob ? now + 100 : 0;                               // a mob walks by itself: a look 10 times a second is enough
   var p = q.mob ? camPos(q.id) : q.p, t = q.L[q.n], ms = Math.min(200, now - q.last), d, k;
   q.last = now;
   if (!p || now > q.end || !PPD[q.o]) return true;
   if (!q.mob && q.g !== undefined && Math.abs(k = Math.atan2(Math.sin(q.g - q.h), Math.cos(q.g - q.h))) > 0.02) { q.h += k * Math.min(1, ms / 180); apiTry("setEntityRotation", q.id, 0, q.h, 0); }      // turns, does not jump round
   if (q.s) return npcAct(q, now, p);
   d = t ? Math.sqrt(Math.pow(t[0] + 0.5 + q.x - p[0], 2) + Math.pow(t[2] + 0.5 + q.x - p[2], 2)) : 0;
-  if (d < (q.mob ? 0.65 : 0.05)) {
+  if (d < (q.mob ? q.L[q.n + 1] ? 1 : 0.65 : 0.05)) {
     if (q.L[q.n + 1]) { npcGo(q, now); return false; }
     if (q.out) return true;
     k = q.S[q.j]; d = VM_FRONT[k[1].f]; q.s = 1; q.at = now + 700 + Math.random() * 1500; q.t = now + 900; npcLegs(q, false);
@@ -212,7 +221,7 @@ function npcAct(q, now, p) {                                 // stands somewhere
     q.t = now + 700 + Math.random() * 1100; w = q.hi ? null : npcSee(p, 4);
     if (w) { q.hi = 1; q.t += 1500; npcTag(q, "こんにちは / HELLO", "#ffffff"); w = camPos(w); npcTurn(q, Math.atan2(w[0] - p[0], w[2] - p[2])); } else npcTurn(q, Math.atan2(-F[0], -F[1]) + (s[0] === "r" ? Math.PI : 0) + (Math.random() - 0.5) * (s[0] === "v" ? 0.7 : 1.6));
   }
-  if (now < q.at || NPC_WAYS > 1) return false;              // not many ways in one tick
+  if (now < q.at || NPC_WAYS) return false;                  // one way in one tick
   if (s[0] === "p" && q.B.length) {
     if (q.to[3]) { q.at = now + 700; w = npcSpot(q, m, 0); if (w && w[3] < q.to[3]) { q.to = w; npcWalk(q, now, w[0], w[2]); } return false; }      // the line moves on
     if (!q.w) { q.w = now; npcTag(q, "お会計お願いします / CHECK OUT", "#ffe070", q.B[0][0]); vmSlot(m, 0); return false; }
@@ -248,8 +257,8 @@ function npcCome(now) {                                      // whose shop is it
   });
 }
 function npcTick(now) {
-  NPC_WAYS = 0;
+  NPC_WAYS = 0; if (now > NPC_GRID_AT) { NPC_GRID_AT = now + 15000; NPC_GRID = {}; }
   for (var i = NPCS.length, q; i--;) if (npcMove(q = NPCS[i], now)) { NPCS.splice(i, 1); npcEnd(q); if (q.R) vmSlot(q.R, 0); }
-  if (now - NPC_TICK < 700) return;
+  if (NPC_WAYS || now - NPC_TICK < 700) return;
   NPC_TICK = now; vmLive(); if (NPC.ON) npcCome(now);
 }

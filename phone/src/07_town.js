@@ -56,6 +56,32 @@ function twLoad() {
   TW = dbGetJSON(null, "town", null); TW_OWN = dbGetJSON(null, "town_own", null) || {};
   if (TW && twDone()) { twSpot(); ecoSouth(); ecoHomes(); }
 }
+// Who owns what. The saved list may come late after the code was replaced, or be gone: it is read again, and each owner keeps a copy ("my_land") that brings the land back.
+// OWN_ID: number of this list, saved with it. A copy with another number, from the same lobby: the list was lost
+var OWN_OK = false, OWN_ID = 0, OWN_T0 = 0, OWN_AT = 0, OWN_KEPT = {};
+function ownRead(now) {                                      // true = the list is complete, or there is none
+  var L = dbGetJSON(null, "town_own", null), k;
+  OWN_T0 = OWN_T0 || now; OWN_ID = OWN_ID || dbRaw(null, "own_id") || 0;
+  if (L) { for (k in L) { if (TW_OWN[k] && TW_OWN[k][0] !== L[k][0]) ecoBoxAdd(TW_OWN[k][0], twPrice(twLand(k) || {})); TW_OWN[k] = L[k]; } OWN_OK = true; }
+  else if (now - OWN_T0 > 20000) { OWN_OK = true; OWN_ID = 0; }
+  if (OWN_OK && !OWN_ID) { OWN_ID = now; dbSetP(null, "own_id", now); ecoOwnSave(); }
+  return OWN_OK;
+}
+function ownKeep(pid) {
+  var w = snsWho(pid), b = OWN_KEPT[pid], M = {}, n = 0, k, s, l = String(api.getLobbyName && apiTry("getLobbyName") || "");
+  if (!PD(pid).snsId) return;
+  if (!b && (b = dbGetJSON(pid, "my_land", null)) && b.l === l && b.id !== OWN_ID) {
+    for (k in b.L) if (!TW_OWN[k] && b.L[k][0] === w) { TW_OWN[k] = b.L[k]; n++; if (twLand(k)) twMark(twLand(k)); }
+    if (n) { ecoOwnSave(); twSay(pid, "Your land is back: " + n, "土地の所有権を復元しました: " + n + "か所", "#80ff90"); }
+  }
+  n = 0; for (k in TW_OWN) if (TW_OWN[k][0] === w) { M[k] = TW_OWN[k]; n++; }
+  M = { l: l, id: OWN_ID, L: M }; s = JSON.stringify(M);
+  if (n || b && b.l === l) { if (s !== (b && (b.s || JSON.stringify(b)))) dbSetP(pid, "my_land", s); M.s = s; OWN_KEPT[pid] = M; }
+}
+function ownTick(now) {
+  if (now < OWN_AT || !TW_OWN) return;
+  OWN_AT = now + 1000; if ((OWN_OK || ownRead(now)) && twDone()) onlineIds().forEach(ownKeep);
+}
 function twSave() { dbSetP(null, "town", JSON.stringify(TW)); }
 function twDone() { return !!TW && TW.n < 0; }
 function twSpot() { if (!MAP_SPOTS.some(function (s) { return s.id === "town"; })) MAP_SPOTS.push({ id: "town", name: "Town", jp: "町", pos: [TW.x, TW.y + 1, TW.z], color: "#ffd83a" }); }
@@ -111,15 +137,16 @@ function twMost(wild, pid) { return (wild ? TOWN.WILD_MOST : TOWN.MOST + (pid &&
 function twOwned(pid) { return twLands().filter(function (p) { return twMine(pid, p); }); }      // plots first
 function twBuy(pid, p) {
   var d = PD(pid), c = twPrice(p);
+  if (!OWN_OK && !ownRead(Date.now())) { twSay(pid, "The owners are being loaded. One moment.", "持ち主の記録を読み込んでいます。少し待ってください。"); return false; }
   if (TW_OWN[p.n]) { twSay(pid, "This plot is sold.", "この土地は売却済みです。", "#ff8080"); return false; }
-  if (twDone() && twSmall(pid) && twSale(pid).indexOf(p) < 0 && twSale(pid)[0] && twSale(pid)[0].n > 27) { twSay(pid, "Your first land is one of the small plots in the south. Follow the arrow. You can buy other land after that.", "最初の土地は、町の南側の小さな区画から選びます。矢印の方へ進んでください。ほかの土地はそのあとで買えます。", "#ffd860"); return false; }
+  if (twDone() && twSmall(pid) && twSale(pid).indexOf(p) < 0 && !(p.wild && twSale(pid).length && twSale(pid)[0].n < 21)) { twSay(pid, "Your first land is one of the small plots in the south. Follow the arrow. You can buy other land after that.", "最初の土地は、町の南側の小さな区画から選びます。矢印の方へ進んでください。ほかの土地はそのあとで買えます。", "#ffd860"); return false; }
   if (p.wild && !twWildFree(p)) { twSay(pid, "This belongs to the town.", "ここは町の土地なので買えません。", "#ff8080"); return false; }
   if (twOwned(pid).filter(function (q) { return !q.wild === !p.wild; }).length >= twMost(p.wild, pid)) { twSay(pid, "At most " + twMost(p.wild, pid) + (p.wild ? " squares outside" : " plots in the town") + " for each player.", (p.wild ? "町の外の土地は1人 " : "町の土地は1人 ") + twMost(p.wild, pid) + " つまでです。", "#ff8080"); return false; }
   if (p.wild && twLands().length - TW_PLOTS.length >= TOWN.WILD_ALL) { twSay(pid, "All land outside is sold.", "町の外の土地は売り切れました。", "#ff8080"); return false; }
   if (d.coins < c) { twSay(pid, "Not enough Coins: " + pfmt(d.coins) + " / " + pfmt(c), "コインが足りません: " + pfmt(d.coins) + " / " + pfmt(c), "#ff8080"); return false; }
   d.coins = d.coins - c; statAdd(pid, "spent", c);
   TW_OWN[p.n] = [snsWho(pid), pname(pid), ecoDays() + ECO.TAX_FREE]; if (p.wild) { c = camPos(pid); TW_OWN[p.n].push(0, c ? Math.floor(c[1]) + 1 : 65); twBorder(pid, p); }
-  dbSetP(null, "town_own", JSON.stringify(TW_OWN)); twMark(p); pSound(pid, "big");
+  ecoOwnSave(); twMark(p); pSound(pid, "big");
   twSay(pid, twName(pid, p) + " is yours. You can build here and open your shop: vending machines and more from BLOZON.", twName(pid, p) + "を購入しました。ここに建築でき、通販で買った自販機なども置けます。", "#80ff90");
   return true;
 }
@@ -128,15 +155,17 @@ function twSell(pid, p) {
   if (!twMine(pid, p)) return false;
   if ((rentOf(p) || {}).w) return ecoNo(pid, "Somebody rents it right now.", "今は借り手がいるため売れません。");
   if (VMS.some(function (m) { return (twPlotAt(m.x, m.z) || {}).n === p.n; })) { twSay(pid, "Remove your machines and shop things first.", "先に自販機などのお店の品を撤去してください。", "#ff8080"); return false; }
-  delete TW_OWN[p.n]; dbSetP(null, "town_own", JSON.stringify(TW_OWN)); PD(pid).coins = PD(pid).coins + back; twMark(p);
+  delete TW_OWN[p.n]; ecoOwnSave(); PD(pid).coins = PD(pid).coins + back; twMark(p);
   twSay(pid, twName(pid, p) + " sold: +" + pfmt(back) + " Coins", twName(pid, p) + "を売却しました: +" + pfmt(back) + "コイン", "#80ff90");
   return true;
 }
-// What this player can buy in the town. The first land of the tutorial: one of the small plots in the south (homes, 28 and up), as long as there is one
+// What this player can buy in the town. The first land of the tutorial: one of the small plots in the south (21 and up), as long as there is one
 function twSmall(pid) { var q = ecoGoal(pid); return !!q && q[0] === "land" && !!ecoG(pid).a; }
 function twSale(pid) {
-  var L = TW_PLOTS.filter(function (p) { return !TW_OWN[p.n]; }), S = twSmall(pid) ? L.filter(function (p) { return p.n > 27; }) : [];
-  return S.length ? S : L;
+  var L = TW_PLOTS.filter(function (p) { return !TW_OWN[p.n]; }), m = TW && TW.m || {}, S;
+  if (!twSmall(pid)) return L;
+  S = L.filter(function (p) { return p.n > 20; });
+  return S.length || TOWN.FLAT && !(m.home1 && m.home2) ? S : L;      // none yet: they are still being built
 }
 // The plot under the feet, or the nearest one that is for sale. -> [plot, distance]
 function twNear(pid) {
@@ -399,6 +428,7 @@ function twBuildStep() {
 function twTick(now) {
   for (var b = TW_LINES.length; b--;) if (now - TW_LINES[b].at > 12000) twBorderEnd(b);
   if (twDone() && now > TW_AT) { TW_AT = now + 5000; onlineIds().forEach(function (w) { var q = camPos(w), h = twHint(w); if (q && twIn(q[0], TW.y, q[2]) && (h[3] > 4 || h[0] !== TW.x || h[1] !== TW.y || h[2] !== TW.z)) { TW_KNOW[w] = [TW.x, TW.y, TW.z, 0]; dbSetP(w, "town_at", JSON.stringify([TW.x, TW.y, TW.z])); } }); }
+  twLoad(); ownTick(now);
   if (!TOWN.ON || twDone() || typeof api.setBlockRect !== "function") return;
   twLoad();
   if (TW) { if (!twDone()) twBuildStep(); return; }

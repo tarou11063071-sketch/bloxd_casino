@@ -77,11 +77,13 @@ function vmAtBlock(x, y, z) { var id = x === undefined || x === null ? 0 : VM_CE
 
 // ---- Saving ---------------------------------------------------------------------------------------------
 function vmDirty(m) { VM_SAVE[m.id] = true; }
-function vmFlush() { for (var k in VM_SAVE) { var m = vmFind(Number(k)); delete VM_SAVE[k]; dbSetP(null, "vm:" + k, m ? JSON.stringify([m.x, m.y, m.z, m.f, m.c, m.o, m.n, m.s, m.e, m.t, m.k, m.w]) : ""); } }
-function vmList() { dbSetP(null, "vm_list", VMS.map(function (m) { return m.id; }).join(",")); }
+function vmFlush() { if (VM_LOADED) for (var k in VM_SAVE) { var m = vmFind(Number(k)); delete VM_SAVE[k]; dbSetP(null, "vm:" + k, m ? JSON.stringify([m.x, m.y, m.z, m.f, m.c, m.o, m.n, m.s, m.e, m.t, m.k, m.w]) : ""); } }
+function vmList() { if (VM_LOADED) dbSetP(null, "vm_list", VMS.map(function (m) { return m.id; }).join(",")); }
+var VM_T0 = 0;
 function vmLoad() {
   if (VM_LOADED) return;
-  VM_LOADED = true;
+  VM_T0 = VM_T0 || Date.now(); if (typeof dbRaw(null, "vm_list") !== "string" && Date.now() - VM_T0 < 20000) return;      // may come late
+  VM_LOADED = true; var n = VMS.length;
   (dbGetJSON(null, "vm_mesh", null) || []).forEach(function (id) { if (!PMESH[id]) psafe(function () { api.deleteMeshEntity(id); }, null); });      // left from an earlier run of the code
   String(dbGetP(null, "vm_list") || "").split(",").forEach(function (id) {
     var q = id && dbGetJSON(null, "vm:" + id, null), m;
@@ -89,8 +91,10 @@ function vmLoad() {
     m = { id: Number(id), x: q[0], y: q[1], z: q[2], f: q[3], c: q[4] || 0, o: q[5], n: q[6], s: q[7], e: q[8] || 0, t: q[9] || 0, k: VM_KINDS[q[10]] ? q[10] : 0, w: q[11] || "" };
     VMS.push(m); vmMark(m, true);
   });
+  if (n) vmList();                                           // put up while the list was missing
 }
 function vmKeep() {                                          // ids of the meshes that exist, for the next start of the code
+  if (!VM_LOADED) return;
   var s = JSON.stringify(Object.keys(VM_IDS).concat(VM_FALL.map(function (q) { return q.id; }).filter(function (i) { return i !== null; }), Object.keys(VM_PUT).map(function (p) { return VM_PUT[p].id; }).filter(function (i) { return i !== null; })));
   if (s !== VM_KEPT) { VM_KEPT = s; dbSetP(null, "vm_mesh", s); }
 }
@@ -114,7 +118,7 @@ function vmAim(pid, k, at) {                                 // at: free block o
 }
 var VM_FREE = /^(Air|)$|tall grass|flower/i;
 function vmPlace(pid, kind, at) {
-  var K = VM_KINDS[kind], A, m, i, id = 1;
+  var K = VM_KINDS[kind], A, m, i, id = VM_LOADED ? 1 : 10000;                    // the numbers of the old ones are not known yet
   if (!vmMay(pid, kind)) return null;
   A = vmAim(pid, kind, at); m = A.m;
   if (A.bad === 2) { vmSay(pid, "It can only stand on your own land. /land to buy some.", K.jp + "は自分の土地にだけ置けます。土地は /land で購入できます。", "#ff8080"); return null; }
@@ -416,6 +420,6 @@ function vmPicture(ui, x, y, s, k) {                         // small picture fo
     }, undefined);
   };
   C.tick = function (ms) { var r = tick0(ms), now = Date.now(); psafe(function () { vmTick(now); }, null); psafe(function () { twTick(now); pvpTick(now); }, null); return r; };
-  C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; delete TW_WARN[pid]; return leave0(pid); };
+  C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; delete TW_WARN[pid]; delete OWN_KEPT[pid]; return leave0(pid); };
   C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); Object.keys(VM_PUT).forEach(vmPutEnd); while (NPCS.length) npcEnd(NPCS.pop()); while (TW_LINES.length) twBorderEnd(0); vmFlush(); vmKeep(); if (TW && !twDone()) twSave(); }, null); return close0(); };
 })();

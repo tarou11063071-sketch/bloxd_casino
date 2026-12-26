@@ -34,10 +34,11 @@ function tuFind(pid) {
   }
   if (k === "land") {
     free = twSale(pid);
+    if (!free.length && twSmall(pid) && !((TW.m || {}).home1 && TW.m.home2)) return { at: [TW.x, TW.y + 1, TW.z + 55], en: "Small plots are being built in the south", jp: "南側に小さな土地を準備中です。少し待ってね", press: [] };
     if (!free.length) return { at: null, en: "Go outside and type /land", jp: "町の外で /land と入力して土地を買おう", press: [["shop", "buy:"], ["shop", "wild"]] };
     n = Math.min.apply(null, free.map(twPrice));
     if (PD(pid).coins < n) return tuEarn(pid, n, "Your own land", "自分の土地");
-    return tuAt(pid, "land", free[0].n > 27 ? "Buy a small plot in the south (yellow post)" : "Buy the land at the yellow post", free[0].n > 27 ? "南側の小さな土地を買おう (黄色い柱)" : "黄色い柱の土地を買おう", [["shop", "buy:"], ["shop", "land"], ["eco", "land"], ["eco", "go:tax"]]);
+    return tuAt(pid, "land", free[0].n > 20 ? "Buy a small plot in the south (yellow post)" : "Buy the land at the yellow post", free[0].n > 20 ? "南側の小さな土地を買おう (黄色い柱)" : "黄色い柱の土地を買おう", [["shop", "buy:"], ["shop", "land"], ["eco", "land"], ["eco", "go:tax"]]);
   }
   if (k === "shop") {
     L = VM_PUT[pid] ? tuAt(pid, "land", "Right click the ground of your land", "自分の土地の地面を右クリックして置こう", []) : tuAt(pid, "land", "You got a vending machine! Put it on your land", "自販機をゲット！自分の土地に置こう", [["shop", "place"], ["shop", "go:main"]]);

@@ -11982,6 +11982,32 @@ function twLoad() {
   TW = dbGetJSON(null, "town", null); TW_OWN = dbGetJSON(null, "town_own", null) || {};
   if (TW && twDone()) { twSpot(); ecoSouth(); ecoHomes(); }
 }
+// Who owns what. The saved list may come late after the code was replaced, or be gone: it is read again, and each owner keeps a copy ("my_land") that brings the land back.
+// OWN_ID: number of this list, saved with it. A copy with another number, from the same lobby: the list was lost
+var OWN_OK = false, OWN_ID = 0, OWN_T0 = 0, OWN_AT = 0, OWN_KEPT = {};
+function ownRead(now) {                                      // true = the list is complete, or there is none
+  var L = dbGetJSON(null, "town_own", null), k;
+  OWN_T0 = OWN_T0 || now; OWN_ID = OWN_ID || dbRaw(null, "own_id") || 0;
+  if (L) { for (k in L) { if (TW_OWN[k] && TW_OWN[k][0] !== L[k][0]) ecoBoxAdd(TW_OWN[k][0], twPrice(twLand(k) || {})); TW_OWN[k] = L[k]; } OWN_OK = true; }
+  else if (now - OWN_T0 > 20000) { OWN_OK = true; OWN_ID = 0; }
+  if (OWN_OK && !OWN_ID) { OWN_ID = now; dbSetP(null, "own_id", now); ecoOwnSave(); }
+  return OWN_OK;
+}
+function ownKeep(pid) {
+  var w = snsWho(pid), b = OWN_KEPT[pid], M = {}, n = 0, k, s, l = String(api.getLobbyName && apiTry("getLobbyName") || "");
+  if (!PD(pid).snsId) return;
+  if (!b && (b = dbGetJSON(pid, "my_land", null)) && b.l === l && b.id !== OWN_ID) {
+    for (k in b.L) if (!TW_OWN[k] && b.L[k][0] === w) { TW_OWN[k] = b.L[k]; n++; if (twLand(k)) twMark(twLand(k)); }
+    if (n) { ecoOwnSave(); twSay(pid, "Your land is back: " + n, "土地の所有権を復元しました: " + n + "か所", "#80ff90"); }
+  }
+  n = 0; for (k in TW_OWN) if (TW_OWN[k][0] === w) { M[k] = TW_OWN[k]; n++; }
+  M = { l: l, id: OWN_ID, L: M }; s = JSON.stringify(M);
+  if (n || b && b.l === l) { if (s !== (b && (b.s || JSON.stringify(b)))) dbSetP(pid, "my_land", s); M.s = s; OWN_KEPT[pid] = M; }
+}
+function ownTick(now) {
+  if (now < OWN_AT || !TW_OWN) return;
+  OWN_AT = now + 1000; if ((OWN_OK || ownRead(now)) && twDone()) onlineIds().forEach(ownKeep);
+}
 function twSave() { dbSetP(null, "town", JSON.stringify(TW)); }
 function twDone() { return !!TW && TW.n < 0; }
 function twSpot() { if (!MAP_SPOTS.some(function (s) { return s.id === "town"; })) MAP_SPOTS.push({ id: "town", name: "Town", jp: "町", pos: [TW.x, TW.y + 1, TW.z], color: "#ffd83a" }); }
@@ -12037,15 +12063,16 @@ function twMost(wild, pid) { return (wild ? TOWN.WILD_MOST : TOWN.MOST + (pid &&
 function twOwned(pid) { return twLands().filter(function (p) { return twMine(pid, p); }); }      // plots first
 function twBuy(pid, p) {
   var d = PD(pid), c = twPrice(p);
+  if (!OWN_OK && !ownRead(Date.now())) { twSay(pid, "The owners are being loaded. One moment.", "持ち主の記録を読み込んでいます。少し待ってください。"); return false; }
   if (TW_OWN[p.n]) { twSay(pid, "This plot is sold.", "この土地は売却済みです。", "#ff8080"); return false; }
-  if (twDone() && twSmall(pid) && twSale(pid).indexOf(p) < 0 && twSale(pid)[0] && twSale(pid)[0].n > 27) { twSay(pid, "Your first land is one of the small plots in the south. Follow the arrow. You can buy other land after that.", "最初の土地は、町の南側の小さな区画から選びます。矢印の方へ進んでください。ほかの土地はそのあとで買えます。", "#ffd860"); return false; }
+  if (twDone() && twSmall(pid) && twSale(pid).indexOf(p) < 0 && !(p.wild && twSale(pid).length && twSale(pid)[0].n < 21)) { twSay(pid, "Your first land is one of the small plots in the south. Follow the arrow. You can buy other land after that.", "最初の土地は、町の南側の小さな区画から選びます。矢印の方へ進んでください。ほかの土地はそのあとで買えます。", "#ffd860"); return false; }
   if (p.wild && !twWildFree(p)) { twSay(pid, "This belongs to the town.", "ここは町の土地なので買えません。", "#ff8080"); return false; }
   if (twOwned(pid).filter(function (q) { return !q.wild === !p.wild; }).length >= twMost(p.wild, pid)) { twSay(pid, "At most " + twMost(p.wild, pid) + (p.wild ? " squares outside" : " plots in the town") + " for each player.", (p.wild ? "町の外の土地は1人 " : "町の土地は1人 ") + twMost(p.wild, pid) + " つまでです。", "#ff8080"); return false; }
   if (p.wild && twLands().length - TW_PLOTS.length >= TOWN.WILD_ALL) { twSay(pid, "All land outside is sold.", "町の外の土地は売り切れました。", "#ff8080"); return false; }
   if (d.coins < c) { twSay(pid, "Not enough Coins: " + pfmt(d.coins) + " / " + pfmt(c), "コインが足りません: " + pfmt(d.coins) + " / " + pfmt(c), "#ff8080"); return false; }
   d.coins = d.coins - c; statAdd(pid, "spent", c);
   TW_OWN[p.n] = [snsWho(pid), pname(pid), ecoDays() + ECO.TAX_FREE]; if (p.wild) { c = camPos(pid); TW_OWN[p.n].push(0, c ? Math.floor(c[1]) + 1 : 65); twBorder(pid, p); }
-  dbSetP(null, "town_own", JSON.stringify(TW_OWN)); twMark(p); pSound(pid, "big");
+  ecoOwnSave(); twMark(p); pSound(pid, "big");
   twSay(pid, twName(pid, p) + " is yours. You can build here and open your shop: vending machines and more from BLOZON.", twName(pid, p) + "を購入しました。ここに建築でき、通販で買った自販機なども置けます。", "#80ff90");
   return true;
 }
@@ -12054,15 +12081,17 @@ function twSell(pid, p) {
   if (!twMine(pid, p)) return false;
   if ((rentOf(p) || {}).w) return ecoNo(pid, "Somebody rents it right now.", "今は借り手がいるため売れません。");
   if (VMS.some(function (m) { return (twPlotAt(m.x, m.z) || {}).n === p.n; })) { twSay(pid, "Remove your machines and shop things first.", "先に自販機などのお店の品を撤去してください。", "#ff8080"); return false; }
-  delete TW_OWN[p.n]; dbSetP(null, "town_own", JSON.stringify(TW_OWN)); PD(pid).coins = PD(pid).coins + back; twMark(p);
+  delete TW_OWN[p.n]; ecoOwnSave(); PD(pid).coins = PD(pid).coins + back; twMark(p);
   twSay(pid, twName(pid, p) + " sold: +" + pfmt(back) + " Coins", twName(pid, p) + "を売却しました: +" + pfmt(back) + "コイン", "#80ff90");
   return true;
 }
-// What this player can buy in the town. The first land of the tutorial: one of the small plots in the south (homes, 28 and up), as long as there is one
+// What this player can buy in the town. The first land of the tutorial: one of the small plots in the south (21 and up), as long as there is one
 function twSmall(pid) { var q = ecoGoal(pid); return !!q && q[0] === "land" && !!ecoG(pid).a; }
 function twSale(pid) {
-  var L = TW_PLOTS.filter(function (p) { return !TW_OWN[p.n]; }), S = twSmall(pid) ? L.filter(function (p) { return p.n > 27; }) : [];
-  return S.length ? S : L;
+  var L = TW_PLOTS.filter(function (p) { return !TW_OWN[p.n]; }), m = TW && TW.m || {}, S;
+  if (!twSmall(pid)) return L;
+  S = L.filter(function (p) { return p.n > 20; });
+  return S.length || TOWN.FLAT && !(m.home1 && m.home2) ? S : L;      // none yet: they are still being built
 }
 // The plot under the feet, or the nearest one that is for sale. -> [plot, distance]
 function twNear(pid) {
@@ -12325,6 +12354,7 @@ function twBuildStep() {
 function twTick(now) {
   for (var b = TW_LINES.length; b--;) if (now - TW_LINES[b].at > 12000) twBorderEnd(b);
   if (twDone() && now > TW_AT) { TW_AT = now + 5000; onlineIds().forEach(function (w) { var q = camPos(w), h = twHint(w); if (q && twIn(q[0], TW.y, q[2]) && (h[3] > 4 || h[0] !== TW.x || h[1] !== TW.y || h[2] !== TW.z)) { TW_KNOW[w] = [TW.x, TW.y, TW.z, 0]; dbSetP(w, "town_at", JSON.stringify([TW.x, TW.y, TW.z])); } }); }
+  twLoad(); ownTick(now);
   if (!TOWN.ON || twDone() || typeof api.setBlockRect !== "function") return;
   twLoad();
   if (TW) { if (!twDone()) twBuildStep(); return; }
@@ -12439,11 +12469,13 @@ function vmAtBlock(x, y, z) { var id = x === undefined || x === null ? 0 : VM_CE
 
 // ---- Saving ---------------------------------------------------------------------------------------------
 function vmDirty(m) { VM_SAVE[m.id] = true; }
-function vmFlush() { for (var k in VM_SAVE) { var m = vmFind(Number(k)); delete VM_SAVE[k]; dbSetP(null, "vm:" + k, m ? JSON.stringify([m.x, m.y, m.z, m.f, m.c, m.o, m.n, m.s, m.e, m.t, m.k, m.w]) : ""); } }
-function vmList() { dbSetP(null, "vm_list", VMS.map(function (m) { return m.id; }).join(",")); }
+function vmFlush() { if (VM_LOADED) for (var k in VM_SAVE) { var m = vmFind(Number(k)); delete VM_SAVE[k]; dbSetP(null, "vm:" + k, m ? JSON.stringify([m.x, m.y, m.z, m.f, m.c, m.o, m.n, m.s, m.e, m.t, m.k, m.w]) : ""); } }
+function vmList() { if (VM_LOADED) dbSetP(null, "vm_list", VMS.map(function (m) { return m.id; }).join(",")); }
+var VM_T0 = 0;
 function vmLoad() {
   if (VM_LOADED) return;
-  VM_LOADED = true;
+  VM_T0 = VM_T0 || Date.now(); if (typeof dbRaw(null, "vm_list") !== "string" && Date.now() - VM_T0 < 20000) return;      // may come late
+  VM_LOADED = true; var n = VMS.length;
   (dbGetJSON(null, "vm_mesh", null) || []).forEach(function (id) { if (!PMESH[id]) psafe(function () { api.deleteMeshEntity(id); }, null); });      // left from an earlier run of the code
   String(dbGetP(null, "vm_list") || "").split(",").forEach(function (id) {
     var q = id && dbGetJSON(null, "vm:" + id, null), m;
@@ -12451,8 +12483,10 @@ function vmLoad() {
     m = { id: Number(id), x: q[0], y: q[1], z: q[2], f: q[3], c: q[4] || 0, o: q[5], n: q[6], s: q[7], e: q[8] || 0, t: q[9] || 0, k: VM_KINDS[q[10]] ? q[10] : 0, w: q[11] || "" };
     VMS.push(m); vmMark(m, true);
   });
+  if (n) vmList();                                           // put up while the list was missing
 }
 function vmKeep() {                                          // ids of the meshes that exist, for the next start of the code
+  if (!VM_LOADED) return;
   var s = JSON.stringify(Object.keys(VM_IDS).concat(VM_FALL.map(function (q) { return q.id; }).filter(function (i) { return i !== null; }), Object.keys(VM_PUT).map(function (p) { return VM_PUT[p].id; }).filter(function (i) { return i !== null; })));
   if (s !== VM_KEPT) { VM_KEPT = s; dbSetP(null, "vm_mesh", s); }
 }
@@ -12476,7 +12510,7 @@ function vmAim(pid, k, at) {                                 // at: free block o
 }
 var VM_FREE = /^(Air|)$|tall grass|flower/i;
 function vmPlace(pid, kind, at) {
-  var K = VM_KINDS[kind], A, m, i, id = 1;
+  var K = VM_KINDS[kind], A, m, i, id = VM_LOADED ? 1 : 10000;                    // the numbers of the old ones are not known yet
   if (!vmMay(pid, kind)) return null;
   A = vmAim(pid, kind, at); m = A.m;
   if (A.bad === 2) { vmSay(pid, "It can only stand on your own land. /land to buy some.", K.jp + "は自分の土地にだけ置けます。土地は /land で購入できます。", "#ff8080"); return null; }
@@ -12778,7 +12812,7 @@ function vmPicture(ui, x, y, s, k) {                         // small picture fo
     }, undefined);
   };
   C.tick = function (ms) { var r = tick0(ms), now = Date.now(); psafe(function () { vmTick(now); }, null); psafe(function () { twTick(now); pvpTick(now); }, null); return r; };
-  C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; delete TW_WARN[pid]; return leave0(pid); };
+  C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; delete TW_WARN[pid]; delete OWN_KEPT[pid]; return leave0(pid); };
   C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); Object.keys(VM_PUT).forEach(vmPutEnd); while (NPCS.length) npcEnd(NPCS.pop()); while (TW_LINES.length) twBorderEnd(0); vmFlush(); vmKeep(); if (TW && !twDone()) twSave(); }, null); return close0(); };
 })();
 
@@ -13045,6 +13079,7 @@ var NPC = {
   NEAR: 40, FAR: 14,            // a player so near; blocks they come from
   GROUP: 0.35, PASS: 0.25,       // part that brings friends, part that only looks
   TIP: 0.1, SELF: 6000, LINE: 25000,      // tip for who works at the register; they pay by themselves after so long, with a player near later
+  WALK: 4.2,                    // how fast they walk, blocks a second (up to 35% more). A player: about 4.5
   SHOP: 20                      // blocks: what belongs to the same shop
 };
 var NPC_MOODS = [[0.35, "quiet", "少ない"], [1, "normal", "ふつう"], [2.2, "busy", "多い"], [4, "RUSH", "大混雑"]];
@@ -13105,9 +13140,15 @@ function npcScan(pid, m) {                                   // one click = one 
 }
 
 // ---- Ways over free ground --------------------------------------------------------------------------------------
-function npcFree(x, y, z) { return /^(Air|)$|tall grass|flower|carpet/i.test(blockAt(x, y, z).split("|")[0]); }
+var NPC_GRID = {}, NPC_GRID_AT = 0;                          // what was found there, for 15 seconds: many take the same ways, asking the game for blocks is slow
+function npcAt(x, y, z) {                                    // 0 free, 1 ground, 2 not to stand on
+  var k = x + "," + y + "," + z, b = NPC_GRID[k];
+  if (b === undefined) { b = blockAt(x, y, z).split("|")[0]; b = NPC_GRID[k] = /^(Air|)$|tall grass|flower|carpet/i.test(b) ? 0 : /Water|Lava|Unloaded/.test(b) ? 2 : 1; }
+  return b;
+}
+function npcFree(x, y, z) { return !npcAt(x, y, z); }
 function npcStand(x, y, z) {                                 // height to stand on at x, z: one up, the same or one down
-  for (var h = y + 1; h >= y - 1; h--) if (!npcFree(x, h - 1, z) && npcFree(x, h, z) && npcFree(x, h + 1, z)) return /Water|Lava|Unloaded/.test(blockAt(x, h - 1, z)) ? null : h;
+  for (var h = y + 1; h >= y - 1; h--) if (!npcFree(x, h - 1, z) && npcFree(x, h, z) && npcFree(x, h + 1, z)) return npcAt(x, h - 1, z) > 1 ? null : h;
   return null;
 }
 function npcWay(a, gx, gz) {                                 // [[x, y, z] ...] from a to that place, or as near as it gets. hit: it is there
@@ -13156,7 +13197,7 @@ function npcPlan(pid, m, i, look) {                                // what they 
 function npcGoods(L) { var S = []; L.forEach(function (q) { if (vmSells(q.k)) q.s.forEach(function (s, i) { if (s && s[1] > 0) S.push([q, i]); }); }); return S; }
 function npcCount(k, v) { return NPCS.filter(function (q) { return q[k] === v; }).length; }
 function npcSend(pid, m, i, now, look) {                           // true = is on the way
-  var S = npcPlan(pid, m, i, look), q = { o: pid, S: S[0], R: S[1], B: [], j: 0, s: 0, f: 0, id: null, v: 2.1 + Math.random() * 1.3, x: Math.random() * 0.3 - 0.15, h: 0, at: 0, end: now + 180000, last: now }, a = Math.random() * 6.3, F, L, p, k = Math.floor(Math.random() * NPC_LOOKS.length);
+  var S = npcPlan(pid, m, i, look), q = { o: pid, S: S[0], R: S[1], B: [], j: 0, s: 0, f: 0, id: null, v: NPC.WALK + Math.random() * NPC.WALK * 0.35, x: Math.random() * 0.3 - 0.15, h: 0, at: 0, end: now + 180000, last: now }, a = Math.random() * 6.3, F, L, p, k = Math.floor(Math.random() * NPC_LOOKS.length);
   m = S[0][0]; q.to = npcSpot(q, m[1], m[2]); if (!q.to) return false;
   F = VM_FRONT[m[1].f]; L = npcWay(q.to, q.to[0] + F[0] * 4 + Math.round(Math.sin(a) * NPC.FAR), q.to[2] + F[1] * 4 + Math.round(Math.cos(a) * NPC.FAR)).reverse();
   if (camFar(L[0], q.to) < 2.5) return false;
@@ -13215,13 +13256,15 @@ function npcNext(q, now) {                                   // the next stop, o
   return false;
 }
 function npcMove(q, now) {                                   // true = gone
+  if (now < q.u) return false;
+  q.u = q.mob ? now + 100 : 0;                               // a mob walks by itself: a look 10 times a second is enough
   var p = q.mob ? camPos(q.id) : q.p, t = q.L[q.n], ms = Math.min(200, now - q.last), d, k;
   q.last = now;
   if (!p || now > q.end || !PPD[q.o]) return true;
   if (!q.mob && q.g !== undefined && Math.abs(k = Math.atan2(Math.sin(q.g - q.h), Math.cos(q.g - q.h))) > 0.02) { q.h += k * Math.min(1, ms / 180); apiTry("setEntityRotation", q.id, 0, q.h, 0); }      // turns, does not jump round
   if (q.s) return npcAct(q, now, p);
   d = t ? Math.sqrt(Math.pow(t[0] + 0.5 + q.x - p[0], 2) + Math.pow(t[2] + 0.5 + q.x - p[2], 2)) : 0;
-  if (d < (q.mob ? 0.65 : 0.05)) {
+  if (d < (q.mob ? q.L[q.n + 1] ? 1 : 0.65 : 0.05)) {
     if (q.L[q.n + 1]) { npcGo(q, now); return false; }
     if (q.out) return true;
     k = q.S[q.j]; d = VM_FRONT[k[1].f]; q.s = 1; q.at = now + 700 + Math.random() * 1500; q.t = now + 900; npcLegs(q, false);
@@ -13241,7 +13284,7 @@ function npcAct(q, now, p) {                                 // stands somewhere
     q.t = now + 700 + Math.random() * 1100; w = q.hi ? null : npcSee(p, 4);
     if (w) { q.hi = 1; q.t += 1500; npcTag(q, "こんにちは / HELLO", "#ffffff"); w = camPos(w); npcTurn(q, Math.atan2(w[0] - p[0], w[2] - p[2])); } else npcTurn(q, Math.atan2(-F[0], -F[1]) + (s[0] === "r" ? Math.PI : 0) + (Math.random() - 0.5) * (s[0] === "v" ? 0.7 : 1.6));
   }
-  if (now < q.at || NPC_WAYS > 1) return false;              // not many ways in one tick
+  if (now < q.at || NPC_WAYS) return false;                  // one way in one tick
   if (s[0] === "p" && q.B.length) {
     if (q.to[3]) { q.at = now + 700; w = npcSpot(q, m, 0); if (w && w[3] < q.to[3]) { q.to = w; npcWalk(q, now, w[0], w[2]); } return false; }      // the line moves on
     if (!q.w) { q.w = now; npcTag(q, "お会計お願いします / CHECK OUT", "#ffe070", q.B[0][0]); vmSlot(m, 0); return false; }
@@ -13277,9 +13320,9 @@ function npcCome(now) {                                      // whose shop is it
   });
 }
 function npcTick(now) {
-  NPC_WAYS = 0;
+  NPC_WAYS = 0; if (now > NPC_GRID_AT) { NPC_GRID_AT = now + 15000; NPC_GRID = {}; }
   for (var i = NPCS.length, q; i--;) if (npcMove(q = NPCS[i], now)) { NPCS.splice(i, 1); npcEnd(q); if (q.R) vmSlot(q.R, 0); }
-  if (now - NPC_TICK < 700) return;
+  if (NPC_WAYS || now - NPC_TICK < 700) return;
   NPC_TICK = now; vmLive(); if (NPC.ON) npcCome(now);
 }
 
@@ -13663,7 +13706,7 @@ function ecoReqGive(pid, r) {
 var ECO_DAYS = null;
 function ecoDays() { if (!ECO_DAYS) ECO_DAYS = dbGetJSON(null, "eco_days", null) || [0, 0]; return ECO_DAYS[1]; }      // number of days on which somebody played
 function ecoPaid(p) { return TW_OWN[p.n][2] - ecoDays(); }      // days that are paid; below 0: owed
-function ecoOwnSave() { dbSetP(null, "town_own", JSON.stringify(TW_OWN)); }
+function ecoOwnSave() { if (OWN_OK || ownRead(Date.now())) dbSetP(null, "town_own", JSON.stringify(TW_OWN)); }
 function ecoTax(p) { var o = TW_OWN && TW_OWN[p.n]; return (p.wild ? ECO.TAX_WILD : ECO.TAX) * (o && coOfWho(o[0]) ? ECO.PERK_TAX : 1); }
 function ecoTaxPay(pid, p, days) {                           // -> days that were paid. Bank first
   var d = PD(pid), one = ecoTax(p), n = one ? Math.min(days, Math.floor((d.bank + d.coins) / one)) : days, c = n * one, b = Math.min(d.bank, c);
@@ -16357,10 +16400,11 @@ function tuFind(pid) {
   }
   if (k === "land") {
     free = twSale(pid);
+    if (!free.length && twSmall(pid) && !((TW.m || {}).home1 && TW.m.home2)) return { at: [TW.x, TW.y + 1, TW.z + 55], en: "Small plots are being built in the south", jp: "南側に小さな土地を準備中です。少し待ってね", press: [] };
     if (!free.length) return { at: null, en: "Go outside and type /land", jp: "町の外で /land と入力して土地を買おう", press: [["shop", "buy:"], ["shop", "wild"]] };
     n = Math.min.apply(null, free.map(twPrice));
     if (PD(pid).coins < n) return tuEarn(pid, n, "Your own land", "自分の土地");
-    return tuAt(pid, "land", free[0].n > 27 ? "Buy a small plot in the south (yellow post)" : "Buy the land at the yellow post", free[0].n > 27 ? "南側の小さな土地を買おう (黄色い柱)" : "黄色い柱の土地を買おう", [["shop", "buy:"], ["shop", "land"], ["eco", "land"], ["eco", "go:tax"]]);
+    return tuAt(pid, "land", free[0].n > 20 ? "Buy a small plot in the south (yellow post)" : "Buy the land at the yellow post", free[0].n > 20 ? "南側の小さな土地を買おう (黄色い柱)" : "黄色い柱の土地を買おう", [["shop", "buy:"], ["shop", "land"], ["eco", "land"], ["eco", "go:tax"]]);
   }
   if (k === "shop") {
     L = VM_PUT[pid] ? tuAt(pid, "land", "Right click the ground of your land", "自分の土地の地面を右クリックして置こう", []) : tuAt(pid, "land", "You got a vending machine! Put it on your land", "自販機をゲット！自分の土地に置こう", [["shop", "place"], ["shop", "go:main"]]);

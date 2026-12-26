@@ -7,10 +7,10 @@ function listSrc(dir) {
   return fs.readdirSync(dir).filter((f) => /^\d+_.*\.js$/.test(f)).sort().map((f) => path.join(dir, f));
 }
 
-// Names of one letter that nobody else uses: Latin with accents, Greek, Cyrillic, Armenian, Canadian syllables, Yi. The game counts characters; as bytes they are as long as two ASCII letters
+// Names of one letter that nobody else uses: Latin with accents, Greek, Cyrillic, Armenian, Canadian syllables, Yi, Chinese. The game counts characters; as bytes they are as long as two ASCII letters
 function LETTERS() {
   const L = [];
-  for (const [a, b] of [[0xc0, 0x588], [0x1403, 0x166d], [0xa000, 0xa48d]]) for (let i = a; i < b; i++) { const c = String.fromCharCode(i); if (/^\p{ID_Start}$/u.test(c) && !/\p{Lm}/u.test(c) && c.normalize("NFKC") === c) L.push(c); }
+  for (const [a, b] of [[0xc0, 0x588], [0x1403, 0x166d], [0xa000, 0xa48d], [0x4e00, 0x5600]]) for (let i = a; i < b; i++) { const c = String.fromCharCode(i); if (/^\p{ID_Start}$/u.test(c) && !/\p{Lm}/u.test(c) && c.normalize("NFKC") === c) L.push(c); }
   return L;
 }
 

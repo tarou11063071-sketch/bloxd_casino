@@ -197,7 +197,7 @@ function ecoReqGive(pid, r) {
 var ECO_DAYS = null;
 function ecoDays() { if (!ECO_DAYS) ECO_DAYS = dbGetJSON(null, "eco_days", null) || [0, 0]; return ECO_DAYS[1]; }      // number of days on which somebody played
 function ecoPaid(p) { return TW_OWN[p.n][2] - ecoDays(); }      // days that are paid; below 0: owed
-function ecoOwnSave() { dbSetP(null, "town_own", JSON.stringify(TW_OWN)); }
+function ecoOwnSave() { if (OWN_OK || ownRead(Date.now())) dbSetP(null, "town_own", JSON.stringify(TW_OWN)); }
 function ecoTax(p) { var o = TW_OWN && TW_OWN[p.n]; return (p.wild ? ECO.TAX_WILD : ECO.TAX) * (o && coOfWho(o[0]) ? ECO.PERK_TAX : 1); }
 function ecoTaxPay(pid, p, days) {                           // -> days that were paid. Bank first
   var d = PD(pid), one = ecoTax(p), n = one ? Math.min(days, Math.floor((d.bank + d.coins) / one)) : days, c = n * one, b = Math.min(d.bank, c);
