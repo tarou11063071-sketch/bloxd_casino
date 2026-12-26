@@ -8,7 +8,7 @@ function coUp(c) { return c && c.p ? coFind(c.p) : null; }
 function coSubs(c) { return coAll().filter(function (q) { return q.p === c.id; }); }
 function coGive(c, n) { var u = coUp(c); u.m += n; u.b[0] += n; coSave(u); coTell(u, c.n + " (subsidiary): +" + pfmt(n), "子会社「" + c.n + "」から +" + pfmt(n) + "コイン"); }
 function coShare(q) { return Math.ceil(stockPrice("C" + q.id) * ECO.BUY); }      // what the buyer pays for each share
-function coCost(q) { return q.l ? coShare(q) * (ECO.SHARES - ECO.FLOAT + q.l.s) : Math.max(ECO.CO_COST, Math.round(coValue(q) * ECO.SHARES * ECO.BUY)); }
+function coCost(q) { return q.l ? coShare(q) * (ECO.SHARES - ECO.FLOAT + q.l.s) : Math.max(ECO.BUY_MIN, Math.round(coValue(q) * ECO.SHARES * ECO.BUY)); }
 function coOffered(c) { var b = c && c.f && c.f[2] === ecoDay() && coFind(c.f[1]); return b ? [c.f[0], b] : null; }
 function coCan(c, q, how) {                                  // may c buy q, or take it in? null, or why not
   if (c === q || c.p || q.p && (q.p !== c.id || how === "buy")) return ["Not possible with this company.", "この会社とはできません。"];

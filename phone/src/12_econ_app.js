@@ -26,6 +26,7 @@ function ecoAskName(pid, n) { return ECO_ASK_JP[n] ? tl(pid, n, ECO_ASK_JP[n]) :
 function ecoTyped(pid, w, msg) {
   var ph = PHONES[pid], n = parseInt(String(msg).replace(/[^0-9]/g, ""), 10);
   if (w.eco === "co") { if (coNew(pid, msg, w.kind % 10, w.kind > 9 && coOf(pid)) && ph && ph.appState.eco) ph.appState.eco.view = w.kind > 9 ? "group" : "co"; }
+  else if (w.eco === "about") { if (coLead(pid, n = coFind(w.kind))) { n.i = /^(-|なし)$/.test(String(msg).trim()) ? "" : snsClean(msg, ECO.CO_TEXT); coSave(n); coSay(pid, "Saved. Everybody sees it on the hiring board and in the ranking.", "会社の説明を保存しました。求人ボードとランキングから、だれでも見られます。", "#80ff90"); } }
   else if (w.eco === "rent") { if (ph && ph.appState.eco) rentSet(pid, twLand(ph.appState.eco.land), n || 0); }
   else if (n >= 1 && ph && ph.appState.eco) ph.appState.eco[w.eco] = Math.min(n, w.eco === "q" ? ECO.REQ_MOST : VM.PRICE_MOST);
   if (ph && ph.app === "eco") phoneRenderApp(ph);
@@ -44,7 +45,7 @@ registerApp({
     if (v === "main") k.push(ecoG(pid).s, ecoBoxCount(snsWho(pid)));
     if (/^(co|rank|men|man|apply|staff|money|ipo|books|group|deal)$/.test(v)) k.push(JSON.stringify(coV(pid, st)), CO_INV[pid], v === "group" || v === "deal" ? JSON.stringify(coAll().map(function (q) { return [q.n, q.p, q.m, q.f]; })) : "");
     if (v === "work") k.push(this.goods(pid).map(function (it) { return cashHave(pid, it[0]); }).join());
-    if (v === "board") k.push(coAll().map(function (c) { return c.id + "." + c.h + "." + c.a.length; }).join());
+    if (/^(board|info|rank)$/.test(v)) k.push(coAll().map(function (c) { return [c.id, c.h, c.a.length, c.i, c.w.length, c.s]; }).join());
     if (v === "news" || v === "ipo") k.push(STOCK_STATE.version);
     if (v === "inv") k.push(onlineIds().join());
     if (v === "fund") k.push(ecoFund().t);
@@ -235,9 +236,9 @@ registerApp({
   v_perk: function (pid, ui, st, t) {
     var self = this;
     this.head(ui, "PERKS", "会社の特典", "#a07a10", "For everybody who is in a company", "会社に入っている人みんなの特典です");
-    [["BLOZON 10% cheaper", "通販がいつでも1割引"], ["Work bonus: " + ECO.PERK_DAY + " a day", "納品した日は +" + ECO.PERK_DAY + "コイン"], ["Half the land tax", "土地税が半額"], ["1 more plot, 1 more machine", "町の土地と自販機が +1"], ["No Coins lost at death", "倒れてもコインを落とさない"], ["A wage each day, bonuses", "毎日の給料とボーナス"]].forEach(function (q, i) { self.text(ui, -0.27, 0.28 - i * 0.06, 0.036, "+ " + t(q[0], q[1]), "#ffffff", "left"); });
+    [["BLOZON 15% cheaper", "通販がいつでも15%引き"], ["Work bonus: " + ECO.PERK_DAY + " a day", "納品した日は +" + ECO.PERK_DAY + "コイン"], ["Half the land tax", "土地税が半額"], ["2 more plots, 2 more machines", "町の土地と自販機が +2"], ["Loans at half the interest", "借金の利子が半額"], ["No fee on machine sales", "自販機の販売手数料なし"], ["No Coins lost at death", "倒れてもコインを落とさない"], ["A wage each day, bonuses", "毎日の給料とボーナス"]].forEach(function (q, i) { self.text(ui, -0.27, 0.285 - i * 0.047, 0.036, "+ " + t(q[0], q[1]), "#ffffff", "left"); });
     this.text(ui, 0, -0.1, 0.04, t("PRESIDENTS GET MORE", "社長だけの特典"), "#ffe070");
-    [["Free business license", "営業許可証が無料"], ["2 more machines", "自販機がさらに +2台"], ["Staff earns by itself", "従業員が毎日自動で稼ぐ"], ["Listing, subsidiaries", "上場・子会社・買収ができる"]].forEach(function (q, i) { self.text(ui, -0.27, -0.16 - i * 0.055, 0.036, "+ " + t(q[0], q[1]), "#ffe8a0", "left"); });
+    [["Free business license", "営業許可証が無料"], [ECO.CO_START + " Coins for a new company", "設立祝い金 " + ECO.CO_START + "コイン"], ["3 more machines", "自販機がさらに +3台"], ["Staff earns by itself", "従業員が毎日自動で稼ぐ"], ["Listing, subsidiaries", "上場・子会社・買収ができる"]].forEach(function (q, i) { self.text(ui, -0.27, -0.155 - i * 0.047, 0.036, "+ " + t(q[0], q[1]), "#ffe8a0", "left"); });
     this.back(ui, "co");
   },
   v_group: function (pid, ui, st, t) {
@@ -271,12 +272,26 @@ registerApp({
     st.p = (st.p || 0) % N; this.head(ui, "HIRING BOARD", "求人ボード", "#4a8a2a", "Apply. The company says yes or no", "応募すると、会社から返事が届きます");
     if (!L.length) { this.text(ui, 0, 0.17, 0.042, t("No company is hiring right now", "今は募集がありません"), "#ffffff"); this.text(ui, 0, 0.1, 0.036, t("Found your own, or come back later", "自分で設立するか、また見に来よう"), "#ffd860"); if (!mine) ui.button(0, -0.02, 0.58, 0.11, "#8a3040", "", "go:kind", t("FOUND ONE", "会社を作る")); }
     for (i = 0; i < 4 && (c = L[st.p * 4 + i]); i++) {
-      y = 0.255 - i * 0.14; k = coKind(c); ui.block(0, y, 0.58, 0.127, "#26262c", c.n, 0.012, null); ui.item(-0.25, y, 0.065, k.item);
-      this.text(ui, -0.21, y + 0.036, 0.038, c.n, "#ffffff", "left", 0.33); this.text(ui, -0.21, y - 0.003, 0.03, t(k.en, k.jp) + "  " + (c.w.length + 1) + "/" + ECO.CO_MEN + t(" people", "人"), "#a9d4ff", "left", 0.33); this.text(ui, -0.21, y - 0.04, 0.03, t("wage ", "給料 1日 ") + pfmt(c.s) + coinWord(pid), "#ffd860", "left", 0.33);
+      y = 0.255 - i * 0.14; k = coKind(c); ui.button(0, y, 0.58, 0.127, "#26262c", "", "info:" + c.id, null); ui.item(-0.25, y, 0.065, k.item);
+      this.text(ui, -0.21, y + 0.036, 0.038, c.n, "#ffffff", "left", 0.33); this.text(ui, -0.21, y - 0.003, 0.03, t(k.en, k.jp) + t(", ", "  給料") + pfmt(c.s) + t("/day", ""), "#ffd860", "left", 0.33); this.text(ui, -0.21, y - 0.04, 0.03, c.i ? snsCut(c.i, 11) : t("Press to see more", "押すとくわしく見られます"), c.i ? "#ffffff" : "#a9d4ff", "left", 0.33);
       if (!mine) ui.button(0.2, y, 0.15, 0.095, c.a.some(function (q) { return q[0] === w; }) ? "#4a4c54" : "#25a04a", "", "applyco:" + c.id, c.a.some(function (q) { return q[0] === w; }) ? t("SENT", "応募済") : t("APPLY", "応募"));
     }
     if (N > 1) ui.button(0, -0.35, 0.58, 0.085, "#3a4a6a", "", "page", t("NEXT ", "次へ ") + (st.p + 1) + "/" + N);
     this.back(ui, "co");
+  },
+  v_info: function (pid, ui, st, t) {                        // one company, for everybody: what it writes about itself
+    var c = coFind(st.info), k = c && coKind(c), w = snsWho(pid), L, sent;
+    this.head(ui, "ABOUT THE COMPANY", "会社の紹介", "#4a8a2a", "Read it before you apply", "応募する前に読んでみよう");
+    if (!c) { this.text(ui, 0, 0.15, 0.042, t("This company is gone", "この会社はもうありません"), "#ffffff"); this.back(ui, st.from || "board"); return; }
+    ui.item(-0.24, 0.28, 0.075, k.item); this.text(ui, -0.18, 0.28, 0.052, c.n + (c.l ? " *" : ""), "#ffe070", "left", 0.44);
+    L = c.i ? snsWrap(c.i, 15, 99).slice(0, 5) : [t("No text about the company yet", "会社の説明はまだありません")];
+    for (var i = 0; i < L.length; i++) this.text(ui, -0.28, 0.205 - i * 0.045, 0.037, L[i], c.i ? "#ffffff" : "#a0a8b8", "left");
+    [t("President: ", "社長: ") + (c.on || "-"), t("Business: ", "業種: ") + t(k.en, k.jp) + "   " + (c.w.length + 1) + "/" + ECO.CO_MEN + t(" people", "人"), t("Wage a day: ", "給料 1日: ") + pfmt(c.s) + coinWord(pid), t("Your part of what you bring: ", "納品したときの取り分: ") + c.r + "%"].forEach(function (s, i) { ui.line(-0.28, -0.045 - i * 0.045, ecoFit(s, 0.036, 0.56), s, "#a9d4ff", "left"); });
+    sent = c.a.some(function (q) { return q[0] === w; });
+    if (coLead(pid, c)) ui.button(0, -0.3, 0.58, 0.105, "#2a5ac0", "", "about:" + c.id, t("WRITE THE TEXT (chat)", "説明を書く (チャットで入力)"));
+    else if (!coOf(pid) && c.h) ui.button(0, -0.3, 0.58, 0.105, sent ? "#4a4c54" : "#25a04a", "", "applyco:" + c.id, sent ? t("SENT", "応募済") : t("APPLY", "この会社に応募する"));
+    else if (!c.h) this.text(ui, 0, -0.3, 0.038, t("Not hiring right now", "今は募集していません"), "#ffd860");
+    this.back(ui, st.from || "board");
   },
   v_work: function (pid, ui, st, t) {
     var c = coV(pid, st), L = this.goods(pid), N = Math.max(1, Math.ceil(L.length / 4)), i, y, it, n, q;
@@ -317,7 +332,7 @@ registerApp({
     if (!c.w.length) this.text(ui, 0, 0.14, 0.04, t("Nobody yet: invite, or hire", "まだ社員がいません。募集しよう"), "#ffffff");
     if (lead) {
       ui.button(-0.148, -0.265, 0.284, 0.085, "#2a5ac0", "", "go:inv", t("INVITE", "招待する")); ui.button(0.148, -0.265, 0.284, 0.085, c.h ? "#25a04a" : "#4a4c54", "", "notice", c.h ? t("HIRING: ON", "求人: 募集中") : t("HIRING: OFF", "求人: 停止中"));
-      ui.button(0, -0.36, 0.58, 0.085, c.a.length ? "#c07a10" : "#4a4c54", "", "go:apply", t("APPLICATIONS ", "届いた応募 ") + c.a.length);
+      ui.button(-0.148, -0.36, 0.284, 0.085, "#4a8a2a", "", "info:" + c.id, t("ABOUT US", "会社の説明")); ui.button(0.148, -0.36, 0.284, 0.085, c.a.length ? "#c07a10" : "#4a4c54", "", "go:apply", t("APPLIED: ", "届いた応募 ") + c.a.length);
     }
     this.back(ui, "co");
   },
@@ -393,9 +408,9 @@ registerApp({
   },
   v_rank: function (pid, ui, st, t) {
     var L = coRank(), mine = coOf(pid), i, y;
-    this.head(ui, "RANKING", "会社ランキング", "#3a4a6a", "By what they own.  * = on the stock market", "会社の資産で決まります  * = 上場中");
+    this.head(ui, "RANKING", "会社ランキング", "#3a4a6a", "Press a company to read about it  * = listed", "会社を押すと説明が見られます  * = 上場中");
     if (!L.length) this.text(ui, 0, 0.15, 0.04, t("No company yet", "まだ会社がありません"), "#ffffff");
-    for (i = 0; i < L.length && i < 7; i++) { y = 0.27 - i * 0.085; this.text(ui, -0.27, y, 0.042, (i + 1) + t(". ", "位 ") + L[i].n + (L[i].l ? " *" : ""), L[i] === mine ? "#80ff90" : i ? "#ffffff" : "#ffe070", "left", 0.4); this.text(ui, 0.27, y, 0.042, pfmt(coNet(L[i])), "#ffe070", "right", 0.14); }
+    for (i = 0; i < L.length && i < 7; i++) { y = 0.27 - i * 0.085; ui.button(0, y, 0.58, 0.078, i % 2 ? "#26304a" : "#2a3654", "", "info:" + L[i].id, null); this.text(ui, -0.27, y, 0.042, (i + 1) + t(". ", "位 ") + L[i].n + (L[i].l ? " *" : ""), L[i] === mine ? "#80ff90" : i ? "#ffffff" : "#ffe070", "left", 0.4); this.text(ui, 0.27, y, 0.042, pfmt(coNet(L[i])), "#ffe070", "right", 0.14); }
     this.back(ui, "co");
   },
   v_news: function (pid, ui, st, t) {
@@ -474,6 +489,8 @@ registerApp({
     if (k === "kind" && c) { if (c.o === snsWho(pid)) ecoAsk(pid, "co", "Type the name of the subsidiary into the chat (12 letters).", "子会社の名前をチャットに入力してください (12文字まで)。", n + 10); return true; }
     if (k === "kind") { if (PD(pid).coins < ECO.CO_COST) coSay(pid, "You need " + pfmt(ECO.CO_COST) + " Coins in the wallet.", "財布に " + pfmt(ECO.CO_COST) + "コイン必要です。", "#ff8080"); else if (!c) ecoAsk(pid, "co", "Type the name of the company into the chat (12 letters).", "会社の名前をチャットに入力してください (12文字まで)。", n); return true; }
     if (k === "join") { coJoin(pid); return true; }
+    if (k === "info") { st.from = st.view; st.info = n; st.view = "info"; return true; }
+    if (k === "about") { if (coLead(pid, coFind(n))) ecoAsk(pid, "about", "Type the text about your company into the chat (" + ECO.CO_TEXT + " letters). - takes it away. Be nice: insults can get you banned.", "会社の説明をチャットに入力してください (" + ECO.CO_TEXT + "文字まで)。「なし」で消せます。誹謗中傷などを書くとBANされる可能性があります。", n); return true; }
     if (k === "applyco") { coApply(pid, coFind(n)); return true; }
     if (!c) return true;
     h = c.w[st.man];

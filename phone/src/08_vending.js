@@ -176,7 +176,7 @@ function vmPrice(pid, m, i, n) {
   vmDirty(m); vmSlot(m, i); return true;
 }
 function vmCollect(pid, m, quiet) {                          // the Coins of a buying box are the owner's own: no fee
-  var fee = m.k === 2 || VM.currencyMode === "gold" || ecoJob(pid) === "merchant" ? 0 : Math.floor(m.e * ECO.VM_FEE), got = m.e > fee ? -vmPay(pid, fee - m.e) : 0;
+  var fee = m.k === 2 || VM.currencyMode === "gold" || ecoJob(pid) === "merchant" || coOf(pid) ? 0 : Math.floor(m.e * ECO.VM_FEE), got = m.e > fee ? -vmPay(pid, fee - m.e) : 0;
   m.e -= got + (got ? fee : 0); vmDirty(m);
   if (got) {
     if (!quiet) vmSay(pid, (m.k === 2 ? "Back: +" : "Sales: +") + pfmt(got) + " Coins" + (fee ? " (fee " + pfmt(fee) + ")" : ""), (m.k === 2 ? "入れたコイン " : "売上 ") + pfmt(got) + " コインを受け取りました" + (fee ? " (販売手数料 " + pfmt(fee) + ")" : ""), "#80ff90"); if (!quiet) pSound(pid, "big");

@@ -26,7 +26,7 @@ function macLv(n) {                                          // n: number of the
   var t = n * STOCK_TICK_MS / ECO.MACRO_MS, s = Math.floor(t), a = macBurst(s - 1) ? 0.85 : MACRO_ECONOMY[macKind(s - 1)].lv;
   return macBurst(s) && t - s > 0.7 ? 0.85 : a + (MACRO_ECONOMY[macKind(s)].lv - a) * Math.min(1, (t - s) * 2);
 }
-function ecoLoanRate(pid) { return ECO.MACRO ? mac().loan - (ecoVu(pid) >= 700 ? 0.02 : 0) : ECO.LOAN_COST; }
+function ecoLoanRate(pid) { return (ECO.MACRO ? mac().loan - (ecoVu(pid) >= 700 ? 0.02 : 0) : ECO.LOAN_COST) * (coOf(pid) ? ECO.PERK_LOAN : 1); }
 function macPct(x) { return Math.round(x * 100) + "%"; }
 function macTell(en, jp) { onlineIds().forEach(function (p) { ecoSay(p, en, jp, "#ffb040"); phoneNotify(p, "eco", tl(p, "ECONOMY NEWS", "経済速報"), tl(p, en, jp).split(tl(p, ". ", "。"))[0]); pSound(p); }); }
 function macTick() {

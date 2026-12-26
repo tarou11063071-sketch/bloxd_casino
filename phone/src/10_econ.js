@@ -36,15 +36,15 @@ var ECO = {
   LIC: 10000,                   // business license
   DEATH: 0.1, BAG_MS: 300000,   // part of the wallet that is dropped at death (0 = off), and how long it lies there
   LOAN_FIRST: 500, LOAN_MOST: 10000, LOAN_COST: 0.1, LOAN_PART: 0.3,      // interest once, and the part of what is earned that is kept back
-  CO_COST: 10000, CO_MEN: 8, CO_ALL: 30, CO_PAY: [0, 100, 200, 300, 500, 1000],      // company: founding, people, companies, wages to choose from
+  CO_COST: 3000, BUY_MIN: 10000, CO_MEN: 8, CO_ALL: 30, CO_PAY: [0, 100, 200, 300, 500, 1000],      // company: founding, people, companies, wages to choose from
   CO_RATE: [100, 90, 80, 60],   // goods for the company: so much % of the price goes to the worker at once
   CO_DAY: 2000,                 // most extra Coins a day that the town pays for the goods of one player
   HIRE: 1000, WAGE: 100, MAKE: 200,      // staff: Coins for one, wage a day, what one brings in on a normal day
   STAFF: 3, STAFF_MAN: 2, STAFF_LIST: 5, // most staff: 3, +2 for each player of the company, +5 on the stock market
   CO_TAX: 0.1,                  // of the profit
   IPO_DAYS: 3, IPO_NET: 20000, IPO_FEE: 5000,      // to get on the stock market: statements, what the company owns, fee
-  SUB_COST: 5000, SUBS: 3, SUB_PART: 0.5, BUY: 1.2,      // group: founding a subsidiary, most of them, part of their profit for the parent, price for a company: 1.2 times its value
-  PERK_OFF: 0.9, PERK_LAND: 1, PERK_TAX: 0.5, PERK_VM: 1, PERK_BOSS: 2, PERK_DAY: 300,      // who is in a company: BLOZON 10% off, 1 more plot, half the land tax, more machines (president: 2 more), Coins a day for working
+  SUB_COST: 2000, SUBS: 3, SUB_PART: 0.5, BUY: 1.2,      // group: founding a subsidiary, most of them, part of their profit for the parent, price for a company: 1.2 times its value
+  PERK_OFF: 0.85, PERK_LAND: 2, PERK_TAX: 0.5, PERK_VM: 2, PERK_BOSS: 3, PERK_DAY: 500, PERK_LOAN: 0.5, CO_START: 1000, CO_TEXT: 70,      // who is in a company: BLOZON 15% off, 2 more plots, half the land tax, more machines (president: 3 more), Coins a day for working, half the interest, no fee on sales; Coins in the account of a new company
   SHARES: 100, FOUNDER: 50, FLOAT: 30, EACH: 10,   // shares: all, of the founder, for players, most for one player (the other 20: investors of the town)
   DEPTH: 300, BACK: 0.2, CO_DIV: [0, 10, 30, 50],  // how little a deal moves the price, part of the profit that supports the price, dividends to choose from
   SEED: 4711,                   // chance of the stock prices: any whole number, the same in all servers (another number = other prices)
@@ -83,8 +83,8 @@ function ecoForecast() { var d = ecoDay() + 1; return ECO.EVENTS ? ecoDice(d, 2)
 function ecoHot(it) { var e = ecoEvent(); return !!e.it && e.it.indexOf(it[0]) >= 0; }
 function ecoAt(it, sold, pid) { return Math.max(1, Math.min(ecoCap(it), Math.round(mac().cash * it[1] * ecoPctAt(it, sold) / 100 * (ecoHot(it) ? ecoEvent().x : 1) * ecoJobSell(pid, it[0])))); }
 var ECO_CAPS = null;
-function ecoCap(it) {                                        // never more than BLOZON asks for it, also with a sale and 10% off for companies
-  if (!ECO_CAPS) { ECO_CAPS = {}; BLOZON_CATS.concat(BLOZON_TOWN).forEach(function (c) { c.items.forEach(function (q) { ECO_CAPS[q[0]] = Math.min(ECO_CAPS[q[0]] || 1e9, Math.floor(q[2] * BLOZON_PRICE_RATE / q[1] * 0.7)); }); }); }
+function ecoCap(it) {                                        // never more than BLOZON asks for it, also with a sale and 15% off for companies
+  if (!ECO_CAPS) { ECO_CAPS = {}; BLOZON_CATS.concat(BLOZON_TOWN).forEach(function (c) { c.items.forEach(function (q) { ECO_CAPS[q[0]] = Math.min(ECO_CAPS[q[0]] || 1e9, Math.floor(q[2] * BLOZON_PRICE_RATE / q[1] * 0.66)); }); }); }
   return ECO_CAPS[it[0]] || 1e9;
 }
 function ecoPrice(it, pid) { return ecoAt(it, ecoSold(it), pid); }
