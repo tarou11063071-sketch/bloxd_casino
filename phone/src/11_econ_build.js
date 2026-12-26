@@ -265,7 +265,7 @@ function ecoArrow(pid) {
     var q = String(s).trim().replace(/^[\/!]/, "").toLowerCase().split(/\s+/)[0];
     if (q === "tutorial" || q === "tuto") { twLoad(); tuCommand(pid, String(s).trim().toLowerCase().split(/\s+/)[1]); return true; }
     if (!VIEWS.hasOwnProperty(q)) return false;
-    twLoad(); vmLoad(); if (/^app:/.test(VIEWS[q])) ecoOpen(pid, VIEWS[q].slice(4)); else ecoOpen(pid, "eco", { view: VIEWS[q] }); return true;
+    twLoad(); vmLoad(); if (/^app:/.test(VIEWS[q])) ecoOpen(pid, VIEWS[q].slice(4)); else ecoOpen(pid, "eco", ecoFirst(pid, {}, VIEWS[q])); return true;
   };
   var hello = function (pid) { psafe(function () { var g = ecoG(pid); twLoad(); vmLoad(); ecoEventSay(pid); ecoGoalSay(pid); if (!g.r && TOWN.ON && TOWN.LAND_ONLY) { g.r = 1; ecoGSave(pid); ecoSay(pid, "RULE: you can only build on land that you have bought. In the town: yellow posts. Outside: /land. Digging outside is free.", "ルール: 建築できるのは、買った自分の土地だけです。町の中は黄色い柱、町の外は /land で買えます。町の外で掘るのは自由です。", "#ffd860"); } if (ecoBoxCount(snsWho(pid))) ecoSay(pid, "Something waits in your box: /box", "受取ボックスに品物が届いています (/box)", "#80ff90"); }, null); };
   C.playerCommand = function (pid, c) { return cmd(pid, c) || cmd0(pid, c); };

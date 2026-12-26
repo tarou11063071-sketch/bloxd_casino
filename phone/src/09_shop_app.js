@@ -139,7 +139,7 @@ registerApp({
     if (k[0] === "wild") { st.view = "wild"; st.at = st.cell = null; return true; }
     if (k[0] === "cell") { st.cell = k[1]; return true; }
     if (k[0] === "line") { twBorder(pid, twLand(st.cell || st.at)); vmSay(pid, "Look at the lines around the land (12 seconds).", "土地の周りの線を見てください (12秒間)。", "#ffd860"); return false; }
-    if (k[0] === "torent") { ecoOpen(pid, "eco", { view: "rent" }); return false; }
+    if (k[0] === "torent") { ecoOpen(pid, "eco", ecoFirst(pid, {}, "rent")); return false; }
     if (k[0] === "team") { p = twLand(k[1]); if (twMine(pid, p)) { TW_OWN[p.n][3] = TW_OWN[p.n][3] ? 0 : 1; ecoOwnSave(); } return true; }
     if (k[0] === "buy") { p = twLand(k[1]); if (p) twBuy(pid, p); return true; }
     if (k[0] === "rset") { ecoOpen(pid, "eco", { view: (rentOf(twLand(k[1])) || {}).w ? "rent" : "rset", land: k[1] }); return false; }

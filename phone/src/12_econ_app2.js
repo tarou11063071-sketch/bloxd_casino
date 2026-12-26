@@ -3,6 +3,21 @@
 //   The rules: 10_econ_macro.js, 10_econ_auction.js, 10_econ_b2b.js. ECO_BIZ: what the buttons do (asked first by onClick of 12_econ_app.js)
 // ============================================================================
 var ECO_BIZ = null, ECO_BIZ_VIEW = /^(biz|news|loan|tax|auc|aucnew|rent|rset|ct|ct1|ctnew|fact|whole)$/;
+// The page EXPLAIN: what it is, 3 steps, an example with numbers, good to know. It comes by itself the first time that a page is opened (ecoG(pid).h: seen)
+var ECO_TIP = {
+  biz: ["ECONOMY", "景気とは？", ["Good and bad times take turns", "1. Good times: sell your things", "2. Bad times: buy cheap stocks", "3. Demand over 100%: sell it now", "Diamond 200, in a bubble 270", "It changes every 12 minutes"], ["良い時と悪い時が順番に来ます", "1. 好景気とバブル: 品物を売る", "2. 不況と恐慌: 安い株を買う", "3. 需給が100%より上の品は売り時", "ダイヤ200 → バブルなら270コイン", "12分ごとに変わり、金利も動きます"]],
+  auc: ["AUCTION", "オークションとは？", ["Who offers the most gets it", "1. Press BID: the Coins are held", "2. Somebody bids more: Coins back", "3. Time is over: the highest wins", "Highest bid 500, the next is 550", "Things you win come to your BOX"], ["一番高い値段を付けた人が買えます", "1.「入札」を押す (コインを預ける)", "2. 上回られたらコインは戻る", "3. 時間切れで最高額の人が落札", "最高額が500なら、次の入札は550", "落札した品は「受取」に届きます"]],
+  rent: ["RENTING", "賃貸とは？", ["Lend land, or use the land of others", "1. Owner: press LET, choose the rent", "2. Tenant: press RENT two times", "3. The tenant builds and opens a shop", "Rent 200: the owner gets 200 a day", "3 days not paid: the rent ends"], ["土地を貸す、または人の土地を借りる", "1. 持ち主:「貸す」で家賃を選ぶ", "2. 借りる人:「借りる」を2回押す", "3. 借りた土地に建築やお店ができる", "家賃200なら、持ち主に毎日200コイン", "3日分払えないと契約は終わります"]],
+  fact: ["FACTORY", "工場とは？", ["Makes better goods out of materials", "1. The president builds it (5,000)", "2. BRING: sell materials to it", "3. MAKE: wait a few minutes", "Wheat 48 (144) > 16 Bread (320)", "The goods go to WHOLESALE"], ["材料から高く売れる品を作ります", "1. 社長が工場を建てる (5,000)", "2.「材料を渡す」で材料を売る", "3.「製造」を押して数分待つ", "小麦48個 (144) → パン16個 (320)", "完成品は「卸売」に並びます"]],
+  whole: ["WHOLESALE", "卸売とは？", ["Buy from factories, sell for more", "1. Press BUY", "2. Take it out of your BOX", "3. Put it into your own machine", "Buy for 400, sell for 500: +100", "No machine yet? See MY SHOP"], ["工場から仕入れて、高く売ります", "1.「仕入れる」を押す", "2.「受取」から品物を出す", "3. 自分の自販機に入れて値段を決める", "400で仕入れて500で売ると +100", "自販機がないときは「お店アプリ」へ"]],
+  ct: ["CONTRACT", "契約とは？", ["Sell to one player again and again", "1. Choose player, thing and price", "2. The other one presses ACCEPT", "3. The seller presses DELIVER NOW", "64 Coal for 400 Coins each time", "Every 10 minutes, also by itself"], ["同じ相手に何度も売る約束です", "1. 相手・品物・値段を決めて申し込む", "2. 相手が「契約を結ぶ」を押す", "3. 売る人が「納品する」を押す", "石炭64個を、1回400コインで納品", "10分に1回。自動納品もできます"]],
+  loan: ["LOAN", "借金と信用とは？", ["Borrow now, pay back later", "1. BORROW: Coins in your wallet", "2. 30% of your income pays it back", "3. Paid back: your credit goes up", "Borrow 500 at 8%: pay back 540", "You can not pay? File bankruptcy"], ["今コインを借りて、あとで返します", "1.「借りる」で財布にコインが入る", "2. 稼いだ額の30%が自動で返済", "3. 返し終わると信用スコアが上がる", "500を金利8%で借りると、540を返す", "返せないときは自己破産もできます"]]
+}, ECO_TIP_OF = { aucnew: "auc", rset: "rent", ct1: "ct", ctnew: "ct" }, ECO_TIP_HOW = { req: 2, job: 2, tax: 3, board: 5, work: 5, men: 5, staff: 6, books: 6, news: 7, ipo: 8, fund: 10 };
+function ecoFirst(pid, st, v) {                              // open the page v, the first time its explanation
+  var g = ecoG(pid); st.view = v; st.p = st.how = 0;
+  if (ECO_TIP.hasOwnProperty(v) && !(g.h || {})[v]) { g.h = g.h || {}; g.h[v] = 1; ecoGSave(pid); st.tip = v; st.view = "tip"; }
+  return st;
+}
 function bizKey(pid, st) { var c = coOf(pid); return [ECO_VER, ECO.MACRO ? macSlot() + "." + macLeft() : 0, aucAll().map(function (l) { return Math.ceil(l.e / 10000); }).join(), c && c.x ? c.m + "." + faWait(c, 0) : "", (vmHand(pid) || {}).name, ecoPen(pid)].join(";"); }
 function ecoShortIt(pid, it) { return snsCut(ecoName(pid, it[0]), 6); }
 function faWait(c, i) { return c.x.j[i] ? Math.max(0, Math.ceil((c.x.j[i][1] - Date.now()) / 60000)) : 0; }
@@ -17,6 +32,15 @@ function rentList(pid) { var w = snsWho(pid), f = function (p) { var o = TW_OWN[
   function twice(st, sure, w) { if (sure === w) return true; st.sure = w; return false; }
   function sure(st, w, t, s) { return st.sure === w ? t("SURE?", "本当に?") : s; }
 
+  A.v_tip = function (pid, ui, st, t) {
+    var v = ECO_TIP.hasOwnProperty(st.tip) ? st.tip : "biz", q = ECO_TIP[v], L = t(q[2], q[3]), i;
+    ui.block(0, 0.42, 0.58, 0.1, "#3a7aff", t(q[0], q[1]), 0.012);
+    this.text(ui, 0, 0.315, 0.042, L[0], GOLD);
+    for (i = 1; i < 4; i++) ui.block(0, 0.32 - i * 0.105, 0.58, 0.093, "#26262c", L[i], 0.012, null), this.text(ui, -0.272, 0.32 - i * 0.105, 0.042, L[i], W, "left", 0.545);
+    ui.block(0, -0.135, 0.58, 0.125, "#1f5a3a", L[4], 0.012, null); this.text(ui, 0, -0.105, 0.032, t("EXAMPLE", "たとえば"), "#a9ffc0"); this.text(ui, 0, -0.155, 0.042, L[4], W);
+    this.text(ui, 0, -0.24, 0.036, L[5], SOFT);
+    ui.button(0, -0.345, 0.58, 0.115, GO, "", "go:" + v, t("OK, LET'S GO", "わかった、はじめる")); this.back(ui);
+  };
   A.v_biz = function (pid, ui, st, t) {
     var m = mac(), n = macNext(), L = PHONE_CONFIG.CASH_ITEMS.slice().sort(function (a, b) { return ecoPct(b) - ecoPct(a); }), a = L[0], b = L[L.length - 1], B, i, off = !ECO.MACRO, y;
     this.head(ui, "ECONOMY", "経済メニュー", "#7a4a10", "The phase changes every " + ECO.MACRO_MS / 60000 + " minutes", "景気は " + ECO.MACRO_MS / 60000 + "分ごとに変わります");

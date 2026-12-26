@@ -64,7 +64,10 @@ registerApp({
     var s = ui.t(lineEn, lineJp);
     ui.block(0, 0.425, 0.58, 0.085, color, ui.t(en, jp), 0.012); ui.line(0, 0.355, ecoFit(s, 0.036, 0.58), s, "#cfd6e4");
   },
-  back: function (ui, to) { ui.button(0, -0.46, 0.5, 0.085, PCOL.GREY, "", "go:" + (to || "main"), ui.t("BACK", "戻る")); },
+  back: function (ui, to) {                                  // and the button to the explanation, if the page has one
+    var v = ui.state.view, h = ECO_TIP_OF[v] || v; h = ECO_TIP.hasOwnProperty(h) ? "tip:" + h : ECO_TIP_HOW[v] ? "how:" + ECO_TIP_HOW[v] : "";
+    ui.button(h ? -0.1 : 0, -0.46, h ? 0.38 : 0.5, 0.085, PCOL.GREY, "", "go:" + (to || "main"), ui.t("BACK", "戻る")); if (h) ui.button(0.2, -0.46, 0.18, 0.085, "#3a7aff", "", h, ui.t("HELP", "説明"));
+  },
   text: function (ui, x, y, size, s, color, align, w) { s = String(s); if (s) ui.line(x, y, ecoFit(s, size, w || 0.56), s, color || "#ffffff", align); },
 
   v_main: function (pid, ui, st, t) {
@@ -440,7 +443,8 @@ registerApp({
     var twice = function (w) { if (sure === w) return true; st.sure = w; return false; };      // the second press does it
     st.sure = null;
     if (ECO_BIZ.hasOwnProperty(k)) { ECO_BIZ[k](pid, st, a, sure); return true; }
-    if (k === "go") { st.view = a; st.p = 0; st.how = 0; return true; }
+    if (k === "go") { ecoFirst(pid, st, a); return true; }
+    if (k === "tip") { st.view = k; st.tip = a; return true; }
     if (k === "more") { st.more = !st.more; return true; }
     if (k === "how") { st.view = "how"; st.how = n; return true; }
     if (k === "app") { ecoOpen(pid, a); return false; }
