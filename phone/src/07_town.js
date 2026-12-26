@@ -57,7 +57,7 @@ function twLoad() {
   if (TW && twDone()) { twSpot(); ecoSouth(); ecoHomes(); }
 }
 // Who owns what. The saved list may come late after the code was replaced, or be gone: it is read again, and each owner keeps a copy ("my_land") that brings the land back.
-// OWN_ID: number of this list, saved with it. A copy with another number, from the same lobby: the list was lost
+// OWN_ID: number of this list, saved with it. A copy with another number: this is another list, the land of the copy is put into it. The copy: { id, L: land, x: { sold: 1 } }
 var OWN_OK = false, OWN_ID = 0, OWN_T0 = 0, OWN_AT = 0, OWN_KEPT = {};
 function ownRead(now) {                                      // true = the list is complete, or there is none
   var L = dbGetJSON(null, "town_own", null), k;
@@ -67,17 +67,31 @@ function ownRead(now) {                                      // true = the list 
   if (OWN_OK && !OWN_ID) { OWN_ID = now; dbSetP(null, "own_id", now); ecoOwnSave(); }
   return OWN_OK;
 }
-function ownKeep(pid) {
-  var w = snsWho(pid), b = OWN_KEPT[pid], M = {}, n = 0, k, s, l = String(api.getLobbyName && apiTry("getLobbyName") || "");
+function ownKeep(pid) {                                      // land belongs to the player: the copy goes along when the world gets another place to save (new code, another lobby)
+  var w = snsWho(pid), b = OWN_KEPT[pid], M = {}, n = 0, c = 0, k, s, o, p, q;
   if (!PD(pid).snsId) return;
-  if (!b && (b = dbGetJSON(pid, "my_land", null)) && b.l === l && b.id !== OWN_ID) {
-    for (k in b.L) if (!TW_OWN[k] && b.L[k][0] === w) { TW_OWN[k] = b.L[k]; n++; if (twLand(k)) twMark(twLand(k)); }
-    if (n) { ecoOwnSave(); twSay(pid, "Your land is back: " + n, "土地の所有権を復元しました: " + n + "か所", "#80ff90"); }
+  for (k in TW_OWN) if (TW_OWN[k][0] === pid && w !== pid) { TW_OWN[k][0] = w; ecoOwnSave(); }      // bought before the game told who that is
+  if (!b) {
+    b = dbGetJSON(pid, "my_land", null);
+    if (!b && !Object.keys(TW_OWN).some(function (k) { return TW_OWN[k][0] === w; })) return;      // nothing, or it comes late
+    b = b || {}; b.x = b.x || {}; OWN_KEPT[pid] = b;
+    if (b.L && b.id !== OWN_ID) {
+      for (k in b.x) if (TW_OWN[k] && TW_OWN[k][0] === w && !b.L[k]) { p = twLand(k); if (p) ecoLandBack(p); else delete TW_OWN[k]; ecoOwnSave(); }      // sold somewhere else
+      for (k in b.L) {
+        o = b.L[k]; if (o[0] !== w || TW_OWN[k] && TW_OWN[k][0] === w) continue;
+        p = twLand(k) || { n: +k }; q = p;
+        if (TW_OWN[k] || p.wild && !twWildFree(p)) { q = TW_PLOTS.filter(function (h) { return !p.wild && !TW_OWN[h.n] && twPrice(h) === twPrice(p); })[0]; b.x[k] = 1; }      // somebody has it: one like it, else the price
+        if (q) { TW_OWN[q.n] = [w, o[1], Math.max(o[2] || 0, ecoDays()), o[3] || 0, o[4] || 0]; delete b.x[q.n]; n++; if (twLand(q.n)) twMark(q); } else { ecoBoxAdd(w, twPrice(p)); c += twPrice(p); }
+      }
+      if (n) { ecoOwnSave(); twSay(pid, "Your land is back: " + n, "土地の所有権を復元しました: " + n + "か所", "#80ff90"); }
+      if (c) twSay(pid, "Somebody has your old land. The price is in your box (/box): " + pfmt(c), "前の土地は別の人のものになっていました。代金 " + pfmt(c) + "コインを受取ボックスに入れました (/box)。", "#ffd860");
+    }
   }
-  n = 0; for (k in TW_OWN) if (TW_OWN[k][0] === w) { M[k] = TW_OWN[k]; n++; }
-  M = { l: l, id: OWN_ID, L: M }; s = JSON.stringify(M);
-  if (n || b && b.l === l) { if (s !== (b && (b.s || JSON.stringify(b)))) dbSetP(pid, "my_land", s); M.s = s; OWN_KEPT[pid] = M; }
+  for (k in TW_OWN) if (TW_OWN[k][0] === w) M[k] = TW_OWN[k];
+  s = JSON.stringify({ id: OWN_ID, L: M, x: b.x });
+  if (s !== b.s) { b.s = s; dbSetP(pid, "my_land", s); }
 }
+function ownSold(pid, n, yes) { ownKeep(pid); var b = OWN_KEPT[pid]; if (b) { if (yes) b.x[n] = 1; else delete b.x[n]; } }
 function ownTick(now) {
   if (now < OWN_AT || !TW_OWN) return;
   OWN_AT = now + 1000; if ((OWN_OK || ownRead(now)) && twDone()) onlineIds().forEach(ownKeep);
@@ -146,7 +160,7 @@ function twBuy(pid, p) {
   if (d.coins < c) { twSay(pid, "Not enough Coins: " + pfmt(d.coins) + " / " + pfmt(c), "コインが足りません: " + pfmt(d.coins) + " / " + pfmt(c), "#ff8080"); return false; }
   d.coins = d.coins - c; statAdd(pid, "spent", c);
   TW_OWN[p.n] = [snsWho(pid), pname(pid), ecoDays() + ECO.TAX_FREE]; if (p.wild) { c = camPos(pid); TW_OWN[p.n].push(0, c ? Math.floor(c[1]) + 1 : 65); twBorder(pid, p); }
-  ecoOwnSave(); twMark(p); pSound(pid, "big");
+  ownSold(pid, p.n); ownKeep(pid); ecoOwnSave(); twMark(p); pSound(pid, "big");
   twSay(pid, twName(pid, p) + " is yours. You can build here and open your shop: vending machines and more from BLOZON.", twName(pid, p) + "を購入しました。ここに建築でき、通販で買った自販機なども置けます。", "#80ff90");
   return true;
 }
@@ -155,7 +169,7 @@ function twSell(pid, p) {
   if (!twMine(pid, p)) return false;
   if ((rentOf(p) || {}).w) return ecoNo(pid, "Somebody rents it right now.", "今は借り手がいるため売れません。");
   if (VMS.some(function (m) { return (twPlotAt(m.x, m.z) || {}).n === p.n; })) { twSay(pid, "Remove your machines and shop things first.", "先に自販機などのお店の品を撤去してください。", "#ff8080"); return false; }
-  delete TW_OWN[p.n]; ecoOwnSave(); PD(pid).coins = PD(pid).coins + back; twMark(p);
+  ownSold(pid, p.n, true); delete TW_OWN[p.n]; ownKeep(pid); ecoOwnSave(); PD(pid).coins = PD(pid).coins + back; twMark(p);
   twSay(pid, twName(pid, p) + " sold: +" + pfmt(back) + " Coins", twName(pid, p) + "を売却しました: +" + pfmt(back) + "コイン", "#80ff90");
   return true;
 }

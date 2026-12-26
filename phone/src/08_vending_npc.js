@@ -16,7 +16,7 @@ var NPC = {
   NEAR: 40, FAR: 14,            // a player so near; blocks they come from
   GROUP: 0.35, PASS: 0.25,       // part that brings friends, part that only looks
   TIP: 0.1, SELF: 6000, LINE: 25000,      // tip for who works at the register; they pay by themselves after so long, with a player near later
-  WALK: 4.2,                    // how fast they walk, blocks a second (up to 35% more). A player: about 4.5
+  WALK: 3,                      // how fast they walk, blocks a second (up to 30% more). A player: about 4.5
   SHOP: 20                      // blocks: what belongs to the same shop
 };
 var NPC_MOODS = [[0.35, "quiet", "少ない"], [1, "normal", "ふつう"], [2.2, "busy", "多い"], [4, "RUSH", "大混雑"]];
@@ -134,7 +134,7 @@ function npcPlan(pid, m, i, look) {                                // what they 
 function npcGoods(L) { var S = []; L.forEach(function (q) { if (vmSells(q.k)) q.s.forEach(function (s, i) { if (s && s[1] > 0) S.push([q, i]); }); }); return S; }
 function npcCount(k, v) { return NPCS.filter(function (q) { return q[k] === v; }).length; }
 function npcSend(pid, m, i, now, look) {                           // true = is on the way
-  var S = npcPlan(pid, m, i, look), q = { o: pid, S: S[0], R: S[1], B: [], j: 0, s: 0, f: 0, id: null, v: NPC.WALK + Math.random() * NPC.WALK * 0.35, x: Math.random() * 0.3 - 0.15, h: 0, at: 0, end: now + 180000, last: now }, a = Math.random() * 6.3, F, L, p, k = Math.floor(Math.random() * NPC_LOOKS.length);
+  var S = npcPlan(pid, m, i, look), q = { o: pid, S: S[0], R: S[1], B: [], j: 0, s: 0, f: 0, id: null, v: NPC.WALK + Math.random() * NPC.WALK * 0.3, x: Math.random() * 0.3 - 0.15, h: 0, at: 0, end: now + 180000, last: now }, a = Math.random() * 6.3, F, L, p, k = Math.floor(Math.random() * NPC_LOOKS.length);
   m = S[0][0]; q.to = npcSpot(q, m[1], m[2]); if (!q.to) return false;
   F = VM_FRONT[m[1].f]; L = npcWay(q.to, q.to[0] + F[0] * 4 + Math.round(Math.sin(a) * NPC.FAR), q.to[2] + F[1] * 4 + Math.round(Math.cos(a) * NPC.FAR)).reverse();
   if (camFar(L[0], q.to) < 2.5) return false;
