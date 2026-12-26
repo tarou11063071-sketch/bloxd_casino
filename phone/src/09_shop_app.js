@@ -55,7 +55,7 @@ registerApp({
       }
       s = o ? t("Owner: ", "持ち主: ") + o[1] : twWildFree(p) ? t("16 x 16 blocks: ", "16 x 16 ブロック: ") + pfmt(twPrice(p)) + coinWord(pid) : t("This belongs to the town", "ここは町の土地です");
       ui.line(0, -0.03, Math.min(0.044, 0.56 / snsEm(s)), s, o ? "#ffffff" : "#ffd860");
-      if (o && twMine(pid, p)) this.mine(ui, p, st, -0.115);
+      if (o && twMine(pid, p)) this.mine(ui, p, st, -0.122);
       else if (!o && twWildFree(p)) ui.button(0, -0.125, 0.56, 0.115, PD(pid).coins >= twPrice(p) ? "#25a04a" : "#6a3030", "", "buy:" + p.n, t("BUY ", "購入する ") + pfmt(twPrice(p)));
       ui.button(-0.145, -0.255, 0.27, 0.085, "#3a6ad0", "", "line", t("SHOW THE EDGE", "境界を見る")); ui.button(0.145, -0.255, 0.27, 0.085, "#3a6a2a", "", "land", t("TOWN PLOTS", "町の区画"));
       ui.line(0, -0.335, 0.036, t("Yours outside: ", "町の外の所有数: ") + twOwned(pid).filter(function (w) { return w.wild; }).length + " / " + twMost(true) + t("   tax ", "   税 ") + ECO.TAX_WILD + t(" a day", " / 日"), "#ffffff");
@@ -127,8 +127,9 @@ registerApp({
   },
   mine: function (ui, p, st, y) {                              // own land: sell it, let the company build there
     var o = TW_OWN[p.n], t = ui.t;
-    ui.button(-0.19, y, 0.18, 0.105, "#b04028", "", "sell:" + p.n, (st.sure ? t("SURE? +", "本当に? +") : t("SELL +", "売却 +")) + pfmt(Math.floor(twPrice(p) * TOWN.BACK)));
-    ui.button(0, y, 0.18, 0.105, o[3] ? "#25704a" : "#4a4c54", "", "team:" + p.n, o[3] ? t("FIRM: ON", "会社用: オン") : t("FIRM: OFF", "会社用: オフ")); ui.button(0.19, y, 0.18, 0.105, "#a0562a", "", "rset:" + p.n, o[5] && o[5].w ? t("RENTED", "貸出中") : t("RENT OUT", "賃貸に出す"));
+    ui.button(-0.145, y + 0.037, 0.27, 0.068, "#b04028", "", "sell:" + p.n, (st.sure ? t("SURE? +", "本当に? +") : t("SELL +", "売却 +")) + pfmt(Math.floor(twPrice(p) * TOWN.BACK)));
+    ui.button(0.145, y + 0.037, 0.27, 0.068, o[3] ? "#25704a" : "#4a4c54", "", "team:" + p.n, o[3] ? t("FIRM: ON", "会社用: オン") : t("FIRM: OFF", "会社用: オフ")); ui.button(-0.145, y - 0.037, 0.27, 0.068, "#a0562a", "", "rset:" + p.n, o[5] && o[5].w ? t("RENTED", "貸出中") : t("RENT OUT", "賃貸に出す"));
+    ui.button(0.145, y - 0.037, 0.27, 0.068, o[6] ? "#c03028" : "#4a4c54", "", "pvp:" + p.n, o[6] ? t("PVP: ON", "PvP: オン") : t("PVP: OFF", "PvP: オフ"));
   },
   onClick: function (pid, btn, ui) {
     var st = ui.state, k = btn.split(":"), n = Number(k[1]), m = st.m && vmFind(st.m), sure = st.sure, p;
@@ -140,6 +141,7 @@ registerApp({
     if (k[0] === "cell") { st.cell = k[1]; return true; }
     if (k[0] === "line") { twBorder(pid, twLand(st.cell || st.at)); vmSay(pid, "Look at the lines around the land (12 seconds).", "土地の周りの線を見てください (12秒間)。", "#ffd860"); return false; }
     if (k[0] === "torent") { ecoOpen(pid, "eco", ecoFirst(pid, {}, "rent")); return false; }
+    if (k[0] === "pvp") { pvpSet(pid, twLand(k[1])); return true; }
     if (k[0] === "team") { p = twLand(k[1]); if (twMine(pid, p)) { TW_OWN[p.n][3] = TW_OWN[p.n][3] ? 0 : 1; ecoOwnSave(); } return true; }
     if (k[0] === "buy") { p = twLand(k[1]); if (p && twBuy(pid, p)) { closePhone(pid, true); return false; } return true; }      // closed: a phone in front of the eyes takes the clicks, nothing could be built
     if (k[0] === "rset") { ecoOpen(pid, "eco", { view: (rentOf(twLand(k[1])) || {}).w ? "rent" : "rset", land: k[1] }); return false; }

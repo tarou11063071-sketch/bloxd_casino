@@ -165,6 +165,39 @@ function twWhy(pid, x, z, why) {                          // says it, not for ev
   else if (twWildFree(q)) { twSay(pid, "Nobody has bought this land. Buy it to build here: /land (16 x 16 blocks, " + pfmt(twPrice(q)) + " Coins). Digging is free.", "まだ買っていない土地には建てられません。/land で買えます (16 x 16 ブロック、" + pfmt(twPrice(q)) + "コイン)。掘るのは自由です。", "#ff8080"); twBorder(pid, q); }
   else twSay(pid, "You can only build on land that you have bought.", "自分で買った土地にだけ建築できます。", "#ff8080");
 }
+// ---- Fights and mobs. In the town nobody can hit another player, and no mob appears. The user of a piece of land can allow fights there: TW_OWN[n][6]
+// Land outside is safe too as long as its owner has not allowed them; where nobody owns the land it is as in every world. Both players must stand where it is allowed
+var PVP_IN = {}, PVP_SAY = {}, PVP_AT = 0;
+function pvpTown(x, z) { return !!TW && (twIn(x, TW.y, z) || tgIn(x, TW.y, z)); }      // at every height
+function pvpAt(pid) {                                      // [allowed?, land of somebody]
+  var q = camPos(pid), x, z, p, o; twLoad();
+  if (!TOWN.ON || !q) return [true, null];
+  x = Math.floor(q[0]); z = Math.floor(q[2]); p = twPlotAt(x, z); o = p && TW_OWN[p.n];
+  return [o ? !!o[6] : !pvpTown(x, z), o ? p : null];
+}
+function pvpHit(a, b, db) {                                // "preventDamage" or nothing. a is b when the one who did it has left (db: who that was), or did it alone
+  var now = Date.now();
+  if (a === b && (!db || String(db) === snsWho(b)) || pvpAt(b)[0] && (a === b || pvpAt(a)[0])) return;
+  if (a !== b && now - (PVP_SAY[a] || 0) > 5000) { PVP_SAY[a] = now; twSay(a, "No PvP here.", "ここではPvPはできません。", "#ff8080"); }
+  return "preventDamage";
+}
+function pvpMob(x, z) { twLoad(); if (TOWN.ON && !CAM_MOB && pvpTown(Math.floor(x), Math.floor(z))) return "preventSpawn"; }
+function pvpSet(pid, p) {                                  // on or off: who uses the land
+  if (!twUse(pid, p)) { twSay(pid, "Only on your own land.", "PvPの設定は自分の土地でだけできます。", "#ff8080"); return; }
+  var o = TW_OWN[p.n], i; for (i = 3; i < 6; i++) if (o[i] === undefined) o[i] = i < 5 ? 0 : null;
+  o[6] = o[6] ? 0 : 1; ecoOwnSave();
+  twSay(pid, twName(pid, p) + ": PvP " + (o[6] ? "ON" : "OFF"), twName(pid, p) + "のPvP: " + (o[6] ? "オン" : "オフ"), o[6] ? "#ff9060" : "#80ff90");
+}
+function pvpTick(now) {                                    // says it when somebody comes to land with fights, or it is switched while they are there
+  if (now - PVP_AT < 500) return;
+  PVP_AT = now;
+  onlineIds().forEach(function (pid) {
+    var a = pvpAt(pid), n = a[0] && a[1] ? a[1].n : 0;
+    if (n && n !== PVP_IN[pid]) twSay(pid, "Careful: PvP is ON on this land.", "注意: この土地ではPvPができます。", "#ff9060");
+    else if (!n && PVP_IN[pid] && !a[0]) twSay(pid, "Safe again: no PvP here.", "ここからはPvPができない安全な場所です。", "#80ff90");
+    PVP_IN[pid] = n;
+  });
+}
 // Shows where a square ends: 4 lines and 4 posts for some seconds
 var TW_LINES = [];
 function twBorder(pid, p) {

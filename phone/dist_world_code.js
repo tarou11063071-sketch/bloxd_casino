@@ -5080,9 +5080,12 @@ function realPut(p, r, h) {
 }
 // A real mob of the same kind that only the viewer sees: it stands still, nobody can hit it, it drops nothing. When the game gives
 // none (too many mobs, a kind this world does not allow) it is made of boxes. List of [id, forward, up, right] for realPut
+var CAM_MOB = 0;
 function camRealMob(V, w, p, h) {
   var id = null, L = [], k = ["canSee", "canAttack"];
+  CAM_MOB = 1;                                              // this one may stand in the town too (pvpMob)
   try { id = api.attemptSpawnMob(w.m, p[0], p[1], p[2], { playSoundOnSpawn: false, variation: w.v || "default", physicsOpts: { width: 0.5, height: 0.8, collidesEntities: false } }); } catch (e) {}
+  CAM_MOB = 0;
   if (id === null || id === undefined) {
     camMobParts(w.m).forEach(function (b) {
       var y = b[1] - (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? b[3] : 0), q = camRealMesh(V, "Box", { width: 2 * b[2], height: 2 * b[3], depth: 2 * b[4], diffuseColor: pColor(b[5]), emissiveColor: pColor(pShade(b[5], 0.25)) }, [p[0], p[1] + y, p[2]]);
@@ -12080,6 +12083,39 @@ function twWhy(pid, x, z, why) {                          // says it, not for ev
   else if (twWildFree(q)) { twSay(pid, "Nobody has bought this land. Buy it to build here: /land (16 x 16 blocks, " + pfmt(twPrice(q)) + " Coins). Digging is free.", "まだ買っていない土地には建てられません。/land で買えます (16 x 16 ブロック、" + pfmt(twPrice(q)) + "コイン)。掘るのは自由です。", "#ff8080"); twBorder(pid, q); }
   else twSay(pid, "You can only build on land that you have bought.", "自分で買った土地にだけ建築できます。", "#ff8080");
 }
+// ---- Fights and mobs. In the town nobody can hit another player, and no mob appears. The user of a piece of land can allow fights there: TW_OWN[n][6]
+// Land outside is safe too as long as its owner has not allowed them; where nobody owns the land it is as in every world. Both players must stand where it is allowed
+var PVP_IN = {}, PVP_SAY = {}, PVP_AT = 0;
+function pvpTown(x, z) { return !!TW && (twIn(x, TW.y, z) || tgIn(x, TW.y, z)); }      // at every height
+function pvpAt(pid) {                                      // [allowed?, land of somebody]
+  var q = camPos(pid), x, z, p, o; twLoad();
+  if (!TOWN.ON || !q) return [true, null];
+  x = Math.floor(q[0]); z = Math.floor(q[2]); p = twPlotAt(x, z); o = p && TW_OWN[p.n];
+  return [o ? !!o[6] : !pvpTown(x, z), o ? p : null];
+}
+function pvpHit(a, b, db) {                                // "preventDamage" or nothing. a is b when the one who did it has left (db: who that was), or did it alone
+  var now = Date.now();
+  if (a === b && (!db || String(db) === snsWho(b)) || pvpAt(b)[0] && (a === b || pvpAt(a)[0])) return;
+  if (a !== b && now - (PVP_SAY[a] || 0) > 5000) { PVP_SAY[a] = now; twSay(a, "No PvP here.", "ここではPvPはできません。", "#ff8080"); }
+  return "preventDamage";
+}
+function pvpMob(x, z) { twLoad(); if (TOWN.ON && !CAM_MOB && pvpTown(Math.floor(x), Math.floor(z))) return "preventSpawn"; }
+function pvpSet(pid, p) {                                  // on or off: who uses the land
+  if (!twUse(pid, p)) { twSay(pid, "Only on your own land.", "PvPの設定は自分の土地でだけできます。", "#ff8080"); return; }
+  var o = TW_OWN[p.n], i; for (i = 3; i < 6; i++) if (o[i] === undefined) o[i] = i < 5 ? 0 : null;
+  o[6] = o[6] ? 0 : 1; ecoOwnSave();
+  twSay(pid, twName(pid, p) + ": PvP " + (o[6] ? "ON" : "OFF"), twName(pid, p) + "のPvP: " + (o[6] ? "オン" : "オフ"), o[6] ? "#ff9060" : "#80ff90");
+}
+function pvpTick(now) {                                    // says it when somebody comes to land with fights, or it is switched while they are there
+  if (now - PVP_AT < 500) return;
+  PVP_AT = now;
+  onlineIds().forEach(function (pid) {
+    var a = pvpAt(pid), n = a[0] && a[1] ? a[1].n : 0;
+    if (n && n !== PVP_IN[pid]) twSay(pid, "Careful: PvP is ON on this land.", "注意: この土地ではPvPができます。", "#ff9060");
+    else if (!n && PVP_IN[pid] && !a[0]) twSay(pid, "Safe again: no PvP here.", "ここからはPvPができない安全な場所です。", "#80ff90");
+    PVP_IN[pid] = n;
+  });
+}
 // Shows where a square ends: 4 lines and 4 posts for some seconds
 var TW_LINES = [];
 function twBorder(pid, p) {
@@ -12657,10 +12693,15 @@ function vmPicture(ui, x, y, s, k) {                         // small picture fo
   var C = PHONE_CB, cmd0 = C.playerCommand, chat0 = C.onPlayerChat, try0 = C.onPlayerAttemptAltAction, alt0 = C.onPlayerAltAction, tick0 = C.tick, leave0 = C.onPlayerLeave, close0 = C.onClose, brk0 = C.onPlayerAttemptChangeBlock, click0 = C.onPlayerClick;
   var cmd = function (pid, s) {
     var q = String(s).trim().replace(/^[\/!]/, "").toLowerCase().split(/\s+/);
+    if (q[0] === "pvp") { twLoad(); pvpSet(pid, pvpAt(pid)[1]); return true; }
     if (q[0] === "land" || q[0] === "shop") { twLoad(); shopOpen(pid, { view: q[0] === "land" ? twView(pid) : "main" }); return true; }
     if (q[0] === "town") { twCommand(pid, q[1]); return true; }
     return false;
   };
+  var hit0 = C.onPlayerDamagingOtherPlayer;
+  C.onPlayerDamagingOtherPlayer = function (a, b, n, w, part, db) { return hit0(a, b) || psafe(function () { return pvpHit(a, b, db); }, undefined); };
+  C.onWorldAttemptSpawnMob = function (m, x, y, z) { return psafe(function () { return pvpMob(x, z); }, undefined); };
+  C.onPlayerAttemptSpawnMob = function (pid, m, x, y, z) { return C.onWorldAttemptSpawnMob(m, x, y, z); };
   C.playerCommand = function (pid, c) { return cmd(pid, c) || cmd0(pid, c); };
   C.onPlayerChat = function (pid, msg, ch) {
     var w = PENDING_CHAT[pid];
@@ -12686,7 +12727,7 @@ function vmPicture(ui, x, y, s, k) {                         // small picture fo
       return why ? "preventChange" : undefined;
     }, undefined);
   };
-  C.tick = function (ms) { var r = tick0(ms), now = Date.now(); psafe(function () { vmTick(now); }, null); psafe(function () { twTick(now); }, null); return r; };
+  C.tick = function (ms) { var r = tick0(ms), now = Date.now(); psafe(function () { vmTick(now); }, null); psafe(function () { twTick(now); pvpTick(now); }, null); return r; };
   C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; delete TW_WARN[pid]; return leave0(pid); };
   C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); Object.keys(VM_PUT).forEach(vmPutEnd); while (TW_LINES.length) twBorderEnd(0); vmFlush(); vmKeep(); if (TW && !twDone()) twSave(); }, null); return close0(); };
 })();
@@ -12903,7 +12944,7 @@ registerApp({
       }
       s = o ? t("Owner: ", "持ち主: ") + o[1] : twWildFree(p) ? t("16 x 16 blocks: ", "16 x 16 ブロック: ") + pfmt(twPrice(p)) + coinWord(pid) : t("This belongs to the town", "ここは町の土地です");
       ui.line(0, -0.03, Math.min(0.044, 0.56 / snsEm(s)), s, o ? "#ffffff" : "#ffd860");
-      if (o && twMine(pid, p)) this.mine(ui, p, st, -0.115);
+      if (o && twMine(pid, p)) this.mine(ui, p, st, -0.122);
       else if (!o && twWildFree(p)) ui.button(0, -0.125, 0.56, 0.115, PD(pid).coins >= twPrice(p) ? "#25a04a" : "#6a3030", "", "buy:" + p.n, t("BUY ", "購入する ") + pfmt(twPrice(p)));
       ui.button(-0.145, -0.255, 0.27, 0.085, "#3a6ad0", "", "line", t("SHOW THE EDGE", "境界を見る")); ui.button(0.145, -0.255, 0.27, 0.085, "#3a6a2a", "", "land", t("TOWN PLOTS", "町の区画"));
       ui.line(0, -0.335, 0.036, t("Yours outside: ", "町の外の所有数: ") + twOwned(pid).filter(function (w) { return w.wild; }).length + " / " + twMost(true) + t("   tax ", "   税 ") + ECO.TAX_WILD + t(" a day", " / 日"), "#ffffff");
@@ -12975,8 +13016,9 @@ registerApp({
   },
   mine: function (ui, p, st, y) {                              // own land: sell it, let the company build there
     var o = TW_OWN[p.n], t = ui.t;
-    ui.button(-0.19, y, 0.18, 0.105, "#b04028", "", "sell:" + p.n, (st.sure ? t("SURE? +", "本当に? +") : t("SELL +", "売却 +")) + pfmt(Math.floor(twPrice(p) * TOWN.BACK)));
-    ui.button(0, y, 0.18, 0.105, o[3] ? "#25704a" : "#4a4c54", "", "team:" + p.n, o[3] ? t("FIRM: ON", "会社用: オン") : t("FIRM: OFF", "会社用: オフ")); ui.button(0.19, y, 0.18, 0.105, "#a0562a", "", "rset:" + p.n, o[5] && o[5].w ? t("RENTED", "貸出中") : t("RENT OUT", "賃貸に出す"));
+    ui.button(-0.145, y + 0.037, 0.27, 0.068, "#b04028", "", "sell:" + p.n, (st.sure ? t("SURE? +", "本当に? +") : t("SELL +", "売却 +")) + pfmt(Math.floor(twPrice(p) * TOWN.BACK)));
+    ui.button(0.145, y + 0.037, 0.27, 0.068, o[3] ? "#25704a" : "#4a4c54", "", "team:" + p.n, o[3] ? t("FIRM: ON", "会社用: オン") : t("FIRM: OFF", "会社用: オフ")); ui.button(-0.145, y - 0.037, 0.27, 0.068, "#a0562a", "", "rset:" + p.n, o[5] && o[5].w ? t("RENTED", "貸出中") : t("RENT OUT", "賃貸に出す"));
+    ui.button(0.145, y - 0.037, 0.27, 0.068, o[6] ? "#c03028" : "#4a4c54", "", "pvp:" + p.n, o[6] ? t("PVP: ON", "PvP: オン") : t("PVP: OFF", "PvP: オフ"));
   },
   onClick: function (pid, btn, ui) {
     var st = ui.state, k = btn.split(":"), n = Number(k[1]), m = st.m && vmFind(st.m), sure = st.sure, p;
@@ -12988,6 +13030,7 @@ registerApp({
     if (k[0] === "cell") { st.cell = k[1]; return true; }
     if (k[0] === "line") { twBorder(pid, twLand(st.cell || st.at)); vmSay(pid, "Look at the lines around the land (12 seconds).", "土地の周りの線を見てください (12秒間)。", "#ffd860"); return false; }
     if (k[0] === "torent") { ecoOpen(pid, "eco", ecoFirst(pid, {}, "rent")); return false; }
+    if (k[0] === "pvp") { pvpSet(pid, twLand(k[1])); return true; }
     if (k[0] === "team") { p = twLand(k[1]); if (twMine(pid, p)) { TW_OWN[p.n][3] = TW_OWN[p.n][3] ? 0 : 1; ecoOwnSave(); } return true; }
     if (k[0] === "buy") { p = twLand(k[1]); if (p && twBuy(pid, p)) { closePhone(pid, true); return false; } return true; }      // closed: a phone in front of the eyes takes the clicks, nothing could be built
     if (k[0] === "rset") { ecoOpen(pid, "eco", { view: (rentOf(twLand(k[1])) || {}).w ? "rent" : "rset", land: k[1] }); return false; }
@@ -15090,7 +15133,7 @@ registerApp({
   },
   v_tax: function (pid, ui, st, t) {
     var L = twOwned(pid), i, y, d, N = Math.ceil(L.length / 3); st.p = N ? (st.p || 0) % N : 0; L = L.slice(st.p * 3);
-    this.head(ui, "LAND AND TAX", "土地と税", "#a0562a", "You can only build on your own land", "建築できるのは自分の土地だけです");
+    this.head(ui, "LAND AND TAX", "土地と税", "#a0562a", "PvP on your land: /pvp, or the land page", "自分の土地のPvPは /pvp で切り替え");
     if (!L.length) { this.text(ui, 0, 0.2, 0.042, t("You have no land yet", "まだ土地を持っていません"), "#ffffff"); this.text(ui, 0, 0.13, 0.036, t("Yellow posts in the town: for sale", "町の黄色い柱が売り出し中の土地です"), "#ffd860"); this.text(ui, 0, 0.06, 0.036, t("Outside: buy where you stand", "町の外は、立っている場所を買えます"), "#ffd860"); }
     for (i = 0; i < L.length && i < 3; i++) {
       y = 0.255 - i * 0.135; d = typeof TW_OWN[L[i].n][2] === "number" ? ecoPaid(L[i]) : ECO.TAX_FREE;
@@ -16005,6 +16048,8 @@ onPlayerAttemptBreakBlock = PHONE_CB.onPlayerAttemptBreakBlock;
 onPlayerAttemptChangeBlock = PHONE_CB.onPlayerAttemptChangeBlock;
 onWorldAttemptChangeBlock = PHONE_CB.onWorldAttemptChangeBlock;
 onPlayerDamagingOtherPlayer = PHONE_CB.onPlayerDamagingOtherPlayer;
+onWorldAttemptSpawnMob = PHONE_CB.onWorldAttemptSpawnMob;
+onPlayerAttemptSpawnMob = PHONE_CB.onPlayerAttemptSpawnMob;
 onPlayerDamagingMob = PHONE_CB.onPlayerDamagingMob;
 onTouchscreenActionButton = PHONE_CB.onTouchscreenActionButton;
 onPlayerPressedButton = PHONE_CB.onPlayerPressedButton;

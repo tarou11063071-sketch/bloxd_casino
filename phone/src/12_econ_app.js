@@ -174,7 +174,7 @@ registerApp({
   },
   v_tax: function (pid, ui, st, t) {
     var L = twOwned(pid), i, y, d, N = Math.ceil(L.length / 3); st.p = N ? (st.p || 0) % N : 0; L = L.slice(st.p * 3);
-    this.head(ui, "LAND AND TAX", "土地と税", "#a0562a", "You can only build on your own land", "建築できるのは自分の土地だけです");
+    this.head(ui, "LAND AND TAX", "土地と税", "#a0562a", "PvP on your land: /pvp, or the land page", "自分の土地のPvPは /pvp で切り替え");
     if (!L.length) { this.text(ui, 0, 0.2, 0.042, t("You have no land yet", "まだ土地を持っていません"), "#ffffff"); this.text(ui, 0, 0.13, 0.036, t("Yellow posts in the town: for sale", "町の黄色い柱が売り出し中の土地です"), "#ffd860"); this.text(ui, 0, 0.06, 0.036, t("Outside: buy where you stand", "町の外は、立っている場所を買えます"), "#ffd860"); }
     for (i = 0; i < L.length && i < 3; i++) {
       y = 0.255 - i * 0.135; d = typeof TW_OWN[L[i].n][2] === "number" ? ecoPaid(L[i]) : ECO.TAX_FREE;

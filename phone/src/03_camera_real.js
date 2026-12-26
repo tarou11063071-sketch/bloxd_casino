@@ -163,9 +163,12 @@ function realPut(p, r, h) {
 }
 // A real mob of the same kind that only the viewer sees: it stands still, nobody can hit it, it drops nothing. When the game gives
 // none (too many mobs, a kind this world does not allow) it is made of boxes. List of [id, forward, up, right] for realPut
+var CAM_MOB = 0;
 function camRealMob(V, w, p, h) {
   var id = null, L = [], k = ["canSee", "canAttack"];
+  CAM_MOB = 1;                                              // this one may stand in the town too (pvpMob)
   try { id = api.attemptSpawnMob(w.m, p[0], p[1], p[2], { playSoundOnSpawn: false, variation: w.v || "default", physicsOpts: { width: 0.5, height: 0.8, collidesEntities: false } }); } catch (e) {}
+  CAM_MOB = 0;
   if (id === null || id === undefined) {
     camMobParts(w.m).forEach(function (b) {
       var y = b[1] - (PHONE_CONFIG.MESH_ANCHOR === "bottom" ? b[3] : 0), q = camRealMesh(V, "Box", { width: 2 * b[2], height: 2 * b[3], depth: 2 * b[4], diffuseColor: pColor(b[5]), emissiveColor: pColor(pShade(b[5], 0.25)) }, [p[0], p[1] + y, p[2]]);

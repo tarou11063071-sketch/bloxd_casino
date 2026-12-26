@@ -368,10 +368,15 @@ function vmPicture(ui, x, y, s, k) {                         // small picture fo
   var C = PHONE_CB, cmd0 = C.playerCommand, chat0 = C.onPlayerChat, try0 = C.onPlayerAttemptAltAction, alt0 = C.onPlayerAltAction, tick0 = C.tick, leave0 = C.onPlayerLeave, close0 = C.onClose, brk0 = C.onPlayerAttemptChangeBlock, click0 = C.onPlayerClick;
   var cmd = function (pid, s) {
     var q = String(s).trim().replace(/^[\/!]/, "").toLowerCase().split(/\s+/);
+    if (q[0] === "pvp") { twLoad(); pvpSet(pid, pvpAt(pid)[1]); return true; }
     if (q[0] === "land" || q[0] === "shop") { twLoad(); shopOpen(pid, { view: q[0] === "land" ? twView(pid) : "main" }); return true; }
     if (q[0] === "town") { twCommand(pid, q[1]); return true; }
     return false;
   };
+  var hit0 = C.onPlayerDamagingOtherPlayer;
+  C.onPlayerDamagingOtherPlayer = function (a, b, n, w, part, db) { return hit0(a, b) || psafe(function () { return pvpHit(a, b, db); }, undefined); };
+  C.onWorldAttemptSpawnMob = function (m, x, y, z) { return psafe(function () { return pvpMob(x, z); }, undefined); };
+  C.onPlayerAttemptSpawnMob = function (pid, m, x, y, z) { return C.onWorldAttemptSpawnMob(m, x, y, z); };
   C.playerCommand = function (pid, c) { return cmd(pid, c) || cmd0(pid, c); };
   C.onPlayerChat = function (pid, msg, ch) {
     var w = PENDING_CHAT[pid];
@@ -397,7 +402,7 @@ function vmPicture(ui, x, y, s, k) {                         // small picture fo
       return why ? "preventChange" : undefined;
     }, undefined);
   };
-  C.tick = function (ms) { var r = tick0(ms), now = Date.now(); psafe(function () { vmTick(now); }, null); psafe(function () { twTick(now); }, null); return r; };
+  C.tick = function (ms) { var r = tick0(ms), now = Date.now(); psafe(function () { vmTick(now); }, null); psafe(function () { twTick(now); pvpTick(now); }, null); return r; };
   C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; delete TW_WARN[pid]; return leave0(pid); };
   C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); Object.keys(VM_PUT).forEach(vmPutEnd); while (TW_LINES.length) twBorderEnd(0); vmFlush(); vmKeep(); if (TW && !twDone()) twSave(); }, null); return close0(); };
 })();
