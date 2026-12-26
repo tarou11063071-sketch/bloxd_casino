@@ -67,7 +67,7 @@ for (let c = 0; c < ctx.BLOZON_CATS.length; c++) {
   ctx.BLOZON_CATS[c].items.forEach((it, i) => {               // a computer is no item of the game: its picture is made of boxes, 3 or more inside its place
     if (!it[5]) return;
     const n = ph().content.filter((id) => { const m = ctx.PMESH[id], k = ph().S; return m && !m.isLabel && Math.abs(m.lx / k + 0.222) < 0.05 && Math.abs(m.ly / k - 0.27 + i * 0.13) < 0.05 && m.lw / k < 0.084; }).length;
-    check(n >= 3, "picture of " + it[0] + ": " + n + " boxes");
+    check(n >= (/^v/.test(it[5]) ? 2 : 3), "picture of " + it[0] + ": " + n + " boxes");
   });
   check(want.every((n) => T.some((t) => t.c.icon === n)), "pictures of " + ctx.BLOZON_CATS[c].id + " " + T.map((t) => t.c.icon || t.c.str).join("|"));
   check(T.every((t) => t.c.icon || !/\.\.$/.test(t.c.str)), "names complete: " + T.map((t) => t.c.str).join("|"));

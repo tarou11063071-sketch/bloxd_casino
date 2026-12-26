@@ -98,6 +98,8 @@ registerApp({
     var put = it[5] && it[5].charAt(0) === "v" && vmHas(pid, Number(it[5].slice(1))) > vmCount(pid, Number(it[5].slice(1)));      // bought, not standing yet
     if (put) ui.button(0.145, -0.4, 0.27, 0.1, "#25a04a", "", "putv", t("PUT IT UP", "置く場所を選ぶ"));
     ui.button(put ? -0.145 : 0, -0.4, put ? 0.27 : 0.56, 0.1, PCOL.GREY, t("[BACK] List", "[戻る] 一覧"), "list", t("BACK", "戻る"));
+    var k = it[5] ? Number(it[5].slice(1)) : 0, h = k > 5 && (VM_HELP[VM_KINDS[k].use] || VM_NICE);      // what it is for
+    if (h) { h = t(h[0], h[1]); ui.line(0, -0.485, Math.min(0.04, 0.56 / snsEm(h)), h, "#80ff90"); }
     if (it[5]) pcPicture(ui, 0, 0.27, 0.3, it[5]); else ui.item(0, 0.27, 0.3, it[0]);
     ui.sign(0, -0.105, 0.05, String(price), can ? "#ffc040" : poor); ui.sign(0, -0.25, 0.07, "BUY", "#ffffff"); ui.sign(put ? -0.145 : 0, -0.4, 0.045, "<", "#ffffff");
     ui.hud([nm + " x" + it[1], t("Price: ", "値段: ") + pfmt(price) + coinWord(pid), t("You have: ", "所持: ") + pfmt(coins) + coinWord(pid), can ? t("BUY = delivered at once", "購入 = すぐ持ち物に届きます") : t("Not enough Coins", "コインが足りません")]);

@@ -63,7 +63,7 @@ function vmDue(pid) {
 function vmAxes(m) { var F = VM_FRONT[m.f]; return { F: F, R: [-F[1], F[0]] }; }      // front, right (for who stands before it)
 function vmCells(m) {                                        // [x, y, z, block]
   var A = vmAxes(m), L = [], i, j, k;
-  if (m.k) return VM_KINDS[m.k].body.map(function (b, h) { return [m.x, m.y + h, m.z, b || VM_COLORS[m.c][0]]; });
+  if (m.k) return VM_KINDS[m.k].at.map(function (q) { return [m.x + A.R[0] * q[0] - A.F[0] * q[2], m.y + q[1], m.z + A.R[1] * q[0] - A.F[1] * q[2], q[3] === 1 ? m.w ? "Dim Lamp Off" : "Glow Lamp" : q[3] || VM_COLORS[m.c][0]]; });
   for (k = 0; k < 3; k++) for (i = 0; i < 2; i++) for (j = 0; j < 2; j++) L.push([m.x + A.R[0] * i - A.F[0] * j, m.y + k, m.z + A.R[1] * i - A.F[1] * j, j ? VM_COLORS[m.c][0] : k ? "Glass" : VM_TRAY]);
   return L;
 }
@@ -99,12 +99,12 @@ function vmKeep() {                                          // ids of the meshe
 function vmMay(pid, k) {                                     // is there one left to put up? Says why not
   var K = VM_KINDS[k], n = vmCount(pid, k);
   if (n >= vmMost(pid, k)) { vmSay(pid, "At most " + n + " of them.", "設置できるのは1人 " + n + " 個までです。", "#ff8080"); return false; }
-  if (n >= vmHas(pid, k)) { vmSay(pid, "Buy it first: phone > BLOZON > " + (k > 3 ? "SHOP FRONT" : "SHOP GOODS") + " > " + K.en + " (" + pfmt(K.price) + " Coins)", "先に" + K.jp + "を購入してください: スマホの BLOZON >「" + (k > 3 ? "店先の品" : "お店用品") + "」(" + pfmt(K.price) + "コイン)", "#ffd860"); return false; }
+  if (n >= vmHas(pid, k)) { vmSay(pid, "Buy it first: phone > BLOZON > " + vmShelf(k).id + " > " + K.en + " (" + pfmt(K.price) + " Coins)", "先に" + K.jp + "を購入してください: スマホの BLOZON >「" + vmShelf(k).jp + "」(" + pfmt(K.price) + "コイン)", "#ffd860"); return false; }
   return true;
 }
 function vmAim(pid, k, at) {                                 // at: free block over the ground, front left. -> { m, bad: 0 | 1 blocks in the way | 2 not the own land }
   var K = VM_KINDS[k], f = phoneFacing(pid).f, me = onlineIds().map(camPos), bad = 0, i, m;
-  m = { f: 0, c: K.c, o: snsWho(pid), n: pname(pid), s: K.slots === 6 ? [0, 0, 0, 0, 0, 0] : [0], e: 0, t: 0, k: k, w: k === 4 ? VM_WORDS[0] : "", x: at[0], y: at[1], z: at[2] };
+  m = { f: 0, c: K.c === undefined ? 3 : K.c, o: snsWho(pid), n: pname(pid), s: K.slots === 6 ? [0, 0, 0, 0, 0, 0] : [0], e: 0, t: 0, k: k, w: k === 4 ? VM_WORDS[0] : "", x: at[0], y: at[1], z: at[2] };
   for (i = 0; i < 4; i++) if (VM_FRONT[i][0] === -f[0] && VM_FRONT[i][1] === -f[1]) m.f = i;      // it looks at the player
   vmCells(m).forEach(function (c) {
     if (!VM_FREE.test(blockAt(c[0], c[1], c[2]).split("|")[0]) || me.some(function (p) { return p && Math.abs(p[0] - c[0] - 0.5) < 0.8 && Math.abs(p[2] - c[2] - 0.5) < 0.8 && p[1] > c[1] - 1.8 && p[1] < c[1] + 1; })) bad = bad || 1;
@@ -121,7 +121,8 @@ function vmPlace(pid, kind, at) {
   if (A.bad) { vmSay(pid, "Something is in the way (" + K.size.join(" x ") + " must be free: wide, high, deep).", "ブロックや人がじゃまで置けません (幅" + K.size[0] + "・高さ" + K.size[1] + "・奥行" + K.size[2] + "の空きが必要です)。", "#ff8080"); return null; }
   for (i = 0; i < VMS.length; i++) id = Math.max(id, VMS[i].id + 1);
   m.id = id; VMS.push(m); vmMark(m, true); vmBuild(m); vmDirty(m); vmFlush(); vmList(); VM_AT = 0;
-  if (kind) vmSay(pid, K.en + " " + id + " is up. Right click it to set it up.", K.jp + id + "号を設置しました。右クリックすると設定できます。", "#80ff90");
+  if (kind > 5) vmSay(pid, K.en + " is up. " + (VM_HELP[K.use] || VM_NICE)[0] + ".", K.jp + "を設置しました。" + (VM_HELP[K.use] || VM_NICE)[1] + "。", "#80ff90");
+  else if (kind) vmSay(pid, K.en + " " + id + " is up. Right click it to set it up.", K.jp + id + "号を設置しました。右クリックすると設定できます。", "#80ff90");
   else vmSay(pid, "Machine " + id + " is up. Right click MANAGE at the bottom right to fill it.", "自販機" + id + "号を設置しました。右下の[管理]ボタンを右クリックして商品を入れてください。", "#80ff90");
   return m;
 }
@@ -351,13 +352,19 @@ function vmClick(pid, x, y, z, eid) {
 function vmTick(now) {
   vmLoad();
   if (VM_FALL.length) vmFallTick(now);
-  vmPutTick(now);
+  vmPutTick(now); npcTick(now);
   if (now - VM_AT < VM.STREAM_MS) return;
   VM_AT = now; vmStream(); vmFlush(); vmKeep();
   if (VM.currencyMode === "gold" && ++VM_TURN % 10 === 0) onlineIds().forEach(vmDue);
 }
 function vmLeave(pid) { vmPutEnd(pid); for (var i = VM_FALL.length; i--;) if (VM_FALL[i].pid === pid) vmFallEnd(VM_FALL[i], true); }
 function vmPicture(ui, x, y, s, k) {                         // small picture for BLOZON
+  if (k > 5) {
+    var K = VM_KINDS[k], a = s * 0.94 / Math.max(K.size[0], K.size[1], 2), g = K.tag;
+    K.at.forEach(function (q) { ui.part(x + (q[0] + 0.5 - K.size[0] / 2) * a, y + (q[1] + 0.5 - K.size[1] / 2 + (q[2] - K.size[2] / 2) * 0.3) * a, a * (/Fence/.test(q[3]) ? 0.3 : 0.94), a * (/Slab/.test(q[3]) ? 0.5 : 0.94), q[3] === 1 ? "#ffe070" : q[3] ? camHex(camBlock(q[3]).side) : VM_COLORS[K.c][3], 0.022 - q[2] * 0.002, 0.006); });
+    if (g) ui.part(x + (g[0] - K.size[0] / 2) * a, y + (g[1] - g[3] / 2 - K.size[1] / 2) * a, g[2] * a, g[3] * a, K.use === "stock" ? "#30e070" : "#ffe070", 0.028, 0.006);
+    return;
+  }
   if (k) { VM_KINDS[k].pic.forEach(function (q, i) { ui.part(x + s * q[0], y + s * q[1], s * q[2], s * q[3], q[4], 0.016 + i * 0.006, 0.006, q[4]); }); return; }
   ui.part(x, y, s * 0.62, s * 0.94, "#c83030", 0.016, 0.006, "#a02020"); ui.part(x, y + s * 0.14, s * 0.48, s * 0.5, "#a8dcf0", 0.022, 0.006, "#80b8d0");
   ui.part(x, y - s * 0.32, s * 0.42, s * 0.14, "#101216", 0.022, 0.006); ui.part(x + s * 0.1, y + s * 0.14, s * 0.12, s * 0.2, "#f0c830", 0.028, 0.006, "#d0a020"); ui.part(x - s * 0.1, y + s * 0.14, s * 0.12, s * 0.2, "#40c060", 0.028, 0.006, "#30a050");
@@ -404,5 +411,5 @@ function vmPicture(ui, x, y, s, k) {                         // small picture fo
   };
   C.tick = function (ms) { var r = tick0(ms), now = Date.now(); psafe(function () { vmTick(now); }, null); psafe(function () { twTick(now); pvpTick(now); }, null); return r; };
   C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; delete TW_WARN[pid]; return leave0(pid); };
-  C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); Object.keys(VM_PUT).forEach(vmPutEnd); while (TW_LINES.length) twBorderEnd(0); vmFlush(); vmKeep(); if (TW && !twDone()) twSave(); }, null); return close0(); };
+  C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); Object.keys(VM_PUT).forEach(vmPutEnd); while (NPCS.length) npcEnd(NPCS.pop()); while (TW_LINES.length) twBorderEnd(0); vmFlush(); vmKeep(); if (TW && !twDone()) twSave(); }, null); return close0(); };
 })();
