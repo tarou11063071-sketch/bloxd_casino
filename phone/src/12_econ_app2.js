@@ -18,7 +18,7 @@ function ecoFirst(pid, st, v) {                              // open the page v,
   if (ECO_TIP.hasOwnProperty(v) && !(g.h || {})[v]) { g.h = g.h || {}; g.h[v] = 1; ecoGSave(pid); st.tip = v; st.view = "tip"; }
   return st;
 }
-function bizKey(pid, st) { var c = coOf(pid); return [ECO_VER, FUN_BOX ? 1 : Math.ceil((FUN_AT - Date.now()) / 60000), ecoL(pid).rk, ECO.MACRO ? macSlot() + "." + macLeft() : 0, aucAll().map(function (l) { return Math.ceil(l.e / 10000); }).join(), c && c.x ? c.m + "." + faWait(c, 0) : "", (vmHand(pid) || {}).name, ecoPen(pid)].join(";"); }
+function bizKey(pid, st) { var c = coOf(pid); return [ECO_VER, ecoL(pid).rk, ECO.MACRO ? macSlot() + "." + macLeft() : 0, aucAll().map(function (l) { return Math.ceil(l.e / 10000); }).join(), c && c.x ? c.m + "." + faWait(c, 0) : "", (vmHand(pid) || {}).name, ecoPen(pid)].join(";"); }
 function ecoShortIt(pid, it) { return snsCut(ecoName(pid, it[0]), 6); }
 function faWait(c, i) { return c.x.j[i] ? Math.max(0, Math.ceil((c.x.j[i][1] - Date.now()) / 60000)) : 0; }
 function rentList(pid) { var w = snsWho(pid), f = function (p) { var o = TW_OWN[p.n], r = rentOf(p); return !o ? 0 : r && r.w === w ? 3 : o[0] === w ? 2 : r && !r.w ? 1 : 0; }; return twLands().map(function (p) { return [f(p), p]; }).filter(function (q) { return q[0]; }).sort(function (a, b) { return b[0] - a[0]; }); }

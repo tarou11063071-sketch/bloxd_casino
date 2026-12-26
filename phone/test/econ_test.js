@@ -233,16 +233,12 @@ const PARTS = {
     api.setBlockRect = real[0]; api.setBlock = real[1];
   },
   fun() {
-    // treasure: arrow, first and second, end; bonus for days in a row; ranks
-    world(2); town(); const T = ctx.TW, F = ctx.FUN, L = () => ctx.ecoL("p0"), real = api.setDirectionArrow, clear = api.clearDirectionArrow, fa = {}; api.setDirectionArrow = (p, id, at, ...r) => { if (id === "fun") fa[p] = at; else real(p, id, at, ...r); }; api.clearDirectionArrow = (p, id) => { if (id === "fun") delete fa[p]; else clear(p, id); };
-    ctx.ecoG("p0").s = ctx.ECO_GOALS.length; pos.p0 = [T.x + 0.5, T.y + 1, T.z + 3]; pos.p1 = [T.x + 40.5, T.y + 1, T.z + 3]; const c0 = C(); ctx.ECO.FUN = true; tick(2000);
+    // bonus for days in a row; ranks
+    world(2); town(); const F = ctx.FUN, L = () => ctx.ecoL("p0"), c0 = C(); ctx.ECO.FUN = true; tick(2000);
     check(C() === c0 + 100 && L().dn === 1 && said("p0", /連続ログイン1日目/), "first day " + (C() - c0)); tick(3000); check(C() === c0 + 100, "once a day");
-    for (let i = 0; i < 400 && !ctx.FUN_BOX; i++) tick(1000); const b = ctx.FUN_BOX; check(b && !ctx.tuTown(b.p[0], b.p[2]) && blk(Math.floor(b.p[0]), b.p[1], Math.floor(b.p[2])) === "Air" && b.ids.length === 2 && b.ids.every((i) => meshes.has(i)), "a box outside " + JSON.stringify(b)); tick(1100);
-    check(fa.p0 && fa.p0.join() === b.p.join() && !fa.p1, "arrow, not for who is in the tutorial"); check(said("p1", /お宝が町の外に出現/), "told"); const x = b.g ? 3 : 1, c1 = C(), p1 = ctx.PPD.p1.coins; pos.p0 = b.p.slice(); tick(1100); check(C() === c1 + 1500 * x + (L().rk ? 500 : 0) && !fa.p0, "the first " + (C() - c1)); tick(3000); check(ctx.FUN_BOX === b, "still there for the second"); pos.p1 = b.p.slice(); tick(1100); check(ctx.PPD.p1.coins === p1 + 800 * x && !ctx.FUN_BOX && b.ids.every((i) => !meshes.has(i)), "the second, then it is gone " + (ctx.PPD.p1.coins - p1));
-    for (let i = 0; i < 900 && !ctx.FUN_BOX; i++) tick(1000); check(ctx.FUN_BOX, "another one"); pos.p0 = [T.x, T.y + 1, T.z]; pos.p1 = [T.x, T.y + 1, T.z]; tick(F.STAY + 2000); check(!ctx.FUN_BOX && !fa.p0, "gone after a while");
-    const r0 = L().rk || 0; ctx.ecoCredit("p0", 60000); tick(4000); check(L().rk === 3 && ctx.lbWork("p0")[1].startsWith("名士") && said("p1", /「名士」に昇格/), "rank " + r0 + " > " + L().rk); const c2 = C(); tick(3000); check(C() === c2, "the prize only once");
+    ctx.ecoCredit("p0", 60000); tick(4000); check(L().rk === 3 && ctx.lbWork("p0")[1].startsWith("名士") && said("p1", /「名士」に昇格/), "rank " + L().rk); const c2 = C(); check(c2 === c0 + 5100, "prizes " + (c2 - c0)); tick(3000); check(C() === c2, "the prize only once");
     for (let i = 2; i <= 8; i++) { clock += DAY; const c = C(); tick(1100); check(L().dn === i && C() - c === F.DAYS[(i - 1) % 7], "day " + i + ": " + (C() - c)); } clock += 2 * DAY; tick(1100); check(L().dn === 1, "a day was missed");
-    again("p0"); ctx.ECO.FUN = true; const c3 = C(); tick(3000); check(L().dn === 1 && L().rk === 3 && C() === c3, "saved"); ctx.playerCommand("p0", "treasure"); tick(300); check(st().view === "fun" && labels().some((q) => /矢印: オン/.test(q)), "page"); press("p0", "funar"); check(L().na === 1 && labels().some((q) => /矢印: オフ/.test(q)), "arrow off"); ctx.ecoG("p0").s = ctx.ECO_GOALS.length; eco("main"); check(labels().some((q) => /ランクとお宝/.test(q)), "button on the main page"); api.setDirectionArrow = real; api.clearDirectionArrow = clear;
+    again("p0"); ctx.ECO.FUN = true; const c3 = C(); tick(3000); check(L().dn === 1 && L().rk === 3 && C() === c3, "saved"); ctx.playerCommand("p0", "level"); tick(300); check(st().view === "fun" && labels().some((q) => /連続ログイン/.test(q)), "page"); ctx.ecoG("p0").s = ctx.ECO_GOALS.length; eco("main"); check(labels().some((q) => /ランクとボーナス/.test(q)), "button on the main page");
   },
   old() {
     // a town of the first version, with a house on a plot and a house beside the town: the buildings are renewed, both houses stay

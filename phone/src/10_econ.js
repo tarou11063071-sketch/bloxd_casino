@@ -20,7 +20,7 @@ var ECO = {
   CTS: 5, CT_MS: 10 * 60000,    // contracts of one player, time between two deliveries
   BROKE: 3, BROKE_SAFE: 3000, BROKE_MS: 15 * 60000,      // company: bad statements in a row and Coins that save it; player: time without loans
   UP_MS: 20 * 60000,            // one step up again after this time
-  FUN: true,                    // treasures, bonus for every day, ranks (13_econ_fun.js)
+  FUN: true,                    // bonus for every day, ranks (13_econ_fun.js)
   EVENTS: true,                 // something special every day (ECO_EVENTS)
   TAX: 100, TAX_WILD: 50,       // Coins a day for a plot in the town, for a square outside (0 = no tax)
   TAX_FREE: 7,                  // days without tax after buying
@@ -299,7 +299,7 @@ function ecoTick(now) {
   if (!ids.length) return;
   ecoDays();
   if (ECO_DAYS[0] !== d) { ECO_DAYS = [d, ECO_DAYS[1] + 1]; dbSetP(null, "eco_days", JSON.stringify(ECO_DAYS)); ECO_SLOW = 0; ecoNewDay(ids); }
-  lbTick(ids); macTick(); aucTick(now); funTick(now, ids);
+  lbTick(ids); macTick(); aucTick(now); funTick(ids);
   ids.forEach(function (pid) { if (PPD[pid]) { if (!LANG_WAIT[pid]) ecoGoalTick(pid); ecoArrow(pid); ecoSalary(pid); } });
   if (now - ECO_SLOW < 20000) return;
   ECO_SLOW = now; ecoTaxTick(); coTick(); bizTick(now);
