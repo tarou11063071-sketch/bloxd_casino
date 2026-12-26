@@ -83,6 +83,12 @@ globalThis.givePC = function (pid, kind, price) {
   if (ok && cost) { d.coins -= cost; statAdd(pid, "spent", cost); markDirty(pid); }
   return ok;
 };
+// For a code block: giveCoins(myId, 1000). true = the Coins are in the wallet
+globalThis.giveCoins = function (pid, n) {
+  n = Math.floor(Number(n)); if (!(n > 0 && n < 1e12)) return false;
+  PD(pid).coins += n; markDirty(pid); pSound(pid, "big");
+  pmsg(pid, tl(pid, "+" + pfmt(n) + " Coins", pfmt(n) + "コインをもらいました"), "#80ff90"); return true;
+};
 function pcOpen(pid, kind, app) {
   if (kind === "l" && pcBat(pid) < 3) { pcSay(pid, "The battery is empty. It charges while the laptop is closed.", "バッテリー切れです。閉じている間に充電されます。", "#ffb060"); return null; }
   return openPhone(pid, app || "pc:home", kind);

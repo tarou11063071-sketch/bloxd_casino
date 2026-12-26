@@ -112,9 +112,11 @@ function ecoBoxTake(pid) {
 
 // ---- Requests of the town --------------------------------------------------------------------------------------
 var ECO_WANTS = [[["Coal", 64], ["Wheat", 64], ["Maple Log", 4], ["Carrot", 48], ["Corn", 48]], [["Raw Iron", 32], ["Copper Bar", 32], ["Iron Bar", 24]], [["Gold Bar", 16], ["Raw Gold", 24], ["Diamond", 6]]];      // easy, medium, hard
+var ECO_FIRST = ["Maple Log", 4];                             // the easy one for a player whose tutorial has not come past the request yet: every day the same
+function ecoEasy(pid) { var g = ECO_FIRST && pid && ecoG(pid); return !!g && !!g.a && ECO_GOALS.slice(g.s).some(function (q) { return q[0] === "req"; }); }
 function ecoTown(pid) {                                      // today: [item, how many, pay]
-  var d = ecoDay();
-  return ECO_WANTS.map(function (L, i) { var q = L[(d * (i + 1) + i) % L.length], it = ecoItem(q[0]); return [q[0], q[1], Math.ceil(Math.max(q[1] * ecoPrice(it, pid) * 1.1, it[1] * q[1] * ECO.TOWN_RATE * (ecoHot(it) ? ecoEvent().x : 1) * (ecoEvent().town || 1) * (ecoJob(pid) === "courier" ? ECO.JOB_REQ : 1)) / 10) * 10]; });
+  var d = ecoDay(), f = ecoEasy(pid);
+  return ECO_WANTS.map(function (L, i) { var q = f && !i ? ECO_FIRST : L[(d * (i + 1) + i) % L.length], it = ecoItem(q[0]); return [q[0], q[1], Math.ceil(Math.max(q[1] * ecoPrice(it, pid) * 1.1, it[1] * q[1] * ECO.TOWN_RATE * (ecoHot(it) ? ecoEvent().x : 1) * (ecoEvent().town || 1) * (ecoJob(pid) === "courier" ? ECO.JOB_REQ : 1)) / 10) * 10]; });
 }
 function ecoTownDone(pid) {
   var d = PD(pid);
@@ -248,7 +250,7 @@ var ECO_GOALS = [
   ["sell", "Sell something", "資源を売る", 200, "cash", "Dig ores or cut trees, then right click the gold counter in the Trade House.", "鉱石や原木を集めて、交易所の金色のカウンターを右クリックします。"],
   ["job", "Choose a job", "職業を選ぶ", 100, "job", "Right click the green counter in the Town Hall. The first job is free.", "役場の緑のカウンターを右クリック。最初の1回は無料です。"],
   ["req", "Do a request", "依頼を1つ達成する", 2000, "req", "The town wants 3 things every day. It pays 1.5 times the price.", "町は毎日3つの品をほしがっています。換金の1.5倍もらえます。"],
-  ["land", "Buy your land", "自分の土地を買う", 300, "land", "Press a yellow post (from 2,000 Coins). Shops need your own land.", "黄色い柱を押して購入 (2,000コインから)。お店を開くには自分の土地が必要です。"],
+  ["land", "Buy your land", "自分の土地を買う", 300, "land", "Press a yellow post of the small plots in the south (2,000 Coins). Shops need your own land.", "町の南側の小さな区画で、黄色い柱を押して購入 (2,000コイン)。お店を開くには自分の土地が必要です。"],
   ["shop", "Open your shop", "お店を開く", 500, "shop", "You get a vending machine for free. Phone > My Shop > MACHINE, then right click your land.", "自販機を1台無料でもらえます。スマホの「お店」アプリで「自販機を設置」を押して、自分の土地の地面を右クリックします。"],
   ["stock", "Buy a stock", "株を買ってみる", 500, "xch", "Stock Exchange (east): buy 1 stock. It can go up and down.", "東の証券取引所で、株を1つ買ってみましょう。上がることも下がることもあります。"],
   ["co", "There are companies", "会社のしくみを知る", 0, "", "Players can found a company, hire people and list it on the stock exchange. Whenever you like: Business Center in the west.", "会社を作ったり、求人に応募して働いたり、株を上場したりできます。やりたくなったら西のビジネスセンターへ。"],

@@ -328,6 +328,7 @@ function vmOpen(pid, m, slot) {
 var TW_PRESS = {};
 function twPostAt(x, y, z) { var p = y > TW.y && y < TW.y + 3 && twPlotAt(Math.floor(x), Math.floor(z)), q = p && !p.wild && !TW_OWN[p.n] && twPost(p); return q && q[0] === Math.floor(x) && q[2] === Math.floor(z) ? p : null; }
 function twPress(pid, x, y, z, eid) {
+  twLoad();
   if (!twDone() || PHONES[pid] && phoneGazeOn(PHONES[pid])) return false;
   var p = typeof x === "number" ? twPostAt(x, y, z) : null, g, i, b = TW_PRESS[pid] || [0, 0, 0], now = Date.now(), c;
   if (!p && (typeof x !== "number" || eid !== undefined && eid !== null) && (g = phoneGaze(pid))) for (i = 0; i < 7 && !p; i += 0.1) p = twPostAt(g.o[0] + g.dir[0] * i, g.o[1] + g.dir[1] * i, g.o[2] + g.dir[2] * i);      // a dot or the arrow of the tutorial is in front of it
@@ -400,7 +401,7 @@ function vmPicture(ui, x, y, s, k) {                         // small picture fo
   C.onPlayerAltAction = function (pid, x, y, z, b, eid) { if (psafe(function () { return vmClick(pid, x, y, z, eid); }, false)) return; return alt0(pid, x, y, z, b, eid); };
   C.onPlayerClick = function (pid, alt, x, y, z, b, eid) { if (alt && VM_PUT[pid] && psafe(function () { return vmPutClick(pid); }, false) || !alt && psafe(function () { return twPress(pid, x, y, z, eid); }, false)) return; return click0(pid, alt, x, y, z, b, eid); };      // also when the click hits no block
   var stop = function (pid, x, y, z, put) {
-    var why = VM_PUT[pid] && VM_PUT[pid].at && !VM_PUT[pid].bad && put || vmAtBlock(x, y, z) ? "vm" : psafe(function () { return twStop(pid, Math.floor(x), Math.floor(y), Math.floor(z), put); }, null);
+    var why = VM_PUT[pid] && VM_PUT[pid].at && !VM_PUT[pid].bad && put || vmAtBlock(x, y, z) ? "vm" : psafe(function () { return twStop(pid, Math.floor(x), Math.floor(y), Math.floor(z), put); }, TW && twIn(x, y, z) ? "town" : null);
     if (why && why !== "vm") psafe(function () { twWhy(pid, Math.floor(x), Math.floor(z), why); }, null);
     return !!why;
   };

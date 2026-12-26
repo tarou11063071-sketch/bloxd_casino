@@ -243,7 +243,7 @@ function ecoPlace(pid, id) {                                 // -> [x, y, z] or 
   if (s && !ecOpenNow(s) && EC_ELSE[id]) return ecoPlace(pid, EC_ELSE[id]);
   if (s && s.stand && ecOpenNow(s)) return [TW.x + s.stand[0], TW.y + s.stand[1] + 1, TW.z + s.stand[2]];
   if (id === "land") { p = twOwned(pid)[0] || null; if (!p) {      // the nearest one that can be paid, else the nearest of the cheap ones
-    var me = camPos(pid) || [TW.x, 0, TW.z], far = 1e9, L = TW_PLOTS.filter(function (w) { return !TW_OWN[w.n]; }), most = Math.max(PD(pid).coins, Math.min.apply(null, L.map(twPrice)));
+    var me = camPos(pid) || [TW.x, 0, TW.z], far = 1e9, L = twSale(pid), most = Math.max(PD(pid).coins, Math.min.apply(null, L.map(twPrice)));
     L.forEach(function (w) { var c = twPost(w), f = Math.abs(c[0] - me[0]) + Math.abs(c[2] - me[2]); if (twPrice(w) <= most && f < far) { far = f; p = w; } });
   } if (!p) return null; q = twPost(p); return [q[0] + 0.5, q[1] + 1, q[2] + 0.5]; }
   if (id === "shop") return ecoPlace(pid, "land");

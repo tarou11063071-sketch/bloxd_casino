@@ -26,18 +26,18 @@ function tuFind(pid) {
   if (k === "sell") return tuEarn(pid, 0);
   if (k === "job") return tuAt(pid, "job", "Choose a job (Miner is easy)", "好きな職業を選ぼう (鉱夫がおすすめ)", [["eco", "job:miner"], ["eco", "go:job"]]);
   if (k === "req") {
-    L = ecoTown(pid); D = ecoTownDone(pid);
+    L = ecoTown(pid); D = ecoTownDone(pid); if (ecoEasy(pid) && D.indexOf(0) < 0) L = [L[0]];
     for (i = 0; i < L.length; i++) if (D.indexOf(i) < 0 && cashHave(pid, L[i][0]) >= L[i][1]) return tuAt(pid, "req", "Give " + L[i][0] + " to the town", "「" + ecoName(pid, L[i][0]) + "」を町に納品しよう", [["eco", "town:" + i], ["eco", "tab:0", 1], ["eco", "go:req"]]);
     for (n = i = 0; i < L.length; i++) if (D.indexOf(i) < 0 && (D.indexOf(n) >= 0 || (cashHave(pid, L[i][0]) || 0) / L[i][1] > (cashHave(pid, L[n][0]) || 0) / L[n][1])) n = i;
     L0 = cashHave(pid, L[n][0]) || 0;
     return Object.assign(tuGather(pid, L[n][0]), { en: "Collect " + L[n][0] + ": " + L0 + " / " + L[n][1], jp: "「" + ecoName(pid, L[n][0]) + "」を集めよう: " + L0 + " / " + L[n][1], en2: "The town pays " + pfmt(L[n][2]) + " Coins for it", jp2: "町が " + pfmt(L[n][2]) + "コインで買ってくれます" });
   }
   if (k === "land") {
-    free = TW_PLOTS.filter(function (p) { return !TW_OWN[p.n]; });
+    free = twSale(pid);
     if (!free.length) return { at: null, en: "Go outside and type /land", jp: "町の外で /land と入力して土地を買おう", press: [["shop", "buy:"], ["shop", "wild"]] };
     n = Math.min.apply(null, free.map(twPrice));
     if (PD(pid).coins < n) return tuEarn(pid, n, "Your own land", "自分の土地");
-    return tuAt(pid, "land", "Buy the land at the yellow post", "黄色い柱の土地を買おう", [["shop", "buy:"], ["shop", "land"], ["eco", "land"], ["eco", "go:tax"]]);
+    return tuAt(pid, "land", free[0].n > 27 ? "Buy a small plot in the south (yellow post)" : "Buy the land at the yellow post", free[0].n > 27 ? "南側の小さな土地を買おう (黄色い柱)" : "黄色い柱の土地を買おう", [["shop", "buy:"], ["shop", "land"], ["eco", "land"], ["eco", "go:tax"]]);
   }
   if (k === "shop") {
     L = VM_PUT[pid] ? tuAt(pid, "land", "Right click the ground of your land", "自分の土地の地面を右クリックして置こう", []) : tuAt(pid, "land", "You got a vending machine! Put it on your land", "自販機をゲット！自分の土地に置こう", [["shop", "place"], ["shop", "go:main"]]);
