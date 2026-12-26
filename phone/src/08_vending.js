@@ -108,7 +108,7 @@ function vmAim(pid, k, at) {                                 // at: free block o
   for (i = 0; i < 4; i++) if (VM_FRONT[i][0] === -f[0] && VM_FRONT[i][1] === -f[1]) m.f = i;      // it looks at the player
   vmCells(m).forEach(function (c) {
     if (!VM_FREE.test(blockAt(c[0], c[1], c[2]).split("|")[0]) || me.some(function (p) { return p && Math.abs(p[0] - c[0] - 0.5) < 0.8 && Math.abs(p[2] - c[2] - 0.5) < 0.8 && p[1] > c[1] - 1.8 && p[1] < c[1] + 1; })) bad = bad || 1;
-    if (VM.needLand && !twMine(pid, twPlotAt(c[0], c[2]))) bad = 2;
+    if (VM.needLand && !twUse(pid, twPlotAt(c[0], c[2]))) bad = 2;
   });
   return { m: m, bad: bad };
 }

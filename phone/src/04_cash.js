@@ -34,7 +34,7 @@ registerApp({
     var L = this.list(st), most = CASH_COUNTS[st.n], word = most ? t("x", "") + most + t("", "個") : t("ALL", "全部"), hud = [t("Coins: ", "コイン: ") + pfmt(PD(pid).coins)];
     st.key = this.key(pid, st);
     L.forEach(function (it, i) {
-      var y = 0.385 - i * 0.168, had = cashHave(pid, it[0]) || 0, n = most ? Math.min(most, had) : had, nm = t(it[0], it[2]), pct = ecoPct(it), hot = ecoHot(it), ink = hot ? "#80ff90" : pct < 100 ? "#ffa070" : "#ffd860", one = ecoPrice(it, pid) + coinWord(pid), mark = hot ? t(" HOT", " 高値") : pct < 100 ? " " + pct + "%" : "", pay = t("[SELL] ", "[換金] ") + nm + " x" + n + " -> +" + pfmt(ecoSum(it, n, pid)) + coinWord(pid);
+      var y = 0.385 - i * 0.168, had = cashHave(pid, it[0]) || 0, n = most ? Math.min(most, had) : had, nm = t(it[0], it[2]), pct = ecoPct(it), hot = ecoHot(it), ink = hot || pct > 100 ? "#80ff90" : pct < 100 ? "#ffa070" : "#ffd860", one = ecoPrice(it, pid) + coinWord(pid), mark = hot ? t(" HOT", " 高値") : pct !== 100 ? " " + pct + "%" : "", pay = t("[SELL] ", "[換金] ") + nm + " x" + n + " -> +" + pfmt(ecoSum(it, n, pid)) + coinWord(pid);
       if (PHONES[pid].max >= 60) ui.block(0, y, 0.58, 0.15, bg, nm + ": " + one + t(" each, you have ", " / 1個、所持 ") + had, 0.012, null);
       if (PHONES[pid].max >= 60) ui.part(-0.222, y, 0.11, 0.11, pShade(it[3], 0.35), 0.014, 0.006, pShade(it[3], 0.25));
       if (letters) ui.words(-0.155, y, 0.036, it[0].toUpperCase(), "#ffffff", { align: "left", maxW: 0.24 }, it[2]);

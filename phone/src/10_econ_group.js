@@ -44,7 +44,7 @@ function coReply(pid, q, yes) {
 }
 function coJoinUp(c, q) {                                    // q goes into c: people, staff, Coins, subsidiaries
   if (q.l) coUnlist(q);
-  c.m += q.m; c.e += q.e; q.w.forEach(function (m) { c.w.push(m); }); if (q.o) c.w.push([q.o, q.on, 1, null, 0, q.z[1]]);
+  c.m += q.m; c.e += q.e; if (q.x && !c.x) c.x = q.x; else if (q.x) ["m", "g"].forEach(function (k) { for (var i in q.x[k]) c.x[k][i] = (c.x[k][i] || 0) + q.x[k][i]; }); q.w.forEach(function (m) { c.w.push(m); }); if (q.o) c.w.push([q.o, q.on, 1, null, 0, q.z[1]]);
   coSubs(q).forEach(function (x) { x.p = c.id; coSave(x); });
   CO.splice(CO.indexOf(q), 1); q.m = 0; coSave(q); coList(); coSave(c); coNewsAll(c.n + " and " + q.n + " are one now", "「" + ecoShort(c) + "」と「" + ecoShort(q) + "」が合併");
 }

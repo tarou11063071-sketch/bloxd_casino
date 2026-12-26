@@ -19,7 +19,7 @@ function netRanks(pid) { var d = PD(pid), G = monOn() ? bmG(pid) : null; netPut(
 function netFlush(now) { if (NET_NEW && now - NET_AT > 60000) { NET_NEW = false; NET_AT = now; snsSave(PHONE_CONFIG.DB_NET, NET); } }
 
 var NET_PAGES = [["home", "Home", "ホーム", "house", /^(home|top|ホーム|トップ)$/i], ["news", "News", "ニュース", "file-lines", /news|event|update|ニュース|速報|イベント/i], ["ranking", "Ranking", "ランキング", "ranking-star", /rank|top ?5|ランキング|順位|最速/i],
-  ["wiki", "Wiki", "攻略Wiki", "bookmark", /wiki|guide|help|攻略|ガイド|操作|使い方/i], ["market", "Market", "市況", "gauge-high", /market|stock|price|株|相場|市況|値段/i], ["secret", "Secret", "裏情報", "user-secret", /secret|hidden|gold|ひみつ|秘密|裏|隠し/i]];
+  ["wiki", "Wiki", "攻略Wiki", "bookmark", /wiki|guide|help|攻略|ガイド|操作|使い方/i], ["market", "Market", "市況", "gauge-high", /market|stock|price|株|相場|市況|値段|景気|金利/i], ["auction", "BloxAuction", "BloxAuction", "coins", /auction|bid|オークション|競売|入札/i], ["secret", "Secret", "裏情報", "user-secret", /secret|hidden|gold|ひみつ|秘密|裏|隠し/i]];
 // [name, words, lines] in both languages; | = next line
 var NET_WIKI = [
   ["Phone", "スマホ", "Right click with the Smartphone, or type /phone.|Look at a button and click. HOME, CLOSE: at the bottom.|New apps: STORE. Money: BANK, CASH and the games.|Photos: CAMERA. They are in the ALBUM and on the SNS.|Language and time zone: SETTINGS.", "スマホを持って右クリック、または /phone で開きます。|ボタンを見てクリック。下のバーがホームと閉じるです。|アプリは「ストア」で追加。お金は銀行・換金・ゲームで。|写真は「カメラ」で撮影、アルバムとSNSで見られます。|言語とタイムゾーンは「設定」で変えられます。"],
@@ -68,7 +68,7 @@ pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
     pcPart(ui, 0, -0.078, 1.79, 0.665, "#171d29"); st.ver = this.ver(k);
     (this["p_" + k] || this.p_404)(pid, ui, t, st, at);
   },
-  ver: function (k) { return k === "market" || k === "news" ? STOCK_STATE.version : k === "ranking" ? JSON.stringify(NET) : 0; },
+  ver: function (k) { return k === "market" || k === "news" ? STOCK_STATE.version : k === "ranking" ? JSON.stringify(NET) : k === "auction" ? ECO_VER + "." + aucAll().map(function (l) { return Math.ceil(l.e / 10000); }) : 0; },
   p_home: function (pid, ui, t) {
     var i, q, x, y, D = [["News of the server", "サーバーの最新情報"], ["Coins, likes, wins", "所持金・いいね・最速・勝数"], ["How everything works", "スマホ・PC・ゲームの使い方"], ["Stocks and prices today", "株と資源の相場"]];
     pcT(ui, 0, 0.175, 0.12, tagInk("#5ab0ff") + "Blox" + tagInk("#ffffff") + "Net", "#ffffff", "center");
@@ -82,6 +82,7 @@ pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
   },
   p_news: function (pid, ui, t) {
     var i, N = PHONE_CONFIG.NET_NEWS, L = [], S = stockAll().sort(function (a, b) { return Math.abs(stockChange(b.id)) - Math.abs(stockChange(a.id)); })[0], c = stockChange(S.id), E = ecoNewsAll()[0], F = ecoForecast(), p = snsStore().posts[0], T = netTops("coins")[0], W = netTops("sw2")[0] || netTops("sw1")[0] || netTops("sw0")[0];
+    if (ECO.MACRO) { i = mac(); L.push(["#ffb040", t("Economy: ", "景気: ") + t(i.en, i.jp) + t(", loans ", "・金利 ") + macPct(i.loan) + t(", CASH x", "・換金 x") + i.cash]); i = macNext(); L.push(["#ffb040", t("Next phase, they say: ", "次の景気のうわさ: ") + t(i.en, i.jp)]); }
     L.push(["#5ab0ff", t("Players online now: ", "いまオンライン: ") + onlineIds().length + t("", "人")]);
     L.push([c < 0 ? "#ff9a9a" : "#6df0a0", stockName(pid, S) + (c < 0 ? t(" falls ", " が下落 ") : c ? t(" rises ", " が上昇 ") : t(" steady ", " は横ばい ")) + c + "%  (" + pfmt(stockPrice(S.id)) + ")"]);
     L.push(["#6df0a0", t("Tomorrow, they say: ", "明日のうわさ: ") + (F.en ? t(F.en.split(":")[0], F.jp.split(":")[0]) : "-")]);
@@ -113,14 +114,23 @@ pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
   },
   p_market: function (pid, ui, t, st) {
     var i, s, c, h, m, C = PHONE_CONFIG.CASH_ITEMS, y, S = stockAll(), N = Math.ceil(S.length / STOCK_PAGE), P = (st.mp || 0) % N;
-    pcT(ui, -0.86, 0.205, 0.05, glyphInk(pid, "gauge-high") + t("STOCKS  index ", "株式市場  町の指数 ") + pfmt(ecoIndex()), "#ffe25a"); pcPart(ui, 0.555, -0.078, 0.65, 0.635, "#222b3d", 0); pcT(ui, 0.26, 0.205, 0.05, glyphInk(pid, "gem") + t("RESOURCES (app CASH)", "資源の買取 (換金アプリ)"), "#ffe25a", "left", 0.6);
+    pcT(ui, -0.86, 0.205, 0.05, glyphInk(pid, "gauge-high") + t("STOCKS  index ", "株式市場  町の指数 ") + pfmt(ecoIndex()), "#ffe25a"); pcPart(ui, 0.555, -0.078, 0.65, 0.635, "#222b3d", 0); pcT(ui, 0.26, 0.205, 0.05, glyphInk(pid, "gem") + t(mac().en, mac().jp) + t(": CASH x", "・換金 x") + mac().cash, "#ffe25a", "left", 0.6);
     for (i = 0; i < STOCK_PAGE && (s = S[P * STOCK_PAGE + i]); i++) {
       c = stockChange(s.id); h = stockLong(s); m = netMood(s); y = 0.12 - i * 0.12;
       pcT(ui, -0.86, y, 0.048, stockName(pid, s) + "  " + tagInk("#ffd860") + pfmt(stockPrice(s.id)) + "  " + tagInk(c < 0 ? "#ff8a8a" : "#6df0a0") + (c < 0 ? "" : "+") + c + "%", "#ffffff", "left", 1.03);
       pcT(ui, -0.86, y - 0.05, 0.038, t("low ", "安値 ") + pfmt(Math.min.apply(null, h)) + t("  high ", "  高値 ") + pfmt(Math.max.apply(null, h)) + "   " + tagInk(m[2]) + t(m[0], m[1]) + tagInk("#a9d4ff") + "   " + stockWhy(pid, s), "#c3ccd8", "left", 1.03);
     }
     pcBtn(ui, -0.7, -0.36, 0.32, 0.08, "#2b303c", t("NEXT ", "次へ ") + (P + 1) + "/" + N, "mp"); pcBtn(ui, -0.16, -0.36, 0.72, 0.08, "#123a6a", t("OPEN TRADE PRO", "トレードProを開く"), "go:pc:trade");
-    for (i = 0; i < C.length && i < 8; i++) pcT(ui, 0.26, 0.12 - i * 0.065, 0.042, t(C[i][0], C[i][2]) + "  " + tagInk("#ffd860") + pfmt(ecoPrice(C[i])) + coinWord(pid), "#ffffff", "left", 0.6);
+    for (i = 0; i < C.length && i < 8; i++) pcT(ui, 0.26, 0.12 - i * 0.065, 0.042, t(C[i][0], C[i][2]) + "  " + tagInk("#ffd860") + pfmt(ecoPrice(C[i])) + coinWord(pid) + tagInk(ecoPct(C[i]) < 100 ? "#ff8a8a" : "#6df0a0") + "  " + ecoPct(C[i]) + "%", "#ffffff", "left", 0.6);
+  },
+  p_auction: function (pid, ui, t) {                         // the lots of 10_econ_auction.js, one click = one bid
+    var L = aucAll(), w = snsWho(pid), i, l, y;
+    pcT(ui, -0.86, 0.205, 0.05, t("Click BID: the highest one wins. Others get their Coins back.", "[入札] を押すだけ。最高額の人が落札、ほかの人には返金されます。"), "#ffe25a", "left", 1.7);
+    if (!L.length) pcT(ui, 0, 0, 0.06, t("Nothing here right now. Sell something: phone > Town Life > ECONOMY", "今は出品がありません。出品はスマホの「くらし」>「経済メニュー」から"), "#c3ccd8", "center", 1.7);
+    for (i = 0; i < 6 && (l = L[i]); i++) {
+      y = 0.115 - i * 0.092; pcT(ui, -0.86, y, 0.048, aucName(pid, l) + "  " + tagInk("#ffd860") + (l.b ? t("bid ", "最高額 ") : t("from ", "開始 ")) + pfmt(l.b || l.m) + (l.w ? " " + snsCut(l.v, 8) : "") + "  " + tagInk("#8fe0ff") + t("left ", "残り ") + aucTime(pid, l), "#ffffff", "left", 1.25);
+      pcBtn(ui, 0.66, y, 0.42, 0.08, l.w === w ? "#a07a10" : l.o === w ? "#3a4150" : "#1f8f4a", l.w === w ? t("YOU LEAD", "あなたが最高額") : l.o === w ? t("YOURS", "自分の出品") : t("BID ", "入札 ") + pfmt(aucNext(l)), "bid:" + l.i);
+    }
   },
   p_secret: function (pid, ui, t) {
     var L = t(NET_TIPS[0], NET_TIPS[1]).split("|"), i;
@@ -138,6 +148,7 @@ pcApp("net", "BloxNet Browser", "BloxNetブラウザ", "globe", "#1a7a8a", {
     else if (b === "mp") st.mp = (st.mp || 0) + 1;
     else if (b === "lv") st.k = ((st.k || 0) + 1) % 3;
     else if (b === "url") { PENDING_CHAT[pid] = { pc: "url" }; pcSay(pid, "Type an address (bloxnet://news) or a word in the chat. \"cancel\" = stop", "アドレス (bloxnet://news) や調べたい言葉をチャットに入力してください。cancel で中止", "#ffd860"); }
+    else if (b.indexOf("bid:") === 0) aucBid(pid, aucFind(Number(b.slice(4))));
     else if (b.indexOf("to:") === 0) netGo(pid, st, b.slice(3));
     else return false;
     return true;

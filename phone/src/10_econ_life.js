@@ -88,17 +88,18 @@ function ecoBagTick(now, ids) {
 function ecoBagsBack() { while (ECO_BAGS.length) { var b = ECO_BAGS.pop(); vmDrop(b.id); ecoBoxAdd(b.o, b.c); } }      // the code ends: into the box of the owner
 
 // ---- Loans ---------------------------------------------------------------------------------------------------------------
-function ecoCredit(pid, v) { ecoL(pid).k = (ecoL(pid).k || 0) + v; ecoLSave(pid); }      // earned by selling, requests and work: friends can not make it up
+function ecoCredit(pid, v) { ecoL(pid).k = (ecoL(pid).k || 0) + v; ecoVu(pid, v / 50); ecoLSave(pid); }      // earned by selling, requests and work: friends can not make it up
 function ecoLoanMax(pid) {                                   // more with every loan that was paid back, and with what was earned
   var L = ecoL(pid), k = L.k || 0;
-  if (k < ECO.LOAN_FIRST) return 0;
-  return Math.floor(Math.min(ECO.LOAN_MOST * (ecoLevel() > 2 ? 2 : 1), ECO.LOAN_FIRST * Math.pow(2, L.r || 0), Math.max(ECO.LOAN_FIRST, k * 0.3)) / 100) * 100;
+  if (k < ECO.LOAN_FIRST || ecoPen(pid)) return 0;
+  return Math.floor((ecoVu(pid) < 300 ? 0.5 : 1) * Math.min(ECO.LOAN_MOST * (ecoLevel() > 2 ? 2 : 1), ECO.LOAN_FIRST * Math.pow(2, L.r || 0), Math.max(ECO.LOAN_FIRST, k * 0.3)) / 100) * 100;
 }
 function ecoLoanTake(pid) {
   var L = ecoL(pid), n = ecoLoanMax(pid);
   if (L.l > 0) { ecoSay(pid, "Pay back the first loan before.", "先に今の借金を返済してください。", "#ff8080"); return 0; }
+  if (ecoPenStop(pid)) return 0;
   if (!n) { ecoSay(pid, "Earn " + ECO.LOAN_FIRST + " Coins with CASH, requests or work first.", "換金・依頼・PCの仕事で " + ECO.LOAN_FIRST + " コイン稼ぐと借りられます。", "#ff8080"); return 0; }
-  L.l = L.o = Math.ceil(n * (1 + ECO.LOAN_COST)); ecoLSave(pid); PD(pid).coins += n; savePhoneData(pid); pSound(pid, "big");
+  L.l = L.o = Math.ceil(n * (1 + ecoLoanRate(pid))); ecoLSave(pid); PD(pid).coins += n; savePhoneData(pid); pSound(pid, "big");
   ecoSay(pid, "Loan: +" + pfmt(n) + " Coins. To pay back: " + pfmt(L.l) + ". 30% of what you earn is kept back.", pfmt(n) + "コインを借りました。返済額は " + pfmt(L.l) + "コインで、収入の30%が自動で返済に回ります。", "#80ff90");
   return n;
 }
@@ -107,7 +108,7 @@ function ecoLoanLess(pid, n) {                               // paid back from t
   n = Math.floor(Math.min(n, L.l || 0, Math.max(0, d.coins) + d.bank));
   if (!(n > 0)) return 0;
   w = Math.min(n, Math.max(0, d.coins)); if (w) d.coins = d.coins - w; d.bank -= n - w; L.l -= n;
-  if (L.l <= 0) { L.l = 0; L.r = (L.r || 0) + 1; ecoSay(pid, "Loan paid back! You can borrow up to " + pfmt(ecoLoanMax(pid)) + " Coins now.", "借金を完済しました！ 次は " + pfmt(ecoLoanMax(pid)) + "コインまで借りられます。", "#80ff90"); pSound(pid, "big"); }
+  if (L.l <= 0) { L.l = 0; L.r = (L.r || 0) + 1; ecoVu(pid, 60); ecoSay(pid, "Loan paid back! You can borrow up to " + pfmt(ecoLoanMax(pid)) + " Coins now.", "借金を完済しました！ 次は " + pfmt(ecoLoanMax(pid)) + "コインまで借りられます。", "#80ff90"); pSound(pid, "big"); }
   ecoLSave(pid); markDirty(pid);
   return n;
 }

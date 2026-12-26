@@ -35,7 +35,7 @@ function stockDice(a, b) {                                   // -1 .. 1, looks l
   return ((h ^ h >>> 16) >>> 0) / 2147483648 - 1;
 }
 function stockWave(z, t) { var i = Math.floor(t), a = stockDice(z, i); return a + (stockDice(z, i + 1) - a) * (t - i); }
-function stockWob(z, vol, n) { return Math.exp(vol * (5 * stockWave(z, n / 1440) + 3 * stockWave(z + 1, n / 180) + 1.5 * stockWave(z + 2, n / 15) + 0.6 * stockWave(z + 3, n))); }      // waves of 12 hours, 90 minutes, 7 minutes, and each price
+function stockWob(z, vol, n) { return macLv(n) * Math.exp(vol * (5 * stockWave(z, n / 1440) + 3 * stockWave(z + 1, n / 180) + 1.5 * stockWave(z + 2, n / 15) + 0.6 * stockWave(z + 3, n))); }      // waves of 12 hours, 90 minutes, 7 minutes, and each price
 function stockAt(s, n) { return Math.max(1, Math.round(s.x ? s.x[3] * xmWob(s.x[0], n) : s.base * stockFact(s, ecoEventOn(Math.floor((n * STOCK_TICK_MS + ECO.DAY_SHIFT) / 86400000)))[0] * stockWob(s.z, s.vol, n))); }
 function stockRow(s, k) { var L = []; while (k--) L.push(stockAt(s, stockNow() - k)); return L; }      // the last k prices
 function stockTick(now) {

@@ -123,6 +123,7 @@ function twBuy(pid, p) {
 function twSell(pid, p) {
   var back = Math.floor(twPrice(p) * TOWN.BACK);
   if (!twMine(pid, p)) return false;
+  if ((rentOf(p) || {}).w) return ecoNo(pid, "Somebody rents it right now.", "今は借り手がいるため売れません。");
   if (VMS.some(function (m) { return (twPlotAt(m.x, m.z) || {}).n === p.n; })) { twSay(pid, "Remove your machines and shop things first.", "先に自販機などのお店の品を撤去してください。", "#ff8080"); return false; }
   delete TW_OWN[p.n]; dbSetP(null, "town_own", JSON.stringify(TW_OWN)); PD(pid).coins = PD(pid).coins + back; twMark(p);
   twSay(pid, twName(pid, p) + " sold: +" + pfmt(back) + " Coins", twName(pid, p) + "を売却しました: +" + pfmt(back) + "コイン", "#80ff90");
@@ -138,7 +139,7 @@ function twNear(pid) {
   return best && [best, Math.round(far)];
 }
 // Why may this player not change this block? null: it is allowed. "town": it belongs to the town, "other": to somebody else, "free": nobody has bought it
-function twBuilder(pid, p) { var o = p && TW_OWN[p.n], c; return !!o && (o[0] === snsWho(pid) || !!o[3] && !!(c = coOf(pid)) && c === coOfWho(o[0])); }      // the owner, and the company if the owner wants it
+function twBuilder(pid, p) { var o = p && TW_OWN[p.n], c, r = rentOf(p); return r && r.w ? r.w === snsWho(pid) : !!o && (o[0] === snsWho(pid) || !!o[3] && !!(c = coOf(pid)) && c === coOfWho(o[0])); }      // the owner, and the company if the owner wants it
 function twStop(pid, x, y, z, put) {                         // put: name of the block that is put there, "" = taken away
   var p;
   if (!TOWN.ON || TOWN.BUILDERS.indexOf(pname(pid)) >= 0) return null;

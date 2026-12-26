@@ -7,6 +7,13 @@ function listSrc(dir) {
   return fs.readdirSync(dir).filter((f) => /^\d+_.*\.js$/.test(f)).sort().map((f) => path.join(dir, f));
 }
 
+// Names of one letter that nobody else uses: Latin with accents, Greek, Cyrillic, Armenian. The game counts characters; as bytes they are as long as two ASCII letters
+function LETTERS() {
+  const L = [];
+  for (let i = 0xc0; i < 0x588; i++) { const c = String.fromCharCode(i); if (/^\p{ID_Start}$/u.test(c) && !/\p{Lm}/u.test(c) && c.normalize("NFKC") === c) L.push(c); }
+  return L;
+}
+
 // The texts of the code in one packed text: deflate, 15 bits in every letter. This function stands at the start of the short file and makes the list of texts again.
 // S = the packed text, W = the letters that are not ASCII: the 128 most used ones are one byte (128 ...), the others two (2 ... 8, then 0 - 255)
 const UNPACK = String.raw`function UNPACK_(S, W) {
@@ -96,7 +103,7 @@ function pack(code, keep) {
   let head = "", names = "", i = 0;
   for (const w of Object.keys(uses).sort((a, b) => uses[b].length - uses[a].length)) {
     const text = w[0] === "$" ? w.slice(1) : null, n = uses[w].reduce((k, q) => k + (q[2] ? 0.7 : 1), 0), len = text === null ? w.length : JSON.stringify(text).length;
-    if (text === null ? n * (len - 4) < len + 10 : n * (len - 3) < len * 0.4 + 5) { if (text !== null) for (const q of uses[w]) if (text.length > 9 && !q[2]) one.push([q[0], q[1], text]); continue; }
+    if (text === null ? n * (len - 4) < len + 10 : n * (len - 2) < len * 0.4 + 3) { if (text !== null) for (const q of uses[w]) if (text.length > 9 && !q[2]) one.push([q[0], q[1], text]); continue; }
     if (text === null) head += ",PACK_" + i + "=" + w; else { names += (names ? "," : "") + "PACK_" + i; list.push(text); }
     for (const q of uses[w]) spots.push([q[0], q[1], q[2] ? "[PACK_" + i + "]" : " PACK_" + i + " "]);
     i++;
@@ -193,7 +200,8 @@ async function buildOne(title, files, outFile, opt) {
       for (const w of code.match(/[A-Za-z_$][\w$]*/g)) uses[w] = (uses[w] || 0) + 1;
       const abc = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", name = (i) => (i < 62 ? "" : name(Math.floor(i / 62) - 1)) + abc[i % 62];
       const low = abc.slice(0, 26).split(""), high = abc.slice(26, 52).split(""), two = ["_", "$", ...high].flatMap((a) => abc.split("").map((b) => a + b)).concat(low.flatMap((a) => high.map((b) => a + b))).filter((k) => !(opt.keep || []).includes(k) && !list.includes(k));
-      list.sort((x, y) => uses[y] - uses[x]).forEach((k, i) => (names.vars.props["$" + k] = i < two.length ? two[i] : "_" + name(i - two.length + 62)));      // _a ... _9, $a ... $9, Aa ... Z9, aA ... zZ, _aa ...
+      const letters = opt.pack ? LETTERS() : [];
+      list.sort((x, y) => uses[y] - uses[x]).forEach((k, i) => { const j = i - letters.length; names.vars.props["$" + k] = j < 0 ? letters[i] : j < two.length ? two[j] : "_" + name(j - two.length + 62); });      // what is used most: one letter, then _a ... _9, $a ... $9, Aa ... Z9, aA ... zZ, _aa ...
     }
     const r = await run(code, names);
     if (opt.top) {                                            // once more over everything: what is used once goes to its place. opt.top: names (long ones) that have to stay

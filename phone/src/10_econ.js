@@ -11,7 +11,14 @@
 // Jobs, license, coins lost at death, town project, loans: 10_econ_life.js. Companies, shares, news: 10_econ_corp.js. The buildings: 11_econ_build.js, the app: 12_econ_app.js
 // ============================================================================
 var ECO = {
-  DROP: 10, LOW: 30,            // % less for each step of CASH_ITEMS, and the lowest %
+  DROP: 10, LOW: 50, HIGH: 200, // demand: % less for each step of CASH_ITEMS that is sold, lowest and highest % (0.5x - 2.0x)
+  RARE: 3, RARE_UP: 2,          // nobody sells it for so many UP_MS: it gets rare, 10% more for each 2 UP_MS
+  MACRO: true, MACRO_MS: 12 * 60000,      // MACRO_ECONOMY (10_econ_macro.js), so long is one phase
+  RENT_MOST: 5000, RENTS: 2, RENT_LATE: 2,      // rent: Coins a day at most, lands for one player, days that may stay unpaid
+  AUC_MS: 10 * 60000, AUC_ALL: 12, AUC_MINE: 2,      // auction: time, all lots, lots of one player
+  FACT: [5000, 10000, 20000], FA_MOST: 999,      // factory: Coins for level 1, 2, 3; most of one material
+  CTS: 5, CT_MS: 10 * 60000,    // contracts of one player, time between two deliveries
+  BROKE: 3, BROKE_SAFE: 3000, BROKE_MS: 15 * 60000,      // company: bad statements in a row and Coins that save it; player: time without loans
   UP_MS: 20 * 60000,            // one step up again after this time
   EVENTS: true,                 // something special every day (ECO_EVENTS)
   TAX: 100, TAX_WILD: 50,       // Coins a day for a plot in the town, for a square outside (0 = no tax)
@@ -53,9 +60,9 @@ function ecoName(pid, name) { var it = ecoItem(name); return it ? tl(pid, name, 
 // ---- Prices ---------------------------------------------------------------------------------------------
 var ECO_MKT = null;
 function ecoMkt() { return ECO_MKT || (ECO_MKT = dbGetJSON(null, "eco_mkt", null) || {}); }
-function ecoSold(it, exact) { var q = ecoMkt()[it[0]], n = q ? Math.max(0, q[0] - (Date.now() - q[1]) / ECO.UP_MS * it[4]) : 0; return exact ? n : Math.ceil(n); }
+function ecoSold(it, exact) { var q = ecoMkt()[it[0]], h = q ? (Date.now() - q[1]) / ECO.UP_MS : 0, n = q ? Math.max(0, q[0] - h * it[4]) : 0; if (q && !n && ECO.MACRO) n = Math.max(-it[4] * (ECO.HIGH - 100) / ECO.DROP, Math.min(0, q[0]) - Math.max(0, h - Math.max(0, q[0] / it[4]) - ECO.RARE) / ECO.RARE_UP * it[4]); return exact ? n : Math.ceil(n); }
 function ecoSoldAdd(it, n) { ecoMkt()[it[0]] = [Math.round(Math.min(ecoSold(it, true) + n, it[4] * (100 - ECO.LOW) / ECO.DROP + it[4]) * 100) / 100, Date.now()]; dbSetP(null, "eco_mkt", JSON.stringify(ECO_MKT)); }
-function ecoPctAt(it, sold) { return Math.max(ECO.LOW, 100 - ECO.DROP * Math.floor(sold / it[4])); }
+function ecoPctAt(it, sold) { return Math.max(ECO.LOW, Math.min(ECO.HIGH, 100 - ECO.DROP * Math.floor(sold / it[4]))); }
 function ecoPct(it) { return ecoPctAt(it, ecoSold(it)); }
 // What is special today. it: these things bring x times the price, town: the town pays x times, sale: BLOZON is cheaper, tax: no land tax
 var ECO_EVENTS = [
@@ -73,14 +80,19 @@ function ecoEventOn(day) { return ECO.EVENTS ? ECO_EVENTS[day % 2 * 4 + ecoDice(
 function ecoEvent() { return ecoEventOn(ecoDay()); }
 function ecoForecast() { var d = ecoDay() + 1; return ECO.EVENTS ? ecoDice(d, 2) % 10 < 7 ? ecoEventOn(d) : ECO_EVENTS[ecoDice(d, 3) % ECO_EVENTS.length] : {}; }      // what the news say about tomorrow: right 7 times out of 10
 function ecoHot(it) { var e = ecoEvent(); return !!e.it && e.it.indexOf(it[0]) >= 0; }
-function ecoAt(it, sold, pid) { return Math.max(1, Math.round(it[1] * ecoPctAt(it, sold) / 100 * (ecoHot(it) ? ecoEvent().x : 1) * ecoJobSell(pid, it[0]))); }
+function ecoAt(it, sold, pid) { return Math.max(1, Math.min(ecoCap(it), Math.round(mac().cash * it[1] * ecoPctAt(it, sold) / 100 * (ecoHot(it) ? ecoEvent().x : 1) * ecoJobSell(pid, it[0])))); }
+var ECO_CAPS = null;
+function ecoCap(it) {                                        // never more than BLOZON asks for it, also with a sale and 10% off for companies
+  if (!ECO_CAPS) { ECO_CAPS = {}; BLOZON_CATS.concat(BLOZON_TOWN).forEach(function (c) { c.items.forEach(function (q) { ECO_CAPS[q[0]] = Math.min(ECO_CAPS[q[0]] || 1e9, Math.floor(q[2] * BLOZON_PRICE_RATE / q[1] * 0.7)); }); }); }
+  return ECO_CAPS[it[0]] || 1e9;
+}
 function ecoPrice(it, pid) { return ecoAt(it, ecoSold(it), pid); }
 function ecoSum(it, n, pid) {                                 // for n of them: the price drops on the way
   var s = ecoSold(it), sum = 0, k;
   while (n > 0) { k = ecoPctAt(it, s) <= ECO.LOW ? n : Math.min(n, Math.max(1, Math.ceil((Math.floor(s / it[4]) + 1) * it[4] - s))); sum += k * ecoAt(it, s, pid); s += k; n -= k; }
   return sum;
 }
-function ecoPctText(pid, it) { var p = ecoPct(it); return p < 100 ? tl(pid, "  Price now " + p + "% (goes up again with time)", "  今の相場 " + p + "% (時間がたつと戻ります)") : ""; }
+function ecoPctText(pid, it) { var p = ecoPct(it); return p !== 100 ? tl(pid, "  Price now " + p + "%", "  今の相場 " + p + "%") : ""; }
 
 // ---- Pick-up box -------------------------------------------------------------------------------------------
 function ecoBox(who) { var b = dbGetJSON(null, "eco_box:" + who, null) || {}; b.c = b.c || 0; b.i = b.i || {}; return b; }
@@ -101,7 +113,7 @@ function ecoBoxTake(pid) {
 var ECO_WANTS = [[["Coal", 64], ["Wheat", 64], ["Maple Log", 4], ["Carrot", 48], ["Corn", 48]], [["Raw Iron", 32], ["Copper Bar", 32], ["Iron Bar", 24]], [["Gold Bar", 16], ["Raw Gold", 24], ["Diamond", 6]]];      // easy, medium, hard
 function ecoTown(pid) {                                      // today: [item, how many, pay]
   var d = ecoDay();
-  return ECO_WANTS.map(function (L, i) { var q = L[(d * (i + 1) + i) % L.length], it = ecoItem(q[0]); return [q[0], q[1], Math.ceil(it[1] * q[1] * ECO.TOWN_RATE * (ecoHot(it) ? ecoEvent().x : 1) * (ecoEvent().town || 1) * (ecoJob(pid) === "courier" ? ECO.JOB_REQ : 1) / 10) * 10]; });
+  return ECO_WANTS.map(function (L, i) { var q = L[(d * (i + 1) + i) % L.length], it = ecoItem(q[0]); return [q[0], q[1], Math.ceil(Math.max(q[1] * ecoPrice(it, pid) * 1.1, it[1] * q[1] * ECO.TOWN_RATE * (ecoHot(it) ? ecoEvent().x : 1) * (ecoEvent().town || 1) * (ecoJob(pid) === "courier" ? ECO.JOB_REQ : 1)) / 10) * 10]; });
 }
 function ecoTownDone(pid) {
   var d = PD(pid);
@@ -121,10 +133,10 @@ function ecoTownGive(pid, i) {
   ecoSay(pid, "Request done: +" + pfmt(q[2]) + " Coins", "依頼達成: +" + pfmt(q[2]) + "コイン", "#80ff90"); ecoDid(pid, "req");
   return true;
 }
-function ecoOdd(pid, name) {                                 // things with a name or an enchantment are not given away by mistake
+function ecoOdd(pid, name, quiet) {                                 // things with a name or an enchantment are not given away by mistake
   for (var i = 0, it, a, k; i < PHONE_CONFIG.INVENTORY_SLOTS; i++) {
     it = apiTry("getItemSlot", pid, i); a = it && it.name === name && it.attributes;
-    for (k in a || {}) if (a[k] && (typeof a[k] !== "object" || Object.keys(a[k]).length)) { ecoSay(pid, "You carry a special " + name + " (name or enchantment). Put it away first.", "名前や効果の付いた " + ecoName(pid, name) + " を持っています。先にチェストなどへしまってください。", "#ff8080"); return true; }
+    for (k in a || {}) if (a[k] && (typeof a[k] !== "object" || Object.keys(a[k]).length)) { if (!quiet) ecoSay(pid, "You carry a special " + name + " (name or enchantment). Put it away first.", "名前や効果の付いた " + ecoName(pid, name) + " を持っています。先にチェストなどへしまってください。", "#ff8080"); return true; }
   }
   return false;
 }
@@ -204,30 +216,29 @@ function ecoTaxTick() {
   twLands().forEach(function (p) {
     var o = TW_OWN[p.n], pid, n, k;
     if (!o) return;
+    if (!o[0]) { if (!aucAll().some(function (l) { return l.x === p.n; })) aucNew("land", p.n, 1, "", "", Math.floor(twPrice(p) / 2)); return; }      // waits for the auction
     if (typeof o[2] !== "number") { o[2] = ecoDays() + ECO.TAX_FREE; ecoOwnSave(); }      // bought before there was a tax
     n = 1 - ecoPaid(p); pid = snsOnline(o[0]);                // days to pay, today too
     if (n <= 0) return;
     if (pid && PD(pid)) {
       k = ecoTaxPay(pid, p, n); n -= k;
       if (k) ecoSay(pid, "Land tax for " + twName(pid, p) + ": -" + pfmt(k * ecoTax(p)) + " Coins", twName(pid, p) + "の土地税: -" + pfmt(k * ecoTax(p)) + "コイン");
-      if (n > 0 && n <= ECO.TAX_LATE && PD(pid).ecoWarn !== ecoDays() + ":" + p.n) { PD(pid).ecoWarn = ecoDays() + ":" + p.n; ecoSay(pid, "You can not pay the land tax of " + twName(pid, p) + ". It is for sale again in " + (ECO.TAX_LATE + 1 - n) + " day(s).", twName(pid, p) + "の土地税が払えません。あと " + (ECO.TAX_LATE + 1 - n) + " 日で売り出しに戻ります。", "#ff8080"); }
+      if (n > 0 && n <= ECO.TAX_LATE && PD(pid).ecoWarn !== ecoDays() + ":" + p.n) { PD(pid).ecoWarn = ecoDays() + ":" + p.n; ecoSay(pid, "You can not pay the land tax of " + twName(pid, p) + ". It goes to the auction in " + (ECO.TAX_LATE + 1 - n) + " day(s).", twName(pid, p) + "の土地税が払えません。あと " + (ECO.TAX_LATE + 1 - n) + " 日で差し押さえになります。", "#ff8080"); }
     }
-    if (n > ECO.TAX_LATE) ecoLandBack(p, pid);
+    if (n > ECO.TAX_LATE) aucLand(p);
   });
 }
-function ecoLandBack(p, pid) {                               // goods and sales of the machines there go into the box of the owner
-  var o = TW_OWN[p.n];
+function ecoShopBack(p, who) {                               // the machines there (who: only those of this player) are taken away. Goods and sales go into the box of their owner
   VMS.slice().forEach(function (m) {
-    if ((twPlotAt(m.x, m.z) || {}).n !== p.n) return;
+    if ((twPlotAt(m.x, m.z) || {}).n !== p.n || who && m.o !== who) return;
     for (var i = VM_FALL.length; i--;) if (VM_FALL[i].m === m) vmFallEnd(VM_FALL[i], true);
     m.s.forEach(function (s) { if (s && s[1] > 0) ecoBoxAdd(m.o, 0, s[0], s[1]); });
     if (m.e > 0) { if (VM.currencyMode === "gold") ecoBoxAdd(m.o, 0, VM.GOLD_ITEM, m.e); else ecoBoxAdd(m.o, m.e); }
     vmHide(m); vmMark(m, false); vmCells(m).forEach(function (c) { apiTry("setBlock", c[0], c[1], c[2], "Air"); });
     VMS.splice(VMS.indexOf(m), 1); vmDirty(m); vmFlush(); vmList();
   });
-  delete TW_OWN[p.n]; ecoOwnSave(); twMark(p);
-  if (pid) ecoSay(pid, twName(pid, p) + " is for sale again, the tax was not paid. Goods of your shop are in your box.", "土地税が払われなかったため、" + twName(pid, p) + "は売り出しに戻りました。お店の品の中身は受取ボックスにあります。", "#ff8080");
 }
+function ecoLandBack(p) { ecoShopBack(p); delete TW_OWN[p.n]; ecoOwnSave(); twMark(p); }
 
 // ---- Goals for beginners ----------------------------------------------------------------------------------------------------
 // [flag, English, Japanese, Coins, place (11_econ_build.js), what to do in English, in Japanese]
@@ -287,9 +298,10 @@ function ecoTick(now) {
   if (!ids.length) return;
   ecoDays();
   if (ECO_DAYS[0] !== d) { ECO_DAYS = [d, ECO_DAYS[1] + 1]; dbSetP(null, "eco_days", JSON.stringify(ECO_DAYS)); ECO_SLOW = 0; ecoNewDay(ids); }
-  lbTick(ids);
+  lbTick(ids); macTick(); aucTick(now);
   ids.forEach(function (pid) { if (PPD[pid]) { if (!LANG_WAIT[pid]) ecoGoalTick(pid); ecoArrow(pid); ecoSalary(pid); } });
   if (now - ECO_SLOW < 20000) return;
-  ECO_SLOW = now; ecoTaxTick(); coTick();
+  ECO_SLOW = now; ecoTaxTick(); coTick(); bizTick(now);
+  PHONE_CONFIG.CASH_ITEMS.forEach(function (it) { if (!ecoMkt()[it[0]]) ECO_MKT[it[0]] = [0, now]; });      // from now on it can get rare
   ecoReqs().slice().forEach(function (r) { if (d > r.e) { ecoReqEnd(r); var w = snsOnline(r.o); if (w) ecoSay(w, "A request ran out, the Coins are in your box.", "依頼の期限が切れました。残りのコインは受取ボックスにあります。"); } });
 }
