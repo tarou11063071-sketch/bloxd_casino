@@ -8,7 +8,7 @@
 // x and z from the middle of the first street, y from the ground (0 = the ground itself, 1 = first block above it). When and in which order: 11_econ_build.js
 // Rules: a plan never touches a plot. Floors are at 0, ways are 3 blocks high, the cells of markers (EC_SPOTS at) stay empty.
 // ============================================================================
-var EC_REV = 6;                                              // goes up when the buildings of "base" change: a town that stands is built anew (plots are never touched)
+var EC_REV = 6;                                              // goes up when the buildings of "base" change: then a town that stands is compared with the plan and only the differences are built (11_econ_update.js)
 var AR_PARTS = { east: [37, -6, 58, 32], west: [-58, -6, -37, 32], park: [-36, -28, 36, -15], home1: [-58, 59, 58, 85], home2: [-58, 86, 58, 112], way1w: [-41, 30, -35, 75], way1e: [35, 30, 41, 75], way2w: [-41, 76, -35, 101], way2e: [35, 76, 41, 101] };      // extra parts and the ground that they need: x1, z1, x2, z2
 var AR_FLOWER = ["Red Tulip", "Daisy", "Orange Tulip", "Bluebell", "Pink Tulip", "Dandelion", "Allium", "White Tulip"];
 function arSlab(b, top) { return b + " Slab|meta|rot1|" + (top ? "top" : "bot"); }

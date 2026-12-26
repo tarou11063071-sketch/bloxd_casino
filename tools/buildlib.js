@@ -95,7 +95,7 @@ function pack(code, keep) {
     if (n.type === "CallExpression" && n.callee.type === "Identifier" && /^(String|Number)$/.test(n.callee.name)) (uses[n.callee.name] = uses[n.callee.name] || []).push([n.callee.start, n.callee.end]);
     // long names of properties: x.defaultInstalled becomes x[name]. Not the short ones: x[name] takes 0.04 microseconds longer (measured in QuickJS)
     const prop = n.type === "MemberExpression" && !n.computed ? n.property : n.type === "Property" && !n.computed && !n.shorthand && n.key.type === "Identifier" ? n.key : null;
-    if (prop && prop.name.length > 4 && prop.name !== "length") (uses["$" + prop.name] = uses["$" + prop.name] || []).push([n.type === "Property" ? prop.start : prop.start - 1, prop.end, n.type === "Property" ? "key" : "dot"]);
+    if (prop && prop.name.length > 3 && prop.name !== "length") (uses["$" + prop.name] = uses["$" + prop.name] || []).push([n.type === "Property" ? prop.start : prop.start - 1, prop.end, n.type === "Property" ? "key" : "dot"]);
     for (const k in n) if (k !== "type" && k !== "start" && k !== "end") walk(n[k], n, k);
   };
   walk(require("acorn").parse(code, { ecmaVersion: 2020 }), {}, "");

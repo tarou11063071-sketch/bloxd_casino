@@ -43,7 +43,7 @@ function twOld() {                                           // a town with the 
     ecoLandBack(p); q = p.x === -14 || p.x === 6 ? 5000 : 3000; ecoBoxAdd(o[0], q); q = snsOnline(o[0]);
     if (q) twSay(q, "The middle of the town has big plots now. Your old plot was taken back: the full price is in your box (/box).", "町の中心が大きな区画に変わりました。前の土地の代金は全額、受取ボックスにあります (/box)。", "#80ff90");
   }); } finally { TW_PLOTS = L; }
-  TW.b = 1; twSave();
+  TW.b = TW.k = 1; twSave();
 }
 // Built by somebody: such a place is left alone
 var TW_MADE = /plank|brick|glass|concrete|wool|chalk|chest|door|workbench|furnace|\bbed\b|bookshelf|slab|neon|lamp|lantern|torch|fence|ladder|carpet|ceramic|board|sign|protector|smooth|barrier|iron block|block of|code/i;
@@ -268,7 +268,7 @@ function tgColumn(x, z) {                                    // [ground, top, bl
 }
 function tgWant(x, z, c) {                                   // what has to be set in a column: [from, to, block ...], x and z from the middle of the town
   var e = tgOut(x, z), m = tgMost(e), to = Math.max(TW.y - m, Math.min(TW.y + m, c[0])), wet = c[3] !== null && c[3] > to && e > 0, top = !e ? "Grass Block" : wet ? "Sand" : TG_TOP.test(c[2]) ? c[2] : "Grass Block", L = [], low = Math.max(c[0], to - TG.FILL);
-  if (to === c[0] && e) return L;                            // stays as it is
+  if (to === c[0] && (e || c[1] <= to && c[2] === top)) return L;                            // stays as it is
   if (!wet && c[1] > to) L.push(to + 1, c[1], "Air");
   if (to > c[0] || !e) { if (to - 1 > low) L.push(low + 1, to - 1, "Dirt"); }
   L.push(to, to, top);
@@ -353,7 +353,7 @@ function twTick(now) {
   TW_AT = now + 3000; ids = onlineIds(); L = twPlaces();
   if (!ids.length || !(p = camPos(ids[0]))) return;
   for (i = 0; i < L.length; i++) if (!TW_BAD[i]) {            // in this order: the nearest to the lobby
-    for (var k = 0; k < ids.length; k++) { p = camPos(ids[k]); if (p && Math.abs(p[0] - L[i][0]) < 100 && Math.abs(p[2] - L[i][1] - 13) < 90 && twLoaded(L[i][0], L[i][1], Math.floor(p[1]))) { TW_JOB = twLook(L[i][0], L[i][1], Math.floor(p[1])); TW_JOB.k = i; return; } }
+    for (var k = 0; k < ids.length; k++) { p = camPos(ids[k]); if (p && Math.abs(p[0] - L[i][0]) < 100 && Math.abs(p[2] - L[i][1] - 13) < 90 && twLoaded(L[i][0], L[i][1], Math.floor(p[1]))) { if (ecAdopt(L[i][0], L[i][1], Math.floor(p[1]))) return; TW_JOB = twLook(L[i][0], L[i][1], Math.floor(p[1])); TW_JOB.k = i; return; } }
   }
   if (now - TW_SAY > 300000 && TW_SAY) { TW_SAY = now; ids.forEach(function (q) { twSay(q, "No free place for the town yet. Go to the lobby (" + TOWN.CENTER.join(", ") + "), or type /town here on open ground.", "町を作る場所がまだありません。ロビー (" + TOWN.CENTER.join(", ") + ") の近くに行くか、広い場所で /town here と入力してください。"); }); }
   if (!TW_SAY) TW_SAY = now - 270000;

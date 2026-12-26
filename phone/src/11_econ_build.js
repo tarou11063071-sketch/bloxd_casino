@@ -3,7 +3,7 @@
 // ----------------------------------------------------------------------------
 //   Order: the ground (07_town.js) -> "base": streets, square, Trade House, Town Hall, 4 houses -> east (Stock Exchange), west (Business Center), park
 //   -> town project (10_econ_life.js): farm shop, smithy and bank take the place of three houses, then the south district with a street and 7 plots
-// Built in small steps, also in worlds whose town stands already: there the ground is made flat and all buildings are renewed, plots are never touched.
+// Built in small steps, also in worlds whose town stands already: there only what is different is built (11_econ_update.js), plots are never touched.
 // Saved in TW: e: how many of EC_STAGE are done, r: revision of the buildings (EC_REV), m { east, west, park }: 1 = done, 2 = no room,
 //              j: what is being built, i: step in it, d: 1 = south district is being built, 2 = done, 3 = no room for it
 // ============================================================================
@@ -117,11 +117,17 @@ function ecBuildTick(now) {
     TW.d = 1; TW.t = T; TW.j = name; TW.i = 0; ecoSouth(); twSave();
   }
   if (TW.j !== name) { TW.j = name; TW.i = 0; EC_OPS = EC_FLAT = null; twSave(); }
+  again = name === "base" && TW.e > 0;
+  if (!EC_OPS && (again || TW.i > 0)) {                      // it stands already (or a part of it does): only what is different
+    if (!EC_UP || EC_UP.name !== name) ecUpStart(name, again);
+    if (ecUpStep(now)) return;
+    n = EC_UP.n; EC_UP = null; EC_OPS = []; TW.i = 0;
+  }
   if (!EC_OPS) {                                             // the ground first. After a restart everything of this part from the start
     if (ecFlatArea(name)) { if (!EC_FLAT || EC_FLAT.name !== name) { ecFlatStart(name); TW.i = 0; } if (ecFlatStep(now)) return; EC_FLAT = null; if (name === "base") TW_PLOTS.forEach(function (p) { if (!TW_OWN[p.n]) twMark(p); }); }
     EC_OPS = ecPlan(name, TW.t || {});
   }
-  TW.i = TW.i || 0;
+  TW.i = TW.i || 0; k = n;
   while (TW.i < EC_OPS.length && !camNearLimit()) {
     o = EC_OPS[TW.i]; v = (o[3] - o[0] + 1) * (o[4] - o[1] + 1) * (o[5] - o[2] + 1);
     if (n && n + v > TOWN.PER_TICK) break;
@@ -130,14 +136,15 @@ function ecBuildTick(now) {
     n += v; TW.i++; TW_FAIL = 0;
   }
   if (TW.i < EC_OPS.length) { if (TW.i % 40 === 0) twSave(); return; }
-  s = EC_STAGE.indexOf(name); again = name === "base" && TW.e > 0; EC_OPS = null; TW.i = 0; TW.j = null; TW.t = null;
+  s = EC_STAGE.indexOf(name); EC_OPS = null; TW.i = 0; TW.j = null; TW.t = null;
   if (AR_PARTS[name]) TW.m[name] = 1; else { TW.e = Math.max(TW.e || 0, s + 1); if (!s) TW.r = EC_REV; }
-  if (again) for (k in TW.m || {}) if (TW.m[k] === 1 && !/^home/.test(k)) delete TW.m[k];      // the buildings around the town come again too
+  n = k; if (again) TW.k = 0;
   if (name === "south") { if (TW.m) TW.m.way1w = TW.m.way1e = 0; TW.d = 2; ecoSouth(); for (k = 21; k < 28; k++) twMark(twLand(k)); }
   if (/^home/.test(name)) { ecoHomes(); TW_PLOTS.forEach(function (p) { if (p.n > 27 && Math.floor((p.n - 28) / 18) === Number(name.charAt(4)) - 1) twMark(p); }); }
   EC_SPOTS.forEach(ecHide); twSave();
   onlineIds().forEach(function (p) {
-    if (name === "base") ecoSay(p, (again ? "The town has new buildings." : "The town is ready.") + " Yellow posts: land for sale. /guide shows you around.", (again ? "町の建物が新しくなりました。" : "町が完成しました。") + "黄色い柱の土地が売り出し中です。/guide で案内します。", "#80ff90");
+    if (again) { if (n) ecoSay(p, "The town is up to date: only " + pfmt(n) + " blocks were changed.", "町の建物が新しくなりました。変わった " + pfmt(n) + " ブロックだけを建て直しました。", "#80ff90"); }
+    else if (name === "base") ecoSay(p, "The town is ready. Yellow posts: land for sale. /guide shows you around.", "町が完成しました。黄色い柱の土地が売り出し中です。/guide で案内します。", "#80ff90");
     else if (AR_PARTS[name]) { if (EC_OPEN[name]) ecoSay(p, EC_OPEN[name][0], EC_OPEN[name][1], "#80ff90"); }
     else ecoSay(p, ECO_STAGES[s - 1][0] + " is open!", "「" + ECO_STAGES[s - 1][1] + "」が完成しました！", "#80ff90");
   });
