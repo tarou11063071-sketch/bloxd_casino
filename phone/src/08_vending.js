@@ -337,16 +337,16 @@ function twPress(pid, x, y, z, eid) {
 function vmClick(pid, x, y, z, eid) {
   var ph = PHONES[pid], h, now = Date.now();
   if (ph && phoneGazeOn(ph)) return false;
-  if (vmPutClick(pid)) return true;
-  h = vmHit(pid, x, y, z, eid); if (!h && twPress(pid, x, y, z, eid)) return true;
+  if (vmPutClick(pid)) return altEaten(pid, true);
+  h = vmHit(pid, x, y, z, eid); if (!h && twPress(pid, x, y, z, eid)) return altEaten(pid, true);
   if (!h) return false;
-  if (now - (VM_CLICK[pid] || 0) < 400) return true;
+  if (now - (VM_CLICK[pid] || 0) < 400) return altEaten(pid, true);
   VM_CLICK[pid] = now;
   if (h[0].k) vmUse(pid, h[0]);
   else if (h[1] === null) vmOpen(pid, h[0]);
   else if (h[1] < 0) vmOpen(pid, h[0]);
   else vmBuy(pid, h[0], h[1]);
-  return true;
+  return altEaten(pid, true);
 }
 function vmTick(now) {
   vmLoad();

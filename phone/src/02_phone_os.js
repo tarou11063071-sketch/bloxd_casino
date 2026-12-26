@@ -1125,6 +1125,7 @@ function phoneHandleClick(pid, targetId, altClick) {
     var d = PD(pid), now = Date.now();
     if (now - d.lastClick < PHONE_CONFIG.CLICK_COOLDOWN_MS) return true;
     d.lastClick = now;
+    if (PHONES[pid] && twDone() && ecoGoal(pid) && phoneGazeOn(PHONES[pid])) return true;      // in the tutorial: beside a button is not "put it away" (that is CLOSE, or looking somewhere else)
     if (!PHONES[pid]) d.put = phoneSpot(pid, 3.5, 1);        // clicked on top of a block: it is put there
     togglePhone(pid); d.put = null;
     return true;

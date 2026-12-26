@@ -232,6 +232,17 @@ const PARTS = {
     function TWskip(k) { const q = k.split(",").map(Number); return ctx.TW_PLOTS.some((r) => ctx.twAt(r, q[0] - T.x, q[2] - T.z)) || q[1] < T.y; }
     api.setBlockRect = real[0]; api.setBlock = real[1];
   },
+  ekey() {
+    // E is held: the game sends the same action every 50 - 150 ms. The phone that opens at a counter stays open, also with a Smartphone in the hand
+    world(1); town(); all(); const T = ctx.TW; inv.p0 = [{ name: "Smartphone", amount: 1, attributes: { customDisplayName: "Smartphone" } }]; hand.p0 = 0; const it = api.getHeldItem; api.getHeldItem = () => ({ name: "Smartphone", amount: 1, attributes: { customDisplayName: "Smartphone" } }); const slot = api.getItemSlot; api.getItemSlot = () => api.getHeldItem(); ctx.heldIsPhone = () => true;
+    const E = (x, y, z) => { if (ctx.onPlayerAttemptAltAction("p0", x, y, z, "Stone", null) !== "preventAction") ctx.onPlayerAltAction("p0", x, y, z, "Stone", null); }; let bad = [];
+    for (const s of ctx.EC_SPOTS.filter((q) => q.box && !q.big && q.id !== "rtp" && ctx.ecOpenNow(q))) for (const gap of [50, 150]) {
+      ctx.closePhone("p0", true); tick(1000); const b = s.box, at = [T.x + b[0], T.y + b[1], T.z + b[2]]; pos.p0 = [T.x + s.stand[0], T.y + s.stand[1] + 1, T.z + s.stand[2]]; { const e = [pos.p0[0], pos.p0[1] + 1.6, pos.p0[2]], d = at.map((v, i) => v + 0.5 - e[i]), l = Math.hypot(...d); dir.p0 = d.map((v) => v / l); } tick(100);
+      E(...at); const h = ctx.PHONES.p0, app = h && h.app; for (let i = 0; i < 12; i++) { tick(gap); E(...at); } if (!h || ctx.PHONES.p0 !== h || h.app !== app) bad.push(s.id + gap); }
+    check(!bad.length, "closed while E was held: " + bad.join());
+    // later, on the phone but beside every button: stays. After the tutorial it is put away as always
+    ctx.closePhone("p0", true); tick(1000); ctx.openPhone("p0", "eco"); tick(1000); const z0 = ctx.phoneZoneAt, c0 = ctx.phoneClicked; ctx.phoneZoneAt = ctx.phoneClicked = () => null; const g0 = ctx.phoneGazeOn; ctx.phoneGazeOn = () => true; E(); check(ctx.PHONES.p0, "beside a button"); tick(1000); ctx.ecoG("p0").s = ctx.ECO_GOALS.length; E(); check(!ctx.PHONES.p0, "after the tutorial as before"); ctx.phoneZoneAt = z0; ctx.phoneClicked = c0; ctx.phoneGazeOn = g0; api.getHeldItem = it; api.getItemSlot = slot;
+  },
   fun() {
     // bonus for days in a row; ranks
     world(2); town(); const F = ctx.FUN, L = () => ctx.ecoL("p0"), c0 = C(); ctx.ECO.FUN = true; tick(2000);

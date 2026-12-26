@@ -229,8 +229,8 @@ function ecClick(pid, x, y, z, eid) {
     s = EC_SPOTS.filter(function (q) { var b = q.box; return b && x >= b[0] && y >= b[1] && z >= b[2] && x <= b[3] && y <= b[4] && z <= b[5] && ecOpenNow(q); })[0];
   }
   if (!s || s.big) return false;
-  if (now - (VM_CLICK[pid] || 0) < 400) return true;
-  VM_CLICK[pid] = now; ecoUse(pid, s);
+  if (now - (VM_CLICK[pid] || 0) < 400) return altEaten(pid, true);
+  VM_CLICK[pid] = now; ecoUse(pid, s); altEaten(pid, true);
   return true;
 }
 

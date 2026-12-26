@@ -365,16 +365,19 @@ PHONE_CB.onPlayerChat = function (playerId, message) {
 };
 
 // The game repeats the interact action every 50-150 ms while the key is held: only the first one is a click
+// A press that was for a counter, a post or a machine: what follows while the key is held is not for the phone that has just opened (it would close it again)
+function altEaten(pid, yes) { var d = PD(pid), now = Date.now(); if (!yes && now - (d.eatAt || 0) >= 350) return false; d.eatAt = now; return true; }
 function altHeld(pid) { var d = PD(pid), now = Date.now(), held = now - (d.altAt || 0) < 160 && now !== d.altAt; d.altAt = now; return held; }
 PHONE_CB.onPlayerAttemptAltAction = function (playerId, x, y, z, block, targetEId) {
+  if (altEaten(playerId)) return "preventAction";
   if (altHeld(playerId)) return PHONES[playerId] || CAM_REAL[playerId] || CAM_VIEW[playerId] ? "preventAction" : undefined;
   if (phoneHandleClick(playerId, targetEId, true)) return "preventAction";
 };
 PHONE_CB.onPlayerAltAction = function (playerId, x, y, z, block, targetEId) {
-  if (!altHeld(playerId)) phoneHandleClick(playerId, targetEId, true);
+  if (!altEaten(playerId) && !altHeld(playerId)) phoneHandleClick(playerId, targetEId, true);
 };
 PHONE_CB.onPlayerClick = function (playerId, wasAltClick, x, y, z, block, targetEId) {
-  phoneHandleClick(playerId, targetEId, !!wasAltClick);
+  if (!wasAltClick || !altEaten(playerId)) phoneHandleClick(playerId, targetEId, !!wasAltClick);
 };
 PHONE_CB.onPlayerDamagingMeshEntity = function (playerId, damagedId) {
   if (PMESH[damagedId]) { phoneHandleClick(playerId, damagedId, false); return "preventDamage"; }

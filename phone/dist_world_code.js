@@ -1789,6 +1789,7 @@ function phoneHandleClick(pid, targetId, altClick) {
     var d = PD(pid), now = Date.now();
     if (now - d.lastClick < PHONE_CONFIG.CLICK_COOLDOWN_MS) return true;
     d.lastClick = now;
+    if (PHONES[pid] && twDone() && ecoGoal(pid) && phoneGazeOn(PHONES[pid])) return true;      // in the tutorial: beside a button is not "put it away" (that is CLOSE, or looking somewhere else)
     if (!PHONES[pid]) d.put = phoneSpot(pid, 3.5, 1);        // clicked on top of a block: it is put there
     togglePhone(pid); d.put = null;
     return true;
@@ -11482,16 +11483,19 @@ PHONE_CB.onPlayerChat = function (playerId, message) {
 };
 
 // The game repeats the interact action every 50-150 ms while the key is held: only the first one is a click
+// A press that was for a counter, a post or a machine: what follows while the key is held is not for the phone that has just opened (it would close it again)
+function altEaten(pid, yes) { var d = PD(pid), now = Date.now(); if (!yes && now - (d.eatAt || 0) >= 350) return false; d.eatAt = now; return true; }
 function altHeld(pid) { var d = PD(pid), now = Date.now(), held = now - (d.altAt || 0) < 160 && now !== d.altAt; d.altAt = now; return held; }
 PHONE_CB.onPlayerAttemptAltAction = function (playerId, x, y, z, block, targetEId) {
+  if (altEaten(playerId)) return "preventAction";
   if (altHeld(playerId)) return PHONES[playerId] || CAM_REAL[playerId] || CAM_VIEW[playerId] ? "preventAction" : undefined;
   if (phoneHandleClick(playerId, targetEId, true)) return "preventAction";
 };
 PHONE_CB.onPlayerAltAction = function (playerId, x, y, z, block, targetEId) {
-  if (!altHeld(playerId)) phoneHandleClick(playerId, targetEId, true);
+  if (!altEaten(playerId) && !altHeld(playerId)) phoneHandleClick(playerId, targetEId, true);
 };
 PHONE_CB.onPlayerClick = function (playerId, wasAltClick, x, y, z, block, targetEId) {
-  phoneHandleClick(playerId, targetEId, !!wasAltClick);
+  if (!wasAltClick || !altEaten(playerId)) phoneHandleClick(playerId, targetEId, !!wasAltClick);
 };
 PHONE_CB.onPlayerDamagingMeshEntity = function (playerId, damagedId) {
   if (PMESH[damagedId]) { phoneHandleClick(playerId, damagedId, false); return "preventDamage"; }
@@ -12622,16 +12626,16 @@ function twPress(pid, x, y, z, eid) {
 function vmClick(pid, x, y, z, eid) {
   var ph = PHONES[pid], h, now = Date.now();
   if (ph && phoneGazeOn(ph)) return false;
-  if (vmPutClick(pid)) return true;
-  h = vmHit(pid, x, y, z, eid); if (!h && twPress(pid, x, y, z, eid)) return true;
+  if (vmPutClick(pid)) return altEaten(pid, true);
+  h = vmHit(pid, x, y, z, eid); if (!h && twPress(pid, x, y, z, eid)) return altEaten(pid, true);
   if (!h) return false;
-  if (now - (VM_CLICK[pid] || 0) < 400) return true;
+  if (now - (VM_CLICK[pid] || 0) < 400) return altEaten(pid, true);
   VM_CLICK[pid] = now;
   if (h[0].k) vmUse(pid, h[0]);
   else if (h[1] === null) vmOpen(pid, h[0]);
   else if (h[1] < 0) vmOpen(pid, h[0]);
   else vmBuy(pid, h[0], h[1]);
-  return true;
+  return altEaten(pid, true);
 }
 function vmTick(now) {
   vmLoad();
@@ -14737,8 +14741,8 @@ function ecClick(pid, x, y, z, eid) {
     s = EC_SPOTS.filter(function (q) { var b = q.box; return b && x >= b[0] && y >= b[1] && z >= b[2] && x <= b[3] && y <= b[4] && z <= b[5] && ecOpenNow(q); })[0];
   }
   if (!s || s.big) return false;
-  if (now - (VM_CLICK[pid] || 0) < 400) return true;
-  VM_CLICK[pid] = now; ecoUse(pid, s);
+  if (now - (VM_CLICK[pid] || 0) < 400) return altEaten(pid, true);
+  VM_CLICK[pid] = now; ecoUse(pid, s); altEaten(pid, true);
   return true;
 }
 
