@@ -36,7 +36,7 @@ var ECO = {
   LIC: 10000,                   // business license
   DEATH: 0.1, BAG_MS: 300000,   // part of the wallet that is dropped at death (0 = off), and how long it lies there
   LOAN_FIRST: 500, LOAN_MOST: 10000, LOAN_COST: 0.1, LOAN_PART: 0.3,      // interest once, and the part of what is earned that is kept back
-  CO_COST: 3000, BUY_MIN: 10000, CO_MEN: 8, CO_ALL: 30, CO_PAY: [0, 100, 200, 300, 500, 1000],      // company: founding, people, companies, wages to choose from
+  CO_COST: 3000, BUY_MIN: 10000, CO_MEN: 8, CO_ALL: 30,      // company: founding, people, companies
   CO_RATE: [100, 90, 80, 60],   // goods for the company: so much % of the price goes to the worker at once
   CO_DAY: 2000,                 // most extra Coins a day that the town pays for the goods of one player
   HIRE: 1000, WAGE: 100, MAKE: 200,      // staff: Coins for one, wage a day, what one brings in on a normal day

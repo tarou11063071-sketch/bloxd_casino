@@ -48,7 +48,7 @@ function stockFact(s, e) {
 // d: day of the open books, u: who was there, z: work of the founder [today, in all]
 // l: null, or shares { p: first price, v: price now, r: Coins of the buyers, s: shares sold, d: dividend in %, h: { who: [name, shares, cost] }, w: bad days, i: when it was listed, y: dividends of one share so far }
 function coFill(c) {
-  c.k = c.k || 0; c.e = c.e || 0; c.h = c.h || 0; c.r = c.r || ECO.CO_RATE[0]; c.a = c.a || []; c.b = c.b || [0, 0]; c.g = c.g || []; c.t = c.t || 0; c.d = c.d || ecoDay(); c.u = c.u || []; c.z = c.z || [0, 0]; c.l = c.l || null; c.p = c.p || 0; c.f = c.f || null; c.x = c.x || null; c.y = c.y || 0; c.i = c.i || "";      // i: what the company writes about itself
+  c.k = c.k || 0; c.v = c.v || 0; c.e = c.e || 0; c.h = c.h || 0; c.r = c.r || ECO.CO_RATE[0]; c.a = c.a || []; c.b = c.b || [0, 0]; c.g = c.g || []; c.t = c.t || 0; c.d = c.d || ecoDay(); c.u = c.u || []; c.z = c.z || [0, 0]; c.l = c.l || null; c.p = c.p || 0; c.f = c.f || null; c.x = c.x || null; c.y = c.y || 0; c.i = c.i || "";      // i: what the company writes about itself
 
   c.w.forEach(function (q) { q[2] = q[2] || 0; if (q[3] === undefined) q[3] = null; q[4] = q[4] || 0; q[5] = q[5] || 0; });
   return c;
@@ -59,7 +59,7 @@ function coAll() {
   String(dbGetP(null, "co_l") || "").split(",").forEach(function (id) { var q = id && dbGetJSON(null, "co:" + id, null), c, k; if (!q || !q.length) return; c = { id: Number(id), n: q[0], o: q[1], on: q[2], m: q[3], s: q[4], w: q[5] || [] }; for (k in q[6] || {}) c[k] = q[6][k]; CO.push(coFill(c)); });
   return CO;
 }
-function coSave(c) { dbSetP(null, "co:" + c.id, CO.indexOf(c) < 0 ? "" : JSON.stringify([c.n, c.o, c.on, c.m, c.s, c.w, { k: c.k, e: c.e, h: c.h, r: c.r, a: c.a, b: c.b, g: c.g, t: c.t, d: c.d, u: c.u, z: c.z, l: c.l, p: c.p, f: c.f, x: c.x, y: c.y, i: c.i }])); }
+function coSave(c) { dbSetP(null, "co:" + c.id, CO.indexOf(c) < 0 ? "" : JSON.stringify([c.n, c.o, c.on, c.m, c.s, c.w, { k: c.k, e: c.e, h: c.h, r: c.r, a: c.a, b: c.b, g: c.g, t: c.t, d: c.d, u: c.u, z: c.z, l: c.l, p: c.p, f: c.f, x: c.x, y: c.y, i: c.i, v: c.v }])); }
 function coList() { dbSetP(null, "co_l", CO.map(function (c) { return c.id; }).join(",")); }
 function coFind(id) { return coAll().filter(function (c) { return c.id === id; })[0] || null; }
 function coOfWho(w) { return coAll().filter(function (c) { return c.o === w || c.w.some(function (q) { return q[0] === w; }); })[0] || null; }
@@ -144,8 +144,29 @@ function coAnswer(pid, c, i, yes) {
   if (p) coSay(p, yes ? "You work for " + c.n + " now! See /company" : c.n + " said no this time.", yes ? "「" + c.n + "」に採用されました！ /company で仕事を確認しましょう。" : "「" + c.n + "」は今回は見送りでした。", yes ? "#80ff90" : "#ffd860");
   return true;
 }
-function coWage(c, q) { return q[3] !== null ? q[3] : Math.round(c.s * (q[2] ? 1.5 : 1)); }      // a manager gets 1.5 times the base wage
-function coWageSet(pid, c, q) { var L = [null].concat(ECO.CO_PAY); if (!coBoss(pid, c) || !q) return false; q[3] = L[(L.indexOf(q[3]) + 1) % L.length]; coSave(c); return true; }
+// How people are paid. c.v: the way of the company (0 - 3), c.s: how much; q[6], q[3]: own way and amount of one person (null: as the company)
+// The Coins always come out of the account; when it is empty nothing is paid. Name, name, unit, unit, first amount, most, explanation
+var CO_WAGE = [["By the day", "日給", " a day", " / 日", 100, 100000, "Once on every day they play", "遊んだ日に1回、銀行に入る"],
+  ["By the hour", "時給", " an hour", " / 時間", 60, 20000, "Every 10 minutes they play", "遊んでいる間、10分ごとに入る"],
+  ["By the work", "歩合給", "% of the work", "% (納品額の)", 10, 100, "Out of the company's part of it", "納品のたびに、会社の取り分から出る"],
+  ["Part of the profit", "利益分配", "% of the profit", "% (利益の)", 10, 100, "With the statement, if there is one", "決算が黒字の日に、利益から分ける"]];
+var CO_CLOCK = {};                                           // player: [paid until, seen last]
+function coWay(c, q) { return q && q[6] !== null && q[6] !== undefined ? q[6] : c.v; }
+function coWage(c, q) { return q && q[3] !== null ? q[3] : Math.min(CO_WAGE[coWay(c, q)][5], Math.round(c.s * (q && q[2] ? 1.5 : 1))); }      // a manager gets 1.5 times the base wage
+function coWageText(pid, c, q) { var w = CO_WAGE[coWay(c, q)]; return pfmt(coWage(c, q)) + tl(pid, w[2], w[3]); }
+function coWageSet(pid, c, q, way, n) {                      // q: one person, or nothing: all. way null: as the company again
+  if (!coBoss(pid, c)) return false;
+  if (n !== null) n = Math.max(0, Math.min(CO_WAGE[way][5], Math.floor(n) || 0));
+  if (q) { q[6] = way; q[3] = n; } else { c.v = way; c.s = n; c.w.forEach(function (p) { if (p[6] === null || p[6] === undefined) p[3] = null; }); }
+  coSave(c); ECO_VER++;
+  c.w.forEach(function (p) { var o = snsOnline(p[0]); if (o && (!q || q === p)) coSay(o, "Your wage now: " + coWageText(o, c, p), "給料が変わりました: " + tl(o, CO_WAGE[coWay(c, p)][0], CO_WAGE[coWay(c, p)][1]) + " " + coWageText(o, c, p)); });
+  return true;
+}
+function coPay(pid, c, n) {                                  // into the bank, as much as the company has
+  n = Math.floor(Math.min(n, c.m)); if (!(n > 0)) return 0;
+  c.m -= n; c.b[1] += n; coSave(c); PD(pid).bank += n; statAdd(pid, "earned", n); savePhoneData(pid);
+  coSay(pid, "Your salary from " + c.n + ": +" + pfmt(n) + " Coins (bank)", "「" + c.n + "」からの給料: +" + pfmt(n) + "コイン (銀行に入金)", "#80ff90"); return n;
+}
 function coRoleSet(pid, c, q) {
   if (!coBoss(pid, c) || !q) return false;
   q[2] = q[2] ? 0 : 1; coSave(c); coTell(c, q[1] + ": " + CO_ROLE[q[2]][0], q[1] + " さんは" + CO_ROLE[q[2]][1] + "になりました");
@@ -177,13 +198,17 @@ function coEnd(pid, c) {                                     // the Coins go to 
   return true;
 }
 function ecoSalary(pid) {                                    // once a day, when somebody of the company plays
-  var L = ecoL(pid), c = coOf(pid), q, n;
+  var L = ecoL(pid), c = coOf(pid), now = Date.now(), T = CO_CLOCK[pid], q, n, w;
   if (!c) return;
   if (coHere(c, pid)) coSave(c);
-  if (L.s === ecoDay() || !(q = coMan(snsWho(pid), c)) || !(n = coWage(c, q))) return;
-  if (c.m < n) return;                                       // later, when there are Coins again
-  L.s = ecoDay(); ecoLSave(pid); c.m -= n; c.b[1] += n; coSave(c); PD(pid).bank += n; statAdd(pid, "earned", n); savePhoneData(pid);
-  coSay(pid, "Your salary from " + c.n + ": +" + pfmt(n) + " Coins (bank)", "「" + c.n + "」からの給料: +" + pfmt(n) + "コイン (銀行に入金)", "#80ff90"); pSound(pid);
+  if (!(q = coMan(snsWho(pid), c))) return;
+  n = coWage(c, q); w = coWay(c, q);
+  if (w === 1) {                                             // the clock stands still while the player is away
+    if (!T || now - T[1] > 60000) T = CO_CLOCK[pid] = [now, now];
+    T[1] = now; if (now - T[0] >= 600000) { T[0] = now; if (coPay(pid, c, n / 6)) pSound(pid); }
+  } else delete CO_CLOCK[pid];
+  if (w || L.s === ecoDay() || !n || c.m < n) return;        // later, when there are Coins again
+  L.s = ecoDay(); ecoLSave(pid); coPay(pid, c, n); pSound(pid);
 }
 
 // ---- Work: goods for the company ---------------------------------------------------------------------------------------
@@ -195,13 +220,14 @@ function coWorth(pid, c, it, n) {                            // [part of the wor
   return [me, all - me + more];
 }
 function coWork(pid, c, it, most) {
-  var n, q;
+  var n, q, w;
   if (!c || !it || coRole(snsWho(pid), c) < 0) return 0;
   if (!(cashHave(pid, it[0]) > 0)) { coSay(pid, "You have no " + it[0] + ".", it[2] + " を持っていません。", "#ff8080"); return 0; }
   if (ecoOdd(pid, it[0])) return 0;
   n = cashTake(pid, it[0], most); if (!n) return 0;
   q = coWorth(pid, c, it, n); ecoSoldAdd(it, n); coPoints(pid, c, q[0] + q[1]); c.m += q[1]; c.b[0] += q[1]; coHere(c, pid); coSave(c);
   PD(pid).coins += q[0]; statAdd(pid, "earned", q[0]); ecoCredit(pid, q[0]); savePhoneData(pid); ecoDid(pid, "sell"); pSound(pid, "big");
+  if ((w = coMan(snsWho(pid), c)) && coWay(c, w) === 2) coPay(pid, c, Math.min(q[1], (q[0] + q[1]) * coWage(c, w) / 100));
   if (ecoL(pid).w !== ecoDay()) { ecoL(pid).w = ecoDay(); ecoLSave(pid); PD(pid).coins += ECO.PERK_DAY; statAdd(pid, "earned", ECO.PERK_DAY); savePhoneData(pid); coSay(pid, "Work bonus of today: +" + ECO.PERK_DAY + " Coins", "今日の出勤手当: +" + ECO.PERK_DAY + "コイン", "#80ff90"); }
   coSay(pid, "Work done: " + it[0] + " x" + n + ". You +" + pfmt(q[0]) + ", company +" + pfmt(q[1]), "納品しました: " + it[2] + " x" + n + "。自分 +" + pfmt(q[0]) + "、会社 +" + pfmt(q[1]), "#80ff90");
   return n;
@@ -228,9 +254,15 @@ function coHire(pid, c, n) {
 // ---- Books: once for each day on which somebody of the company was there ------------------------------------------------------
 function coHere(c, pid) { var w = snsWho(pid); if (c.u.indexOf(w) >= 0) return false; c.u.push(w); return true; }
 function coSettle(c, day) {
-  var wage = c.e * ECO.WAGE, make = Math.round(c.e * coMake(c, ecoEventOn(day), day)), n, inn, out, tax, net, L = c.l, all = 0, k, h, d, low = 0;
+  var wage = c.e * ECO.WAGE, make = Math.round(c.e * coMake(c, ecoEventOn(day), day)), n, inn, out, tax, net, L = c.l, all = 0, k, h, d, low = 0, parts = 0;
   if (c.m + make < wage) { low = 2; n = Math.min(c.e, Math.ceil((wage - c.m - make) / ECO.WAGE)); c.e -= n; wage = Math.max(0, c.m + make); coTell(c, "No Coins for the wages: " + n + " of the staff left", "給料が払えず、従業員が " + n + " 人やめました"); }
   inn = c.b[0] + make; out = c.b[1] + wage; tax = Math.max(0, Math.round((inn - out) * ECO.CO_TAX)); c.m += make - wage; tax = Math.min(tax, Math.max(0, c.m)); c.m -= tax; ecoFundAdd(tax); net = inn - out - tax;
+  c.w.forEach(function (q) {                                 // who gets a part of the profit: together never more than the profit
+    if (coWay(c, q) !== 3 || net <= 0) return;
+    n = Math.min(c.m, net - parts, Math.floor(net * coWage(c, q) / 100)); if (!(n > 0)) return;
+    parts += n; c.m -= n; ecoBoxAdd(q[0], n); k = snsOnline(q[0]); if (k) coSay(k, "Your part of the profit of " + c.n + ": +" + pfmt(n) + " Coins (/box)", "「" + c.n + "」の利益分配: +" + pfmt(n) + "コイン (受取ボックス /box)", "#80ff90");
+  });
+  out += parts; net -= parts;
   if (L && net > 0) {                                        // a part of the profit supports the price, a part goes to all who own shares
     n = Math.min(c.m, Math.floor(net * ECO.BACK)); L.r += n; c.m -= n; d = Math.min(c.m, Math.floor(net * L.d / 100));
     if (d > 0) {

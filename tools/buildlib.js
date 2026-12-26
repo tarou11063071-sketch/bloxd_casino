@@ -97,9 +97,8 @@ function pack(code, keep) {
     // long names of properties: x.defaultInstalled becomes x[name]. Not the short ones: x[name] takes 0.04 microseconds longer (measured in QuickJS)
     const prop = n.type === "MemberExpression" && !n.computed ? n.property : n.type === "Property" && !n.computed && !n.shorthand && n.key.type === "Identifier" ? n.key : null;
     if (prop && prop.name.length > 3 && (prop.name !== "length" || !loop)) (uses["$" + prop.name] = uses["$" + prop.name] || []).push([n.type === "Property" ? prop.start : prop.start - 1, prop.end, n.type === "Property" ? "key" : "dot"]);
-    const l = /^(For|While|DoWhile|ForIn)Statement$/.test(n.type); if (l) loop++;      // .length stays as it is in loops: the game reads it faster
-    for (const k in n) if (k !== "type" && k !== "start" && k !== "end") walk(n[k], n, k);
-    if (l) loop--;
+    const l = /^(For|While|DoWhile)Statement$/.test(n.type);      // .length stays as it is where a loop asks for it every time: the game reads it faster
+    for (const k in n) if (k !== "type" && k !== "start" && k !== "end") { const h = l && (k === "test" || k === "update"); if (h) loop++; walk(n[k], n, k); if (h) loop--; }
   };
   walk(require("acorn").parse(code, { ecmaVersion: 2020 }), {}, "");
   if (TR.length !== 1) throw new Error("pack: tl not found");
