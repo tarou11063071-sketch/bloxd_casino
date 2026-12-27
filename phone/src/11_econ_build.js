@@ -99,6 +99,7 @@ function ecNext() {                                          // what is built no
 function ecBuildTick(now) {
   if (!TOWN.ON || !twDone() || typeof api.setBlockRect !== "function") return;
   if (!TW.b) twOld();
+  if (!ecStands(now)) return;
   if (!TW.j && !EC_LOOK && tgTick(now)) return;              // the ground first
   var name = ecNext(), n = 0, o, v, k, T = null, s, again;
   if (!name) return;

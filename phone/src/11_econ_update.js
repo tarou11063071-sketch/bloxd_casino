@@ -7,7 +7,7 @@
 //   TW.k: the plots themselves have moved (twOld): then all plots that are for sale are emptied
 // ecAdopt: a new lobby of a custom game has the map with the town in it, but no saved data. The town is recognised by its blocks and taken over, so no second one is built
 // ============================================================================
-var EC_UP = null;
+var EC_UP = null, EC_TRY = false;
 function ecSame(a, w) { return a.split("|")[0] === w.split("|")[0] && (a.indexOf("|") < 0 || w.indexOf("|") < 0 || /top/.test(a) === /top/.test(w)); }
 function ecUpStart(name, all) {
   var P = arPlan(name), A = [ecFlatArea(name)], Q = [], x, z, B = [1e9, 1e9, -1e9, -1e9], k, add = function (s) { var a = ecFlatArea(s); if (a) { A.push(a); P.push([a[0], 1, a[1], a[2], EC_HIGH, a[3], "Air"]); } P = P.concat(arPlan(s)); };      // in the order in which they were built
@@ -70,15 +70,44 @@ function ecUpStep(now) {                                     // true: still at w
   return J.Q.length + J.L.length > 0;
 }
 function ecMatch(P, most) {                                  // how much of a plan stands in the world: 0 - 1
-  var L = P.filter(function (o) { return !/^(Air|Grass Block|Water)$/.test(o[6]); }), s = Math.max(1, Math.floor(L.length / most)), i, n = 0, all = 0, o;
+  var L = P.solid = P.solid || P.filter(function (o) { return !/^(Air|Grass Block|Water)$/.test(o[6]); }), s = Math.max(1, Math.floor(L.length / most)), i, n = 0, all = 0, o;
   for (i = 0; i < L.length; i += s) { o = L[i]; all++; if (ecSame(blockAt(TW.x + o[3], TW.y + o[4], TW.z + o[5]), o[6])) n++; }
   return n / all;
 }
+// The saved data can be older than the town (they could not be written): what stands there counts, else it would be taken for houses of players, without protection and not for sale
+var EC_SEEN = 0, EC_SCAN = null;                             // 0: not looked yet, else the time of the next look. EC_SCAN: this look, one part of the town per tick
+function ecStands(now) {                                     // false: wait, nobody is near or it is still looking
+  var k, a, i, x, z, J = EC_SCAN, first = !EC_SEEN;
+  if (now < EC_SEEN || !first && TW.j) { EC_SCAN = null; return true; }
+  if (apiTry("isBlockInLoadedChunk", TW.x, TW.y, TW.z) === false || apiTry("isBlockInLoadedChunk", TW.x - 20, TW.y, TW.z + 20) === false) return !first;
+  if (!J) J = EC_SCAN = { L: (TW.e || !first ? [] : ["base", "farm", "smith", "bank", "south"]).concat(Object.keys(AR_PARTS)), n: 0 };
+  TW.m = TW.m || {};
+  if (J.L.length) {
+    k = J.L.shift(); i = EC_STAGE.indexOf(k); a = (TW.m[k] !== 1 && (TW.m[k] !== 0 || first)) && (i < 0 ? !!TW.e : (TW.e || 0) === i);
+    if (a && ecMatch(arPlan(k), i ? 50 : 100) > 0.6) { J.n++; if (i < 0) TW.m[k] = 1; else { TW.e = i + 1; if (k === "south") TW.d = 2; } }
+    return !first;
+  }
+  if (first && TW.g) { TW.g = TW.g.replace(/2/g, "0"); for (k in TW.m) if (TW.m[k] === 2) delete TW.m[k]; TG_AT = 0; }      // what was left alone is looked at again
+  for (k in TW.m) if (TW.m[k] === 1 && TW.g && (a = AR_PARTS[k])) for (i = 0; i < TW.g.length; i++) {
+    x = -TG.X - TG.S + i % TG_NX * TG.T; z = TG.Z0 - TG.S + Math.floor(i / TG_NX) * TG.T;
+    if (TW.g.charAt(i) !== "1" && x <= a[2] && x + 8 >= a[0] && z <= a[3] && z + 8 >= a[1]) { TW.g = TW.g.slice(0, i) + "1" + TW.g.slice(i + 1); J.n++; }
+  }
+  if (J.n) { TW.r = 0; TW.j = null; TW.i = 0; EC_OPS = EC_FLAT = EC_UP = TG_JOB = null; ecoSouth(); ecoHomes(); twSave(); }      // compared once with the plan
+  EC_SCAN = null; EC_SEEN = now + 15000; return true;
+}
+function ecOurs(i) {                                         // a tile of the ground with something that is built: is it a part of the town?
+  var x = -TG.X - TG.S + i % TG_NX * TG.T, z = TG.Z0 - TG.S + Math.floor(i / TG_NX) * TG.T;
+  return ["base", "south"].concat(Object.keys(AR_PARTS)).some(function (k) {
+    var P; if (k === "base" ? !TW.e : k === "south" ? TW.d !== 2 : !TW.e) return false;
+    P = arPlan(k).filter(function (o) { return o[4] >= 0 && o[0] <= x + 8 && o[3] >= x && o[2] <= z + 8 && o[5] >= z && !/^(Air|Grass Block|Water)$/.test(o[6]); });
+    return P.length > 0 && ecMatch(P, 60) > 0.6;
+  });
+}
 function ecAdopt(x, z, y0) {
-  var P, y, k, i, a, b, ok = false;
+  var P, y, k, i, a, b, ok = false; EC_TRY = true;           // still true in the next tick: this one was broken off (twTick)
   TW = { x: x, y: y0, z: z, n: -1, e: 1, r: 0, b: 1, m: {}, g: "", i: 0 }; P = arPlan("base");
   for (y = y0 + 40; y > y0 - 60 && !ok; y--) { TW.y = y; ok = ecMatch(P, 9) > 0.3 && ecMatch(P, 150) > 0.6; }
-  if (!ok) { TW = null; return false; }
+  if (!ok) { TW = null; return EC_TRY = false; }
   while (TW.e < 4 && ecMatch(arPlan(EC_STAGE[TW.e]), 40) > 0.6) TW.e++;
   if (TW.e === 4 && ecMatch(arPlan("south"), 40) > 0.6) { TW.e = 5; TW.d = 2; }
   for (k in AR_PARTS) if (ecMatch(arPlan(k), 60) > 0.6) TW.m[k] = 1;
@@ -88,5 +117,5 @@ function ecAdopt(x, z, y0) {
     TW.g += y;
   }
   if (TW.e > 1 && ecoLevel() < TW.e - 1) { ecoFund().t = ECO.FUND[TW.e - 2]; ecoFundAdd(1); }
-  twSave(); twSpot(); ecoSouth(); ecoHomes(); return true;
+  EC_TRY = false; twSave(); twSpot(); ecoSouth(); ecoHomes(); return true;
 }

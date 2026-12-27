@@ -219,11 +219,9 @@ var PHONE_CONFIG = {
   MAP_SKY_NAMES: 20,              // most marks with their names in it
   MAP_SKY_MS: 600000,             // longest look
   MAP_SKY_FAR: 90,                // a chosen place must be so near (the game only draws what is near the player)
-  MAP_MEMORY: true,               // the map remembers where players have been, for everybody in this world (one color per 16 x 16 blocks)
+  MAP_MEMORY: true,               // the map remembers where players have been, for everybody in this world, until the code starts again: saved it would need more room than the game has (one color per 16 x 16 blocks)
   MAP_MEMORY_NEAR: 4,             // so many fields around a walking player
   MAP_MEMORY_READS: 80,           // api.getBlock calls per tick for it, all players together
-  MAP_MEMORY_TILES: 60,           // saved pieces of 512 x 512 blocks, the oldest goes first
-  MAP_SAVE_MS: 5000,              // one changed piece is saved this often
   DB_MAP: "phone_map",
   JACKPOT_START: 10000,
   JACKPOT_GROW_PER_MIN: 25,
@@ -389,9 +387,60 @@ function dbBytes(s) { var n = s.length, i; for (i = 0; i < s.length; i++) if (s.
 function dbLim() { if (!DB_LIM) { var v = dbRaw(null, "phone_db_part"); DB_LIM = v >= 120 && v < PHONE_CONFIG.DB_PART ? v : PHONE_CONFIG.DB_PART; } return DB_LIM; }
 function dbCall(pid, k, v, J) {                               // DB_NOW is still there in the next tick when this one was broken off
   DB_NOW = { pid: pid, k: k, v: v, J: J, n: typeof v === "string" ? dbBytes(v) : 0 };
-  try { if (pid === null) api.setLobbyDbValue(k, v); else api.setPlayerDbValue(pid, k, v); }
-  catch (e) { DB_NOW = null; throw e; }
+  try { dbWrite(pid, k, v); }
+  catch (e) {
+    for (var n = 0; dbFull(e) && !dbLow(k) && n < 90 && psafe(function () { return dbRoom(pid); }, false); n++) try { dbWrite(pid, k, v); DB_NOW = null; return; } catch (e2) { e = e2; }
+    DB_NOW = null; throw e;
+  }
   DB_NOW = null;
+}
+// All values of a world together may have 10,000 characters ("Lobby DB values are too long"). What is needed (town, owners, companies) has to fit: then posts and photos make room
+function dbWrite(pid, k, v) {
+  if (v === "" && (k.indexOf("~") > 0 || dbLow(k)) && api.deleteLobbyDbValue && api.deletePlayerDbValue) { if (pid === null) api.deleteLobbyDbValue(k); else api.deletePlayerDbValue(pid, k); return; }      // an empty value takes room too
+  if (pid === null) api.setLobbyDbValue(k, v); else api.setPlayerDbValue(pid, k, v);
+}
+function dbFull(e) { return /values are too long|maximum length/i.test(String(e && e.message || e)); }
+function dbLow(k) { return /^phone_(sns_p(ost|hoto)_|map|photo_)/.test(k); }
+function dbHas(pid, k) { var v = dbRaw(pid, k); return v !== null && v !== undefined && v !== ""; }
+function dbWipe(pid, k) {                                     // the value with all its parts, also parts that were left behind
+  var i = dbFind(pid, k), n = 0, j, q; if (i >= 0) DB_QUEUE.splice(i, 1);
+  for (i = 0; i < 9; i++) for (j = 0; j < 2; j++) { q = i ? dbPart(k, j, i) : k; if ((i || !j) && dbHas(pid, q)) { dbSetP(pid, q, ""); n++; } }
+  delete DB_PARTS[pid + "|" + k]; return n;
+}
+function dbRoom(pid) {                                        // makes room: true = something is gone
+  var L, i, C = PHONE_CONFIG;
+  if (pid !== null) { L = photosOf(pid); if (!L.length) return false; pmsg(pid, tl(pid, "No room to save: your oldest photo was deleted.", "保存できる量がいっぱいなので、いちばん古い写真を消しました。"), "#ffb060"); return photoDelete(pid, L[L.length - 1].id); }
+  if (dbSweep(600)) return true;
+  L = snsStore().posts;
+  for (i = L.length; i--;) if (dbHas(null, C.DB_SNS_PHOTO + L[i].slot)) return dbWipe(null, C.DB_SNS_PHOTO + L[i].slot) > 0;
+  for (i = L.length; i--;) if (dbHas(null, C.DB_SNS_POST + L[i].slot)) return dbWipe(null, C.DB_SNS_POST + L[i].slot) > 0;
+  return false;
+}
+// Once in every world: the saved map of older versions (it alone could be 30 times too long) and parts that belong to nothing go away
+var DB_SW = null;
+function dbSweep(most) {
+  var C = PHONE_CONFIG, J = DB_SW, k, h, i, n = 0, gone = 0, m = String(C.DB_MAP);
+  if (!J) {
+    J = DB_SW = { i: 0, L: [], r: 0, a: 0, b: 0, end: dbRaw(null, "phone_db_v") === 1 }; if (J.end) return 0;
+    k = dbGetP(null, m); if (typeof k === "string" && k) k.split(";").forEach(function (t) { J.L.push([m + ":" + t]); });
+    J.L.push([m]);
+    for (i = 0; i < C.SNS_MAX_POSTS; i++) J.L.push([C.DB_SNS_PHOTO + i, 1], [C.DB_SNS_POST + i, 1]);
+    ["town", "town_own", "co_l", "eco_mkt", "eco_auc", "eco_news", "eco_mesh", "vm_list", "vm_mesh", C.DB_SNS_PAY].forEach(function (q) { J.L.push([q, 1]); });
+  }
+  while (!J.end && n < most && !(gone && most > 400)) {
+    n += 17;
+    if (J.i < J.L.length) {
+      k = J.L[J.i++];
+      if (!k[1]) { gone += dbWipe(null, k[0]); continue; }
+      if (dbFind(null, k[0]) >= 0) continue;
+      h = dbHead(null, k[0]);
+      for (i = 1; i < 9; i++) [0, 1].forEach(function (two) { if (!(h && i < h[0] && !!two === h[1]) && dbHas(null, dbPart(k[0], two, i))) { dbSetP(null, dbPart(k[0], two, i), ""); gone++; } });
+      continue;
+    }
+    gone += dbWipe(null, m + ":" + J.a + "," + J.b);          // not in the list: ring by ring, as far as RTP goes
+    if (J.a < J.r) J.a += Math.abs(J.b) === J.r ? 1 : 2 * J.r; else if (J.b < J.r) { J.b++; J.a = -J.r; } else if (J.r < 50) { J.r++; J.a = J.b = -J.r; } else { J.end = true; dbSetP(null, "phone_db_v", 1); }
+  }
+  return gone;
 }
 function dbPart(k, two, i) { return k + (two ? "~~" : "~") + i; }
 function dbHead(pid, k) { var v = dbRaw(pid, k), m = typeof v === "string" && v.slice(0, 2) === "~~" ? v.split("|", 2) : null; return m ? [+m[0].slice(2), m[1].charAt(0) === "_"] : null; }      // [parts, second place?] of what is saved now
@@ -427,6 +476,7 @@ function dbStep() {                                          // writes one part;
   i = --J.i;
   try { dbCall(J.pid, i ? dbPart(J.k, J.two, i) : J.k, (i ? "" : "~~" + J.parts.length + "|") + J.stamp + "|" + J.parts[i], J); }
   catch (e) {                                                // refused, but the code goes on: smaller parts for this one
+    if (dbFull(e)) { DB_QUEUE.shift(); if (dbLow(J.k)) dbWipe(J.pid, J.k); else for (n = i + 1; n < J.parts.length; n++) dbSetP(J.pid, dbPart(J.k, J.two, n), ""); PHONE_ERRORS.push("save " + J.k + ": full"); return true; }
     J.lim = Math.min(J.lim || 1e9, dbLim()) * 0.6; J.parts = null;
     if (J.lim < 120) { DB_QUEUE.shift(); PHONE_ERRORS.push("save " + J.k + ": " + String(e && e.message || e)); }
     return true;
@@ -436,7 +486,7 @@ function dbStep() {                                          // writes one part;
   if (J.old) for (i = 1; i < J.old[0]; i++) dbSetP(J.pid, dbPart(J.k, J.old[1], i), "");
   return true;
 }
-function dbFlush() { for (var n = 0; n < PHONE_CONFIG.DB_PARTS_PER_TICK && !(n && camNearLimit()) && dbStep(); n++); }
+function dbFlush() { if (!DB_SW || !DB_SW.end) dbSweep(200); for (var n = 0; n < PHONE_CONFIG.DB_PARTS_PER_TICK && !(n && camNearLimit()) && dbStep(); n++); }
 function dbEnd(pid) {                                         // the player leaves (or the code ends: no pid): everything at once
   for (var i = DB_QUEUE.length, k = 0; i-- > 0;) { if (pid === undefined || DB_QUEUE[0].pid === pid) { var J = DB_QUEUE[0]; while (DB_QUEUE[0] === J && k++ < 2000) dbStep(); } else DB_QUEUE.push(DB_QUEUE.shift()); }
 }
@@ -2831,7 +2881,7 @@ function mapColumn(x, z, meY, hint) {
 }
 
 // ---- Memory of the world: MAPM[level][key] = [r, g, b, height, time]; level 0 = 16 blocks, then 32, 64, 128 --------
-var MAPM = [{}, {}, {}, {}], MAPM_VER = 0, MAPM_DIRTY = {}, MAPM_TILES = null, MAPM_LOAD = 0, MAPM_SAVED = 0, MAPM_WALK = {}, MAPM_FAILS = 0;
+var MAPM = [{}, {}, {}, {}], MAPM_VER = 0, MAPM_WALK = {};
 function mapKey(a, b) { return (a + 1000000) * 2097152 + b + 1000000; }
 function mapRemember(x, z, v) {                      // x, z: number of the 16 x 16 field
   MAPM[0][mapKey(x, z)] = v; MAPM_VER++;
@@ -2840,25 +2890,6 @@ function mapRemember(x, z, v) {                      // x, z: number of the 16 x
     x = Math.floor(x / 2); z = Math.floor(z / 2);
     for (var i = 0; i < 4; i++) { var q = MAPM[L - 1][mapKey(x * 2 + i % 2, z * 2 + (i >> 1))]; if (q) { n++; for (var k = 0; k < 4; k++) s[k] += q[k]; } }
     MAPM[L][mapKey(x, z)] = [s[0] / n, s[1] / n, s[2] / n, s[3] / n];
-  }
-}
-function mapNum(n, len) { var s = ""; for (; len > 0; len--) { s = CAM_LETTERS.charAt(n % 64) + s; n = Math.floor(n / 64); } return s; }
-function mapTileText(tx, tz) {                       // 32 x 32 fields: "." = unknown, else 3 letters color + 2 letters height
-  var s = "", q;
-  for (var z = 0; z < 32; z++) for (var x = 0; x < 32; x++) {
-    q = MAPM[0][mapKey(tx * 32 + x, tz * 32 + z)];
-    s += q ? mapNum((Math.round(q[0]) >> 2) * 4096 + (Math.round(q[1]) >> 2) * 64 + (Math.round(q[2]) >> 2), 3) + mapNum(Math.max(0, Math.min(4095, Math.round(q[3]) + 1024)), 2) : ".";
-  }
-  return s;
-}
-function mapTileRead(tx, tz, s) {
-  if (typeof s !== "string") return;
-  for (var i = 0, p = 0; i < 1024 && p < s.length; i++) {
-    if (s.charAt(p) === ".") { p++; continue; }
-    for (var v = [], k = 0; k < 5; k++) v.push(CAM_LETTERS.indexOf(s.charAt(p + k)));
-    p += 5;
-    var x = tx * 32 + i % 32, z = tz * 32 + (i >> 5);
-    if (Math.min.apply(null, v) >= 0 && !MAPM[0][mapKey(x, z)]) mapRemember(x, z, [v[0] * 4 + 2, v[1] * 4 + 2, v[2] * 4 + 2, v[3] * 64 + v[4] - 1024, 0]);
   }
 }
 function mapWalk(pid, me) {                          // somebody comes to a new field: the fields around are looked at in the next ticks
@@ -2879,42 +2910,17 @@ function mapField(x, z, meY) {                       // average of 4 columns
   }
   if (!n) return;
   mapRemember(x, z, [s[0] / n, s[1] / n, s[2] / n, s[3] / n, Date.now()]);
-  var t = Math.floor(x / 32) + "," + Math.floor(z / 32);
-  MAPM_DIRTY[t] = true;
-  if (MAPM_TILES && MAPM_TILES.indexOf(t) < 0) MAPM_TILES.push(t);
 }
 var MAPM_TURN = 0;
 function mapTick(now) {                              // every tick, a little
   var C = PHONE_CONFIG, k;
-  if (!C.MAP_MEMORY || MAPM_TILES === null && !Object.keys(MAPM_WALK).length) return;      // nobody here has the map
-  if (MAPM_TILES === null) {
-    var L = dbGetP(null, C.DB_MAP);
-    MAPM_TILES = typeof L === "string" && L ? L.split(";").filter(function (t) { return /^-?\d+,-?\d+$/.test(t); }) : [];
-  }
-  if (MAPM_LOAD < MAPM_TILES.length && !MAPM_DIRTY[MAPM_TILES[MAPM_LOAD]]) {      // the saved world, one piece per tick
-    var t = MAPM_TILES[MAPM_LOAD++], p = t.split(",").map(Number);
-    mapTileRead(p[0], p[1], dbGetP(null, C.DB_MAP + ":" + t));
-    return;
-  }
-  if (MAPM_LOAD < MAPM_TILES.length) MAPM_LOAD++;
+  if (!C.MAP_MEMORY) return;
   var ids = Object.keys(MAPM_WALK), from = MAP_READS;
   for (var i = 0; i < ids.length && MAP_READS - from < C.MAP_MEMORY_READS; i++) {
     k = ids[(MAPM_TURN + i) % ids.length];
     for (var W = MAPM_WALK[k]; W.q.length && MAP_READS - from < C.MAP_MEMORY_READS;) { var q = W.q.shift(); mapField(q[1], q[2], W.y); }
   }
   MAPM_TURN++;
-  if (now - MAPM_SAVED > C.MAP_SAVE_MS) { MAPM_SAVED = now; mapSaveTile(); }
-}
-function mapSaveTile() {                             // one piece at a time
-  var C = PHONE_CONFIG;
-  for (var t in MAPM_DIRTY) {
-    delete MAPM_DIRTY[t];
-    var p = t.split(",").map(Number), old = null;
-    while (MAPM_TILES.length > C.MAP_MEMORY_TILES) { old = MAPM_TILES.shift(); MAPM_LOAD = Math.max(0, MAPM_LOAD - 1); dbSetP(null, C.DB_MAP + ":" + old, ""); }
-    try { dbPut(null, C.DB_MAP + ":" + t, mapTileText(p[0], p[1])); dbPut(null, C.DB_MAP, MAPM_TILES.join(";")); }
-    catch (e) { if (MAPM_FAILS++ < 2) PHONE_ERRORS.push("map: " + String(e && e.message || e)); }
-    return;
-  }
 }
 
 // ---- The picture ---------------------------------------------------------------------------
@@ -12401,7 +12407,7 @@ function tgTick(now) {                                       // true: still at w
   if (!J.L.length) tgEnd(J, "1");
   return true;
 }
-function tgEnd(J, s) { TG_JOB = null; TW.g = TW.g.slice(0, J.i) + s + TW.g.slice(J.i + 1); if (J.i % 6 === 0 || TW.g.indexOf("0") < 0) twSave(); }
+function tgEnd(J, s) { if (s === "2" && ecOurs(J.i)) s = "1"; TG_JOB = null; TW.g = TW.g.slice(0, J.i) + s + TW.g.slice(J.i + 1); if (J.i % 6 === 0 || TW.g.indexOf("0") < 0) twSave(); }
 
 function twStart(J) {
   var T = {}, k;
@@ -12423,6 +12429,7 @@ function twBuildStep() {
   TW.n = -1; TW.t = null; TW_OPS = null; twSave(); TW_PLOTS.forEach(twMark); twSpot();      // it goes on with the ground around it and the buildings: ecBuildTick
 }
 function twTick(now) {
+  if (EC_TRY) { EC_TRY = false; TW = null; }
   for (var b = TW_LINES.length; b--;) if (now - TW_LINES[b].at > 12000) twBorderEnd(b);
   if (twDone() && now > TW_AT) { TW_AT = now + 5000; onlineIds().forEach(function (w) { var q = camPos(w), h = twHint(w); if (q && twIn(q[0], TW.y, q[2]) && (h[3] > 4 || h[0] !== TW.x || h[1] !== TW.y || h[2] !== TW.z)) { TW_KNOW[w] = [TW.x, TW.y, TW.z, 0]; dbSetP(w, "town_at", JSON.stringify([TW.x, TW.y, TW.z])); } }); }
   twLoad(); ownTick(now);
@@ -15212,6 +15219,7 @@ function ecNext() {                                          // what is built no
 function ecBuildTick(now) {
   if (!TOWN.ON || !twDone() || typeof api.setBlockRect !== "function") return;
   if (!TW.b) twOld();
+  if (!ecStands(now)) return;
   if (!TW.j && !EC_LOOK && tgTick(now)) return;              // the ground first
   var name = ecNext(), n = 0, o, v, k, T = null, s, again;
   if (!name) return;
@@ -15430,7 +15438,7 @@ function ecoArrow(pid) {
 //   TW.k: the plots themselves have moved (twOld): then all plots that are for sale are emptied
 // ecAdopt: a new lobby of a custom game has the map with the town in it, but no saved data. The town is recognised by its blocks and taken over, so no second one is built
 // ============================================================================
-var EC_UP = null;
+var EC_UP = null, EC_TRY = false;
 function ecSame(a, w) { return a.split("|")[0] === w.split("|")[0] && (a.indexOf("|") < 0 || w.indexOf("|") < 0 || /top/.test(a) === /top/.test(w)); }
 function ecUpStart(name, all) {
   var P = arPlan(name), A = [ecFlatArea(name)], Q = [], x, z, B = [1e9, 1e9, -1e9, -1e9], k, add = function (s) { var a = ecFlatArea(s); if (a) { A.push(a); P.push([a[0], 1, a[1], a[2], EC_HIGH, a[3], "Air"]); } P = P.concat(arPlan(s)); };      // in the order in which they were built
@@ -15493,15 +15501,44 @@ function ecUpStep(now) {                                     // true: still at w
   return J.Q.length + J.L.length > 0;
 }
 function ecMatch(P, most) {                                  // how much of a plan stands in the world: 0 - 1
-  var L = P.filter(function (o) { return !/^(Air|Grass Block|Water)$/.test(o[6]); }), s = Math.max(1, Math.floor(L.length / most)), i, n = 0, all = 0, o;
+  var L = P.solid = P.solid || P.filter(function (o) { return !/^(Air|Grass Block|Water)$/.test(o[6]); }), s = Math.max(1, Math.floor(L.length / most)), i, n = 0, all = 0, o;
   for (i = 0; i < L.length; i += s) { o = L[i]; all++; if (ecSame(blockAt(TW.x + o[3], TW.y + o[4], TW.z + o[5]), o[6])) n++; }
   return n / all;
 }
+// The saved data can be older than the town (they could not be written): what stands there counts, else it would be taken for houses of players, without protection and not for sale
+var EC_SEEN = 0, EC_SCAN = null;                             // 0: not looked yet, else the time of the next look. EC_SCAN: this look, one part of the town per tick
+function ecStands(now) {                                     // false: wait, nobody is near or it is still looking
+  var k, a, i, x, z, J = EC_SCAN, first = !EC_SEEN;
+  if (now < EC_SEEN || !first && TW.j) { EC_SCAN = null; return true; }
+  if (apiTry("isBlockInLoadedChunk", TW.x, TW.y, TW.z) === false || apiTry("isBlockInLoadedChunk", TW.x - 20, TW.y, TW.z + 20) === false) return !first;
+  if (!J) J = EC_SCAN = { L: (TW.e || !first ? [] : ["base", "farm", "smith", "bank", "south"]).concat(Object.keys(AR_PARTS)), n: 0 };
+  TW.m = TW.m || {};
+  if (J.L.length) {
+    k = J.L.shift(); i = EC_STAGE.indexOf(k); a = (TW.m[k] !== 1 && (TW.m[k] !== 0 || first)) && (i < 0 ? !!TW.e : (TW.e || 0) === i);
+    if (a && ecMatch(arPlan(k), i ? 50 : 100) > 0.6) { J.n++; if (i < 0) TW.m[k] = 1; else { TW.e = i + 1; if (k === "south") TW.d = 2; } }
+    return !first;
+  }
+  if (first && TW.g) { TW.g = TW.g.replace(/2/g, "0"); for (k in TW.m) if (TW.m[k] === 2) delete TW.m[k]; TG_AT = 0; }      // what was left alone is looked at again
+  for (k in TW.m) if (TW.m[k] === 1 && TW.g && (a = AR_PARTS[k])) for (i = 0; i < TW.g.length; i++) {
+    x = -TG.X - TG.S + i % TG_NX * TG.T; z = TG.Z0 - TG.S + Math.floor(i / TG_NX) * TG.T;
+    if (TW.g.charAt(i) !== "1" && x <= a[2] && x + 8 >= a[0] && z <= a[3] && z + 8 >= a[1]) { TW.g = TW.g.slice(0, i) + "1" + TW.g.slice(i + 1); J.n++; }
+  }
+  if (J.n) { TW.r = 0; TW.j = null; TW.i = 0; EC_OPS = EC_FLAT = EC_UP = TG_JOB = null; ecoSouth(); ecoHomes(); twSave(); }      // compared once with the plan
+  EC_SCAN = null; EC_SEEN = now + 15000; return true;
+}
+function ecOurs(i) {                                         // a tile of the ground with something that is built: is it a part of the town?
+  var x = -TG.X - TG.S + i % TG_NX * TG.T, z = TG.Z0 - TG.S + Math.floor(i / TG_NX) * TG.T;
+  return ["base", "south"].concat(Object.keys(AR_PARTS)).some(function (k) {
+    var P; if (k === "base" ? !TW.e : k === "south" ? TW.d !== 2 : !TW.e) return false;
+    P = arPlan(k).filter(function (o) { return o[4] >= 0 && o[0] <= x + 8 && o[3] >= x && o[2] <= z + 8 && o[5] >= z && !/^(Air|Grass Block|Water)$/.test(o[6]); });
+    return P.length > 0 && ecMatch(P, 60) > 0.6;
+  });
+}
 function ecAdopt(x, z, y0) {
-  var P, y, k, i, a, b, ok = false;
+  var P, y, k, i, a, b, ok = false; EC_TRY = true;           // still true in the next tick: this one was broken off (twTick)
   TW = { x: x, y: y0, z: z, n: -1, e: 1, r: 0, b: 1, m: {}, g: "", i: 0 }; P = arPlan("base");
   for (y = y0 + 40; y > y0 - 60 && !ok; y--) { TW.y = y; ok = ecMatch(P, 9) > 0.3 && ecMatch(P, 150) > 0.6; }
-  if (!ok) { TW = null; return false; }
+  if (!ok) { TW = null; return EC_TRY = false; }
   while (TW.e < 4 && ecMatch(arPlan(EC_STAGE[TW.e]), 40) > 0.6) TW.e++;
   if (TW.e === 4 && ecMatch(arPlan("south"), 40) > 0.6) { TW.e = 5; TW.d = 2; }
   for (k in AR_PARTS) if (ecMatch(arPlan(k), 60) > 0.6) TW.m[k] = 1;
@@ -15511,7 +15548,7 @@ function ecAdopt(x, z, y0) {
     TW.g += y;
   }
   if (TW.e > 1 && ecoLevel() < TW.e - 1) { ecoFund().t = ECO.FUND[TW.e - 2]; ecoFundAdd(1); }
-  twSave(); twSpot(); ecoSouth(); ecoHomes(); return true;
+  EC_TRY = false; twSave(); twSpot(); ecoSouth(); ecoHomes(); return true;
 }
 
 // ---------------------------------------------------------------- 12_econ_app.js

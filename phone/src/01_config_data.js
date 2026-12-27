@@ -216,11 +216,9 @@ var PHONE_CONFIG = {
   MAP_SKY_NAMES: 20,              // most marks with their names in it
   MAP_SKY_MS: 600000,             // longest look
   MAP_SKY_FAR: 90,                // a chosen place must be so near (the game only draws what is near the player)
-  MAP_MEMORY: true,               // the map remembers where players have been, for everybody in this world (one color per 16 x 16 blocks)
+  MAP_MEMORY: true,               // the map remembers where players have been, for everybody in this world, until the code starts again: saved it would need more room than the game has (one color per 16 x 16 blocks)
   MAP_MEMORY_NEAR: 4,             // so many fields around a walking player
   MAP_MEMORY_READS: 80,           // api.getBlock calls per tick for it, all players together
-  MAP_MEMORY_TILES: 60,           // saved pieces of 512 x 512 blocks, the oldest goes first
-  MAP_SAVE_MS: 5000,              // one changed piece is saved this often
   DB_MAP: "phone_map",
   JACKPOT_START: 10000,
   JACKPOT_GROW_PER_MIN: 25,
@@ -386,9 +384,60 @@ function dbBytes(s) { var n = s.length, i; for (i = 0; i < s.length; i++) if (s.
 function dbLim() { if (!DB_LIM) { var v = dbRaw(null, "phone_db_part"); DB_LIM = v >= 120 && v < PHONE_CONFIG.DB_PART ? v : PHONE_CONFIG.DB_PART; } return DB_LIM; }
 function dbCall(pid, k, v, J) {                               // DB_NOW is still there in the next tick when this one was broken off
   DB_NOW = { pid: pid, k: k, v: v, J: J, n: typeof v === "string" ? dbBytes(v) : 0 };
-  try { if (pid === null) api.setLobbyDbValue(k, v); else api.setPlayerDbValue(pid, k, v); }
-  catch (e) { DB_NOW = null; throw e; }
+  try { dbWrite(pid, k, v); }
+  catch (e) {
+    for (var n = 0; dbFull(e) && !dbLow(k) && n < 90 && psafe(function () { return dbRoom(pid); }, false); n++) try { dbWrite(pid, k, v); DB_NOW = null; return; } catch (e2) { e = e2; }
+    DB_NOW = null; throw e;
+  }
   DB_NOW = null;
+}
+// All values of a world together may have 10,000 characters ("Lobby DB values are too long"). What is needed (town, owners, companies) has to fit: then posts and photos make room
+function dbWrite(pid, k, v) {
+  if (v === "" && (k.indexOf("~") > 0 || dbLow(k)) && api.deleteLobbyDbValue && api.deletePlayerDbValue) { if (pid === null) api.deleteLobbyDbValue(k); else api.deletePlayerDbValue(pid, k); return; }      // an empty value takes room too
+  if (pid === null) api.setLobbyDbValue(k, v); else api.setPlayerDbValue(pid, k, v);
+}
+function dbFull(e) { return /values are too long|maximum length/i.test(String(e && e.message || e)); }
+function dbLow(k) { return /^phone_(sns_p(ost|hoto)_|map|photo_)/.test(k); }
+function dbHas(pid, k) { var v = dbRaw(pid, k); return v !== null && v !== undefined && v !== ""; }
+function dbWipe(pid, k) {                                     // the value with all its parts, also parts that were left behind
+  var i = dbFind(pid, k), n = 0, j, q; if (i >= 0) DB_QUEUE.splice(i, 1);
+  for (i = 0; i < 9; i++) for (j = 0; j < 2; j++) { q = i ? dbPart(k, j, i) : k; if ((i || !j) && dbHas(pid, q)) { dbSetP(pid, q, ""); n++; } }
+  delete DB_PARTS[pid + "|" + k]; return n;
+}
+function dbRoom(pid) {                                        // makes room: true = something is gone
+  var L, i, C = PHONE_CONFIG;
+  if (pid !== null) { L = photosOf(pid); if (!L.length) return false; pmsg(pid, tl(pid, "No room to save: your oldest photo was deleted.", "保存できる量がいっぱいなので、いちばん古い写真を消しました。"), "#ffb060"); return photoDelete(pid, L[L.length - 1].id); }
+  if (dbSweep(600)) return true;
+  L = snsStore().posts;
+  for (i = L.length; i--;) if (dbHas(null, C.DB_SNS_PHOTO + L[i].slot)) return dbWipe(null, C.DB_SNS_PHOTO + L[i].slot) > 0;
+  for (i = L.length; i--;) if (dbHas(null, C.DB_SNS_POST + L[i].slot)) return dbWipe(null, C.DB_SNS_POST + L[i].slot) > 0;
+  return false;
+}
+// Once in every world: the saved map of older versions (it alone could be 30 times too long) and parts that belong to nothing go away
+var DB_SW = null;
+function dbSweep(most) {
+  var C = PHONE_CONFIG, J = DB_SW, k, h, i, n = 0, gone = 0, m = String(C.DB_MAP);
+  if (!J) {
+    J = DB_SW = { i: 0, L: [], r: 0, a: 0, b: 0, end: dbRaw(null, "phone_db_v") === 1 }; if (J.end) return 0;
+    k = dbGetP(null, m); if (typeof k === "string" && k) k.split(";").forEach(function (t) { J.L.push([m + ":" + t]); });
+    J.L.push([m]);
+    for (i = 0; i < C.SNS_MAX_POSTS; i++) J.L.push([C.DB_SNS_PHOTO + i, 1], [C.DB_SNS_POST + i, 1]);
+    ["town", "town_own", "co_l", "eco_mkt", "eco_auc", "eco_news", "eco_mesh", "vm_list", "vm_mesh", C.DB_SNS_PAY].forEach(function (q) { J.L.push([q, 1]); });
+  }
+  while (!J.end && n < most && !(gone && most > 400)) {
+    n += 17;
+    if (J.i < J.L.length) {
+      k = J.L[J.i++];
+      if (!k[1]) { gone += dbWipe(null, k[0]); continue; }
+      if (dbFind(null, k[0]) >= 0) continue;
+      h = dbHead(null, k[0]);
+      for (i = 1; i < 9; i++) [0, 1].forEach(function (two) { if (!(h && i < h[0] && !!two === h[1]) && dbHas(null, dbPart(k[0], two, i))) { dbSetP(null, dbPart(k[0], two, i), ""); gone++; } });
+      continue;
+    }
+    gone += dbWipe(null, m + ":" + J.a + "," + J.b);          // not in the list: ring by ring, as far as RTP goes
+    if (J.a < J.r) J.a += Math.abs(J.b) === J.r ? 1 : 2 * J.r; else if (J.b < J.r) { J.b++; J.a = -J.r; } else if (J.r < 50) { J.r++; J.a = J.b = -J.r; } else { J.end = true; dbSetP(null, "phone_db_v", 1); }
+  }
+  return gone;
 }
 function dbPart(k, two, i) { return k + (two ? "~~" : "~") + i; }
 function dbHead(pid, k) { var v = dbRaw(pid, k), m = typeof v === "string" && v.slice(0, 2) === "~~" ? v.split("|", 2) : null; return m ? [+m[0].slice(2), m[1].charAt(0) === "_"] : null; }      // [parts, second place?] of what is saved now
@@ -424,6 +473,7 @@ function dbStep() {                                          // writes one part;
   i = --J.i;
   try { dbCall(J.pid, i ? dbPart(J.k, J.two, i) : J.k, (i ? "" : "~~" + J.parts.length + "|") + J.stamp + "|" + J.parts[i], J); }
   catch (e) {                                                // refused, but the code goes on: smaller parts for this one
+    if (dbFull(e)) { DB_QUEUE.shift(); if (dbLow(J.k)) dbWipe(J.pid, J.k); else for (n = i + 1; n < J.parts.length; n++) dbSetP(J.pid, dbPart(J.k, J.two, n), ""); PHONE_ERRORS.push("save " + J.k + ": full"); return true; }
     J.lim = Math.min(J.lim || 1e9, dbLim()) * 0.6; J.parts = null;
     if (J.lim < 120) { DB_QUEUE.shift(); PHONE_ERRORS.push("save " + J.k + ": " + String(e && e.message || e)); }
     return true;
@@ -433,7 +483,7 @@ function dbStep() {                                          // writes one part;
   if (J.old) for (i = 1; i < J.old[0]; i++) dbSetP(J.pid, dbPart(J.k, J.old[1], i), "");
   return true;
 }
-function dbFlush() { for (var n = 0; n < PHONE_CONFIG.DB_PARTS_PER_TICK && !(n && camNearLimit()) && dbStep(); n++); }
+function dbFlush() { if (!DB_SW || !DB_SW.end) dbSweep(200); for (var n = 0; n < PHONE_CONFIG.DB_PARTS_PER_TICK && !(n && camNearLimit()) && dbStep(); n++); }
 function dbEnd(pid) {                                         // the player leaves (or the code ends: no pid): everything at once
   for (var i = DB_QUEUE.length, k = 0; i-- > 0;) { if (pid === undefined || DB_QUEUE[0].pid === pid) { var J = DB_QUEUE[0]; while (DB_QUEUE[0] === J && k++ < 2000) dbStep(); } else DB_QUEUE.push(DB_QUEUE.shift()); }
 }

@@ -473,7 +473,7 @@ function tgTick(now) {                                       // true: still at w
   if (!J.L.length) tgEnd(J, "1");
   return true;
 }
-function tgEnd(J, s) { TG_JOB = null; TW.g = TW.g.slice(0, J.i) + s + TW.g.slice(J.i + 1); if (J.i % 6 === 0 || TW.g.indexOf("0") < 0) twSave(); }
+function tgEnd(J, s) { if (s === "2" && ecOurs(J.i)) s = "1"; TG_JOB = null; TW.g = TW.g.slice(0, J.i) + s + TW.g.slice(J.i + 1); if (J.i % 6 === 0 || TW.g.indexOf("0") < 0) twSave(); }
 
 function twStart(J) {
   var T = {}, k;
@@ -495,6 +495,7 @@ function twBuildStep() {
   TW.n = -1; TW.t = null; TW_OPS = null; twSave(); TW_PLOTS.forEach(twMark); twSpot();      // it goes on with the ground around it and the buildings: ecBuildTick
 }
 function twTick(now) {
+  if (EC_TRY) { EC_TRY = false; TW = null; }
   for (var b = TW_LINES.length; b--;) if (now - TW_LINES[b].at > 12000) twBorderEnd(b);
   if (twDone() && now > TW_AT) { TW_AT = now + 5000; onlineIds().forEach(function (w) { var q = camPos(w), h = twHint(w); if (q && twIn(q[0], TW.y, q[2]) && (h[3] > 4 || h[0] !== TW.x || h[1] !== TW.y || h[2] !== TW.z)) { TW_KNOW[w] = [TW.x, TW.y, TW.z, 0]; dbSetP(w, "town_at", JSON.stringify([TW.x, TW.y, TW.z])); } }); }
   twLoad(); ownTick(now);

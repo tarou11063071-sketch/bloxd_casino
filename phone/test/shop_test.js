@@ -8,6 +8,7 @@ const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 const key = (x, y, z) => x + "," + y + "," + z, blk = (x, y, z) => { const k = key(x, y, z); return W.has(k) ? W.get(k) : ground(x, y, z); };
 const count = (p, n) => (inv[p] || []).reduce((s, q) => s + (q && q.name === n ? q.amount : 0), 0);
 const note = (t) => { if (EMOJI.test(t)) errors.push("EMOJI: " + t); };
+const lobbySize = () => Object.keys(lobby).reduce((n, k) => n + k.length + String(lobby[k]).length, 0);      // like the game: all values of the world together
 const api = {
   attemptCreateMeshEntity(t, o) { if (meshes.size >= 400) return null; if (t === "BloxdBlock" && refuse.test(o.blockName)) throw new Error("no block " + o.blockName); const id = nextId++; meshes.set(id, { t, o, pos: null }); most = Math.max(most, meshes.size); return id; },
   deleteMeshEntity(id) { if (!meshes.delete(Number(id))) throw new Error("delete missing " + id); },
@@ -15,7 +16,8 @@ const api = {
   setEntityRotation() {}, setTargetedPlayerSettingForEveryone(id, k, v) { if (!meshes.has(id)) throw new Error("no mesh " + id); (meshes.get(id).all = meshes.get(id).all || {})[k] = v; note(JSON.stringify(v) || ""); },
   setOtherEntitySetting(p, id, k, v) { set[p + ">" + id + "." + k] = v; note(JSON.stringify(v) || ""); }, setOtherEntitySettings(p, id, o) { for (const k in o) this.setOtherEntitySetting(p, id, k, o[k]); },
   getPlayerDbValue: (p, k) => (db[p + k] === undefined ? null : db[p + k]), setPlayerDbValue(p, k, v) { db[p + k] = v; }, getPlayerDbId: (p) => "DB_" + p,
-  getLobbyDbValue: (k) => (lobby[k] === undefined ? null : lobby[k]), setLobbyDbValue(k, v) { if (String(v).length > 1000) throw new Error("too long " + k); lobby[k] = v; },
+  getLobbyDbValue: (k) => (lobby[k] === undefined ? null : lobby[k]), setLobbyDbValue(k, v) { if (String(v).length > 1000) throw new Error("one value of " + String(v).length + ": " + k); const was = lobby[k]; lobby[k] = v; if (lobbySize() > 10000) { if (was === undefined) delete lobby[k]; else lobby[k] = was; throw new Error("setLobbyDbValue Lobby DB values are too long. Maximum length is 10000 characters."); } },
+  deleteLobbyDbValue(k) { delete lobby[k]; }, deletePlayerDbValue(p, k) { delete db[p + k]; },
   sendMessage(p, t) { t = typeof t === "string" ? t : JSON.stringify(t); note(t); chat.push(p + ": " + t); }, broadcastMessage() {}, getEntityName: (p) => "N" + p, getPlayerIds: () => Object.keys(pos), getMobIds: () => [], getPosition: (id) => (meshes.has(id) ? meshes.get(id).pos : pos[id]),
   getPlayerFacingInfo: (p) => ({ camPos: [pos[p][0], pos[p][1] + 1.6, pos[p][2]], dir: dir[p] || [0, 0, 1] }), configureShopCategory() {}, createShopItem() {}, setClientOption() {}, getClientOption: () => null, isMobile: () => false, isPlayerCrouching: () => false,
   playSound(p, n, v, r) { if (!(r >= 0.5 && r <= 4) && r !== undefined) throw new Error("rate " + r); sounds.push(p + ":" + n); }, getEntityType: () => "Player", getHealth: () => 100,
@@ -190,6 +192,16 @@ const PARTS = {
     const q = ctx.twPost(ctx.TW_PLOTS[1]); ctx.PPD.p0.coins = 90000; pos.p0 = [q[0] + 0.5, q[1], q[2] + 2.5]; right("p0", ...q); tick(500); right("p0", ...q); check(ctx.TW_OWN[ctx.TW_PLOTS[1].n], "it can be bought"); chat = []; ctx.playerCommand("p0", "town check"); check(said("p0", /town 0,/) && chat[0].length < 700, "check " + chat);
     // no town far away, and no town any more: open
     check(ctx.onPlayerAttemptBreakBlock("p0", 900, 64, 900, "Stone", null) !== "preventChange", "far away"); ctx.onClose(); lobby = {}; W = new Map(); for (let x = -130; x <= 130; x += 3) for (let z = -130; z <= 130; z += 3) W.set(key(x, 65, z), "Bricks"); boot(); pos.p0 = [0.5, 66, 0.5]; ctx.onPlayerJoin("p0"); tick(90000); check(!ctx.TW && open() === 0 + 90, "no town: free " + open());
+  },
+  full() {
+    // the world has no room to save (map and posts of older versions): what is needed gets it. And a town whose saved data are older than its buildings is protected and for sale again
+    const junk = () => { for (let i = 0; i < 7; i++) lobby["phone_map:" + (i * 7 - 20) + ",3~~" + (i + 1)] = "x".repeat(800); for (let i = 0; i < 40 && lobbySize() < 9300; i++) lobby["phone_sns_post_" + i] = JSON.stringify({ id: i + 1, by: "x", name: "N", text: "t".repeat(300), time: clock, pic: 0, likes: [], replies: [] }); lobby.fill = "x".repeat(Math.max(0, 9990 - lobbySize())); };
+    fresh(); ctx.ECO.FUN = false; join("p0", [0.5, 65, 0.5]); town(); const walk = (n) => { for (let i = 0; i < n; i++) { pos.p0 = [0.5 + (i % 3 - 1) * 40, ctx.TW.y + 1, [0, 50, 90][i % 7 % 3]]; tick(200); } }; walk(1500);
+    const T = JSON.parse(JSON.stringify(ctx.TW)), plots = ctx.TW_PLOTS.length, open = () => { let n = 0; for (let x = -55; x <= 55; x += 5) for (let z = -25; z <= 108; z += 5) if (ctx.onPlayerAttemptChangeBlock("p0", T.x + x, T.y, T.z + z, "Stone", "Air") !== "preventChange") n++; return n; };
+    check(plots > 40 && !open(), "all plots, all closed " + plots); const again = (saved) => { ctx.onClose(); lobby = {}; if (saved) lobby.town = JSON.stringify(saved); junk(); boot(); ctx.ECO.FUN = false; ctx.ECO_GOALS.length = 0; pos.p0 = [T.x + 0.5, T.y + 1, T.z + 0.5]; ctx.onPlayerJoin("p0"); tick(6000); };
+    for (const g of ["", "0", "2"]) { again(Object.assign({ x: T.x, y: T.y, z: T.z, n: -1, t: null, r: T.r, b: 1 }, g ? { e: 1, m: { home1: 2, home2: 2 }, g: g.repeat(T.g.length) } : {})); walk(500); check(!open(), "old data " + g + ": open " + open()); check(ctx.TW_PLOTS.length === plots, "old data " + g + ": plots " + ctx.TW_PLOTS.length); check(lobby.town && JSON.parse(ctx.dbGet(null, "town")).m.home1 === 1, "old data " + g + ": saved now " + lobby.town); }
+    ctx.PPD.p0.coins = 90000; for (const n of [3, 30]) { const q = ctx.twPost(ctx.twLand(n)); ctx.closePhone("p0", true); pos.p0 = [q[0] + 0.5, q[1], q[2] + 2.5]; tick(600); right("p0", ...q); tick(500); right("p0", ...q); tick(1500); check(ctx.TW_OWN[n], "bought with the post " + n); } check(/"30"/.test(lobby.town_own), "the owners are saved " + lobby.town_own);
+    tick(120000); check(!Object.keys(lobby).some((k) => /^phone_map/.test(k)), "the old map is gone"); check(Object.keys(lobby).some((k) => /^phone_sns_post_/.test(k)), "posts stay when there is room"); check(!ctx.PHONE_ERRORS.filter((e) => /too long/.test(e)).length || lobbySize() < 9990, "errors"); ctx.PHONE_ERRORS.length = 0;
   },
   owner() {
     // land stays with its owner when the code is replaced: data that comes late, or is gone

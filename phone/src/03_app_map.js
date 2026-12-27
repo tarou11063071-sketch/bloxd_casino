@@ -50,7 +50,7 @@ function mapColumn(x, z, meY, hint) {
 }
 
 // ---- Memory of the world: MAPM[level][key] = [r, g, b, height, time]; level 0 = 16 blocks, then 32, 64, 128 --------
-var MAPM = [{}, {}, {}, {}], MAPM_VER = 0, MAPM_DIRTY = {}, MAPM_TILES = null, MAPM_LOAD = 0, MAPM_SAVED = 0, MAPM_WALK = {}, MAPM_FAILS = 0;
+var MAPM = [{}, {}, {}, {}], MAPM_VER = 0, MAPM_WALK = {};
 function mapKey(a, b) { return (a + 1000000) * 2097152 + b + 1000000; }
 function mapRemember(x, z, v) {                      // x, z: number of the 16 x 16 field
   MAPM[0][mapKey(x, z)] = v; MAPM_VER++;
@@ -59,25 +59,6 @@ function mapRemember(x, z, v) {                      // x, z: number of the 16 x
     x = Math.floor(x / 2); z = Math.floor(z / 2);
     for (var i = 0; i < 4; i++) { var q = MAPM[L - 1][mapKey(x * 2 + i % 2, z * 2 + (i >> 1))]; if (q) { n++; for (var k = 0; k < 4; k++) s[k] += q[k]; } }
     MAPM[L][mapKey(x, z)] = [s[0] / n, s[1] / n, s[2] / n, s[3] / n];
-  }
-}
-function mapNum(n, len) { var s = ""; for (; len > 0; len--) { s = CAM_LETTERS.charAt(n % 64) + s; n = Math.floor(n / 64); } return s; }
-function mapTileText(tx, tz) {                       // 32 x 32 fields: "." = unknown, else 3 letters color + 2 letters height
-  var s = "", q;
-  for (var z = 0; z < 32; z++) for (var x = 0; x < 32; x++) {
-    q = MAPM[0][mapKey(tx * 32 + x, tz * 32 + z)];
-    s += q ? mapNum((Math.round(q[0]) >> 2) * 4096 + (Math.round(q[1]) >> 2) * 64 + (Math.round(q[2]) >> 2), 3) + mapNum(Math.max(0, Math.min(4095, Math.round(q[3]) + 1024)), 2) : ".";
-  }
-  return s;
-}
-function mapTileRead(tx, tz, s) {
-  if (typeof s !== "string") return;
-  for (var i = 0, p = 0; i < 1024 && p < s.length; i++) {
-    if (s.charAt(p) === ".") { p++; continue; }
-    for (var v = [], k = 0; k < 5; k++) v.push(CAM_LETTERS.indexOf(s.charAt(p + k)));
-    p += 5;
-    var x = tx * 32 + i % 32, z = tz * 32 + (i >> 5);
-    if (Math.min.apply(null, v) >= 0 && !MAPM[0][mapKey(x, z)]) mapRemember(x, z, [v[0] * 4 + 2, v[1] * 4 + 2, v[2] * 4 + 2, v[3] * 64 + v[4] - 1024, 0]);
   }
 }
 function mapWalk(pid, me) {                          // somebody comes to a new field: the fields around are looked at in the next ticks
@@ -98,42 +79,17 @@ function mapField(x, z, meY) {                       // average of 4 columns
   }
   if (!n) return;
   mapRemember(x, z, [s[0] / n, s[1] / n, s[2] / n, s[3] / n, Date.now()]);
-  var t = Math.floor(x / 32) + "," + Math.floor(z / 32);
-  MAPM_DIRTY[t] = true;
-  if (MAPM_TILES && MAPM_TILES.indexOf(t) < 0) MAPM_TILES.push(t);
 }
 var MAPM_TURN = 0;
 function mapTick(now) {                              // every tick, a little
   var C = PHONE_CONFIG, k;
-  if (!C.MAP_MEMORY || MAPM_TILES === null && !Object.keys(MAPM_WALK).length) return;      // nobody here has the map
-  if (MAPM_TILES === null) {
-    var L = dbGetP(null, C.DB_MAP);
-    MAPM_TILES = typeof L === "string" && L ? L.split(";").filter(function (t) { return /^-?\d+,-?\d+$/.test(t); }) : [];
-  }
-  if (MAPM_LOAD < MAPM_TILES.length && !MAPM_DIRTY[MAPM_TILES[MAPM_LOAD]]) {      // the saved world, one piece per tick
-    var t = MAPM_TILES[MAPM_LOAD++], p = t.split(",").map(Number);
-    mapTileRead(p[0], p[1], dbGetP(null, C.DB_MAP + ":" + t));
-    return;
-  }
-  if (MAPM_LOAD < MAPM_TILES.length) MAPM_LOAD++;
+  if (!C.MAP_MEMORY) return;
   var ids = Object.keys(MAPM_WALK), from = MAP_READS;
   for (var i = 0; i < ids.length && MAP_READS - from < C.MAP_MEMORY_READS; i++) {
     k = ids[(MAPM_TURN + i) % ids.length];
     for (var W = MAPM_WALK[k]; W.q.length && MAP_READS - from < C.MAP_MEMORY_READS;) { var q = W.q.shift(); mapField(q[1], q[2], W.y); }
   }
   MAPM_TURN++;
-  if (now - MAPM_SAVED > C.MAP_SAVE_MS) { MAPM_SAVED = now; mapSaveTile(); }
-}
-function mapSaveTile() {                             // one piece at a time
-  var C = PHONE_CONFIG;
-  for (var t in MAPM_DIRTY) {
-    delete MAPM_DIRTY[t];
-    var p = t.split(",").map(Number), old = null;
-    while (MAPM_TILES.length > C.MAP_MEMORY_TILES) { old = MAPM_TILES.shift(); MAPM_LOAD = Math.max(0, MAPM_LOAD - 1); dbSetP(null, C.DB_MAP + ":" + old, ""); }
-    try { dbPut(null, C.DB_MAP + ":" + t, mapTileText(p[0], p[1])); dbPut(null, C.DB_MAP, MAPM_TILES.join(";")); }
-    catch (e) { if (MAPM_FAILS++ < 2) PHONE_ERRORS.push("map: " + String(e && e.message || e)); }
-    return;
-  }
 }
 
 // ---- The picture ---------------------------------------------------------------------------

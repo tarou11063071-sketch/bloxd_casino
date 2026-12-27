@@ -58,10 +58,7 @@ check([...meshes].every(([id, m]) => [].concat(...Object.values(ctx.OUTS).map((o
   for (let i = 0; i < 9; i++) press("in"); check(st().zoom === 0 && text().includes("10m"), "closest"); press("out"); press("out"); }
 ctx.closePhone("p1", true); for (let i = 0; i < 40; i++) { pos.p1[0] -= 16; tick(1000); }                      // a walk of 640 blocks with the phone closed
 pos.p1[0] = 0.5; const known = Object.keys(ctx.MAPM[0]).length; check(known > 350, "remembers the walk " + known); most = 0; tick(8000); check(most < 700, "quiet work while walking " + most);
-check(/^-?\d+,-?\d+(;-?\d+,-?\d+)+$/.test(lobby.phone_map) && Object.keys(lobby).filter((k) => /^phone_map:/.test(k)).length >= 2, "saved " + lobby.phone_map); tick(30000);
-for (const k in lobby) if (/^phone_map:/.test(k)) check(lobby[k].length <= 5120, "size of a piece " + lobby[k].length);
-{ const old = ctx.MAPM[0], hold = pos.p1; ctx.onClose(); near = 0; boot(); join("label"); tick(3000); const now = ctx.MAPM[0], k = Object.keys(old); check(Object.keys(now).length >= known, "comes back after a restart " + Object.keys(now).length + " / " + known);
-  check(k.every((q) => now[q] && Math.abs(now[q][0] - old[q][0]) <= 4 && Math.abs(now[q][3] - old[q][3]) <= 1), "same colors and heights"); near = 110; }
+check(!Object.keys(lobby).some((k) => /^phone_map/.test(k)), "not saved: the values of a world have only 10,000 characters");
 failSave = true; ctx.mapField(500, 500, 70); pos.p2 = [8000, 71, 8000]; tick(12000); check(ctx.PHONE_ERRORS.length <= 4, "the game refuses: no flood of errors"); failSave = false; ctx.PHONE_ERRORS.length = 0; pos.p2 = [30, 71, 20]; tick(1000);
 
 // ---- 3) marks: the name is typed, others do not see it -----------------------------------------------------------------
