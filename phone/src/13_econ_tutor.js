@@ -74,7 +74,7 @@ function tuNow(pid) {
 // ---- At the side of the screen -------------------------------------------------------------------------------------
 function tuHud(pid, S) {
   var T = TU[pid], q = S && ecoGoal(pid), t = function (a, b) { return tl(pid, a, b); }, L, how, o, was = T.hud || "";
-  if (!S || phoneHudOn(pid) && PHONES[pid]) { if (T.hud !== "") { T.hud = ""; if (!S) pOpt(pid, "RightInfoText", ""); } return; }
+  if (!q || phoneHudOn(pid) && PHONES[pid]) { if (T.hud !== "") { T.hud = ""; if (!q) pOpt(pid, "RightInfoText", ""); } return; }
   if (was === S.key) return;
   phoneHudGone(pid); T.hud = S.key;
   how = S.tap ? t("Press the button in the yellow frame", "黄色い枠のボタンを押そう") : S.tip && (S.near || !S.at) ? t(S.tip, S.tipJp) : !S.at ? "" : S.near ? S.open ? t("Right click the counter or post", "目の前の台や柱を右クリック") : "" : t("Follow the yellow arrow", "黄色い矢印と点の方へ進もう");

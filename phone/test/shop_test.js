@@ -1,5 +1,5 @@
 // phone/test/shop_test.js - the town (07_town.js), land, vending machines (08_vending.js, 09_shop_app.js), and 15 phones at once (02_phone_zlite.js)
-//   node build.js && PART=town|vend|gold|kinds|lost|owner|office|npc|shelf|crowd node test/shop_test.js        (no PART: all, one after the other)
+//   node build.js && PART=town|vend|gold|kinds|lost|owner|visit|office|npc|shelf|crowd node test/shop_test.js        (no PART: all, one after the other)
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const code = fs.readFileSync(process.env.FILE || path.join(__dirname, "..", "dist_world_code.js"), "utf8");
 const errors = []; let ctx, clock = 1766000000000, nextId = 1, W, inv, pos, dir, db = {}, lobby = {}, meshes, set, chat, sounds, hand, most, full = {}, ground, refuse;
@@ -203,6 +203,23 @@ const PARTS = {
     go("all are sold", () => { const o = {}; for (let n = 1; n < 9; n++) o[n] = ["DB_q", "Q", 99999]; lobby.town_own = JSON.stringify(o); lobby.own_id = 6; }, "", ""); check(ctx.ecoBox("DB_p0").c === ctx.twPrice(ctx.twLand(1)) + ctx.twPrice(ctx.twLand(3)) && said("p0", /受取ボックス/), "the price is paid back " + ctx.ecoBox("DB_p0").c);
     go("bought before the id was known", () => { lobby.town_own = lobby.town_own.replace(/DB_p1/, "p1"); delete db.p1my_land; }, "1,3", "4"); delete api.getLobbyName;
     go("not sold twice while loading", late(8000, /town_own/), "", "", 2000); api.getLobbyDbValue = (k) => (k === "town_own" ? null : g0(k)); check(!ctx.twBuy("p1", ctx.twLand(1)) && said("p1", /読み込んでいます/), "wait"); api.getLobbyDbValue = g0;
+  },
+  visit() {
+    // everybody leaves, the world closes, the player comes back: the land is still there. chests: the third place for the list (ownChest)
+    for (const noId of [false, true]) {
+      const chests = {}, id0 = api.getPlayerDbId, g0 = api.getLobbyDbValue, s0 = api.setLobbyDbValue; let most = 1e9; api.getStandardChestItems = (p) => (blk(...p) === "Chest" && chests[p.join()] ? chests[p.join()].slice() : []);
+      api.setStandardChestItemSlot = (p, i, n, a, w, t) => { if (blk(...p) !== "Chest") throw new Error("no chest"); const c = chests[p.join()] = chests[p.join()] || new Array(36).fill(null); check(i >= 0 && i < 36 && JSON.stringify(t).length < 900, "slot " + i); c[i] = n === "Air" ? null : { name: n, amount: a, attributes: { customDescription: t.customDescription.slice(0, most) } }; };
+      fresh(); if (noId) api.getPlayerDbId = () => null; join("p0", [0.5, 65, 0.5]); town(); ctx.ECO_GOALS.length = 0; ctx.PPD.p0.coins = 90000; for (const n of [1, 3]) check(ctx.twBuy("p0", ctx.twLand(n)), "buy " + n); tick(5000);
+      const T = JSON.parse(lobby.town), at = [T.x, T.y - 4, T.z]; check(blk(...at) === "Chest" && /db ok, chest ok/.test(ctx.OWN_STATE) && ctx.twStop("p0", ...at, "") === "town", "the chest " + ctx.OWN_STATE);
+      const keep = () => [JSON.stringify(lobby), JSON.stringify(db), new Map(W), JSON.stringify(chests)], K = keep(), back = (q) => { lobby = JSON.parse(q[0]); db = JSON.parse(q[1]); W = new Map(q[2]); for (const k in chests) delete chests[k]; Object.assign(chests, JSON.parse(q[3])); };
+      const go = (l, f, want, who, ready) => { back(K); who = who || "p0"; pos = {}; f(); boot(); ctx.ECO_GOALS.length = 0; tick(60000); if (ready) ready(); pos[who] = [T.x + 0.5, T.y + 1, T.z + 0.5]; if (who !== "p0") for (const k of Object.keys(db)) if (/^p0/.test(k)) db[who + k.slice(2)] = db[k]; ctx.onPlayerJoin(who); tick(35000); const o = ctx.twOwned(who).map((q) => q.n).join(); check(o === want, l + (noId ? " (no id)" : "") + ": " + o); api.getLobbyDbValue = g0; api.setLobbyDbValue = s0; };
+      go("an empty world for a minute", () => {}, "1,3"); let on = false; go("saved data only with a player", () => { api.getLobbyDbValue = (k) => (on ? g0(k) : null); }, "1,3", "p0", () => { on = true; }); go("the values of the world are gone", () => { lobby = {}; }, "1,3"); go("the copy too", () => { lobby = {}; delete db.p0my_land; }, "1,3"); go("only the chest is gone", () => { W.set(at.join(), "Dirt"); }, "1,3"); check(blk(...at) === "Chest", "a new chest");
+      if (noId) go("another id with every visit", () => {}, "1,3", "p9"); else { api.getPlayerDbId = () => "NEW"; go("another id", () => {}, "1,3"); check(/NEW/.test(lobby.town_own) && !/DB_p0/.test(lobby.town_own), "one owner"); api.getPlayerDbId = id0; go("nobody else gets it", () => { delete db.p0my_land; }, "", "x1", () => { for (const k of Object.keys(db)) delete db[k]; }); }
+      // the last one leaves right after buying; the values can not be written any more; short texts only; a longer list
+      back(K); pos = {}; boot(); ctx.ECO_GOALS.length = 0; pos.p0 = [T.x + 0.5, T.y + 1, T.z + 0.5]; ctx.onPlayerJoin("p0"); tick(5000); ctx.PPD.p0.coins = 90000; ctx.twMost = () => 9; api.setLobbyDbValue = (k, v) => { if (/^town_own/.test(k)) throw new Error("full"); s0(k, v); }; const e0 = errors.length; check(ctx.twBuy("p0", ctx.twLand(4)), "buy 4"); tick(100); ctx.onPlayerLeave("p0"); errors.splice(e0); const o = errors.length; check(/refused, chest ok/.test(ctx.OWN_STATE), "refused " + ctx.OWN_STATE); api.setLobbyDbValue = s0; const K2 = keep(); { const k = JSON.parse(K2[1]); delete k.p0my_land; K2[1] = JSON.stringify(k); } K.splice(0, 4, ...K2); go("not written, but in the chest", () => {}, "1,3,4"); check(o === errors.length, "no error");
+      most = 100; for (let n = 5; n < 9; n++) ctx.TW_OWN[n] = ["u" + n, "名前" + n, 9, 0, 0]; ctx.ecoOwnSave(); tick(3000); check(/chest ok/.test(ctx.OWN_STATE) && ctx.OWN_LEN === 60 && ctx.ownText().L[8][1] === "名前8", "short texts " + ctx.OWN_STATE); most = 1e9; ctx.OWN_LEN = 240; for (let n = 100; n < 180; n++) ctx.TW_OWN[n] = ["dbid" + n, "name" + n, 9, 0, 0]; ctx.ecoOwnSave(); tick(5000); check(/db ok, chest ok/.test(ctx.OWN_STATE) && Object.keys(ctx.ownText().L).length > 80, "a long list " + ctx.OWN_STATE);
+      api.getPlayerDbId = id0; delete api.getStandardChestItems; delete api.setStandardChestItemSlot;
+    }
   },
   office() {
     // more for the shop and for the building of a company (kinds 6 and up)

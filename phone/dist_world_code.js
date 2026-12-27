@@ -7124,7 +7124,9 @@ var SNS = null, SNS_LAST = {}, SNS_FAILS = 0, SNS_FLUSH_AT = 0;
 function snsWho(pid) {
   var d = PD(pid);
   if (!d.snsId && typeof api.getPlayerDbId === "function") d.snsId = apiTry("getPlayerDbId", pid);      // no answer yet: asked again next time
-  return String(d.snsId || pid);
+  if (d.snsId) return String(d.snsId);
+  if (!d.snsAlt && !(d.snsAlt = dbRaw(pid, "my_id"))) { d.snsAlt = pid; dbSetP(pid, "my_id", pid); }      // the game does not tell: the first id of this player, the others change with every visit
+  return String(d.snsAlt || pid);
 }
 function snsOnline(who) { var L = onlineIds(); for (var i = 0; i < L.length; i++) if (snsWho(L[i]) === who) return L[i]; return null; }
 function snsRead(key) {
@@ -11984,27 +11986,66 @@ function twLoad() {
 }
 // Who owns what. The saved list may come late after the code was replaced, or be gone: it is read again, and each owner keeps a copy ("my_land") that brings the land back.
 // OWN_ID: number of this list, saved with it. A copy with another number: this is another list, the land of the copy is put into it. The copy: { id, L: land, x: { sold: 1 } }
-var OWN_OK = false, OWN_ID = 0, OWN_T0 = 0, OWN_AT = 0, OWN_KEPT = {};
+var OWN_OK = false, OWN_ID = 0, OWN_T0 = 0, OWN_AT = 0, OWN_KEPT = {}, OWN_READ = false;
 function ownRead(now) {                                      // true = the list is complete, or there is none
-  var L = dbGetJSON(null, "town_own", null), k;
-  OWN_T0 = OWN_T0 || now; OWN_ID = OWN_ID || dbRaw(null, "own_id") || 0;
-  if (L) { for (k in L) { if (TW_OWN[k] && TW_OWN[k][0] !== L[k][0]) ecoBoxAdd(TW_OWN[k][0], twPrice(twLand(k) || {})); TW_OWN[k] = L[k]; } OWN_OK = true; }
-  else if (now - OWN_T0 > 20000) { OWN_OK = true; OWN_ID = 0; }
-  if (OWN_OK && !OWN_ID) { OWN_ID = now; dbSetP(null, "own_id", now); ecoOwnSave(); }
+  var L = dbGetJSON(null, "town_own", null);
+  if (!onlineIds().length) return false;                     // an empty world: it may not know its saved data yet. Never decide that there is nothing, never write
+  OWN_T0 = OWN_T0 || now;
+  if (L) { ownTake(L); OWN_ID = dbRaw(null, "own_id") || OWN_ID; if (!OWN_ID) dbSetP(null, "own_id", OWN_ID = now); OWN_OK = OWN_READ = true; OWN_V = OWN_V0 = Number(dbRaw(null, "own_v")) || 0; }
+  else if (now - OWN_T0 > 20000) OWN_OK = true;              // goes on with an empty list, and still looks for the saved one (ownTick) until something is written
+  if (OWN_OK && !OWN_ID) OWN_ID = now;
   return OWN_OK;
 }
+function ownTake(L) { for (var k in L) { if (TW_OWN[k] && TW_OWN[k][0] && TW_OWN[k][0] !== L[k][0]) ecoBoxAdd(TW_OWN[k][0], twPrice(twLand(k) || { n: +k })); TW_OWN[k] = L[k]; } }
+// The third place: a chest in the ground under the middle of the town. Blocks stay in every world, also when the saved values are lost or could not be written.
+// Its slots hold one text: number of the change | OWN_ID | the list. OWN_V: number of the change, saved as "own_v" only when the list is really there
+var OWN_V = 0, OWN_V0 = 0, OWN_SEEN = false, OWN_NEW = false, OWN_LEN = 240, OWN_STATE = "-", OWN_LOOK = 0;
+function ownText() {                                         // -> { v, id, L } | null
+  var s = "", n = 0, q, i, L = apiTry("getStandardChestItems", [TW.x, TW.y - 4, TW.z]) || [];
+  for (i = 0; i < L.length; i++) { q = L[i] && L[i].attributes && L[i].attributes.customDescription; if (typeof q === "string") s += q.slice(1, -1); }      // between two brackets: nothing is cut off at the ends
+  q = s.split("|", 2); n = q[0].length + (q[1] || "").length + 2;
+  try { return { v: Number(q[0]), id: Number(q[1]), L: JSON.parse(s.slice(n)) }; } catch (e) { return null; }
+}
+function ownWrite() {
+  var s = OWN_V + "|" + OWN_ID + "|" + JSON.stringify(TW_OWN), p = [TW.x, TW.y - 4, TW.z], i, a, q;
+  if (blockAt(p[0], p[1], p[2]).split("|")[0] !== "Chest") api.setBlock(p[0], p[1], p[2], "Chest");
+  for (; OWN_LEN > 50; OWN_LEN >>= 1) {                      // does the game take texts so long? Else shorter ones
+    if (s.length > OWN_LEN * 36) break;
+    for (i = 0; i < 36; i++) { a = s.slice(i * OWN_LEN, (i + 1) * OWN_LEN); if (a) api.setStandardChestItemSlot(p, i, "Dirt", 1, null, { customDescription: "[" + a + "]" }); else api.setStandardChestItemSlot(p, i, "Air", 1, null, {}); }
+    q = ownText(); if (q && q.v === OWN_V && JSON.stringify(q.L) === JSON.stringify(TW_OWN)) return "ok";
+  }
+  OWN_LEN = 240; return s.length > OWN_LEN * 36 ? "full" : "refused";
+}
+function ownChest(now) {
+  var k, q;
+  if (!twDone() || now < OWN_LOOK || typeof api.getStandardChestItems !== "function" || typeof api.setStandardChestItemSlot !== "function") return;
+  k = blockAt(TW.x, TW.y - 4, TW.z).split("|")[0];
+  if (!k || /unloaded/i.test(k) || typeof api.isBlockInLoadedChunk === "function" && !apiTry("isBlockInLoadedChunk", TW.x, TW.y - 4, TW.z)) return;      // nobody near
+  if (!OWN_SEEN) {
+    OWN_SEEN = true; q = k === "Chest" ? ownText() : null;
+    if (q && q.v > OWN_V0) { ownTake(q.L); OWN_ID = q.id || OWN_ID; dbSetP(null, "own_id", OWN_ID); OWN_V = Math.max(OWN_V, q.v); ecoOwnSave(); TW_PLOTS.forEach(function (p) { if (q.L[p.n]) twMark(p); }); }
+  }
+  if (k !== "Chest" && Object.keys(TW_OWN).length) OWN_NEW = true;
+  if (!OWN_NEW || dbFind(null, "town_own") >= 0) return;     // still being written
+  OWN_NEW = false; OWN_LOOK = now + 1000; OWN_V++;
+  if (dbGetP(null, "town_own") === JSON.stringify(TW_OWN)) {      // read again: was it really written?
+     dbSetP(null, "own_v", OWN_V); OWN_STATE = "db ok"; } else { OWN_STATE = "db refused"; OWN_LOOK = now + 30000; }
+  OWN_STATE += ", chest " + (psafe(ownWrite, null) || "refused"); if (!/chest ok/.test(OWN_STATE)) OWN_LOOK = now + 30000;
+}
+var OWN_WAIT = {};
 function ownKeep(pid) {                                      // land belongs to the player: the copy goes along when the world gets another place to save (new code, another lobby)
   var w = snsWho(pid), b = OWN_KEPT[pid], M = {}, n = 0, c = 0, k, s, o, p, q;
-  if (!PD(pid).snsId) return;
-  for (k in TW_OWN) if (TW_OWN[k][0] === pid && w !== pid) { TW_OWN[k][0] = w; ecoOwnSave(); }      // bought before the game told who that is
+  OWN_WAIT[pid] = OWN_WAIT[pid] || Date.now(); if (!PD(pid).snsId && typeof api.getPlayerDbId === "function" && Date.now() - OWN_WAIT[pid] < 10000) return;      // the id may come late
+  for (k in TW_OWN) if (w !== TW_OWN[k][0] && (TW_OWN[k][0] === pid || TW_OWN[k][0] === PD(pid).snsAlt)) ownSame(TW_OWN[k][0], w);      // bought before the game told who that is
   if (!b) {
     b = dbGetJSON(pid, "my_land", null);
     if (!b && !Object.keys(TW_OWN).some(function (k) { return TW_OWN[k][0] === w; })) return;      // nothing, or it comes late
     b = b || {}; b.x = b.x || {}; OWN_KEPT[pid] = b;
+    for (k in b.L) if (b.L[k][0] !== w) { ownSame(b.L[k][0], w); b.L[k][0] = w; }      // the copy is in the own data of the player: it was the same one, with another id
     if (b.L && b.id !== OWN_ID) {
       for (k in b.x) if (TW_OWN[k] && TW_OWN[k][0] === w && !b.L[k]) { p = twLand(k); if (p) ecoLandBack(p); else delete TW_OWN[k]; ecoOwnSave(); }      // sold somewhere else
       for (k in b.L) {
-        o = b.L[k]; if (o[0] !== w || TW_OWN[k] && TW_OWN[k][0] === w) continue;
+        o = b.L[k]; if (TW_OWN[k] && TW_OWN[k][0] === w) continue;
         p = twLand(k) || { n: +k }; q = p;
         if (TW_OWN[k] || p.wild && !twWildFree(p)) { q = TW_PLOTS.filter(function (h) { return !p.wild && !TW_OWN[h.n] && twPrice(h) === twPrice(p); })[0]; b.x[k] = 1; }      // somebody has it: one like it, else the price
         if (q) { TW_OWN[q.n] = [w, o[1], Math.max(o[2] || 0, ecoDays()), o[3] || 0, o[4] || 0]; delete b.x[q.n]; n++; if (twLand(q.n)) twMark(q); } else { ecoBoxAdd(w, twPrice(p)); c += twPrice(p); }
@@ -12017,10 +12058,15 @@ function ownKeep(pid) {                                      // land belongs to 
   s = JSON.stringify({ id: OWN_ID, L: M, x: b.x });
   if (s !== b.s) { b.s = s; dbSetP(pid, "my_land", s); }
 }
+function ownSame(was, w) {                                   // the id of a player is another one now: land and machines
+  for (var k in TW_OWN) if (TW_OWN[k][0] === was) TW_OWN[k][0] = w;
+  VMS.forEach(function (m) { if (m.o === was) { m.o = w; vmDirty(m); } }); ecoOwnSave();
+}
 function ownSold(pid, n, yes) { ownKeep(pid); var b = OWN_KEPT[pid]; if (b) { if (yes) b.x[n] = 1; else delete b.x[n]; } }
+function ownEnd(all) { if (all) dbEnd(); OWN_AT = OWN_LOOK = 0; ownTick(Date.now()); if (all) dbEnd(); }
 function ownTick(now) {
   if (now < OWN_AT || !TW_OWN) return;
-  OWN_AT = now + 1000; if ((OWN_OK || ownRead(now)) && twDone()) onlineIds().forEach(ownKeep);
+  OWN_AT = now + 1000; if ((OWN_OK && OWN_READ || ownRead(now)) && twDone()) { ownChest(now); onlineIds().forEach(ownKeep); }
 }
 function twSave() { dbSetP(null, "town", JSON.stringify(TW)); }
 function twDone() { return !!TW && TW.n < 0; }
@@ -12396,7 +12442,7 @@ function twCommand(pid, arg) {
   var p = camPos(pid);
   twLoad();
   if (arg === "check") {                                     // what is wrong? For a screenshot
-    arg = ["town " + (TW ? [TW.x, TW.y, TW.z, TW.n] : "none"), "saved " + String(dbRaw(null, "town")).slice(0, 40), "owners " + Object.keys(TW_OWN || {}).length, "part " + dbLim(), "bad " + JSON.stringify(TW_BAD).slice(0, 60), "known " + twHint(pid), "errors " + PHONE_ERRORS.length + " " + PHONE_ERRORS.slice(-2).join(" / ").slice(0, 160)].join(" | "); twSay(pid, arg, arg); return;
+    arg = ["save " + OWN_V + " " + OWN_STATE + " lobby " + (api.getLobbyName && apiTry("getLobbyName")), "town " + (TW ? [TW.x, TW.y, TW.z, TW.n] : "none"), "saved " + String(dbRaw(null, "town")).slice(0, 40), "owners " + Object.keys(TW_OWN || {}).length, "part " + dbLim(), "bad " + JSON.stringify(TW_BAD).slice(0, 60), "known " + twHint(pid), "errors " + PHONE_ERRORS.length + " " + PHONE_ERRORS.slice(-2).join(" / ").slice(0, 160)].join(" | "); twSay(pid, arg, arg); return;
   }
   if (TW) { twSay(pid, (twDone() ? "The town: " : "It is being built: ") + "x " + TW.x + ", y " + (TW.y + 1) + ", z " + TW.z, (twDone() ? "町の場所: " : "作っている途中です: ") + "x " + TW.x + ", y " + (TW.y + 1) + ", z " + TW.z); return; }
   if (arg === "here" && p) { TW_JOB = twLook(Math.floor(p[0]), Math.floor(p[2]) - 13, Math.floor(p[1])); TW_JOB.who = pid; twSay(pid, "Looking at the ground...", "地面を調べています..."); return; }
@@ -12488,7 +12534,7 @@ function vmList() { if (VM_LOADED) dbSetP(null, "vm_list", VMS.map(function (m) 
 var VM_T0 = 0;
 function vmLoad() {
   if (VM_LOADED) return;
-  VM_T0 = VM_T0 || Date.now(); if (typeof dbRaw(null, "vm_list") !== "string" && Date.now() - VM_T0 < 20000) return;      // may come late
+  if (typeof dbRaw(null, "vm_list") !== "string" && (!onlineIds().length || Date.now() - (VM_T0 = VM_T0 || Date.now()) < 20000)) return;      // may come late
   VM_LOADED = true; var n = VMS.length;
   (dbGetJSON(null, "vm_mesh", null) || []).forEach(function (id) { if (!PMESH[id]) psafe(function () { api.deleteMeshEntity(id); }, null); });      // left from an earlier run of the code
   String(dbGetP(null, "vm_list") || "").split(",").forEach(function (id) {
@@ -12826,8 +12872,8 @@ function vmPicture(ui, x, y, s, k) {                         // small picture fo
     }, undefined);
   };
   C.tick = function (ms) { var r = tick0(ms), now = Date.now(); psafe(function () { vmTick(now); }, null); psafe(function () { twTick(now); pvpTick(now); }, null); return r; };
-  C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; delete TW_WARN[pid]; delete OWN_KEPT[pid]; return leave0(pid); };
-  C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); Object.keys(VM_PUT).forEach(vmPutEnd); while (NPCS.length) npcEnd(NPCS.pop()); while (TW_LINES.length) twBorderEnd(0); vmFlush(); vmKeep(); if (TW && !twDone()) twSave(); }, null); return close0(); };
+  C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; delete TW_WARN[pid]; psafe(function () { ownEnd(onlineIds().length < 2); }, null); delete OWN_KEPT[pid]; delete OWN_WAIT[pid]; return leave0(pid); };      // the world may close when the last one goes: everything is written now
+  C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); Object.keys(VM_PUT).forEach(vmPutEnd); while (NPCS.length) npcEnd(NPCS.pop()); while (TW_LINES.length) twBorderEnd(0); vmFlush(); vmKeep(); ownEnd(true); if (TW && !twDone()) twSave(); }, null); return close0(); };
 })();
 
 // ---------------------------------------------------------------- 08_vending_kinds.js
@@ -13720,7 +13766,12 @@ function ecoReqGive(pid, r) {
 var ECO_DAYS = null;
 function ecoDays() { if (!ECO_DAYS) ECO_DAYS = dbGetJSON(null, "eco_days", null) || [0, 0]; return ECO_DAYS[1]; }      // number of days on which somebody played
 function ecoPaid(p) { return TW_OWN[p.n][2] - ecoDays(); }      // days that are paid; below 0: owed
-function ecoOwnSave() { if (OWN_OK || ownRead(Date.now())) dbSetP(null, "town_own", JSON.stringify(TW_OWN)); }
+function ecoOwnSave() {
+  OWN_NEW = true; if (!OWN_READ) ownRead(Date.now());        // the saved list first, else it would be lost
+  if (!OWN_OK || !OWN_READ && !Object.keys(TW_OWN).length) return;
+  if (!OWN_READ) dbSetP(null, "own_id", OWN_ID);
+  OWN_READ = true; dbSetP(null, "town_own", JSON.stringify(TW_OWN));
+}
 function ecoTax(p) { var o = TW_OWN && TW_OWN[p.n]; return (p.wild ? ECO.TAX_WILD : ECO.TAX) * (o && coOfWho(o[0]) ? ECO.PERK_TAX : 1); }
 function ecoTaxPay(pid, p, days) {                           // -> days that were paid. Bank first
   var d = PD(pid), one = ecoTax(p), n = one ? Math.min(days, Math.floor((d.bank + d.coins) / one)) : days, c = n * one, b = Math.min(d.bank, c);
@@ -16454,7 +16505,7 @@ function tuNow(pid) {
 // ---- At the side of the screen -------------------------------------------------------------------------------------
 function tuHud(pid, S) {
   var T = TU[pid], q = S && ecoGoal(pid), t = function (a, b) { return tl(pid, a, b); }, L, how, o, was = T.hud || "";
-  if (!S || phoneHudOn(pid) && PHONES[pid]) { if (T.hud !== "") { T.hud = ""; if (!S) pOpt(pid, "RightInfoText", ""); } return; }
+  if (!q || phoneHudOn(pid) && PHONES[pid]) { if (T.hud !== "") { T.hud = ""; if (!q) pOpt(pid, "RightInfoText", ""); } return; }
   if (was === S.key) return;
   phoneHudGone(pid); T.hud = S.key;
   how = S.tap ? t("Press the button in the yellow frame", "黄色い枠のボタンを押そう") : S.tip && (S.near || !S.at) ? t(S.tip, S.tipJp) : !S.at ? "" : S.near ? S.open ? t("Right click the counter or post", "目の前の台や柱を右クリック") : "" : t("Follow the yellow arrow", "黄色い矢印と点の方へ進もう");

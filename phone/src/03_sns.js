@@ -90,7 +90,9 @@ var SNS = null, SNS_LAST = {}, SNS_FAILS = 0, SNS_FLUSH_AT = 0;
 function snsWho(pid) {
   var d = PD(pid);
   if (!d.snsId && typeof api.getPlayerDbId === "function") d.snsId = apiTry("getPlayerDbId", pid);      // no answer yet: asked again next time
-  return String(d.snsId || pid);
+  if (d.snsId) return String(d.snsId);
+  if (!d.snsAlt && !(d.snsAlt = dbRaw(pid, "my_id"))) { d.snsAlt = pid; dbSetP(pid, "my_id", pid); }      // the game does not tell: the first id of this player, the others change with every visit
+  return String(d.snsAlt || pid);
 }
 function snsOnline(who) { var L = onlineIds(); for (var i = 0; i < L.length; i++) if (snsWho(L[i]) === who) return L[i]; return null; }
 function snsRead(key) {

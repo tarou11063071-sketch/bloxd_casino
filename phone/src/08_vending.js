@@ -82,7 +82,7 @@ function vmList() { if (VM_LOADED) dbSetP(null, "vm_list", VMS.map(function (m) 
 var VM_T0 = 0;
 function vmLoad() {
   if (VM_LOADED) return;
-  VM_T0 = VM_T0 || Date.now(); if (typeof dbRaw(null, "vm_list") !== "string" && Date.now() - VM_T0 < 20000) return;      // may come late
+  if (typeof dbRaw(null, "vm_list") !== "string" && (!onlineIds().length || Date.now() - (VM_T0 = VM_T0 || Date.now()) < 20000)) return;      // may come late
   VM_LOADED = true; var n = VMS.length;
   (dbGetJSON(null, "vm_mesh", null) || []).forEach(function (id) { if (!PMESH[id]) psafe(function () { api.deleteMeshEntity(id); }, null); });      // left from an earlier run of the code
   String(dbGetP(null, "vm_list") || "").split(",").forEach(function (id) {
@@ -420,6 +420,6 @@ function vmPicture(ui, x, y, s, k) {                         // small picture fo
     }, undefined);
   };
   C.tick = function (ms) { var r = tick0(ms), now = Date.now(); psafe(function () { vmTick(now); }, null); psafe(function () { twTick(now); pvpTick(now); }, null); return r; };
-  C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; delete TW_WARN[pid]; delete OWN_KEPT[pid]; return leave0(pid); };
-  C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); Object.keys(VM_PUT).forEach(vmPutEnd); while (NPCS.length) npcEnd(NPCS.pop()); while (TW_LINES.length) twBorderEnd(0); vmFlush(); vmKeep(); if (TW && !twDone()) twSave(); }, null); return close0(); };
+  C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; delete TW_WARN[pid]; psafe(function () { ownEnd(onlineIds().length < 2); }, null); delete OWN_KEPT[pid]; delete OWN_WAIT[pid]; return leave0(pid); };      // the world may close when the last one goes: everything is written now
+  C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); Object.keys(VM_PUT).forEach(vmPutEnd); while (NPCS.length) npcEnd(NPCS.pop()); while (TW_LINES.length) twBorderEnd(0); vmFlush(); vmKeep(); ownEnd(true); if (TW && !twDone()) twSave(); }, null); return close0(); };
 })();
