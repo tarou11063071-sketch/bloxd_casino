@@ -239,7 +239,7 @@ function npcAct(q, now, p) {                                 // stands somewhere
 function npcCome(now) {                                      // whose shop is it time for?
   var P = onlineIds().sort(function () { return Math.random() - 0.5; }), M = npcMood(now), W = Math.floor(now / NPC.WAVE_MS);
   P.forEach(function (pid) {
-    var L = PPD[pid] ? vmOf(pid) : [], left, m, S, G, n, look;
+    var L = PPD[pid] ? vmOf(pid).filter(function (q) { return luAt(q.x, q.z) !== 5; }) : [], left, m, S, G, n, look;
     if (!L.length) return;
     if (NPC_AT[pid] === undefined) NPC_AT[pid] = now + NPC.MS / 4;
     if (L.some(function (q) { return q.w && VM_KINDS[q.k].use === "open"; })) return;
@@ -247,7 +247,7 @@ function npcCome(now) {                                      // whose shop is it
     if (!G.length) return;
     if (NPC_WAVE[pid] !== W) { NPC_WAVE[pid] = W; if (M[0] > 2 && S.length) { NPC_AT[pid] = Math.min(NPC_AT[pid], now + 4000); vmSay(pid, "The street is full of people! Fill the shelves, go to the register.", "客足が増えてきました (" + M[2] + ")。棚の補充とレジの準備をしましょう。", "#ffd860"); } }
     if (now >= NPC_AT[pid]) {
-      NPC_AT[pid] = now + NPC.MS * (0.3 + Math.random() * 1.4) / (1 + NPC.PULL * npcNice(pid)) / M[0];
+      NPC_AT[pid] = now + NPC.MS * (0.3 + Math.random() * 1.4) / (1 + NPC.PULL * npcNice(pid)) / M[0] / (L.some(function (q) { return luAt(q.x, q.z) === 3; }) ? 1.3 : 1);
       for (n = 1; n < 5 && Math.random() < NPC.GROUP; n++);
       NPC_MORE[pid] = Math.min(9, (NPC_MORE[pid] || 0) + n);
     }

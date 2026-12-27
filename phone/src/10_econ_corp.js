@@ -62,7 +62,7 @@ function coAll() {
 function coSave(c) { dbSetP(null, "co:" + c.id, CO.indexOf(c) < 0 ? "" : JSON.stringify([c.n, c.o, c.on, c.m, c.s, c.w, { k: c.k, e: c.e, h: c.h, r: c.r, a: c.a, b: c.b, g: c.g, t: c.t, d: c.d, u: c.u, z: c.z, l: c.l, p: c.p, f: c.f, x: c.x, y: c.y, i: c.i, v: c.v }])); }
 function coList() { dbSetP(null, "co_l", CO.map(function (c) { return c.id; }).join(",")); }
 function coFind(id) { return coAll().filter(function (c) { return c.id === id; })[0] || null; }
-function coOfWho(w) { return coAll().filter(function (c) { return c.o === w || c.w.some(function (q) { return q[0] === w; }); })[0] || null; }
+function coOfWho(w) { if (/^@/.test(w)) return coFind(Number(w.slice(1))); return coAll().filter(function (c) { return c.o === w || c.w.some(function (q) { return q[0] === w; }); })[0] || null; }
 function coOf(pid) { return coOfWho(snsWho(pid)); }
 function coBoss(pid, c) { var w = snsWho(pid), u; return !!c && (c.o === w || !!(u = coUp(c)) && u.o === w); }      // the president, and the one of the parent company
 function coMan(who, c) { return c.w.filter(function (q) { return q[0] === who; })[0] || null; }
@@ -73,7 +73,7 @@ function coKind(c) { return CO_KINDS[c.k] || CO_KINDS[0]; }
 function coTell(c, en, jp, not) { c.w.map(function (q) { return q[0]; }).concat([c.o || (coUp(c) || c).o]).forEach(function (w) { var p = snsOnline(w); if (p && p !== not) coSay(p, en, jp); }); }
 function coSay(pid, en, jp, color) { pmsg(pid, "[" + tl(pid, "COMPANY", "会社") + "] " + tl(pid, en, jp), color || "#ffd860"); }
 function coRank() { return coAll().slice().sort(function (a, b) { return coNet(b) - coNet(a); }); }
-function coNet(c) { return c.m + (c.e * ECO.HIRE + faWorth(c)) / 2 + coSubs(c).reduce(function (n, q) { return n + coNet(q) / 2; }, 0); }        // what the company owns: Coins, and the staff and the subsidiaries for half
+function coNet(c) { return c.m + (c.e * ECO.HIRE + coLands(c).reduce(function (n, p) { return n + twPrice(p); }, 0)) / 2 + coSubs(c).reduce(function (n, q) { return n + coNet(q) / 2; }, 0); }        // what the company owns: Coins, and the staff, the land and the subsidiaries for half
 
 // ---- Founding, account, people --------------------------------------------------------------------------------------
 function coNew(pid, name, kind, up) {                        // up: the parent company, it pays for its subsidiary
@@ -184,7 +184,7 @@ function coBonus(pid, c, q, n) {
 function coOut(who, c) {                                     // leaves, or is sent away
   var q = coMan(who, c);
   if (!q) return false;
-  coTell(c, q[1] + " left the company", q[1] + " さんが退社しました"); c.w.splice(c.w.indexOf(q), 1); coSave(c);
+  coTell(c, q[1] + " left the company", q[1] + " さんが退社しました"); c.w.splice(c.w.indexOf(q), 1); coSave(c); coLands(c).forEach(function (p) { ecoShopBack(p, who); });
   return true;
 }
 function coEnd(pid, c) {                                     // the Coins go to the founder, or to all who own shares
@@ -193,7 +193,8 @@ function coEnd(pid, c) {                                     // the Coins go to 
   if (u && u.o !== snsWho(pid)) { c.o = ""; c.on = u.n; coSave(c); return true; }      // the president of a subsidiary only leaves
   coSubs(c).forEach(function (q) { if (q.o) { q.p = 0; coSave(q); } else coEnd(pid, q); });
   coTell(c, "The company " + c.n + " is closed", "会社「" + c.n + "」は解散しました"); ecoNews(ecoShort(c) + " was closed", "「" + ecoShort(c) + "」が解散した");
-  if (c.l) coUnlist(c);
+  if (c.l) { coLands(c).forEach(function (p) { c.m += Math.floor(twPrice(p) * TOWN.BACK); rentEnd(p); ecoLandBack(p); }); coUnlist(c); }      // the shareholders get their part of the land
+  coLandTo(c, u ? "@" + u.id : snsWho(pid), u ? u.n : pname(pid));
   CO.splice(CO.indexOf(c), 1); coSave(c); coList(); if (u) { u.m += c.m; coSave(u); } else PD(pid).coins += c.m; c.m = 0; savePhoneData(pid);
   return true;
 }

@@ -3,7 +3,7 @@
 // ----------------------------------------------------------------------------
 // Rent: TW_OWN[n][5] = { p: Coins a day, w: who rents it, n: name, d: day until which it is paid }. Who rents may build there and put up machines, the owner not until it ends
 //   Paid each day on which somebody plays (like the land tax), bank first. After ECO.RENT_LATE unpaid days it ends by itself
-// Auction: lots { i, k: "land" | "co" | "item", x: number of the land | [name, staff, level, materials, goods] | item, q: how many, o: who sells ("" = the town), n: name, m: first price,
+// Auction: lots { i, k: "land" | "co" | "item", x: number of the land | [name, staff] | item, q: how many, o: who sells ("" = the town), n: name, m: first price,
 //   b: highest bid, w: who, v: name, e: ms that are left (only while somebody plays) }. The bid is taken at once and comes back when somebody bids more
 // Saved for the world: "eco_auc"
 // ============================================================================
@@ -16,12 +16,13 @@ function acTake(who, c, n, loan) {                           // Coins of a compa
   statAdd(p, "spent", n); savePhoneData(p); return true;
 }
 function acGive(who, c, n, en, jp) {
-  var p = who && snsOnline(who);
+  var p; if (!c && /^@/.test(who)) c = coOfWho(who);
+  p = who && snsOnline(coLandWho(who));
   if (c) { c.m += n; c.b[0] += n; coSave(c); } else if (!who) ecoFundAdd(n);
   else if (p && PPD[p]) { PPD[p].bank += n; statAdd(p, "earned", n); savePhoneData(p); } else ecoBoxAdd(who, n);
   if (p) { ecoSay(p, en + ": +" + pfmt(n) + " Coins", jp + ": +" + pfmt(n) + "コイン", "#80ff90"); pSound(p); }
 }
-function ecoTell(who, en, jp, color) { var p = who && snsOnline(who); if (p) ecoSay(p, en, jp, color); }
+function ecoTell(who, en, jp, color) { var p = who && snsOnline(coLandWho(who)); if (p) ecoSay(p, en, jp, color); }
 
 // ---- Rent ----------------------------------------------------------------------------------------------------
 function rentOf(p) { return p && TW_OWN[p.n] && TW_OWN[p.n][5] || null; }
@@ -101,7 +102,7 @@ function aucBid(pid, l) {
   if (l.o === w || l.w === w) return ecoNo(pid, l.w === w ? "You have the highest bid already." : "This is your own.", l.w === w ? "すでにあなたが最高入札者です。" : "自分の出品には入札できません。");
   if (ecoLoanStop(pid)) return false;
   if (l.k === "co" && (!(c = coOf(pid)) || c.o !== w)) return ecoNo(pid, "Only the president of a company can buy this.", "会社の資産を買えるのは、会社の社長だけです。");
-  if (l.k === "land" && (p = twLand(l.x)) && twOwned(pid).filter(function (q) { return !q.wild === !p.wild; }).length + AUC.filter(function (q) { return q.k === "land" && q.w === w && !twLand(q.x).wild === !p.wild; }).length >= twMost(p.wild, pid)) return ecoNo(pid, "You have the most land already.", "所有できる土地の数が上限です。");
+  if (l.k === "land" && (p = twLand(l.x)) && twCount(pid, p.wild) + AUC.filter(function (q) { return q.k === "land" && q.w === w && !twLand(q.x).wild === !p.wild; }).length >= twMost(p.wild, pid)) return ecoNo(pid, "You have the most land already.", "所有できる土地の数が上限です。");
   if (!ecoPay(pid, n, true)) return false;
   if (l.w && (p = aucBack(l))) { ecoNo(p, pname(pid) + " bid more: " + aucName(p, l) + ". Your Coins are back.", pname(pid) + " さんが " + aucName(p, l) + " に高い値を付けました。入札金は返金されました。"); phoneNotify(p, "eco", tl(p, "OUTBID", "競り負け中"), aucName(p, l)); }
   l.b = n; l.w = w; l.v = pname(pid); l.e = Math.max(l.e, 30000); savePhoneData(pid); aucSave(); pSound(pid);      // a late bid: 30 seconds for the others
@@ -116,7 +117,7 @@ function aucEnd(l) {
   } else if (l.k === "item") ecoBoxAdd(w || l.o, 0, l.x, l.q);
   else if (w) {
     c = coOfWho(w); if (!c || c.o !== w) { aucBack(l); w = ""; }
-    else { c.e = Math.min(coStaffMost(c), c.e + l.x[1]); if (l.x[2]) { faHas(c); c.x.l = Math.max(c.x.l, l.x[2]); for (k in l.x[3]) c.x.m[k] = (c.x.m[k] || 0) + l.x[3][k]; for (k in l.x[4]) c.x.g[k] = (c.x.g[k] || 0) + l.x[4][k]; } coSave(c); }
+    else { c.e = Math.min(coStaffMost(c), c.e + l.x[1]); coSave(c); }
   }
   aucSave();
   if (w) {

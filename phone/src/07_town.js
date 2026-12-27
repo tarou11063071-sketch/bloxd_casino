@@ -120,7 +120,7 @@ function ownKeep(pid) {                                      // land belongs to 
         o = b.L[k]; if (TW_OWN[k] && TW_OWN[k][0] === w) continue;
         p = twLand(k) || { n: +k }; q = p;
         if (TW_OWN[k] || p.wild && !twWildFree(p)) { q = TW_PLOTS.filter(function (h) { return !p.wild && !TW_OWN[h.n] && twPrice(h) === twPrice(p); })[0]; b.x[k] = 1; }      // somebody has it: one like it, else the price
-        if (q) { TW_OWN[q.n] = [w, o[1], Math.max(o[2] || 0, ecoDays()), o[3] || 0, o[4] || 0]; delete b.x[q.n]; n++; if (twLand(q.n)) twMark(q); } else { ecoBoxAdd(w, twPrice(p)); c += twPrice(p); }
+        if (q) { TW_OWN[q.n] = [w, o[1], Math.max(o[2] || 0, ecoDays()), o[3] || 0, o[4] || 0, 0, o[6] || 0, o[7] || 0]; delete b.x[q.n]; n++; if (twLand(q.n)) twMark(q); } else { ecoBoxAdd(w, twPrice(p)); c += twPrice(p); }
       }
       if (n) { ecoOwnSave(); twSay(pid, "Your land is back: " + n, "土地の所有権を復元しました: " + n + "か所", "#80ff90"); }
       if (c) twSay(pid, "Somebody has your old land. The price is in your box (/box): " + pfmt(c), "前の土地は別の人のものになっていました。代金 " + pfmt(c) + "コインを受取ボックスに入れました (/box)。", "#ffd860");
@@ -149,7 +149,7 @@ function twPlotAt(x, z) {                                    // a plot of the to
   i = twCell(x, z);
   return TW_OWN && TW_OWN[i] ? twLand(i) : null;
 }
-function twMine(pid, p) { return !!p && !!TW_OWN[p.n] && TW_OWN[p.n][0] === snsWho(pid); }
+function twMine(pid, p) { return !!p && !!TW_OWN[p.n] && (TW_OWN[p.n][0] === snsWho(pid) || coBoss(pid, coLand(p))); }      // also the land of the own company (10_econ_land.js)
 function twPrice(p) {
   if (!p.wild) return p.d > 9 ? TOWN.PRICE_BIG : p.n > 27 ? TOWN.PRICE_HOME : TOWN.PRICE;
   var c = TW ? [TW.x, TW.z] : TOWN.CENTER, f = Math.max(Math.abs(p.x + TOWN.WILD / 2 - c[0]), Math.abs(p.z + TOWN.WILD / 2 - c[1]));
@@ -204,18 +204,20 @@ function twSay(pid, en, jp, color) { pmsg(pid, "[" + tl(pid, "TOWN", "町") + "]
 // ---- Buying land ---------------------------------------------------------------------------------------
 function twMost(wild, pid) { return (wild ? TOWN.WILD_MOST : TOWN.MOST + (pid && coOf(pid) ? ECO.PERK_LAND : 0)) + (ecoLevel() > 3 ? 1 : 0); }
 function twOwned(pid) { return twLands().filter(function (p) { return twMine(pid, p); }); }      // plots first
-function twBuy(pid, p) {
+function twCount(pid, wild) { var w = snsWho(pid); return twLands().filter(function (q) { return !q.wild === !wild && (TW_OWN[q.n] || [])[0] === w; }).length; }      // without the land of the company
+function twBuy(pid, p, co) {                                 // co: a company buys it, with its own Coins
   var d = PD(pid), c = twPrice(p);
   if (!OWN_OK && !ownRead(Date.now())) { twSay(pid, "The owners are being loaded. One moment.", "持ち主の記録を読み込んでいます。少し待ってください。"); return false; }
   if (TW_OWN[p.n]) { twSay(pid, "This plot is sold.", "この土地は売却済みです。", "#ff8080"); return false; }
   if (twDone() && twSmall(pid) && twSale(pid).indexOf(p) < 0 && !(p.wild && twSale(pid).length && twSale(pid)[0].n < 21)) { twSay(pid, "Your first land is one of the small plots in the south. Follow the arrow. You can buy other land after that.", "最初の土地は、町の南側の小さな区画から選びます。矢印の方へ進んでください。ほかの土地はそのあとで買えます。", "#ffd860"); return false; }
   if (p.wild && !twWildFree(p)) { twSay(pid, "This belongs to the town.", "ここは町の土地なので買えません。", "#ff8080"); return false; }
-  if (twOwned(pid).filter(function (q) { return !q.wild === !p.wild; }).length >= twMost(p.wild, pid)) { twSay(pid, "At most " + twMost(p.wild, pid) + (p.wild ? " squares outside" : " plots in the town") + " for each player.", (p.wild ? "町の外の土地は1人 " : "町の土地は1人 ") + twMost(p.wild, pid) + " つまでです。", "#ff8080"); return false; }
+  if (co && coLandFull(pid, co)) return false;
+  if (!co && twCount(pid, p.wild) >= twMost(p.wild, pid)) { twSay(pid, "At most " + twMost(p.wild, pid) + (p.wild ? " squares outside" : " plots in the town") + " for each player.", (p.wild ? "町の外の土地は1人 " : "町の土地は1人 ") + twMost(p.wild, pid) + " つまでです。", "#ff8080"); return false; }
   if (p.wild && twLands().length - TW_PLOTS.length >= TOWN.WILD_ALL) { twSay(pid, "All land outside is sold.", "町の外の土地は売り切れました。", "#ff8080"); return false; }
-  if (d.coins < c) { twSay(pid, "Not enough Coins: " + pfmt(d.coins) + " / " + pfmt(c), "コインが足りません: " + pfmt(d.coins) + " / " + pfmt(c), "#ff8080"); return false; }
-  d.coins = d.coins - c; statAdd(pid, "spent", c);
-  TW_OWN[p.n] = [snsWho(pid), pname(pid), ecoDays() + ECO.TAX_FREE]; if (p.wild) { c = camPos(pid); TW_OWN[p.n].push(0, c ? Math.floor(c[1]) + 1 : 65); twBorder(pid, p); }
-  ownSold(pid, p.n); ownKeep(pid); ecoOwnSave(); twMark(p); pSound(pid, "big");
+  if ((co ? co.m : d.coins) < c) { twSay(pid, "Not enough Coins: " + pfmt(co ? co.m : d.coins) + " / " + pfmt(c), "コインが足りません: " + pfmt(co ? co.m : d.coins) + " / " + pfmt(c), "#ff8080"); return false; }
+  if (co) { co.m -= c; co.b[1] += c; coSave(co); } else { d.coins = d.coins - c; statAdd(pid, "spent", c); }
+  TW_OWN[p.n] = [co ? "@" + co.id : snsWho(pid), co ? co.n : pname(pid), ecoDays() + ECO.TAX_FREE]; if (p.wild) { c = camPos(pid); TW_OWN[p.n].push(0, c ? Math.floor(c[1]) + 1 : 65); twBorder(pid, p); }
+  if (!co) ownSold(pid, p.n); ownKeep(pid); ecoOwnSave(); twMark(p); pSound(pid, "big");
   twSay(pid, twName(pid, p) + " is yours. You can build here and open your shop: vending machines and more from BLOZON.", twName(pid, p) + "を購入しました。ここに建築でき、通販で買った自販機なども置けます。", "#80ff90");
   return true;
 }
@@ -224,7 +226,7 @@ function twSell(pid, p) {
   if (!twMine(pid, p)) return false;
   if ((rentOf(p) || {}).w) return ecoNo(pid, "Somebody rents it right now.", "今は借り手がいるため売れません。");
   if (VMS.some(function (m) { return (twPlotAt(m.x, m.z) || {}).n === p.n; })) { twSay(pid, "Remove your machines and shop things first.", "先に自販機などのお店の品を撤去してください。", "#ff8080"); return false; }
-  ownSold(pid, p.n, true); delete TW_OWN[p.n]; ownKeep(pid); ecoOwnSave(); PD(pid).coins = PD(pid).coins + back; twMark(p);
+  var co = coLand(p); if (!co) ownSold(pid, p.n, true); delete TW_OWN[p.n]; ownKeep(pid); ecoOwnSave(); if (co) { co.m += back; co.b[0] += back; coSave(co); } else PD(pid).coins = PD(pid).coins + back; twMark(p);
   twSay(pid, twName(pid, p) + " sold: +" + pfmt(back) + " Coins", twName(pid, p) + "を売却しました: +" + pfmt(back) + "コイン", "#80ff90");
   return true;
 }
@@ -247,7 +249,7 @@ function twNear(pid) {
   return best && [best, Math.round(far)];
 }
 // Why may this player not change this block? null: it is allowed. "town": it belongs to the town, "other": to somebody else, "free": nobody has bought it
-function twBuilder(pid, p) { var o = p && TW_OWN[p.n], c, r = rentOf(p); return r && r.w ? r.w === snsWho(pid) : !!o && (o[0] === snsWho(pid) || !!o[3] && !!(c = coOf(pid)) && c === coOfWho(o[0])); }      // the owner, and the company if the owner wants it
+function twBuilder(pid, p) { var o = p && TW_OWN[p.n], c, r = rentOf(p); return r && r.w ? r.w === snsWho(pid) : !!o && (twMine(pid, p) || (!!o[3] || !!coLand(p)) && !!(c = coOf(pid)) && c === coOfWho(o[0])); }      // the owner, and the company if the owner wants it
 // The saved data of the town is gone (a new lobby, or lost): it is found again by its blocks (ecAdopt), at the usual places and where the players know it from ("town_at").
 // Until it is clear that there is none, nothing can be broken there
 var TW_KNOW = {}, TW_ROUND = 0;                              // pid -> [x, y, z, how often it was not there]
@@ -281,7 +283,7 @@ function twWhy(pid, x, z, why) {                          // says it, not for ev
   if (TW_WARN[pid] && TW_WARN[pid][0] === k && now - TW_WARN[pid][1] < 6000) return;
   TW_WARN[pid] = [k, now];
   if (why === "other" && twMine(pid, p)) twSay(pid, "You have let this land: only the tenant builds here.", "この土地は貸し出し中です。建築できるのは借りている人だけです。", "#ff8080");
-  else if (why === "other") twSay(pid, "This land belongs to " + TW_OWN[p.n][1] + ".", "ここは " + TW_OWN[p.n][1] + " さんの土地です。", "#ff8080");
+  else if (why === "other") twSay(pid, "This land belongs to " + TW_OWN[p.n][1] + ".", "ここは " + TW_OWN[p.n][1] + (coLand(p) ? " (会社) " : " さん") + "の土地です。", "#ff8080");
   else if (why === "wait") twSay(pid, "The town is being loaded. One moment.", "町を読み込んでいます。少し待ってください。", "#ffd860");
   else if (why === "town") twSay(pid, p ? "This plot is for sale. Buy it to build here: press the yellow post." : "This belongs to the town. Buy a plot (yellow post) to build.", p ? "この区画は売り出し中です。黄色い柱を押して買うと建築できます。" : "ここは町のものなので変えられません。黄色い柱の区画を買うと建築できます。", "#ff8080");
   else if (twWildFree(q)) { twSay(pid, "Nobody has bought this land. Buy it to build here: /land (16 x 16 blocks, " + pfmt(twPrice(q)) + " Coins). Digging is free.", "まだ買っていない土地には建てられません。/land で買えます (16 x 16 ブロック、" + pfmt(twPrice(q)) + "コイン)。掘るのは自由です。", "#ff8080"); twBorder(pid, q); }

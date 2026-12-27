@@ -16,7 +16,7 @@ var ECO = {
   MACRO: true, MACRO_MS: 12 * 60000,      // MACRO_ECONOMY (10_econ_macro.js), so long is one phase
   RENT_MOST: 5000, RENTS: 2, RENT_LATE: 2,      // rent: Coins a day at most, lands for one player, days that may stay unpaid
   AUC_MS: 10 * 60000, AUC_ALL: 12, AUC_MINE: 2,      // auction: time, all lots, lots of one player
-  FACT: [5000, 10000, 20000], FA_MOST: 999,      // factory: Coins for level 1, 2, 3; most of one material
+  USE: 100, CROPS: 200, SHIP: 0.1, SHIP_MS: 180000, SHIPS: 12,      // Coins for another use of land, more crops a day, part for the carrier, how long until the one of the town comes, most goods on the way
   CTS: 5, CT_MS: 10 * 60000,    // contracts of one player, time between two deliveries
   BROKE: 3, BROKE_SAFE: 3000, BROKE_MS: 15 * 60000,      // company: bad statements in a row and Coins that save it; player: time without loans
   UP_MS: 20 * 60000,            // one step up again after this time
@@ -44,7 +44,7 @@ var ECO = {
   CO_TAX: 0.1,                  // of the profit
   IPO_DAYS: 3, IPO_NET: 20000, IPO_FEE: 5000,      // to get on the stock market: statements, what the company owns, fee
   SUB_COST: 2000, SUBS: 3, SUB_PART: 0.5, BUY: 1.2,      // group: founding a subsidiary, most of them, part of their profit for the parent, price for a company: 1.2 times its value
-  PERK_OFF: 0.85, PERK_LAND: 2, PERK_TAX: 0.5, PERK_VM: 2, PERK_BOSS: 3, PERK_DAY: 500, PERK_LOAN: 0.5, CO_START: 1000, CO_TEXT: 70,      // who is in a company: BLOZON 15% off, 2 more plots, half the land tax, more machines (president: 3 more), Coins a day for working, half the interest, no fee on sales; Coins in the account of a new company
+  CO_LAND: 4, PERK_OFF: 0.85, PERK_LAND: 2, PERK_TAX: 0.5, PERK_VM: 2, PERK_BOSS: 3, PERK_DAY: 500, PERK_LOAN: 0.5, CO_START: 1000, CO_TEXT: 70,      // who is in a company: BLOZON 15% off, 2 more plots, half the land tax, more machines (president: 3 more), Coins a day for working, half the interest, no fee on sales; Coins in the account of a new company
   SHARES: 100, FOUNDER: 50, FLOAT: 30, EACH: 10,   // shares: all, of the founder, for players, most for one player (the other 20: investors of the town)
   DEPTH: 300, BACK: 0.2, CO_DIV: [0, 10, 30, 50],  // how little a deal moves the price, part of the profit that supports the price, dividends to choose from
   SEED: 4711,                   // chance of the stock prices: any whole number, the same in all servers (another number = other prices)
@@ -98,7 +98,7 @@ function ecoPctText(pid, it) { var p = ecoPct(it); return p !== 100 ? tl(pid, " 
 // ---- Pick-up box -------------------------------------------------------------------------------------------
 function ecoBox(who) { var b = dbGetJSON(null, "eco_box:" + who, null) || {}; b.c = b.c || 0; b.i = b.i || {}; return b; }
 function ecoBoxSave(who, b) { dbSetP(null, "eco_box:" + who, b.c || Object.keys(b.i).length ? JSON.stringify(b) : ""); }
-function ecoBoxAdd(who, coins, name, n) { var b = ecoBox(who); b.c += coins; if (n > 0) b.i[name] = (b.i[name] || 0) + n; ecoBoxSave(who, b); }
+function ecoBoxAdd(who, coins, name, n) { var b = /^@/.test(who) && coOfWho(who); if (b) { b.m += coins; coSave(b); return; } b = ecoBox(who); b.c += coins; if (n > 0) b.i[name] = (b.i[name] || 0) + n; ecoBoxSave(who, b); }
 function ecoBoxCount(who) { var b = ecoBox(who); return Object.keys(b.i).length + (b.c ? 1 : 0); }
 function ecoBoxTake(pid) {
   var who = snsWho(pid), b = ecoBox(who), k, got, all = 0, L = [];
@@ -203,12 +203,12 @@ function ecoOwnSave() {
   if (!OWN_READ) dbSetP(null, "own_id", OWN_ID);
   OWN_READ = true; dbSetP(null, "town_own", JSON.stringify(TW_OWN));
 }
-function ecoTax(p) { var o = TW_OWN && TW_OWN[p.n]; return (p.wild ? ECO.TAX_WILD : ECO.TAX) * (o && coOfWho(o[0]) ? ECO.PERK_TAX : 1); }
+function ecoTax(p) { var o = TW_OWN && TW_OWN[p.n]; return (p.wild ? ECO.TAX_WILD : ECO.TAX) * (o && coOfWho(o[0]) ? ECO.PERK_TAX : 1) * (luOf(p) === 5 ? 0.5 : 1); }
 function ecoTaxPay(pid, p, days) {                           // -> days that were paid. Bank first
-  var d = PD(pid), one = ecoTax(p), n = one ? Math.min(days, Math.floor((d.bank + d.coins) / one)) : days, c = n * one, b = Math.min(d.bank, c);
+  var co = coLand(p), d = co ? { bank: co.m, coins: 0 } : PD(pid), one = ecoTax(p), n = one ? Math.min(days, Math.floor((d.bank + d.coins) / one)) : days, c = n * one, b = Math.min(d.bank, c);
   if (n <= 0) return 0;
-  d.bank -= b; if (c > b) d.coins = d.coins - (c - b);
-  TW_OWN[p.n][2] += n; statAdd(pid, "spent", c); ecoFundAdd(c); savePhoneData(pid); ecoOwnSave();
+  if (co) { co.m -= c; co.b[1] += c; coSave(co); } else { d.bank -= b; if (c > b) d.coins = d.coins - (c - b); statAdd(pid, "spent", c); savePhoneData(pid); }
+  TW_OWN[p.n][2] += n; ecoFundAdd(c); ecoOwnSave();
   return n;
 }
 function ecoTaxAhead(pid, p) {
@@ -226,9 +226,10 @@ function ecoTaxTick() {
     if (!o) return;
     if (!o[0]) { if (!aucAll().some(function (l) { return l.x === p.n; })) aucNew("land", p.n, 1, "", "", Math.floor(twPrice(p) / 2)); return; }      // waits for the auction
     if (typeof o[2] !== "number") { o[2] = ecoDays() + ECO.TAX_FREE; ecoOwnSave(); }      // bought before there was a tax
-    n = 1 - ecoPaid(p); pid = snsOnline(o[0]);                // days to pay, today too
+    n = 1 - ecoPaid(p); pid = snsOnline(coLandWho(o[0]));     // days to pay, today too
     if (n <= 0) return;
-    if (pid && PD(pid)) {
+    if (coLand(p) && !pid) n -= ecoTaxPay(null, p, n);        // a company pays also when its president is away
+    else if (pid && PD(pid)) {
       k = ecoTaxPay(pid, p, n); n -= k;
       if (k) ecoSay(pid, "Land tax for " + twName(pid, p) + ": -" + pfmt(k * ecoTax(p)) + " Coins", twName(pid, p) + "の土地税: -" + pfmt(k * ecoTax(p)) + "コイン");
       if (n > 0 && n <= ECO.TAX_LATE && PD(pid).ecoWarn !== ecoDays() + ":" + p.n) { PD(pid).ecoWarn = ecoDays() + ":" + p.n; ecoSay(pid, "You can not pay the land tax of " + twName(pid, p) + ". It goes to the auction in " + (ECO.TAX_LATE + 1 - n) + " day(s).", twName(pid, p) + "の土地税が払えません。あと " + (ECO.TAX_LATE + 1 - n) + " 日で差し押さえになります。", "#ff8080"); }
@@ -306,7 +307,7 @@ function ecoTick(now) {
   if (!ids.length) return;
   ecoDays();
   if (ECO_DAYS[0] !== d) { ECO_DAYS = [d, ECO_DAYS[1] + 1]; dbSetP(null, "eco_days", JSON.stringify(ECO_DAYS)); ECO_SLOW = 0; ecoNewDay(ids); }
-  lbTick(ids); macTick(); aucTick(now); funTick(ids);
+  lbTick(ids); shTick(now); macTick(); aucTick(now); funTick(ids);
   ids.forEach(function (pid) { if (PPD[pid]) { if (!LANG_WAIT[pid]) ecoGoalTick(pid); ecoArrow(pid); ecoSalary(pid); } });
   if (now - ECO_SLOW < 20000) return;
   ECO_SLOW = now; ecoTaxTick(); coTick(); bizTick(now);

@@ -239,7 +239,7 @@ function ecClick(pid, x, y, z, eid) {
 var ECO_GO = {}, ECO_ARROW = {};                             // chosen by the player: { player: place }, what is shown now
 var EC_ELSE = { office: "co", hire: "co", staff: "co", ipo: "co", news: "guide", xch: "guide" };      // the building is not there (yet): this place instead
 function ecoPlace(pid, id) {                                 // -> [x, y, z] or null
-  var s = ecSpot(id), p, q;
+  var s, p, q; if (/^(ship|n):/.test(id)) { q = id.split(":"); if (q[0] === "ship") { p = shFind(+q[1]); return p && shPos(shLand(p)); } return shPos(/,/.test(q[1]) ? q[1] : +q[1]); } s = ecSpot(id);
   if (!twDone()) return TW ? [TW.x, TW.y + 1, TW.z] : null;
   if (s && !ecOpenNow(s) && EC_ELSE[id]) return ecoPlace(pid, EC_ELSE[id]);
   if (s && s.stand && ecOpenNow(s)) return [TW.x + s.stand[0], TW.y + s.stand[1] + 1, TW.z + s.stand[2]];
@@ -250,11 +250,12 @@ function ecoPlace(pid, id) {                                 // -> [x, y, z] or 
   if (id === "shop") return ecoPlace(pid, "land");
   return [TW.x, TW.y + 1, TW.z];
 }
-function ecoPlaceName(pid, id) { var s = ecSpot(id); return s ? tl(pid, s.en, s.jp) : id === "land" ? tl(pid, "LAND", "土地") : tl(pid, "SHOP", "お店"); }
+function ecoPlaceName(pid, id) { var s = /^ship/.test(id) && shFind(+id.slice(5)); if (s) return s.s > 2 ? tl(pid, "DESTINATION", "届け先") : tl(pid, "GOODS", "荷物"); if (/^n:/.test(id)) return tl(pid, "FACTORY", "工場"); s = ecSpot(id); return s ? tl(pid, s.en, s.jp) : id === "land" ? tl(pid, "LAND", "土地") : tl(pid, "SHOP", "お店"); }
 function ecoGo(pid, id) { if (id) ECO_GO[pid] = id; else delete ECO_GO[pid]; ecoArrow(pid); }
 function ecoArrow(pid) {
   var id = ECO_GO[pid], S = tuNow(pid), p = null, me = camPos(pid), name = "", k, b = ECO_BAGS.filter(function (x) { return x.o === snsWho(pid); })[0];
-  if (id && me && (p = ecoPlace(pid, id)) && camFar(me, p) < 3) { delete ECO_GO[pid]; ecoSay(pid, "You are there. Right click the block.", "到着しました。目の前のブロックを右クリックしてください。", "#80ff90"); id = p = null; }
+  if (id && !ecoPlace(pid, id)) { delete ECO_GO[pid]; id = null; }
+  if (id && !/^ship/.test(id) && me && (p = ecoPlace(pid, id)) && camFar(me, p) < 3) { delete ECO_GO[pid]; if (!/^n:/.test(id)) ecoSay(pid, "You are there. Right click the block.", "到着しました。目の前のブロックを右クリックしてください。", "#80ff90"); id = p = null; }
   if (b) { p = [b.x, b.y + 0.5, b.z]; name = tl(pid, "Your Coins", "落としたコイン"); }
   else if (id) { p = p || ecoPlace(pid, id); name = ecoPlaceName(pid, id); }
   else if (S && S.at) { p = S.at; name = S.name; }
@@ -268,7 +269,7 @@ function ecoArrow(pid) {
 // ---- Into the callbacks of the phone ----------------------------------------------------------------------------------------
 (function () {
   var C = PHONE_CB, cmd0 = C.playerCommand, chat0 = C.onPlayerChat, try0 = C.onPlayerAttemptAltAction, alt0 = C.onPlayerAltAction, click0 = C.onPlayerClick, tick0 = C.tick, leave0 = C.onPlayerLeave, close0 = C.onClose, join0 = C.onPlayerJoin;
-  var VIEWS = { guide: "main", goal: "main", help: "how", req: "req", request: "req", job: "job", tax: "tax", box: "box", company: "co", loan: "loan", project: "fund", news: "news", staff: "staff", hiring: "board", board: "board", work: "work", listing: "ipo", ipo: "ipo", economy: "biz", level: "fun", auction: "auc", rent: "rent", contract: "ct", factory: "fact", wholesale: "whole", credit: "loan", stock: "app:stock", stocks: "app:stock" };
+  var VIEWS = { guide: "main", goal: "main", help: "how", req: "req", request: "req", job: "job", tax: "tax", box: "box", company: "co", loan: "loan", project: "fund", news: "news", staff: "staff", hiring: "board", board: "board", work: "work", listing: "ipo", ipo: "ipo", economy: "biz", level: "fun", auction: "auc", rent: "rent", contract: "ct", factory: "fact", use: "use", ship: "ship", transport: "ship", wholesale: "whole", credit: "loan", stock: "app:stock", stocks: "app:stock" };
   var cmd = function (pid, s) {
     var q = String(s).trim().replace(/^[\/!]/, "").toLowerCase().split(/\s+/)[0];
     if (q === "tutorial" || q === "tuto") { twLoad(); tuCommand(pid, String(s).trim().toLowerCase().split(/\s+/)[1]); return true; }

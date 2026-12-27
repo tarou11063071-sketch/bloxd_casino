@@ -10,7 +10,7 @@ function listSrc(dir) {
 // Names of one letter that nobody else uses: Latin with accents, Greek, Cyrillic, Armenian, Canadian syllables, Yi, Chinese. The game counts characters; as bytes they are as long as two ASCII letters
 function LETTERS() {
   const L = [];
-  for (const [a, b] of [[0xc0, 0x588], [0x1403, 0x166d], [0xa000, 0xa48d], [0x4e00, 0x5600]]) for (let i = a; i < b; i++) { const c = String.fromCharCode(i); if (/^\p{ID_Start}$/u.test(c) && !/\p{Lm}/u.test(c) && c.normalize("NFKC") === c) L.push(c); }
+  for (const [a, b] of [[0xc0, 0x588], [0x1403, 0x166d], [0xa000, 0xa48d], [0x4e00, 0x6800]]) for (let i = a; i < b; i++) { const c = String.fromCharCode(i); if (/^\p{ID_Start}$/u.test(c) && !/\p{Lm}/u.test(c) && c.normalize("NFKC") === c) L.push(c); }
   return L;
 }
 
@@ -65,10 +65,12 @@ async function packTexts(list) {                                    // -> [packe
 // opt.pack: 1. functions like Math.floor that are used many times get one short name. Not Math.random (tests replace it)
 //           2. all texts go into one packed text: what is used often gets a name, t("EN", "JP") becomes t(number), lists of texts become LIST_(number), all others TEXTS_[number]
 const SHORT = /^(pid|app|map|dir|pos|job|tab|opt|hud|ids|sel|bad|key|sns|cur)$/;      // names of three letters that are there so often that it pays too
+const FAST = /^(cam|hand|photo|sky|map|npc|tw|tg|ec[A-Z]|jpg|px|pix|tag|own|see|ray|vis|vec|draw|pic|img|jp[A-Z]|db|bs|vm|bo|qr|zip|un)/;      // functions with long loops: they keep .length
+const OWN = Object.assign(Object.create(null), { jp: "\u0134", en: "\u0114" });
 function pack(code, keep) {
   const uses = {}, spots = [], one = [], list = [], at = {}, TR = [], lit = (q) => q && q.type === "Literal" && typeof q.value === "string";
   const place = (L) => { const k = L.join("\u0001"); if (at[k] === undefined) { at[k] = list.length; list.push(...L); } return at[k]; };
-  let loop = 0;
+  let loop = 0, fn = "";      // fn: the function of the top level that is being read
   const later = [], walk = (n, up, key) => {
     if (!n || typeof n !== "object") return;
     if (Array.isArray(n)) { for (const q of n) walk(q, up, key); return; }
@@ -97,8 +99,11 @@ function pack(code, keep) {
     if (n.type === "CallExpression" && n.callee.type === "Identifier" && /^(String|Number)$/.test(n.callee.name)) (uses[n.callee.name] = uses[n.callee.name] || []).push([n.callee.start, n.callee.end]);
     // long names of properties: x.defaultInstalled becomes x[name]. Not the short ones: x[name] takes 0.04 microseconds longer (measured in QuickJS)
     const prop = n.type === "MemberExpression" && !n.computed ? n.property : n.type === "Property" && !n.computed && !n.shorthand && n.key.type === "Identifier" ? n.key : null;
-    if (prop && (prop.name.length > 3 || SHORT.test(prop.name)) && (prop.name !== "length" || !loop)) (uses["$" + prop.name] = uses["$" + prop.name] || []).push([n.type === "Property" ? prop.start : prop.start - 1, prop.end, n.type === "Property" ? "key" : "dot"]);
-    const l = /^(For|While|DoWhile)Statement$/.test(n.type);      // .length stays as it is where a loop asks for it every time: the game reads it faster
+    // our own two languages are there hundreds of times: x.jp becomes x.Ĵ (never asked for as x["jp"])
+    if (prop && OWN[prop.name]) spots.push([prop.start, prop.end, OWN[prop.name]]); else if (n.type === "Property" && n.shorthand && OWN[n.key.name]) { spots.push([n.start, n.start, OWN[n.key.name] + ":"]); }
+    if (prop && (prop.name.length > 3 || SHORT.test(prop.name)) && (prop.name !== "length" || !loop || !FAST.test(fn))) (uses["$" + prop.name] = uses["$" + prop.name] || []).push([n.type === "Property" ? prop.start : prop.start - 1, prop.end, n.type === "Property" ? "key" : "dot"]);
+    if (up.type === "Program" && n.id) fn = n.id.name; else if (up.type === "Program") fn = "";
+    const l = /^(For|While|DoWhile)Statement$/.test(n.type);      // .length stays as it is where a long loop asks for it every time: the game reads it faster
     for (const k in n) if (k !== "type" && k !== "start" && k !== "end") { const h = l && (k === "test" || k === "update"); if (h) loop++; walk(n[k], n, k); if (h) loop--; }
   };
   walk(require("acorn").parse(code, { ecmaVersion: 2020 }), {}, "");

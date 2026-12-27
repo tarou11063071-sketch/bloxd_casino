@@ -2,14 +2,14 @@
 // 12_econ_app2.js  -  More pages of the app Town Life: biz (the phase, menu), auc, aucnew, rent, rset, ct, ct1, ctnew, fact, whole
 //   The rules: 10_econ_macro.js, 10_econ_auction.js, 10_econ_b2b.js. ECO_BIZ: what the buttons do (asked first by onClick of 12_econ_app.js)
 // ============================================================================
-var ECO_BIZ = null, ECO_BIZ_VIEW = /^(biz|fun|news|loan|tax|auc|aucnew|rent|rset|ct|ct1|ctnew|fact|whole)$/;
+var ECO_BIZ = null, ECO_BIZ_VIEW = /^(biz|fun|news|loan|tax|auc|aucnew|rent|rset|ct|ct1|ctnew|fact|whole|use|ship)$/;
 // The page EXPLAIN: what it is, 3 steps, an example with numbers, good to know. It comes by itself the first time that a page is opened (ecoG(pid).h: seen)
 var ECO_TIP = {
   biz: ["ECONOMY", "景気とは？", ["Good and bad times take turns", "1. Good times: sell your things", "2. Bad times: buy cheap stocks", "3. Demand over 100%: sell it now", "Diamond 200, in a bubble 270", "It changes every 12 minutes"], ["良い時と悪い時が順番に来ます", "1. 好景気とバブル: 品物を売る", "2. 不況と恐慌: 安い株を買う", "3. 需給が100%より上の品は売り時", "ダイヤ200 → バブルなら270コイン", "12分ごとに変わり、金利も動きます"]],
   auc: ["AUCTION", "オークションとは？", ["Who offers the most gets it", "1. Press BID: the Coins are held", "2. Somebody bids more: Coins back", "3. Time is over: the highest wins", "Highest bid 500, the next is 550", "Things you win come to your BOX"], ["一番高い値段を付けた人が買えます", "1.「入札」を押す (コインを預ける)", "2. 上回られたらコインは戻る", "3. 時間切れで最高額の人が落札", "最高額が500なら、次の入札は550", "落札した品は「受取」に届きます"]],
   rent: ["RENTING", "賃貸とは？", ["Lend land, or use the land of others", "1. Owner: press LET, choose the rent", "2. Tenant: press RENT two times", "3. The tenant builds and opens a shop", "Rent 200: the owner gets 200 a day", "3 days not paid: the rent ends"], ["土地を貸す、または人の土地を借りる", "1. 持ち主:「貸す」で家賃を選ぶ", "2. 借りる人:「借りる」を2回押す", "3. 借りた土地に建築やお店ができる", "家賃200なら、持ち主に毎日200コイン", "3日分払えないと契約は終わります"]],
-  fact: ["FACTORY", "工場とは？", ["Makes better goods out of materials", "1. The president builds it (5,000)", "2. BRING: sell materials to it", "3. MAKE: wait a few minutes", "Wheat 48 (144) > 16 Bread (320)", "The goods go to WHOLESALE"], ["材料から高く売れる品を作ります", "1. 社長が工場を建てる (5,000)", "2.「材料を渡す」で材料を売る", "3.「製造」を押して数分待つ", "小麦48個 (144) → パン16個 (320)", "完成品は「卸売」に並びます"]],
-  whole: ["WHOLESALE", "卸売とは？", ["Buy from factories, sell for more", "1. Press BUY", "2. Take it out of your BOX", "3. Put it into your own machine", "Buy for 400, sell for 500: +100", "No machine yet? See MY SHOP"], ["工場から仕入れて、高く売ります", "1.「仕入れる」を押す", "2.「受取」から品物を出す", "3. 自分の自販機に入れて値段を決める", "400で仕入れて500で売ると +100", "自販機がないときは「お店アプリ」へ"]],
+  fact: ["FACTORY", "工場とは？", ["The place where things are made", "1. Set your land to FACTORY (/use)", "2. Buy a machine, put it up there", "3. Hold materials, right click it", "Wheat 48 (144) > 16 Bread (320)", "The goods go to WHOLESALE"], ["実際に品物を生産する場所です", "1. 自分の土地の用途を「工場」にする", "2. 製造機を買って、その土地に置く", "3. 材料を手に持って製造機を右クリック", "小麦48個 (144) → パン16個 (320)", "完成品は「卸売」に並びます"]],
+  whole: ["WHOLESALE", "卸売とは？", ["Buy from factories, sell for more", "1. Press BUY", "2. Fetch it, or ask a carrier", "3. Put it into your own machine", "Buy for 400, sell for 500: +100", "No machine yet? See MY SHOP"], ["工場から仕入れて、高く売ります", "1.「仕入れる」を押す", "2. 工場へ取りに行くか運送屋に頼む", "3. 自分の自販機に入れて値段を決める", "400で仕入れて500で売ると +100", "自販機がないときは「お店アプリ」へ"]],
   ct: ["CONTRACT", "契約とは？", ["Sell to one player again and again", "1. Choose player, thing and price", "2. The other one presses ACCEPT", "3. The seller presses DELIVER NOW", "64 Coal for 400 Coins each time", "Every 10 minutes, also by itself"], ["同じ相手に何度も売る約束です", "1. 相手・品物・値段を決めて申し込む", "2. 相手が「契約を結ぶ」を押す", "3. 売る人が「納品する」を押す", "石炭64個を、1回400コインで納品", "10分に1回。自動納品もできます"]],
   loan: ["LOAN", "借金と信用とは？", ["Borrow now, pay back later", "1. BORROW: Coins in your wallet", "2. 30% of your income pays it back", "3. Paid back: your credit goes up", "Borrow 500 at 8%: pay back 540", "You can not pay? File bankruptcy"], ["今コインを借りて、あとで返します", "1.「借りる」で財布にコインが入る", "2. 稼いだ額の30%が自動で返済", "3. 返し終わると信用スコアが上がる", "500を金利8%で借りると、540を返す", "返せないときは自己破産もできます"]]
 }, ECO_TIP_OF = { aucnew: "auc", rset: "rent", ct1: "ct", ctnew: "ct" }, ECO_TIP_HOW = { req: 2, job: 2, tax: 3, board: 5, work: 5, men: 5, staff: 6, books: 6, news: 7, ipo: 8, fund: 10 };
@@ -18,9 +18,8 @@ function ecoFirst(pid, st, v) {                              // open the page v,
   if (ECO_TIP.hasOwnProperty(v) && !(g.h || {})[v]) { g.h = g.h || {}; g.h[v] = 1; ecoGSave(pid); st.tip = v; st.view = "tip"; }
   return st;
 }
-function bizKey(pid, st) { var c = coOf(pid); return [ECO_VER, ecoL(pid).rk, ECO.MACRO ? macSlot() + "." + macLeft() : 0, aucAll().map(function (l) { return Math.ceil(l.e / 10000); }).join(), c && c.x ? c.m + "." + faWait(c, 0) : "", (vmHand(pid) || {}).name, ecoPen(pid)].join(";"); }
+function bizKey(pid, st) { return [ECO_VER, ecoL(pid).rk, ECO.MACRO ? macSlot() + "." + macLeft() : 0, aucAll().map(function (l) { return Math.ceil(l.e / 10000); }).join(), (vmHand(pid) || {}).name, ecoPen(pid)].join(";"); }
 function ecoShortIt(pid, it) { return snsCut(ecoName(pid, it[0]), 6); }
-function faWait(c, i) { return c.x.j[i] ? Math.max(0, Math.ceil((c.x.j[i][1] - Date.now()) / 60000)) : 0; }
 function rentList(pid) { var w = snsWho(pid), f = function (p) { var o = TW_OWN[p.n], r = rentOf(p); return !o ? 0 : r && r.w === w ? 3 : o[0] === w ? 2 : r && !r.w ? 1 : 0; }; return twLands().map(function (p) { return [f(p), p]; }).filter(function (q) { return q[0]; }).sort(function (a, b) { return b[0] - a[0]; }); }
 (function () {
   var A = APP_REGISTRY.eco, GO = "#25a04a", NO = "#4a4c54", BLUE = "#3a4a6a", W = "#ffffff", GOLD = "#ffe070", SOFT = "#cfd6e4";
@@ -48,8 +47,8 @@ function rentList(pid) { var w = snsWho(pid), f = function (p) { var o = TW_OWN[
     this.text(ui, 0, 0.29, 0.046, t("NOW: ", "今の景気: ") + t(m.en, m.jp) + (off ? "" : t(", ", "  あと") + macLeft() + t(" min", "分")), W); this.text(ui, 0, 0.243, 0.034, t("CASH x", "換金 x") + m.cash + t("   loans ", "   金利 ") + macPct(ecoLoanRate(pid)), GOLD); this.text(ui, 0, 0.202, 0.032, t(m.een, m.ejp), W);
     if (!off) this.text(ui, 0, 0.152, 0.034, t("Next, they say: ", "次のうわさ (7割当たる): ") + t(n.en, n.jp), "#a9d4ff");
     this.text(ui, 0, 0.103, 0.034, t("Demand ", "需給 ") + ecoShortIt(pid, a) + " " + ecoPct(a) + "%" + " / " + ecoShortIt(pid, b) + " " + ecoPct(b) + "%", "#80ff90");
-    B = [["auc", "AUCTION " + aucAll().length, "オークション " + aucAll().length, "#a0562a"], ["rent", "RENT LAND", "土地の賃貸", "#3a6a2a"], ["ct", "CONTRACTS", "BtoB契約", "#2a5ac0"], ["fact", "FACTORY", "工場", "#6a3a90"], ["whole", "WHOLESALE", "卸売 (仕入れ)", "#8a3040"], ["loan", "LOAN, CREDIT", "ローン・信用", "#3a6a7a"]];
-    for (i = 0; i < 6; i++) { y = 0.02 - Math.floor(i / 2) * 0.115; ui.button(i % 2 ? 0.148 : -0.148, y, 0.284, 0.103, B[i][3], "", "go:" + B[i][0], t(B[i][1], B[i][2])); }
+    B = [["auc", "AUCTION " + aucAll().length, "オークション " + aucAll().length, "#a0562a"], ["rent", "RENT LAND", "土地の賃貸", "#3a6a2a"], ["ct", "CONTRACTS", "BtoB契約", "#2a5ac0"], ["fact", "FACTORY", "工場", "#6a3a90"], ["whole", "WHOLESALE", "卸売 (仕入れ)", "#8a3040"], ["loan", "LOAN, CREDIT", "ローン・信用", "#3a6a7a"], ["use", "LAND USE", "土地の用途", "#4a7a2a"], ["ship", "TRANSPORT " + shAll().length, "運送 " + shAll().length, "#c07a10"]];
+    for (i = 0; i < 8; i++) { y = 0.03 - Math.floor(i / 2) * 0.091; ui.button(i % 2 ? 0.148 : -0.148, y, 0.284, 0.083, B[i][3], "", "go:" + B[i][0], t(B[i][1], B[i][2])); }
     ui.button(-0.148, -0.335, 0.284, 0.095, "#a07a10", "", "app:cash", t("SELL NOW", "換金する")); ui.button(0.148, -0.335, 0.284, 0.095, "#1f8a48", "", "app:stock", t("STOCKS", "株を見る")); this.back(ui);
   };
   A.v_auc = function (pid, ui, st, t) {
@@ -110,7 +109,7 @@ function rentList(pid) { var w = snsWho(pid), f = function (p) { var o = TW_OWN[
     this.text(ui, 0, 0.145, 0.036, q.sn + t(" sells to ", " → ") + q.bn, "#a9d4ff"); this.text(ui, 0, 0.095, 0.034, q.ok ? t("Delivered ", "納品 ") + q.n + t(" times", "回") + (ctWait(q) ? t(", next in ", "、次まで ") + ctWait(q) + t(" min", "分") : t(", ready", "、納品できます")) : t("Waits for the answer", "返事を待っています"), W);
     if (!q.ok) { if (q.by !== w) ui.button(0, 0, 0.58, 0.115, GO, "", "ctyes", t("ACCEPT", "この契約を結ぶ")); }
     else if (sell) { ui.button(0, 0, 0.58, 0.115, ctWait(q) ? NO : GO, "", "deliver", t("DELIVER NOW", "納品する")); ui.button(0, -0.125, 0.58, 0.095, q.a ? "#25704a" : NO, "", "auto", q.a ? t("BY ITSELF: ON", "在庫があれば自動納品: オン") : t("BY ITSELF: OFF", "自動納品: オフ")); }
-    if (!sell && own && own.o === w) { ui.button(0, -0.125, 0.58, 0.095, "#8a3040", "", "payer", c ? t("PAID BY: COMPANY", "支払い: 会社のお金") : t("PAID BY: ME", "支払い: 自分の口座")); this.text(ui, 0, -0.2, 0.032, t("Company with a factory: materials go in", "会社払い: 材料は工場に直接入ります"), SOFT); }
+    if (!sell && own && own.o === w) ui.button(0, -0.125, 0.58, 0.095, "#8a3040", "", "payer", c ? t("PAID BY: COMPANY", "支払い: 会社のお金") : t("PAID BY: ME", "支払い: 自分の口座"));
     ui.button(0, -0.33, 0.58, 0.095, "#5a2028", "", "ctstop", sure(st, "ctstop", t, t("END IT", "この契約をやめる"))); this.back(ui, "ct");
   };
   A.v_ctnew = function (pid, ui, st, t) {
@@ -126,36 +125,47 @@ function rentList(pid) { var w = snsWho(pid), f = function (p) { var o = TW_OWN[
     this.text(ui, 0, -0.24, 0.038, faName(pid, st.item) + " x" + st.q + " = " + pfmt(st.price) + coinWord(pid) + t(" each time", " / 1回"), "#ffd860");
     ui.button(0, -0.335, 0.58, 0.11, to ? GO : NO, "", "offer", t("SEND THE OFFER", "この内容で申し込む")); this.back(ui, "ct");
   };
-  A.v_fact = function (pid, ui, st, t) {
-    var c = coV(pid, st), x = c && c.x, boss = coBoss(pid, c), i, f, k, y, L = [], self = this;
-    this.head(ui, "FACTORY", "工場", "#6a3a90", "Materials in, better goods out", "材料から、もっと高く売れる品を作ります");
-    if (!c) { this.need(pid, ui, t); this.back(ui, "co"); return; }
-    if (!x || !x.l) {
-      this.text(ui, 0, 0.24, 0.042, t("No factory yet", "まだ工場がありません"), W); this.text(ui, 0, 0.17, 0.035, t("Buy ores and crops, make tools and food", "鉱石や作物を買い取り、武器や食品を製造"), "#ffd860"); this.text(ui, 0, 0.12, 0.035, t("Sell them to all shops", "製品はみんなのお店に卸売できます"), "#ffd860");
-      if (boss) ui.button(0, 0, 0.58, 0.115, c.m >= ECO.FACT[0] ? GO : NO, "", "faup", t("BUILD IT ", "工場を建てる ") + pfmt(ECO.FACT[0])); else this.text(ui, 0, 0, 0.036, t("The president can build it", "建てられるのは社長です"), W);
-      ui.button(0, -0.2, 0.58, 0.1, "#8a3040", "", "go:whole", t("WHOLESALE", "ほかの会社の製品を見る")); this.back(ui, "co"); return;
-    }
-    this.text(ui, 0, 0.305, 0.036, t("Level ", "レベル ") + x.l + t("   lines ", "   製造中 ") + x.j.length + "/" + x.l + (x.j.length ? "  " + faName(pid, FA[x.j[0][0]][0]) + " " + faWait(c, 0) + t(" min", "分") : ""), "#a9d4ff");
-    st.p = (st.p || 0) % 3;
-    for (i = st.p * 3; i < st.p * 3 + 3; i++) {
-      f = FA[i]; y = 0.225 - i % 3 * 0.133; L = []; for (k in f[4]) L.push(ecoName(pid, k) + " " + (x.m[k] || 0) + "/" + f[4][k]);
-      row(self, ui, y, f[0], faName(pid, f[0]) + " x" + f[1] + "  " + f[3] + t(" min", "分"), L[0], L[1] || "", "#ffd860"); ui.button(0.2, y, 0.15, 0.1, faCan(c, i) && x.j.length < x.l ? GO : NO, "", "make:" + i, t("MAKE", "製造"));
-    }
-    ui.button(-0.148, -0.175, 0.284, 0.085, "#a07a10", "", "bring", t("BRING", "材料を渡す")); ui.button(0.148, -0.175, 0.284, 0.085, BLUE, "", "page", t("NEXT ", "ほかの製品 ") + (st.p + 1) + "/3");
-    this.text(ui, 0, -0.24, 0.033, t("The company pays for what you bring", "材料の代金は会社のお金から払われます"), SOFT);
-    if (boss) { ui.button(-0.148, -0.305, 0.284, 0.08, ECO.FACT[x.l] && c.m >= ECO.FACT[x.l] ? GO : NO, "", "faup", ECO.FACT[x.l] ? t("LV UP ", "強化 ") + pfmt(ECO.FACT[x.l]) : t("TOP LEVEL", "最高レベル")); ui.button(0.148, -0.305, 0.284, 0.08, BLUE, "", "farate", t("PRICE: x", "卸値: x") + FA_RATE[x.p]); }
-    ui.button(0, -0.385, 0.58, 0.055, "#8a3040", "", "go:whole", t("WHOLESALE: SEE THE GOODS", "卸売: できた製品を見る")); this.back(ui, "co");
+  A.v_fact = function (pid, ui, st, t) {                     // no factory in the phone: only how the real one works
+    var i, f, k, L; st.p = (st.p || 0) % 3;
+    this.head(ui, "FACTORY", "工場", "#6a3a90", "Production machines on your factory land", "工場の土地に置いた製造機で作ります");
+    for (i = 0; i < 3; i++) { f = FA[st.p * 3 + i]; L = []; for (k in f[4]) L.push(faName(pid, k) + " x" + f[4][k]); row(this, ui, 0.26 - i * 0.133, f[0], faName(pid, f[0]) + " x" + f[1] + "  " + f[3] + t(" min", "分"), L[0], L[1] || "", "#ffd860"); }
+    ui.button(-0.148, -0.125, 0.284, 0.09, GO, "", "mkbuy", t("GET A MACHINE", "製造機を買う")); ui.button(0.148, -0.125, 0.284, 0.09, BLUE, "", "page", t("NEXT ", "ほかの製品 ") + (st.p + 1) + "/3");
+    ui.button(-0.148, -0.23, 0.284, 0.09, "#4a7a2a", "", "go:use", t("LAND USE", "土地の用途")); ui.button(0.148, -0.23, 0.284, 0.09, "#c07a10", "", "tofa", t("SHOW THE WAY", "工場へ案内"));
+    ui.button(0, -0.335, 0.58, 0.09, "#8a3040", "", "go:whole", t("WHOLESALE: SEE THE GOODS", "卸売: できた製品を見る")); this.back(ui, "biz");
   };
   A.v_whole = function (pid, ui, st, t) {
-    var L = faGoods(), i, q, y, n;
+    var L = mkGoods(), i, m, q, y, n, c;
     this.head(ui, "WHOLESALE", "卸売 (仕入れ)", "#8a3040", "Buy from factories, sell in your shop", "工場から仕入れて、自分のお店で売ろう");
-    if (!L.length) { this.text(ui, 0, 0.17, 0.042, t("No goods right now", "今は製品がありません"), W); this.text(ui, 0, 0.1, 0.035, t("Companies make them in a factory", "会社の工場で作られるとここに並びます"), "#ffd860"); }
+    if (!L.length) { this.text(ui, 0, 0.17, 0.042, t("No goods right now", "今は製品がありません"), W); this.text(ui, 0, 0.1, 0.035, t("Machines in the factories make them", "工場の製造機で作られるとここに並びます"), "#ffd860"); }
     more(ui, st, L.length, 4, -0.36, t);
-    for (i = 0; i < 4 && (q = L[st.p * 4 + i]); i++) { y = 0.262 - i * 0.133; n = Math.min(q[2], faOf(q[1])[1]); row(this, ui, y, q[1], faName(pid, q[1]) + " x" + n, pfmt(n * faPrice(q[0], q[1])) + coinWord(pid), q[0].n + t("  stock ", "  在庫 ") + q[2]); ui.button(0.2, y, 0.15, 0.1, PD(pid).coins >= n * faPrice(q[0], q[1]) ? GO : NO, "", "fabuy:" + q[0].id + "," + q[1], t("BUY", "仕入れる")); }
+    for (i = 0; i < 4 && (m = L[st.p * 4 + i]); i++) { q = m.s[0]; c = coLand(mkLand(m)); y = 0.262 - i * 0.133; n = mkBatch(m); row(this, ui, y, q[0], faName(pid, q[0]) + " x" + n, pfmt(n * q[2]) + coinWord(pid), (c ? c.n : m.n) + t("  stock ", "  在庫 ") + q[1]); ui.button(0.2, y, 0.15, 0.1, PD(pid).coins >= n * q[2] ? GO : NO, "", "fabuy:" + m.id, t("BUY", "仕入れ")); }
     ui.button(L.length > 4 ? -0.148 : 0, -0.36, L.length > 4 ? 0.284 : 0.58, 0.085, "#c8502a", "", "shop", t("MY SHOP", "お店アプリ")); this.back(ui, "biz");
   };
 
-  var ct = function (f) { return function (pid, st) { var q = ctFind(pid, st.ct); if (q) f(q, pid, st); }; }, co = function (f) { return function (pid, st, a, was) { var c = coV(pid, st); if (c) f(pid, c, a, st, was); }; };
+  A.v_use = function (pid, ui, st, t) {
+    var L = twOwned(pid), p = L.filter(function (q) { return q.n === (st.land || (luHere(pid) || {}).n) || String(q.n) === st.land; })[0] || L[0], i, u, k = luOf(p);
+    this.head(ui, "LAND USE", "土地の用途", "#4a7a2a", "Each change costs " + ECO.USE, "変更は1回 " + ECO.USE + "コイン"); this.back(ui, "biz");
+    if (!p) { this.text(ui, 0, 0.17, 0.042, t("You have no land yet", "まだ土地を持っていません"), W); return; }
+    st.land = String(p.n); ui.button(0, 0.285, 0.58, 0.075, "#3a3a44", "", "uland", twName(pid, p) + (coLand(p) ? t(" (company)", " (会社)") : "") + (L.length > 1 ? "  >" : ""));
+    for (i = 0; i < 6; i++) { u = LAND_USE[i]; ui.button(0, 0.18 - i * 0.1, 0.58, 0.09, i === k ? GO : u[2], "", "uset:" + i, null); this.text(ui, 0, 0.202 - i * 0.1, 0.042, t(u[0], u[1]) + (i === k ? t(" (now)", " (今)") : ""), W); this.text(ui, 0, 0.158 - i * 0.1, 0.03, t(u[3], u[4]), "#e8e8f0"); }
+  };
+  A.v_ship = function (pid, ui, st, t) {
+    var w = snsWho(pid), L = shAll().slice().sort(function (a, b) { return (b.o === w || b.w === w) - (a.o === w || a.w === w); }), i, q, y, m, b;
+    this.head(ui, "TRANSPORT", "運送", "#c07a10", "GO: fetch it. ASK: a carrier", "案内: 自分で取りに行く / 依頼: 運送屋に頼む");
+    if (!L.length) { this.text(ui, 0, 0.17, 0.042, t("No goods on the way", "荷物はありません"), W); this.text(ui, 0, 0.1, 0.035, t("Jobs for carriers come here too", "運び屋の仕事もここに並びます"), GOLD); }
+    more(ui, st, L.length, 4, -0.36, t);
+    for (i = 0; i < 4 && (q = L[st.p * 4 + i]); i++) {
+      y = 0.262 - i * 0.133; m = q.o === w; b = Math.max(1, Math.ceil((q.e - Date.now()) / 60000)) + t(" min", "分");
+      row(this, ui, y, Object.keys(q.g)[0], shWhat(pid, q), q.n + " > " + (q.c ? t("factory", "工場") : t("box", "受取")) + "  " + pfmt(q.p) + coinWord(pid), !q.s ? t("Waits in the factory ", "工場で保管中 ") + b : q.s === 1 ? t("Comes within ", "あと ") + b + t("", "以内に到着") : t("A player brings it", "プレイヤーが運送中"));
+      if (m && !q.s) ui.button(0.2, y + 0.028, 0.15, 0.05, "#c07a10", "", "ship:" + q.i, t("ASK", "依頼"));
+      if (m && !q.s || q.w === w) ui.button(0.2, m ? y - 0.028 : y, 0.15, m ? 0.05 : 0.1, BLUE, "", "shgo:" + q.i, t("GO", "案内"));
+      if (!m && q.s === 1) ui.button(0.2, y, 0.15, 0.1, GO, "", "shtake:" + q.i, t("TAKE", "受ける"));
+    }
+    ui.button(L.length > 4 ? -0.148 : 0, -0.36, L.length > 4 ? 0.284 : 0.58, 0.085, "#6a3a90", "", "shsend", t("SEND WHAT I HOLD", L.length > 4 ? "手の材料を送る" : "手に持った材料を製造機へ送る"));
+    this.back(ui, "biz");
+  };
+
+  var ct = function (f) { return function (pid, st) { var q = ctFind(pid, st.ct); if (q) f(q, pid, st); }; };
   ECO_BIZ = {
     bid: function (pid, st, a) { aucBid(pid, aucFind(Number(a))); },
     bprice: function (pid, st, a) { st.price = Number(a); },
@@ -173,11 +183,15 @@ function rentList(pid) { var w = snsWho(pid), f = function (p) { var o = TW_OWN[
     "with": function (pid, st, a) { st.w = (st.w || 0) + Number(a); },
     role2: function (pid, st) { st.sell = !st.sell; },
     offer: function (pid, st) { if (st.to && ctNew(pid, st.to, st.sell, st.item, st.q, st.price)) st.view = "ct"; },
-    faup: co(function (pid, c) { if (coBoss(pid, c)) faUp(pid, c); }),
-    farate: co(function (pid, c) { if (coBoss(pid, c) && c.x) { c.x.p = (c.x.p + 1) % FA_RATE.length; coSave(c); ECO_VER++; } }),
-    bring: co(function (pid, c) { faGive(pid, c); }),
-    make: co(function (pid, c, a) { faMake(pid, c, Number(a)); }),
-    fabuy: function (pid, st, a) { a = a.split(","); faBuy(pid, coFind(Number(a[0])), a[1]); },
+    fabuy: function (pid, st, a) { if (mkBuy(pid, vmFind(+a))) st.view = "ship"; },
+    mkbuy: function (pid) { var i = BLOZON_CATS.indexOf(vmShelf(MK_K)); ecoOpen(pid, "blozon", { cat: i, item: null }); },
+    ship: function (pid, st, a) { shAsk(pid, shFind(+a)); },
+    shsend: function (pid) { shSend(pid); },
+    shtake: function (pid, st, a) { shTake(pid, shFind(+a)); },
+    shgo: function (pid, st, a) { ecoGo(pid, "ship:" + a); },
+    tofa: function (pid) { var m = mkAll().filter(function (m) { return mkMay(pid, m); })[0], p = m ? mkLand(m) : twOwned(pid).filter(function (p) { return luOf(p) === 1; })[0]; if (p) ecoGo(pid, "n:" + p.n); else ecoNo(pid, "Set your land to FACTORY first (/use).", "先に土地の用途を「工場」にしてください (/use)。"); },
+    uset: function (pid, st, a) { luSet(pid, twLand(st.land), +a); },
+    uland: function (pid, st) { var L = twOwned(pid), i = L.map(function (p) { return String(p.n); }).indexOf(st.land); if (L.length) st.land = String(L[(i + 1) % L.length].n); },
     broke: function (pid, st, a, was) { if (!ecoCanBroke(pid) || twice(st, was, "broke")) ecoBroke(pid); }
   };
 })();

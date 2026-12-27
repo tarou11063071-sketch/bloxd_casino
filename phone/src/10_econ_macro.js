@@ -60,12 +60,13 @@ function ecoBkAdd(name, co) { var L = dbGetJSON(null, "eco_bk", null) || []; L.u
 // c.y: points. A loss: 1, wages that could not be paid: 2, a profit: back to 0. With ECO.BROKE points (one less in a crisis) and nearly no Coins left it is over
 function coDanger(c) { return c.y >= ECO.BROKE - (mac() === MACRO_ECONOMY[3] ? 1 : 0) && c.m < ECO.BROKE_SAFE; }
 function coBroke(c) {
-  var x = c.x, o = c.o, p;
+  var o = c.o, p;
   coSubs(c).forEach(function (q) { if (q.o) { q.p = 0; coSave(q); } else coJoinUp(c, q); });
   coTell(c, c.n + " is BANKRUPT. Its assets go to the auction.", "「" + c.n + "」は倒産しました。資産は差し押さえオークションに出品されます。");
   if (c.l) coUnlist(c);
+  coLands(c).forEach(aucLand);
   CO.splice(CO.indexOf(c), 1); coSave(c); coList(); ecoFundAdd(c.m); c.m = 0; ecoBkAdd(c.n, 1);
-  if (c.e || x) aucNew("co", [c.n, c.e, x ? x.l : 0, x ? x.m : {}, x ? x.g : {}], 1, "", "", Math.max(300, Math.round((c.e * ECO.HIRE + faWorth(c)) * 0.4)));
+  if (c.e) aucNew("co", [c.n, c.e], 1, "", "", Math.max(300, Math.round(c.e * ECO.HIRE * 0.4)));
   if (o) twLands().forEach(function (p) { var q = TW_OWN && TW_OWN[p.n]; if (q && q[0] === o && q[3]) aucLand(p); });      // land that was open for the company
   if ((p = snsOnline(o))) ecoVu(p, -150);
   ecoNews(ecoShort(c) + " is bankrupt", "「" + ecoShort(c) + "」が倒産した"); macTell(c.n + " is bankrupt", "「" + c.n + "」が倒産しました");
