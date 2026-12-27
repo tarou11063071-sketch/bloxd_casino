@@ -171,11 +171,22 @@ function twWildFree(p) {                                     // can this square 
   m = TOWN.CENTER; return b < m[0] - 160 || a > m[0] + 160 || d < m[1] - 160 || c > m[1] + 160;
 }
 function twName(pid, p) { return p.wild ? tl(pid, "Land " + p.n, "土地 " + p.n) : tl(pid, "Plot " + p.n, "土地" + p.n + "番"); }
+var TW_MAX = 360;                                            // so many blocks the game takes in one box (seen in the game 2026-12-27). It says so when it is less
 function twSet(x, y, z, x2, y2, z2, name) {
-  return psafe(function () {
-    try { api.setBlockRect([x, y, z], [x2, y2, z2], name); } catch (e) { if (!/\|meta\|/.test(name)) throw e; api.setBlockRect([x, y, z], [x2, y2, z2], name.split("|")[0]); }      // the game does not know this turn of the block
+  var a = x2 - x, b = y2 - y, c = z2 - z, m, r;
+  if ((a + 1) * (b + 1) * (c + 1) > TW_MAX) {                // too many: two halves
+    if (a >= b && a >= c) { m = x + (a >> 1); return twSet(x, y, z, m, y2, z2, name) && twSet(m + 1, y, z, x2, y2, z2, name); }
+    if (c >= b) { m = z + (c >> 1); return twSet(x, y, z, x2, y2, m, name) && twSet(x, y, m + 1, x2, y2, z2, name); }
+    m = y + (b >> 1); return twSet(x, y, z, x2, m, z2, name) && twSet(x, m + 1, z, x2, y2, z2, name);
+  }
+  r = psafe(function () {
+    try { api.setBlockRect([x, y, z], [x2, y2, z2], name); } catch (e) {
+      m = /(\d+) is the max/.exec(String(e && e.message || e)); if (m && +m[1] > 0 && +m[1] < TW_MAX) { TW_MAX = +m[1]; return 2; }
+      if (!/\|meta\|/.test(name)) throw e; api.setBlockRect([x, y, z], [x2, y2, z2], name.split("|")[0]);      // the game does not know this turn of the block
+    }
     return true;
   }, false);
+  return r === 2 ? twSet(x, y, z, x2, y2, z2, name) : r;
 }
 // The game did not take a box: true = the same once more in the next tick, after 5 times it goes on without it
 var TW_FAIL = 0;
@@ -514,7 +525,7 @@ function twCommand(pid, arg) {
   var p = camPos(pid);
   twLoad();
   if (arg === "check") {                                     // what is wrong? For a screenshot
-    arg = ["save " + OWN_V + " " + OWN_STATE + " lobby " + (api.getLobbyName && apiTry("getLobbyName")), "town " + (TW ? [TW.x, TW.y, TW.z, TW.n] : "none"), "saved " + String(dbRaw(null, "town")).slice(0, 40), "owners " + Object.keys(TW_OWN || {}).length, "part " + dbLim(), "bad " + JSON.stringify(TW_BAD).slice(0, 60), "known " + twHint(pid), "errors " + PHONE_ERRORS.length + " " + PHONE_ERRORS.slice(-2).join(" / ").slice(0, 160)].join(" | "); twSay(pid, arg, arg); return;
+    arg = ["save " + OWN_V + " " + OWN_STATE + " lobby " + (api.getLobbyName && apiTry("getLobbyName")), "town " + (TW ? [TW.x, TW.y, TW.z, TW.n] : "none"), "saved " + String(dbRaw(null, "town")).slice(0, 40), "owners " + Object.keys(TW_OWN || {}).length + ", you " + (TW_OWN ? twOwned(pid).length : "?") + (snsWho(pid) && PD(pid).snsId ? "" : " (no id)"), "part " + dbLim(), "bad " + JSON.stringify(TW_BAD).slice(0, 60), "known " + twHint(pid), "errors " + PHONE_ERRORS.length + " " + PHONE_ERRORS.slice(-2).join(" / ").slice(0, 160)].join(" | "); twSay(pid, arg, arg); return;
   }
   if (TW) { twSay(pid, (twDone() ? "The town: " : "It is being built: ") + "x " + TW.x + ", y " + (TW.y + 1) + ", z " + TW.z, (twDone() ? "町の場所: " : "作っている途中です: ") + "x " + TW.x + ", y " + (TW.y + 1) + ", z " + TW.z); return; }
   if (arg === "here" && p) { TW_JOB = twLook(Math.floor(p[0]), Math.floor(p[2]) - 13, Math.floor(p[1])); TW_JOB.who = pid; twSay(pid, "Looking at the ground...", "地面を調べています..."); return; }

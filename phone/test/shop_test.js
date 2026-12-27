@@ -2,7 +2,7 @@
 //   node build.js && PART=town|vend|gold|kinds|lost|owner|visit|office|npc|shelf|crowd node test/shop_test.js        (no PART: all, one after the other)
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const code = fs.readFileSync(process.env.FILE || path.join(__dirname, "..", "dist_world_code.js"), "utf8");
-const errors = []; let ctx, clock = 1766000000000, nextId = 1, W, inv, pos, dir, db = {}, lobby = {}, meshes, set, chat, sounds, hand, most, full = {}, ground, refuse;
+const errors = []; let rectMax = 360, ctx, clock = 1766000000000, nextId = 1, W, inv, pos, dir, db = {}, lobby = {}, meshes, set, chat, sounds, hand, most, full = {}, ground, refuse;
 const EMOJI = /[\u{1F000}-\u{1FAFF}\u2600-\u27BF]/u;
 const check = (c, l) => { if (!c) errors.push("CHECK FAILED: " + l); };
 const key = (x, y, z) => x + "," + y + "," + z, blk = (x, y, z) => { const k = key(x, y, z); return W.has(k) ? W.get(k) : ground(x, y, z); };
@@ -20,7 +20,7 @@ const api = {
   getPlayerFacingInfo: (p) => ({ camPos: [pos[p][0], pos[p][1] + 1.6, pos[p][2]], dir: dir[p] || [0, 0, 1] }), configureShopCategory() {}, createShopItem() {}, setClientOption() {}, getClientOption: () => null, isMobile: () => false, isPlayerCrouching: () => false,
   playSound(p, n, v, r) { if (!(r >= 0.5 && r <= 4) && r !== undefined) throw new Error("rate " + r); sounds.push(p + ":" + n); }, getEntityType: () => "Player", getHealth: () => 100,
   getBlock: (x, y, z) => blk(x, y, z), setBlock(x, y, z, b) { W.set(key(x, y, z), b); }, isBlockInLoadedChunk: (x, y, z) => Object.values(pos).some((p) => Math.abs(p[0] - x) < 110 && Math.abs(p[2] - z) < 110),
-  setBlockRect(a, b, n) { for (let i = 0; i < 3; i++) if (a[i] > b[i] || !Number.isInteger(a[i]) || !Number.isInteger(b[i])) throw new Error("bad rect " + a + " " + b); for (let x = a[0]; x <= b[0]; x++) for (let y = a[1]; y <= b[1]; y++) for (let z = a[2]; z <= b[2]; z++) W.set(key(x, y, z), n); },
+  setBlockRect(a, b, n) { for (let i = 0; i < 3; i++) if (a[i] > b[i] || !Number.isInteger(a[i]) || !Number.isInteger(b[i])) throw new Error("bad rect " + a + " " + b); { const v = (b[0] - a[0] + 1) * (b[1] - a[1] + 1) * (b[2] - a[2] + 1); if (v > rectMax) throw new Error("setBlockRect rect contains " + v + " blocks, but " + rectMax + " is the max"); } for (let x = a[0]; x <= b[0]; x++) for (let y = a[1]; y <= b[1]; y++) for (let z = a[2]; z <= b[2]; z++) W.set(key(x, y, z), n); },
   getSelectedInventorySlotI: (p) => hand[p] || 0, getItemSlot: (p, i) => (inv[p] || [])[i] || null, getHeldItem: (p) => { const q = (inv[p] || [])[hand[p] || 0]; return q ? { name: q.name, amount: q.amount } : null; },
   getInventoryItemAmount: (p, n) => count(p, n), inventoryIsFull: (p) => !!full[p],
   giveItem(p, n, a) { if (full[p]) return 0; inv[p] = inv[p] || []; const q = inv[p].find((e) => e && e.name === n && !e.attributes); if (q) q.amount += a; else inv[p].push({ name: n, amount: a }); return a; },
