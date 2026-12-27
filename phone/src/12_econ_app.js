@@ -17,7 +17,7 @@ var ECO_HOW = [      // title, lines, picture, button: [page or app, words]
   ["ALL TOGETHER", "町を育てる", ["Taxes, fees and gifts build the town", "Farm shop, smithy, bank, a district", "Every day has its event", "Together you reach more"], ["税金・手数料・寄付で町が発展", "農園の店・鍛冶屋・銀行・南地区", "毎日ちがうイベントがある", "みんなで協力すると早く進む"], "Wheat", "fund", "TOWN PROJECT", "町の事業を見る"],
   ["ECONOMY", "景気と需給", ["Boom, bubble, recession, crisis", "Prices, stocks and interest follow", "What nobody sells gets rare: up to x2", "Buy stocks in bad times"], ["好景気・バブル・不況・恐慌が巡る", "換金額・株価・金利が連動する", "誰も売らない品は最大2倍に高騰", "不況で仕込み、好景気で売る"], "Gold Bar", "biz", "THE ECONOMY", "景気を見る"],
   ["AUCTION", "賃貸と競売", ["RENT OUT your land: rent every day", "No land? Rent some, open a shop", "Unpaid tax: the land is auctioned", "The highest bid wins"], ["土地を賃貸に出すと毎日家賃が入る", "土地がなくても借りて開店できる", "税の滞納や倒産の資産は競売へ", "最高額の人が落札できる"], "Maple Log", "auc", "TO THE AUCTION", "オークションへ"],
-  ["FACTORY", "工場と契約", ["Set your land to FACTORY (/use)", "Stand there: make any item", "Shops buy the goods: WHOLESALE", "CONTRACTS: deliver again and again"], ["土地の用途を「工場」にする", "そこで好きな物を何でも作れる", "製品は卸売でお店が仕入れる", "契約: 決めた値段でくり返し納品"], "Iron Pickaxe", "ct", "CONTRACTS", "契約を見る"],
+  ["FACTORY", "工場と契約", ["Set your land to FACTORY (/use)", "Make things there your own way", "Shops buy the goods: WHOLESALE", "CONTRACTS: deliver again and again"], ["土地の用途を「工場」にする", "そこで好きな物を自由に作る", "製品は卸売でお店が仕入れる", "契約: 決めた値段でくり返し納品"], "Iron Pickaxe", "ct", "CONTRACTS", "契約を見る"],
   ["BROKE?", "破産と再起", ["3 losses in a row, no Coins: the end", "Its assets go to the auction", "Too much debt? File for bankruptcy", "Work brings your credit score back"], ["会社は3回連続赤字・資金不足で倒産", "資産はオークションに出品される", "返せない借金は自己破産できる", "働けば信用スコアは戻る"], "Coal", "loan", "CREDIT SCORE", "信用を見る"]
 ];
 var ECO_ASK = [["Coal", 5], ["Iron Bar", 30], ["Gold Bar", 60], ["Diamond", 250], ["Maple Log", 5], ["Wheat", 5], ["Stone", 2], ["Dirt", 1]];      // things to ask for, and a price to start with
@@ -28,7 +28,7 @@ function ecoTyped(pid, w, msg) {
   if (w.eco === "co") { if (coNew(pid, msg, w.kind % 10, w.kind > 9 && coOf(pid)) && ph && ph.appState.eco) ph.appState.eco.view = w.kind > 9 ? "group" : "co"; }
   else if (w.eco === "about") { if (coLead(pid, n = coFind(w.kind))) { n.i = /^(-|なし)$/.test(String(msg).trim()) ? "" : snsClean(msg, ECO.CO_TEXT); coSave(n); coSay(pid, "Saved. Everybody sees it on the hiring board and in the ranking.", "会社の説明を保存しました。求人ボードとランキングから、だれでも見られます。", "#80ff90"); } }
   else if (w.eco === "wage") { if (ph && (w = ph.appState.eco) && (msg = coV(pid, w)) && n >= 0) coWageSet(pid, msg, msg.w[w.wm], coWay(msg, msg.w[w.wm]), n); }
-  else if (w.eco === "make") { if (ph && (w = ph.appState.eco)) { w.fs = String(msg).slice(0, 40); w.p = 0; w.view = "fact"; } }
+  else if (w.eco === "fput") faPut(pid, n);
   else if (w.eco === "rent") { if (ph && ph.appState.eco) rentSet(pid, twLand(ph.appState.eco.land), n || 0); }
   else if (n >= 1 && ph && ph.appState.eco) ph.appState.eco[w.eco] = Math.min(n, w.eco === "q" ? ECO.REQ_MOST : VM.PRICE_MOST);
   if (ph && ph.app === "eco") phoneRenderApp(ph);
@@ -223,7 +223,7 @@ registerApp({
     if (c !== coOf(pid)) ui.button(0, 0.045, 0.58, 0.105, "#2a5ac0", "", "go:group", t("BACK TO THE PARENT", "親会社に戻る")); else ui.button(0, 0.045, 0.58, 0.105, "#25a04a", "", "go:work", t("WORK: BRING GOODS", "仕事をする (納品)"));
     B = [["go:men", "TEAM", "社員", "#2a5ac0"], ["go:staff", "STAFF", "従業員", "#6a3a90"], ["go:books", "BOOKS", "決算", "#3a4a6a"], ["go:money", "MONEY", "お金", "#a07a10"], ["go:ipo", "IPO", "上場", "#12507a"], ["go:rank", "RANK", "順位", "#3a4a6a"], ["go:group", "GROUP", "グループ", coOffered(c) ? "#c07a10" : "#8a3040"], ["go:perk", "PERKS", "特典", "#a07a10"]];
     for (i = 0; i < 8; i++) { y = -0.075 - Math.floor(i / 4) * 0.115; ui.button((i % 4 - 1.5) * 0.147, y, 0.139, 0.102, B[i][3], "", B[i][0], t(B[i][1], B[i][2]) + (!i && role > 0 && c.a.length ? " +" + c.a.length : "")); }
-    ui.button(-0.195, -0.315, 0.186, 0.085, "#3a7aff", "", "how:5", t("HOW TO", "しくみ")); ui.button(0, -0.315, 0.186, 0.085, "#6a3a90", "", "go:fact", t("FACTORY", "工場")); ui.button(0.195, -0.315, 0.186, 0.085, "#5a2028", "", "leave", st.sure === "leave" ? t("SURE?", "もう一度") : role > 1 ? t("CLOSE IT", "解散する") : t("LEAVE", "退社する"));
+    ui.button(-0.195, -0.315, 0.186, 0.085, "#3a7aff", "", "how:5", t("HOW TO", "しくみ")); ui.button(0, -0.315, 0.186, 0.085, "#6a3a90", "", "go:use", t("LAND USE", "用途")); ui.button(0.195, -0.315, 0.186, 0.085, "#5a2028", "", "leave", st.sure === "leave" ? t("SURE?", "もう一度") : role > 1 ? t("CLOSE IT", "解散する") : t("LEAVE", "退社する"));
     this.back(ui);
   },
   v_kind: function (pid, ui, st, t) {

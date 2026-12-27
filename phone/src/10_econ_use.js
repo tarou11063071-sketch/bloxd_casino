@@ -1,13 +1,13 @@
 // ============================================================================
 // 10_econ_use.js  -  What land is used for, and transport
 //   TW_OWN[n][7]: number in LAND_USE. The owner chooses it on the page "use" (12_econ_app2.js), each change costs ECO.USE Coins
-//     factory: the place where things are really made: every item can be made there (10_econ_b2b.js)
+//     factory: the place where things are really made: people make things there in their own way and can put them into the wholesale (10_econ_b2b.js)
 //     farm: one more for each ripe crop. shop: more customers. store: more kinds of goods in the wholesale of the same owner. home: half the tax, no customers
 //   Shipment: { i, o: who ordered it, n: name, g: { item: n }, f: from: number of the land or [x, y, z], c: 0, p: Coins for the carrier,
 //     s: 0 waits to be fetched, 1 waits for a carrier, 2 a player goes there, 3 a player has it, w: that player, e: time when the carrier of the town brings it }
 //   Saved for the world: "eco_ship"
 // ============================================================================
-var LAND_USE = [["No use", "用途なし", "#4a4c54", "Nothing special", "特別な効果はありません"], ["Factory", "工場", "#6a3a90", "Make any item you like here", "好きなアイテムを何でも作れます"], ["Farm", "農地", "#4a7a2a", "+1 for each ripe crop", "育った作物の収穫が1個ずつ増えます"],
+var LAND_USE = [["No use", "用途なし", "#4a4c54", "Nothing special", "特別な効果はありません"], ["Factory", "工場", "#6a3a90", "Make things your own way, sell them", "自由に物を作る場所。卸売にも出せます"], ["Farm", "農地", "#4a7a2a", "+1 for each ripe crop", "育った作物の収穫が1個ずつ増えます"],
   ["Shop", "店舗", "#c07a10", "30% more customers", "お客さんが30%増えます"], ["Warehouse", "倉庫", "#3a6a7a", "2 more kinds for your wholesale", "卸売に出せる品が2種類増えます"], ["Home", "住宅", "#2a5ac0", "Half the tax, no customers", "土地税が半額。お客さんは来ません"]];
 function luOf(p) { return p && TW_OWN && (TW_OWN[p.n] || [])[7] || 0; }
 function luAt(x, z) { return luOf(twPlotAt(Math.floor(x), Math.floor(z))); }
@@ -32,9 +32,8 @@ function shSave() { ECO_VER++; dbSetP(null, "eco_ship", JSON.stringify(SHIPS)); 
 function shFind(i) { return shAll().filter(function (q) { return q.i === i; })[0] || null; }
 function shWhat(pid, q) { return Object.keys(q.g).map(function (k) { return faName(pid, k) + " x" + q.g[k]; }).join(", "); }
 function shFull(pid) { var w = snsWho(pid); return shAll().length >= ECO.SHIPS || SHIPS.filter(function (q) { return q.o === w; }).length > 2 ? !ecoNo(pid, "Too many goods are on the way.", "運送中の荷物がいっぱいです。先に届くのを待ってください。") : false; }
-function shFee(g) { var v = 0, k; for (k in g) v += g[k] * faCost(k); return Math.max(30, Math.round(v * ECO.SHIP)); }
-function shNew(pid, g, from, c) {
-  var q = { i: 1, o: snsWho(pid), n: pname(pid), g: g, f: from, c: c, p: shFee(g), s: 0, w: 0, e: Date.now() + 1800000 }; shAll().forEach(function (x) { q.i = Math.max(q.i, x.i + 1); }); SHIPS.push(q); shSave(); return q;
+function shNew(pid, g, from, v) {                             // v: what the goods are worth
+  var q = { i: 1, o: snsWho(pid), n: pname(pid), g: g, f: from, c: 0, p: Math.max(30, Math.round(v * ECO.SHIP)), s: 0, w: 0, e: Date.now() + 1800000 }; shAll().forEach(function (x) { q.i = Math.max(q.i, x.i + 1); }); SHIPS.push(q); shSave(); return q;
 }
 function shAsk(pid, q) {                                     // a carrier brings it: a player, or after 3 minutes the one of the town
   if (!q || q.s || q.o !== snsWho(pid) || !ecoPay(pid, q.p)) return false;
@@ -69,7 +68,7 @@ function shTick(now) {                                       // every second
   faTick();
   coAll().forEach(function (c) {                             // factories that were only in the phone (older versions): what they cost and what was in them is paid back
     var x = c.x, n, k; if (!x) return;
-    n = [0, 5000, 15000, 35000][x.l] || 0; for (k in x.m) n += ecoItem(k)[1] * x.m[k]; for (k in x.g) n += faCost(k) * x.g[k];
+    n = [0, 5000, 15000, 35000][x.l] || 0; for (k in x.m) n += ecoItem(k)[1] * x.m[k]; for (k in x.g) n += npcGuide(k) * x.g[k];
     c.x = null; c.m += n; coSave(c); if (n) coTell(c, "The factory of the phone is gone: +" + pfmt(n) + " Coins for the company", "スマホ内の工場はなくなりました。代金 +" + pfmt(n) + "コインを会社に返しました");
   });
 }
