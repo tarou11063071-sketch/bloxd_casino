@@ -23,8 +23,8 @@ var BLOZON_CATS = [   // item: [Bloxd item name, amount, price, Japanese name, i
   { id: "ITEMS", jp: "アイテム", color: "#a040d0", items: [
     ["Arrow", 32, 1500, "矢", "#d0d0d0"], ["Apple", 10, 800, "リンゴ", "#e03030"], ["Bread", 10, 1000, "パン", "#d0a060"], ["Torch", 16, 600, "たいまつ", "#f0a020"]] },
   { id: "PC SHOP", jp: "PCショップ", color: "#2050c0", items: [["Desktop PC", 1, 1500, "デスクトップPC", "#4080ff", "d"], ["Laptop", 1, 2500, "ノートPC", "#a0a8b8", "l"]] },      // 04_epc.js. The last one: which kind
-  { id: "SHOP GOODS", jp: "お店用品", color: "#c8502a", items: [["Vending Machine", 1, 4000, "自販機", "#d83030", "v"], ["Showcase", 1, 1200, "ショーケース", "#a8dcf0", "v1"], ["Buying Box", 1, 2000, "買取ボックス", "#f0c830", "v2"], ["Gacha Machine", 1, 3000, "ガチャ", "#ff60b0", "v3"]] },      // 08_vending.js, 08_vending_kinds.js
-  { id: "SHOP FRONT", jp: "店先の品", color: "#8a5a30", items: [["Shop Sign", 1, 500, "看板", "#ffe070", "v4"], ["Cash Register", 1, 1500, "レジ", "#40c060", "v5"]] }
+  { id: "SHOP GOODS", jp: "お店用品", color: "#c8502a", items: [["Vending Machine", 1, 1000, "自販機", "#d83030", "v"], ["Showcase", 1, 300, "ショーケース", "#a8dcf0", "v1"], ["Buying Box", 1, 500, "買取ボックス", "#f0c830", "v2"], ["Gacha Machine", 1, 800, "ガチャ", "#ff60b0", "v3"]] },      // 08_vending.js, 08_vending_kinds.js
+  { id: "SHOP FRONT", jp: "店先の品", color: "#8a5a30", items: [["Shop Sign", 1, 100, "看板", "#ffe070", "v4"], ["Cash Register", 1, 400, "レジ", "#40c060", "v5"]] }
 ];
 function blozonItemName(pid, it) { return tl(pid, it[0], it[3]); }
 function blozonPrice(it, pid) { return Math.ceil(it[2] * BLOZON_PRICE_RATE * (ecoEvent().sale || 1) * (pid && coOf(pid) ? ECO.PERK_OFF : 1)); }

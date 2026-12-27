@@ -12,7 +12,7 @@
 var VM = {
   currencyMode: "phone",        // "phone" = Coins of the phone, "gold" = the item GOLD_ITEM of the inventory
   GOLD_ITEM: "Gold Coin",
-  maxPerPlayer: 5, needLand: true, PRICE: 4000,
+  maxPerPlayer: 5, needLand: true, PRICE: 1000,
   NEAR: 16, STREAM_MS: 500, MESHES: 13, KEEP: 56,      // KEEP: meshes that stay free for machines while many phones are open
   FALL_MS: 600, STOCK: 999, PRICE_MOST: 1000000, PRESETS: [5, 10, 25, 50, 100, 500]
 };
