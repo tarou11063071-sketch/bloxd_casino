@@ -67,6 +67,8 @@ async function packTexts(list) {                                    // -> [packe
 const SHORT = /^(pid|app|map|dir|pos|job|tab|opt|hud|ids|sel|bad|key|sns|cur)$/;      // names of three letters that are there so often that it pays too
 const FAST = /^(cam|hand|photo|sky|map|npc|tw|tg|ec[A-Z]|jpg|px|pix|tag|own|see|ray|vis|vec|draw|pic|img|jp[A-Z]|db|bs|vm|bo|qr|zip|un)/;      // functions with long loops: they keep .length
 const OWN = Object.assign(Object.create(null), { jp: "\u0134", en: "\u0114" });
+// more names that only our own code uses (not the game, not saved, never asked for as x["name"])
+"button part line block state appState maxW onClick hud iconColor wordJp descJp ox oz oy vec opt sel chrome defaultInstalled".split(" ").forEach((w, i) => { OWN[w] = String.fromCharCode(0x1e00 + i * 2); });
 function pack(code, keep) {
   const uses = {}, spots = [], one = [], list = [], at = {}, TR = [], lit = (q) => q && q.type === "Literal" && typeof q.value === "string";
   const place = (L) => { const k = L.join("\u0001"); if (at[k] === undefined) { at[k] = list.length; list.push(...L); } return at[k]; };
@@ -88,6 +90,7 @@ function pack(code, keep) {
     // x === "word" is x == "word" here: nothing but that word can be equal to it (not for "", "0", "12": numbers could)
     if (n.type === "BinaryExpression" && /^[!=]==$/.test(n.operator) && [n.left, n.right].some((q) => lit(q) && /^[a-z_]/i.test(q.value))) { const p = code.indexOf(n.operator, n.left.end); spots.push([p, p + 3, n.operator.slice(0, 2)]); }
     if (lit(n)) {
+      if (OWN[n.value] && !/^(jp|en|line)$/.test(n.value)) throw new Error("pack: " + n.value + " is also asked for as a text, take it out of OWN");      // "line" is only the name of a button
       const isKey = up.type === "Property" && key === "key" && !up.computed, isType = up.type === "BinaryExpression" && [up.left, up.right].some((q) => q.type === "UnaryExpression" && q.operator === "typeof");
       if (!isKey && !isType && up.type !== "ExpressionStatement") (uses["$" + n.value] = uses["$" + n.value] || []).push([n.start, n.end]);
       return;
@@ -99,9 +102,18 @@ function pack(code, keep) {
     if (n.type === "CallExpression" && n.callee.type === "Identifier" && /^(String|Number)$/.test(n.callee.name)) (uses[n.callee.name] = uses[n.callee.name] || []).push([n.callee.start, n.callee.end]);
     // long names of properties: x.defaultInstalled becomes x[name]. Not the short ones: x[name] takes 0.04 microseconds longer (measured in QuickJS)
     const prop = n.type === "MemberExpression" && !n.computed ? n.property : n.type === "Property" && !n.computed && !n.shorthand && n.key.type === "Identifier" ? n.key : null;
+    // (a || {}).b becomes a?.b, delete a[b] becomes DEL_(a, b)
+    if (n.type === "MemberExpression" && n.object.type === "LogicalExpression" && n.object.operator === "||" && !(up.type === "CallExpression" && key === "callee") && !(up.type === "AssignmentExpression" && key === "left") && up.type !== "UpdateExpression" && up.type !== "UnaryExpression") {
+      const r = n.object.right, e = n.object.left.end, z = code.indexOf(")", r.end) + 1;
+      if ((r.type === "ObjectExpression" && !r.properties.length || r.type === "ArrayExpression" && !r.elements.length && n.computed) && /^\)\s*$/.test(code.slice(r.end, z)) && /^\s*\|\|\s*$/.test(code.slice(e, r.start))) { spots.push([e, r.end, ""]); spots.push([z, z, n.computed ? "?." : "?"]); if (prop) prop.chain = z; }
+    }
+    if (n.type === "UnaryExpression" && n.operator === "delete" && n.argument.type === "MemberExpression" && n.argument.computed) {
+      const o = n.argument.object, q = n.argument.property;
+      if (code.slice(o.end, q.start).trim() === "[" && code.slice(q.end, n.end).trim() === "]") spots.push([n.start, o.start, "DEL_("], [o.end, q.start, ","], [q.end, n.end, ")"]);
+    }
     // our own two languages are there hundreds of times: x.jp becomes x.Ĵ (never asked for as x["jp"])
     if (prop && OWN[prop.name]) spots.push([prop.start, prop.end, OWN[prop.name]]); else if (n.type === "Property" && n.shorthand && OWN[n.key.name]) { spots.push([n.start, n.start, OWN[n.key.name] + ":"]); }
-    if (prop && (prop.name.length > 3 || SHORT.test(prop.name)) && (prop.name !== "length" || !loop || !FAST.test(fn))) (uses["$" + prop.name] = uses["$" + prop.name] || []).push([n.type === "Property" ? prop.start : prop.start - 1, prop.end, n.type === "Property" ? "key" : "dot"]);
+    if (prop && !OWN[prop.name] && (prop.name.length > 3 || SHORT.test(prop.name)) && (prop.name !== "length" || !loop || !FAST.test(fn))) (uses["$" + prop.name] = uses["$" + prop.name] || []).push([n.type === "Property" ? prop.start : prop.start - 1, prop.end, n.type === "Property" ? "key" : prop.chain ? "chain" : "dot"]);
     if (up.type === "Program" && n.id) fn = n.id.name; else if (up.type === "Program") fn = "";
     const l = /^(For|While|DoWhile)Statement$/.test(n.type);      // .length stays as it is where a long loop asks for it every time: the game reads it faster
     for (const k in n) if (k !== "type" && k !== "start" && k !== "end") { const h = l && (k === "test" || k === "update"); if (h) loop++; walk(n[k], n, k); if (h) loop--; }
@@ -113,16 +125,16 @@ function pack(code, keep) {
     const text = w[0] === "$" ? w.slice(1) : null, n = uses[w].reduce((k, q) => k + (q[2] ? 0.7 : 1), 0), len = text === null ? w.length : JSON.stringify(text).length;
     if (text === null ? n * (len - 4) < len + 10 : n * (len - 2) < len * 0.4 + 3) { if (text !== null) for (const q of uses[w]) if (text.length > 9 && !q[2]) one.push([q[0], q[1], text]); continue; }
     if (text === null) head += ",PACK_" + i + "=" + w; else { names += (names ? "," : "") + "PACK_" + i; list.push(text); }
-    for (const q of uses[w]) spots.push([q[0], q[1], q[2] ? "[PACK_" + i + "]" : " PACK_" + i + " "]);
+    for (const q of uses[w]) spots.push([q[0], q[1], q[2] ? (q[2] === "chain" ? "." : "") + "[PACK_" + i + "]" : " PACK_" + i + " "]);
     i++;
   }
   // in the order of the code: texts of one screen stand together
   const rest = later.map((q) => [q[0], q[1], () => (q[3] ? " LIST_(" + place(q[2]) + (q[2].length > 2 ? "," + q[2].length : "") + ")" : String(place(q[2])))]).concat(one.map((q) => [q[0], q[1], () => " TEXTS_[" + place([q[2]]) + "] "]));
   rest.sort((a, b) => a[0] - b[0]); for (const q of rest) spots.push([q[0], q[1], q[2]()]);
   const p = TR[0].params.map((q) => q.name); spots.push([TR[0].body.start + 1, TR[0].body.start + 1, "if(" + p[2] + "===undefined&&+" + p[1] + "===" + p[1] + "){" + p[2] + "=TEXTS_[" + p[1] + "+1];" + p[1] + "=TEXTS_[" + p[1] + "]}"]);
-  spots.sort((a, b) => b[0] - a[0]);
+  spots.sort((a, b) => b[0] - a[0] || b[1] - a[1]);      // at the same place: first what is replaced, then what is only put in
   for (const [a, b, name] of spots) code = code.slice(0, a) + name + code.slice(b);
-  return { texts: list, code: UNPACK + "\nvar TEXTS_=UNPACK_([\"@TEXTS@\"].join(\"\"),[\"@LETTERS@\"].join(\"\"));\nfunction LIST_(n,k){return TEXTS_.slice(n,n+(k||2))}\nvar [" + names + "]=TEXTS_" + head + ";\n" + code };
+  return { texts: list, code: UNPACK + "\nvar TEXTS_=UNPACK_([\"@TEXTS@\"].join(\"\"),[\"@LETTERS@\"].join(\"\"));\nfunction DEL_(a,b){delete a[b]}\nfunction LIST_(n,k){return TEXTS_.slice(n,n+(k||2))}\nvar [" + names + "]=TEXTS_" + head + ";\n" + code };
 }
 
 // function a(b) { return c } becomes a = b => c: all functions of the top level stand in one list at the start, so they are there before anything runs

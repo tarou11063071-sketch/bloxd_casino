@@ -126,7 +126,6 @@ registerApp({
       ui.button(0, -0.082, 0.56, 0.066, PCOL.BLUE, "", "write", t("TYPE YOUR OWN (chat)", "チャットで好きな文字を入力"));
     } else if (m.k > 5) {
       i = vmHelp(m.k); [i, i === VM_NICE ? ["", ""] : VM_NICE].forEach(function (q, k) { x = t(q[0], q[1]); if (x) ui.line(0, 0.25 - k * 0.09, Math.min(0.04, 0.56 / snsEm(x)), x, k ? "#80ff90" : "#ffffff"); });
-      if (VM_KINDS[m.k].use === "make" && s) ui.button(0, 0.05, 0.56, 0.1, PCOL.BLUE, "", "type", t("PRICE FOR ONE: ", "卸売の値段 (1個): ") + pfmt(s[2]));
     } else {
       ui.line(0, 0.3, 0.044, t("Sales of your whole shop", "お店全部の売上"), "#ffffff"); ui.line(0, 0.2, 0.07, pfmt(vmSales(pid)) + coinWord(pid), "#ffd860");
       ui.button(0, 0.05, 0.56, 0.12, vmSales(pid) ? PCOL.GOLD : PCOL.GREY, "", "all", t("TAKE EVERYTHING", "全部受け取る")); x = t("NPCs in line: right click = 10% tip", "客が並んだら右クリックで会計 (チップ10%)"); ui.line(0, -0.05, Math.min(0.036, 0.56 / snsEm(x)), x, "#c0c8d8");
@@ -171,7 +170,7 @@ registerApp({
     if (k[0] === "slot") { st.i = n; st.view = "s"; return true; }
     if (k[0] === "remove" && !sure) { st.sure = 1; return true; }
     if (!shopNear(pid, m)) return true;
-    if (m.k === 2 || m.k === MK_K || m.k === 1 && st.view === "m") st.i = 0;
+    if (m.k === 2 || m.k === 1 && st.view === "m") st.i = 0;
     if (k[0] === "want") { if (m.k === 2) vmWant(pid, m); return true; }
     if (k[0] === "fund") { if (m.k === 2) vmFund(pid, m, n); return true; }
     if (k[0] === "all") { if (m.k === 5) vmCollectAll(pid); return true; }

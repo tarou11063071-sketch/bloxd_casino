@@ -88,6 +88,7 @@ function vmLoad() {
   String(dbGetP(null, "vm_list") || "").split(",").forEach(function (id) {
     var q = id && dbGetJSON(null, "vm:" + id, null), m;
     if (!q || !q.length) return;
+    if (q[10] === 26) { (q[7] || []).forEach(function (s) { if (s && s[1] > 0) ecoBoxAdd(q[5], 0, s[0], s[1]); }); vmCells({ x: q[0], y: q[1], z: q[2], f: q[3], k: 18 }).forEach(function (c) { apiTry("setBlock", c[0], c[1], c[2], "Air"); }); dbSetP(null, "vm:" + id, ""); return; }      // production machine of an older version: 2 x 2 like number 18
     m = { id: Number(id), x: q[0], y: q[1], z: q[2], f: q[3], c: q[4] || 0, o: q[5], n: q[6], s: q[7], e: q[8] || 0, t: q[9] || 0, k: VM_KINDS[q[10]] ? q[10] : 0, w: q[11] || "" };
     VMS.push(m); vmMark(m, true);
   });
@@ -112,7 +113,7 @@ function vmAim(pid, k, at) {                                 // at: free block o
   for (i = 0; i < 4; i++) if (VM_FRONT[i][0] === -f[0] && VM_FRONT[i][1] === -f[1]) m.f = i;      // it looks at the player
   vmCells(m).forEach(function (c) {
     if (!VM_FREE.test(blockAt(c[0], c[1], c[2]).split("|")[0]) || me.some(function (p) { return p && Math.abs(p[0] - c[0] - 0.5) < 0.8 && Math.abs(p[2] - c[2] - 0.5) < 0.8 && p[1] > c[1] - 1.8 && p[1] < c[1] + 1; })) bad = bad || 1;
-    i = twPlotAt(c[0], c[2]); if (VM.needLand && !twUse(pid, i) && !(coLand(i) && twBuilder(pid, i)) || K.use === "make" && luOf(i) !== 1) bad = 2;
+    i = twPlotAt(c[0], c[2]); if (VM.needLand && !twUse(pid, i) && !(coLand(i) && twBuilder(pid, i))) bad = 2;
   });
   return { m: m, bad: bad };
 }
@@ -121,7 +122,6 @@ function vmPlace(pid, kind, at) {
   var K = VM_KINDS[kind], A, m, i, id = VM_LOADED ? 1 : 10000;                    // the numbers of the old ones are not known yet
   if (!vmMay(pid, kind)) return null;
   A = vmAim(pid, kind, at); m = A.m;
-  if (A.bad === 2 && K.use === "make") { vmSay(pid, "Set your land to FACTORY first (/use).", "先に土地の用途を「工場」にしてください (/use)。", "#ff8080"); return null; }
   if (A.bad === 2) { vmSay(pid, "It can only stand on your own land. /land to buy some.", K.jp + "は自分の土地にだけ置けます。土地は /land で購入できます。", "#ff8080"); return null; }
   if (A.bad) { vmSay(pid, "Something is in the way (" + K.size.join(" x ") + " must be free: wide, high, deep).", "ブロックや人がじゃまで置けません (幅" + K.size[0] + "・高さ" + K.size[1] + "・奥行" + K.size[2] + "の空きが必要です)。", "#ff8080"); return null; }
   for (i = 0; i < VMS.length; i++) id = Math.max(id, VMS[i].id + 1);
