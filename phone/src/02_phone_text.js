@@ -575,7 +575,6 @@ var INFO_Y = 0.506;
 function phoneInfo(ph) {
   var pid = ph.pid, d = PD(pid), H = ph.hud || [], coins = tl(pid, "Coins ", "コイン ") + pfmt(d.coins), st = ph.appState[ph.app] || {};
   switch (ph.app) {
-    case "map": return [H[0]];
     case "bank": return [tl(pid, "Wallet ", "財布 ") + pfmt(d.coins)];
     case "casino": return [st.view && st.view !== "main" ? coins : coins + tl(pid, "   Chips ", "   チップ ") + pfmt(PHONE_HOOKS.getChips(pid))];
     case "blozon": case "cash": case "shop": return [coins];

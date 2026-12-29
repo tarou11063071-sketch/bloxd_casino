@@ -191,25 +191,8 @@ for (const app of ["マップ", "銀行", "カジノ", "ストア", "設定"]) {
 
 // ---- map: more in map_test.js
 press("p1", "[開く] マップ");
-{ const st = ctx.PHONES.p1.appState.map;
-  tick(600);
-  check(/X 0  Y 5  Z 0/.test(hud.p1) && /向き: /.test(hud.p1) && /ロビー  0m/.test(hud.p1), "map HUD: XYZ, facing, places\n" + hud.p1);
-  check(hasPrompt("p1", "自分") && hasPrompt("p1", "[目印を置く]") && hasPrompt("p1", "[縮小]"), "you + buttons");
-  pos.p2 = [6, 5, -3]; ctx.phoneRenderApp(ctx.PHONES.p1); screenCheck("p1", "map with player");
-  check(st.others.length === 1, "other player on the map");
-  const n0 = st.picAt; pos.p1 = [2, 5, 1]; const was = meshes.get(st.meIds[0]).pos.slice(); tick(600);
-  check(meshes.get(st.meIds[0]).pos[0] !== was[0] && st.picAt === n0, "small move: you move, the picture stays"); pos.p1 = [0, 5, 0]; tick(600);
-  press("p1", "[目印を置く]"); check(ctx.PPD.p1.pins.length === 1 && hasPrompt("p1", "[OK]"), "mark saved, asks for its name"); press("p1", "[OK]");
-  ctx.phonePressBtn("p1", "m:s1"); tick(300); press("p1", "[ワープ] カジノ");
-  check(!ctx.PHONES.p1, "phone closed for warp"); tick(600);
-  check(pos.p1[0] === 40 && ctx.PHONES.p1 && ctx.PHONES.p1.app === "map", "warped and reopened on the map");
-  // crowded: marks + 4 players near -> still within the budget
-  press("p1", "[目印を置く]"); press("p1", "[OK]"); pos.p2 = [41, 5, 2]; pos.p3 = [43, 5, -1]; pos.p4 = [38, 5, 3]; pos.p5 = [44, 5, 4];
-  ctx.phoneRenderApp(ctx.PHONES.p1); tick(600); screenCheck("p1", "crowded map");
-  check(ctx.PHONES.p1.overBudget === 0 && phoneMeshes("p1") <= 98 && hasPrompt("p1", "[一覧]") && hasPrompt("p1", "[目印を置く]"), "crowded map fits, buttons kept (" + phoneMeshes("p1") + ")");
-  delete pos.p3; delete pos.p4; delete pos.p5;
-  pos.p2 = [3, 5, 0];
-}
+tick(600); check(hasPrompt("p1", "[見る] 航空写真"), "map: the photo"); screenCheck("p1", "map");
+pos.p1 = [40, 5, 0]; tick(600); pos.p2 = [3, 5, 0];
 press("p1", "[ホーム] ホーム画面");
 
 // ---- bank

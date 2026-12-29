@@ -102,6 +102,7 @@ registerApp({
     this.head(ui, "PLACES", "町の場所", "#50545e", "Press a name: an arrow shows the way", "名前を押すと矢印で案内します");
     if (!L.length) this.text(ui, 0, 0.1, 0.04, t("The town is not ready yet", "町はまだ準備中です"), "#ffffff");
     for (i = 0; i < L.length; i++) ui.button((i % 3 - 1) * 0.195, 0.28 - Math.floor(i / 3) * 0.106, 0.186, 0.095, pShade(L[i].color, 0.55), "", "to:" + L[i].id, t(L[i].en, L[i].jp));
+    if (twDone()) ui.button(0, -0.35, 0.58, 0.1, "#6a3a90", "", "warptown", t("WARP TO THE TOWN", "町へワープ"));
     this.back(ui);
   },
   v_how: function (pid, ui, st, t) {                         // list of topics, then one topic: 4 short lines and a button to the place where it is done
@@ -493,6 +494,7 @@ registerApp({
     if (k === "job") { if (ecoJob(pid) !== a && (!ecoJob(pid) || twice(a))) ecoJobSet(pid, a); return true; }
     if (k === "lic") { if (!ecoLic(pid) && twice("lic")) ecoLicBuy(pid); return true; }
     if (k === "ahead") { h = twLand(a); if (twMine(pid, h) && typeof TW_OWN[h.n][2] === "number") ecoTaxAhead(pid, h); return true; }
+    if (k === "warptown") { if (twDone()) warpPlayer(pid, [TW.x + 0.5, TW.y + 1, TW.z + 0.5], "home"); return false; }
     if (k === "land" || k === "shop" || k === "wild") { ecoOpen(pid, "shop", { view: k === "shop" ? "main" : k }); return false; }
     if (k === "take") { ecoBoxTake(pid); return true; }
     if (k === "gift") { ecoGift(pid, n); return true; }

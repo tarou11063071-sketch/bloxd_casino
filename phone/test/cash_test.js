@@ -34,16 +34,16 @@ let grounds = 0; { const g = api.getBlock; api.getBlock = (x, y, z) => { grounds
 // ---- 1) a new phone: DM and CASH are there, the map is not
 start(); check(["mail", "cash"].every((a) => D().apps.includes(a) && ctx.APP_REGISTRY[a].core) && !D().apps.includes("map"), "first apps " + D().apps); check(ctx.homeGrid("p1").length === 6, "one page of icons " + ctx.homeGrid("p1").length);
 grounds = 0; for (let i = 0; i < 40; i++) { pos.p1[0] += 1; tick(50); } check(grounds === 0, "nobody has the map: the ground is not read " + grounds);
-ctx.playerCommand("p1", "/phone map"); check(!ph() && say(/ストアで入手できます: 500コイン/), "/phone map tells where to buy it"); chat.length = 0; ctx.playerCommand("p1", "/mark home"); check(!db.p1phone_pins && say(/ストア/), "/mark too");
+ctx.playerCommand("p1", "/phone map"); check(!ph() && say(/ストアで入手できます: 500コイン/), "/phone map tells where to buy it");
 // ---- 2) buying it
 D().coins = 499; ctx.openPhone("p1", "store"); tick(400); check(/500/.test(words()) && /マップ/.test(words()), "price in the store " + words()); press("get:map"); check(D().coins === 499 && !D().apps.includes("map"), "too expensive"); tick(3000); check(!D().apps.includes("map"), "still not");
 D().coins = 700; press("get:map"); check(D().coins === 200, "paid"); ctx.phonePressBtn("p1", "get:map"); check(D().coins === 200, "only once"); tick(3000); check(D().apps.includes("map") && ph().app === "home", "installed"); ctx.playerCommand("p1", "/phone map"); check(ph().app === "map", "opens"); ctx.closePhone("p1", true);
-grounds = 0; for (let i = 0; i < 40; i++) { pos.p1[0] += 1; tick(50); } check(grounds > 0, "now the ground is read");
-ctx.playerCommand("p1", "/mark home"); again(); check(D().apps.includes("map") && ctx.mapPins("p1").length === 1, "still there after a restart");
-ctx.openPhone("p1", "store"); press("view"); press("remove:map"); check(!D().apps.includes("map") && ctx.homeApps("p1").every((a) => a), "removed"); again(); ctx.openPhone("p1", "store"); tick(400); check(!/500/.test(words()), "paid before: no price " + words()); press("get:map"); tick(3000); check(D().coins === 200 && D().apps.filter((a) => /map/.test(a)).join() === "map" && ctx.mapPins("p1").length === 1, "back for nothing, with its marks " + D().coins + " " + D().apps);
+grounds = 0; for (let i = 0; i < 40; i++) { pos.p1[0] += 1; tick(50); } check(grounds === 0, "the ground is only read for a photo");
+again(); check(D().apps.includes("map"), "still there after a restart");
+ctx.openPhone("p1", "store"); press("view"); press("remove:map"); check(!D().apps.includes("map") && ctx.homeApps("p1").every((a) => a), "removed"); again(); ctx.openPhone("p1", "store"); tick(400); check(!/500/.test(words()), "paid before: no price " + words()); press("get:map"); tick(3000); check(D().coins === 200 && D().apps.filter((a) => /map/.test(a)).join() === "map", "back for nothing " + D().coins + " " + D().apps);
 ctx.playerCommand("p1", "/phone_reset"); check(D().apps.includes("map"), "/phone_reset keeps what was bought");
 // ---- 3) phones of the version before
-start({ p1phone_apps: JSON.stringify(["map", "bank", "casino", "board", "store", "settings", "calc"]), p1phone_apps_ver: 1, p1phone_pins: "[[1,2,3,\"x\"]]" }); check(!D().apps.includes("map") && ["mail", "cash", "calc", "sns"].every((a) => D().apps.includes(a)) && ctx.mapPins("p1").length === 1, "map to buy, marks are kept " + D().apps); D().apps.push("map"); again(); check(D().apps.includes("map"), "taken away only once");
+start({ p1phone_apps: JSON.stringify(["map", "bank", "casino", "board", "store", "settings", "calc"]), p1phone_apps_ver: 1, p1phone_pins: "[[1,2,3,\"x\"]]" }); check(!D().apps.includes("map") && ["mail", "cash", "calc", "sns"].every((a) => D().apps.includes(a)) && /1,2,3/.test(db.p1phone_pins), "map to buy, marks are kept " + D().apps); D().apps.push("map"); again(); check(D().apps.includes("map"), "taken away only once");
 // ---- 4) resources -> Coins
 start(); inv = { Diamond: 12, "Iron Bar": 130, "Gold Coin": 50 }; D().coins = 0; ctx.openPhone("p1", "cash"); tick(500);
 for (const w of ["ダイヤモンド", "200コイン", "所持 12", "所持 130", "換金"]) check(words().includes(w), w + " is on the screen " + words());

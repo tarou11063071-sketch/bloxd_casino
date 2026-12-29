@@ -220,7 +220,7 @@ registerApp({
 });
 
 // ---- For apps where people write (DM, SNS) ----
-var PENDING_CHAT = {};        // pid -> { mailTo } | { sns } | { mark } while waiting for typed text
+var PENDING_CHAT = {};        // pid -> { mailTo } | { sns } while waiting for typed text
 
 function cleanText(t) {
   t = String(t || "");

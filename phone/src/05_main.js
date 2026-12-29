@@ -28,15 +28,6 @@ function phoneCommand(pid, command) {
     case "phone_coins":
       pmsg(pid, "[PHONE] " + tl(pid, "wallet ", "財布 ") + pfmt(PD(pid).coins) + "   " + tl(pid, "bank ", "銀行 ") + pfmt(PD(pid).bank));
       return true;
-    case "mark": {                      // "/mark my house": a mark on the map where the player stands
-      if (!appNeed(pid, "map")) return true;
-      var mk = mapMe(pid), mn = mapNameClean(parts.slice(1).join(" ")), mq2 = mapAdd(pid, mk[0], mk[1], mk[2]);
-      if (!mq2) return true;
-      if (mn) mapRename(pid, mq2, mn);
-      pmsg(pid, tl(pid, "[MAP] Saved: ", "[マップ] 登録しました: ") + mapPinName(pid, mq2), "#80ffb0");
-      if (PHONES[pid] && PHONES[pid].app === "map") phoneRenderApp(PHONES[pid]);
-      return true;
-    }
     case "post": snsCommand(pid, parts.slice(1).join(" ")); return true;      // SNS without the chat
     case "lang": {
       var nl = (arg === "jp" || arg === "ja") ? "jp" : (arg === "en") ? "en" : (PHONE_HOOKS.getLang(pid) === "en" ? "jp" : "en");
@@ -339,7 +330,6 @@ PHONE_CB.onPlayerLeave = function (playerId) {
   psafe(function () { pcLeave(playerId); }, null);
   delete PENDING_CHAT[playerId];
   delete PENDING_REOPEN[playerId];
-  delete MAPM_WALK[playerId];
   savePhoneData(playerId);
   psafe(function () { dbEnd(playerId); }, null);
   delete PPD[playerId];
@@ -356,7 +346,6 @@ PHONE_CB.onPlayerChat = function (playerId, message) {
     delete PENDING_CHAT[playerId];
     if (w.sns) { snsTyped(playerId, w, message); return false; }
     else if (w.pc) { psafe(function () { pcTyped(playerId, w, message); }, null); return false; }
-    else if (w.mark) { psafe(function () { mapChat(playerId, w, message); }, null); return false; }
     else if (w.mailTo !== undefined) mailSend(playerId, w.mailTo, message);
     var ph = PHONES[playerId];
     if (ph && ph.app === "mail") phoneRenderApp(ph);
@@ -472,7 +461,6 @@ PHONE_CB.tick = function (ms) {
         var app = APP_REGISTRY[p2.app];
         if (app && app.onTick && !p2.wait) { var ui = makeUI(p2); psafe(function () { app.onTick(p2.pid, ui, now); }, null); }
       }
-      if (PHONE_CONFIG.MAP_MEMORY) for (var mp in PPD) if (PPD[mp].apps.indexOf("map") >= 0) { var mq = camPos(PPD[mp].pid); if (mq) mapWalk(PPD[mp].pid, mq); }
       stockTick(now);
       psafe(function () { pcWorld(now); }, null);
       if (now - (PHONE_CB.lastClockAt || 0) >= 10000) {      // status bar clock in the HUD
@@ -487,7 +475,6 @@ PHONE_CB.tick = function (ms) {
     flushPhoneHud(now);
     flushPhoneData(now);
     snsFlush(now);
-    mapTick(now);
   }, null);
   psafe(dbFlush, null);
   TICK_MEMO = null;

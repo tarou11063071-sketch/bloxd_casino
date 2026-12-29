@@ -4,7 +4,7 @@
 // The game makes 400 meshes at most, for everybody together. Up to 4 open phones look as always. From the 5th on the CROWD look:
 //   - body, screen and one name tag for each button: its words on a plate in the color of the button. When there is room every button gets its box back.
 //     Everything that stands on a button (picture, name, price) becomes one name tag. Clicks go by the place on the screen (ph.zones).
-//   - what can not be drawn that way (games that run, map, camera, computers: phoneHeavy) gets HEAVY_BEST or HEAVY_LEAST meshes. When not even that
+//   - what can not be drawn that way (games that run, camera, computers: phoneHeavy) gets HEAVY_BEST or HEAVY_LEAST meshes. When not even that
 //     is there, the newest ones wait (ph.wait) and go on by themselves as soon as somebody closes a phone.
 // phoneShare() decides in every tick who gets how many. Back to normal with 3 phones or fewer.
 // ============================================================================
@@ -15,7 +15,7 @@ var MESH_ELSE = function () { return 0; };
 
 function phoneHeavy(ph) {
   var st = ph.appState[ph.app] || {};
-  return !!ph.pc || /^(map|camera|rpg)$/.test(ph.app) || ph.app === "games" && /^(play|end)$/.test(st.view) || ph.app === "casino" && !!casinoGame(st);
+  return !!ph.pc || /^(camera|rpg)$/.test(ph.app) || ph.app === "games" && /^(play|end)$/.test(st.view) || ph.app === "casino" && !!casinoGame(st);
 }
 function phoneCount(ph) { return ph.chrome.length + ph.content.length + (ph.lit ? 1 : 0); }
 function phoneShare(more) {                                  // more: one more phone is about to open

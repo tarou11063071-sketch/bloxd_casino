@@ -55,7 +55,7 @@ function rtpStep(pid, J, now) {
     if (y > RTP.HIGH - 4 || y + 1.1 > rtpMax() || /water|lava|ice|cactus|leaves|log|fire|magma|spike/i.test(b)) { rtpNext(pid, J, now); return; }
     if (TW_SOFT.test(b) && b !== "Grass Block") continue;    // grass and flowers
     rtpEnd(pid, [J.x + 0.5, y + 1.1, J.z + 0.5]); RTP_LAST[pid] = now; pSound(pid, "big");
-    ecoSay(pid, "RTP: you are at x " + J.x + ", z " + J.z + ". Back to the town: app MAP (store), choose Town, WARP.", "RTP: x " + J.x + "、z " + J.z + " に到着しました。町へ帰るときは、ストアのアプリ「マップ」で「町」を選んでワープします。", "#80ff90");
+    ecoSay(pid, "RTP: you are at x " + J.x + ", z " + J.z + ". Back to the town: app Town Life > PLACES > WARP TO THE TOWN.", "RTP: x " + J.x + "、z " + J.z + " に到着しました。町へ帰るときは、「くらし」アプリの「場所案内」で「町へワープ」を押します。", "#80ff90");
     ecoDid(pid, "rtp"); return;
   }
   if (J.y <= RTP.LOW) rtpNext(pid, J, now);                  // no ground at all
