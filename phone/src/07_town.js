@@ -90,7 +90,11 @@ function ownWrite() {
 }
 function ownChest(now) {
   var k, q;
-  if (!twDone() || now < OWN_LOOK || typeof api.getStandardChestItems !== "function" || typeof api.setStandardChestItemSlot !== "function") return;
+  if (!twDone() || now < OWN_LOOK) return;
+  if (typeof api.getStandardChestItems !== "function" || typeof api.setStandardChestItemSlot !== "function") {      // a game without it: only the number of the change
+    if (OWN_NEW && dbFind(null, "town_own") < 0) { OWN_NEW = false; if (dbGetP(null, "town_own") === JSON.stringify(TW_OWN)) dbSetP(null, "own_v", ++OWN_V); }
+    return;
+  }
   k = blockAt(TW.x, TW.y - 4, TW.z).split("|")[0];
   if (!k || /unloaded/i.test(k) || typeof api.isBlockInLoadedChunk === "function" && !apiTry("isBlockInLoadedChunk", TW.x, TW.y - 4, TW.z)) return;      // nobody near
   if (!OWN_SEEN) {
@@ -114,7 +118,14 @@ function ownKeep(pid) {                                      // land belongs to 
     if (!b && !Object.keys(TW_OWN).some(function (k) { return TW_OWN[k][0] === w; })) return;      // nothing, or it comes late
     b = b || {}; b.x = b.x || {}; OWN_KEPT[pid] = b;
     for (k in b.L) if (b.L[k][0] !== w) { ownSame(b.L[k][0], w); b.L[k][0] = w; }      // the copy is in the own data of the player: it was the same one, with another id
-    if (b.L && b.id !== OWN_ID) {
+    if (b.L && b.id === OWN_ID) {                            // the same list, but this copy is newer (b.v): the world could not save its own the last time
+      if (b.v > OWN_V0) for (k in b.L) {
+        o = TW_OWN[k]; if (o ? o[0] !== w : b.L[k][2] - ecoDays() < -6) continue;      // somebody else has it now, or it was taken for the tax
+        s = b.L[k]; if (o) { s[5] = o[5]; s[2] = Math.max(s[2] || 0, o[2] || 0); }
+        if (JSON.stringify(s) !== JSON.stringify(o)) { TW_OWN[k] = s; n++; if (twLand(k)) twMark(twLand(k)); }
+      }
+      if (n) ecoOwnSave(); else b.s = JSON.stringify([b.id, b.L, b.x]);
+    } else if (b.L) {
       for (k in b.x) if (TW_OWN[k] && TW_OWN[k][0] === w && !b.L[k]) { p = twLand(k); if (p) ecoLandBack(p); else delete TW_OWN[k]; ecoOwnSave(); }      // sold somewhere else
       for (k in b.L) {
         o = b.L[k]; if (TW_OWN[k] && TW_OWN[k][0] === w) continue;
@@ -127,8 +138,8 @@ function ownKeep(pid) {                                      // land belongs to 
     }
   }
   for (k in TW_OWN) if (TW_OWN[k][0] === w) M[k] = TW_OWN[k];
-  s = JSON.stringify({ id: OWN_ID, L: M, x: b.x });
-  if (s !== b.s) { b.s = s; dbSetP(pid, "my_land", s); }
+  s = JSON.stringify([OWN_ID, M, b.x]);
+  if (s !== b.s) { b.s = s; dbSetP(pid, "my_land", JSON.stringify({ id: OWN_ID, L: M, x: b.x, v: OWN_V + 1 })); }      // v: number of the change with which the world has it too
 }
 function ownSame(was, w) {                                   // the id of a player is another one now: land and machines
   for (var k in TW_OWN) if (TW_OWN[k][0] === was) TW_OWN[k][0] = w;

@@ -200,6 +200,7 @@ var PHONE_CONFIG = {
     ["Raw Gold", 30, "金の原石", "#e0b040", 128], ["Raw Iron", 15, "鉄の原石", "#c0a090", 256],
     ["Wheat", 3, "小麦", "#e0c050", 512], ["Carrot", 4, "ニンジン", "#f08030", 384],
     ["Corn", 5, "トウモロコシ", "#f0d040", 384], ["Maple Log", 3, "メープルの原木", "#a0703c", 512]],
+  MAX_PLAYERS: 20,                // so many players in one server (lobby), quick play fills it up to 90%. 0 = as the game has it
   MAP_PRICE: 500,                 // Coins for the app MAP in the store
   DB_FLUSH_MS: 1000,
 

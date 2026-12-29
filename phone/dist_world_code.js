@@ -203,6 +203,7 @@ var PHONE_CONFIG = {
     ["Raw Gold", 30, "金の原石", "#e0b040", 128], ["Raw Iron", 15, "鉄の原石", "#c0a090", 256],
     ["Wheat", 3, "小麦", "#e0c050", 512], ["Carrot", 4, "ニンジン", "#f08030", 384],
     ["Corn", 5, "トウモロコシ", "#f0d040", 384], ["Maple Log", 3, "メープルの原木", "#a0703c", 512]],
+  MAX_PLAYERS: 20,                // so many players in one server (lobby), quick play fills it up to 90%. 0 = as the game has it
   MAP_PRICE: 500,                 // Coins for the app MAP in the store
   DB_FLUSH_MS: 1000,
 
@@ -12024,7 +12025,11 @@ function ownWrite() {
 }
 function ownChest(now) {
   var k, q;
-  if (!twDone() || now < OWN_LOOK || typeof api.getStandardChestItems !== "function" || typeof api.setStandardChestItemSlot !== "function") return;
+  if (!twDone() || now < OWN_LOOK) return;
+  if (typeof api.getStandardChestItems !== "function" || typeof api.setStandardChestItemSlot !== "function") {      // a game without it: only the number of the change
+    if (OWN_NEW && dbFind(null, "town_own") < 0) { OWN_NEW = false; if (dbGetP(null, "town_own") === JSON.stringify(TW_OWN)) dbSetP(null, "own_v", ++OWN_V); }
+    return;
+  }
   k = blockAt(TW.x, TW.y - 4, TW.z).split("|")[0];
   if (!k || /unloaded/i.test(k) || typeof api.isBlockInLoadedChunk === "function" && !apiTry("isBlockInLoadedChunk", TW.x, TW.y - 4, TW.z)) return;      // nobody near
   if (!OWN_SEEN) {
@@ -12048,7 +12053,14 @@ function ownKeep(pid) {                                      // land belongs to 
     if (!b && !Object.keys(TW_OWN).some(function (k) { return TW_OWN[k][0] === w; })) return;      // nothing, or it comes late
     b = b || {}; b.x = b.x || {}; OWN_KEPT[pid] = b;
     for (k in b.L) if (b.L[k][0] !== w) { ownSame(b.L[k][0], w); b.L[k][0] = w; }      // the copy is in the own data of the player: it was the same one, with another id
-    if (b.L && b.id !== OWN_ID) {
+    if (b.L && b.id === OWN_ID) {                            // the same list, but this copy is newer (b.v): the world could not save its own the last time
+      if (b.v > OWN_V0) for (k in b.L) {
+        o = TW_OWN[k]; if (o ? o[0] !== w : b.L[k][2] - ecoDays() < -6) continue;      // somebody else has it now, or it was taken for the tax
+        s = b.L[k]; if (o) { s[5] = o[5]; s[2] = Math.max(s[2] || 0, o[2] || 0); }
+        if (JSON.stringify(s) !== JSON.stringify(o)) { TW_OWN[k] = s; n++; if (twLand(k)) twMark(twLand(k)); }
+      }
+      if (n) ecoOwnSave(); else b.s = JSON.stringify([b.id, b.L, b.x]);
+    } else if (b.L) {
       for (k in b.x) if (TW_OWN[k] && TW_OWN[k][0] === w && !b.L[k]) { p = twLand(k); if (p) ecoLandBack(p); else delete TW_OWN[k]; ecoOwnSave(); }      // sold somewhere else
       for (k in b.L) {
         o = b.L[k]; if (TW_OWN[k] && TW_OWN[k][0] === w) continue;
@@ -12061,8 +12073,8 @@ function ownKeep(pid) {                                      // land belongs to 
     }
   }
   for (k in TW_OWN) if (TW_OWN[k][0] === w) M[k] = TW_OWN[k];
-  s = JSON.stringify({ id: OWN_ID, L: M, x: b.x });
-  if (s !== b.s) { b.s = s; dbSetP(pid, "my_land", s); }
+  s = JSON.stringify([OWN_ID, M, b.x]);
+  if (s !== b.s) { b.s = s; dbSetP(pid, "my_land", JSON.stringify({ id: OWN_ID, L: M, x: b.x, v: OWN_V + 1 })); }      // v: number of the change with which the world has it too
 }
 function ownSame(was, w) {                                   // the id of a player is another one now: land and machines
   for (var k in TW_OWN) if (TW_OWN[k][0] === was) TW_OWN[k][0] = w;
@@ -12545,6 +12557,20 @@ function vmPoint(m, u, v, out) {                             // u from the left 
 }
 function vmMark(m, on) { vmCells(m).forEach(function (c) { var k = c[0] + "," + c[1] + "," + c[2]; if (on) VM_CELL[k] = m.id; else delete VM_CELL[k]; }); }
 function vmBuild(m) { vmCells(m).forEach(function (c) { apiTry("setBlock", c[0], c[1], c[2], c[3]); }); }
+// Blocks of a machine that are missing or others (broken while the saved data was still being loaded, another copy of the world): they are set again when somebody is near
+var VM_FIX = 0;
+function vmRepair(now) {
+  for (var P = onlineIds().map(camPos), i = 0, n = 0, m; i < VMS.length && n < 3; i++) {
+    m = VMS[VM_FIX++ % VMS.length];
+    if (now < (m.fix || 0) || !P.some(function (p) { return p && Math.abs(p[0] - m.x) < 48 && Math.abs(p[2] - m.z) < 48; })) continue;
+    n++; m.fix = now + 5000; m.odd = m.odd || {};
+    vmCells(m).forEach(function (c, j) {
+      var b = blockAt(c[0], c[1], c[2]);
+      if (/unloaded/i.test(b) || b.split("|")[0] === c[3].split("|")[0] || m.odd[j + b] > 3 || apiTry("isBlockInLoadedChunk", c[0], c[1], c[2]) === false) return;
+      m.odd[j + b] = /^(Air|)$/.test(b) ? 0 : (m.odd[j + b] || 0) + 1; apiTry("setBlock", c[0], c[1], c[2], c[3]);      // the game has another name for it: not for ever
+    });
+  }
+}
 function vmAtBlock(x, y, z) { var id = x === undefined || x === null ? 0 : VM_CELL[Math.floor(x) + "," + Math.floor(y) + "," + Math.floor(z)]; return id ? vmFind(id) : null; }
 
 // ---- Saving ---------------------------------------------------------------------------------------------
@@ -12555,7 +12581,9 @@ var VM_T0 = 0;
 function vmLoad() {
   if (VM_LOADED) return;
   if (typeof dbRaw(null, "vm_list") !== "string" && (!onlineIds().length || Date.now() - (VM_T0 = VM_T0 || Date.now()) < 20000)) return;      // may come late
-  VM_LOADED = true; var n = VMS.length;
+  var n = VMS.length, now = Date.now();
+  if (now - (VM_T0 = VM_T0 || now) < 20000 && String(dbGetP(null, "vm_list") || "").split(",").some(function (id) { return id && !dbHas(null, "vm:" + id); })) return;      // the list is there, a machine of it not yet
+  VM_LOADED = true;
   (dbGetJSON(null, "vm_mesh", null) || []).forEach(function (id) { if (!PMESH[id]) psafe(function () { api.deleteMeshEntity(id); }, null); });      // left from an earlier run of the code
   String(dbGetP(null, "vm_list") || "").split(",").forEach(function (id) {
     var q = id && dbGetJSON(null, "vm:" + id, null), m;
@@ -12836,7 +12864,7 @@ function vmTick(now) {
   if (VM_FALL.length) vmFallTick(now);
   vmPutTick(now); npcTick(now);
   if (now - VM_AT < VM.STREAM_MS) return;
-  VM_AT = now; vmStream(); vmFlush(); vmKeep();
+  VM_AT = now; vmStream(); vmRepair(now); vmFlush(); vmKeep();
   if (VM.currencyMode === "gold" && ++VM_TURN % 10 === 0) onlineIds().forEach(vmDue);
 }
 function vmLeave(pid) { vmPutEnd(pid); for (var i = VM_FALL.length; i--;) if (VM_FALL[i].pid === pid) vmFallEnd(VM_FALL[i], true); }
@@ -12879,6 +12907,7 @@ function vmPicture(ui, x, y, s, k) {                         // small picture fo
   C.onPlayerClick = function (pid, alt, x, y, z, b, eid) { if (alt && VM_PUT[pid] && psafe(function () { return vmPutClick(pid); }, false) || !alt && psafe(function () { return twPress(pid, x, y, z, eid); }, false)) return; return click0(pid, alt, x, y, z, b, eid); };      // also when the click hits no block
   var stop = function (pid, x, y, z, put) {
     var why = VM_PUT[pid] && VM_PUT[pid].at && !VM_PUT[pid].bad && put || vmAtBlock(x, y, z) ? "vm" : psafe(function () { return twStop(pid, Math.floor(x), Math.floor(y), Math.floor(z), put); }, TW && twIn(x, y, z) ? "town" : null);
+    if (!why && !put && !VM_LOADED && twPlotAt(Math.floor(x), Math.floor(z))) why = "wait";      // which blocks belong to machines is not known yet
     if (why && why !== "vm") psafe(function () { twWhy(pid, Math.floor(x), Math.floor(z), why); }, null);
     return !!why;
   };
@@ -12892,7 +12921,8 @@ function vmPicture(ui, x, y, s, k) {                         // small picture fo
       return why ? "preventChange" : undefined;
     }, undefined);
   };
-  C.tick = function (ms) { var r = tick0(ms), now = Date.now(); psafe(function () { vmTick(now); }, null); psafe(function () { twTick(now); pvpTick(now); }, null); return r; };
+  var most = PHONE_CONFIG.MAX_PLAYERS;
+  C.tick = function (ms) { var r = tick0(ms), now = Date.now(); if (most && onlineIds().length) { try { api.setMaxPlayers(Math.max(1, Math.floor(most * 0.9)), most); } catch (e) {} most = 0; } psafe(function () { vmTick(now); }, null); psafe(function () { twTick(now); pvpTick(now); }, null); return r; };
   C.onPlayerLeave = function (pid) { psafe(function () { vmLeave(pid); }, null); delete VM_CLICK[pid]; delete TW_WARN[pid]; psafe(function () { ownEnd(onlineIds().length < 2); }, null); delete OWN_KEPT[pid]; delete OWN_WAIT[pid]; return leave0(pid); };      // the world may close when the last one goes: everything is written now
   C.onClose = function () { psafe(function () { while (VM_FALL.length) vmFallEnd(VM_FALL[0], true); VMS.forEach(vmHide); Object.keys(VM_PUT).forEach(vmPutEnd); while (NPCS.length) npcEnd(NPCS.pop()); while (TW_LINES.length) twBorderEnd(0); vmFlush(); vmKeep(); ownEnd(true); if (TW && !twDone()) twSave(); }, null); return close0(); };
 })();
